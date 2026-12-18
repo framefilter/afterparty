@@ -17,7 +17,7 @@ NOTES.md
 tools/yaffs2_extract.py
 build-demo/
 dist/
-src/leuchtfeuerd/leuchtfeuerd
+src/afterpartyd/afterpartyd
 __pycache__/
 .pytest_cache/
 src/btagent/btagent

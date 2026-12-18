@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stellt Tidal Connect zusammen (armhf):
-#   tools/build-tidal-bundle.sh [invoke]   -> build/tidal/           (auf den Invoke nach /data/leuchtfeuer/tidal)
+#   tools/build-tidal-bundle.sh [invoke]   -> build/tidal/           (auf den Invoke nach /data/afterparty/tidal)
 #   tools/build-tidal-bundle.sh generic    -> build/tidal-generic/   (Modul für jedes armhf-/arm64-Linux, siehe
 #                                                                     tools/make-tidal-module.sh)
 #
@@ -13,7 +13,7 @@
 #   - OpenSSL 1.0.2u aus den Debian-Sicherheitsupdates (stretch, deb9u7) für das eigene TLS des Programms; die
 #     1.0er-Schnittstelle ist nicht ersetzbar. patchelf stellt die Namen von 1.0.0 auf 1.0.2 um und löst die
 #     Versionsbindung; die SSLv3-Methoden, die gepflegte Builds nicht mehr haben, leitet
-#     device/src/leuchtfeuer-ssl3compat.c auf die aushandelnden um (SSLv3 bleibt aus)
+#     device/src/afterparty-ssl3compat.c auf die aushandelnden um (SSLv3 bleibt aus)
 #   - FFmpeg 3.4.13 (letzte Version der Linie) ohne Netzwerk und TLS (tools/build-ffmpeg34.sh)
 # Inhalt:
 #   bin/tidal_connect_application   (sha256 geprüft, dann mit patchelf umgestellt)
@@ -76,8 +76,8 @@ for f in "$here"/build/ffmpeg34/lib/*.so.*.*; do b=$(basename "$f"); cp "$f" "$o
 cp "$here/build/curl-tidal/libcurl.so.4" "$out/lib/"
 # SSLv3-Ausgleich gegen die mitgelieferte libssl 1.0.2 bauen
 drun --user "$(id -u):$(id -g)" -v "$here/device/src:/src:ro" -v "$out/lib:/lib-out" invoke-xenial-armhf \
-  arm-linux-gnueabihf-gcc -shared -fPIC -O2 -Wall -Wextra -Werror -o /lib-out/libleuchtfeuer-ssl3compat.so \
-  /src/leuchtfeuer-ssl3compat.c /lib-out/libssl.so.1.0.2
+  arm-linux-gnueabihf-gcc -shared -fPIC -O2 -Wall -Wextra -Werror -o /lib-out/libafterparty-ssl3compat.so \
+  /src/afterparty-ssl3compat.c /lib-out/libssl.so.1.0.2
 # Programm auf OpenSSL 1.0.2 umstellen: Namen ersetzen, Versionsbindung lösen, Ausgleich anhängen
 bin=$out/bin/tidal_connect_application
 # Symboltabellen braucht zur Laufzeit niemand (~0,9 MB)
@@ -87,7 +87,7 @@ for s in $(readelf --dyn-syms -W "$bin" | awk '$7=="UND"{print $8}' | grep '@OPE
   args+=(--clear-symbol-version "$s")
 done
 patchelf --replace-needed libssl.so.1.0.0 libssl.so.1.0.2 --replace-needed libcrypto.so.1.0.0 libcrypto.so.1.0.2 \
-  --add-needed libleuchtfeuer-ssl3compat.so "${args[@]}" "$bin"
+  --add-needed libafterparty-ssl3compat.so "${args[@]}" "$bin"
 # ld.so prüft zusätzlich jede Versionsanforderung: die an libssl/libcrypto als schwach markieren (fehlt dann nicht)
 python3 "$here/tools/elf-weak-verneed.py" "$bin" libssl libcrypto
 if readelf -V "$bin" | grep 'Name: OPENSSL' | grep -v -q WEAK; then echo "Versionsanforderung an OpenSSL nicht schwach" >&2; exit 1; fi

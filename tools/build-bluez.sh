@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Baut BlueZ (bluetoothd), bluez-alsa mit AAC (fdk-aac statisch; A2DP-Empfänger, bluealsa-aplay) für den
 # Invoke: glibc 2.23 armhf (Xenial-Cross), libsbc (Xenial-Paket)/libbluetooth statisch, GLib/D-Bus/ALSA dynamisch
-# aus dem Gerät. Pfade zur Laufzeit liegen unter /data/leuchtfeuer/bluez (Zustand der Kopplungen auf /data).
+# aus dem Gerät. Pfade zur Laufzeit liegen unter /data/afterparty/bluez (Zustand der Kopplungen auf /data).
 #   tools/build-bluez.sh   -> build/bluez/{bluetoothd,bluealsa,bluealsa-aplay,...}
 #
 # BlueZ ist der wichtigste Posten für den Sicherheitsstand des Geräts: bluetoothd nimmt über Funk Verbindungen
@@ -26,7 +26,7 @@ docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf-bt -f "$here/tools/docker/xenial-armhf-bt.Dockerfile" "$here/tools/docker"
 drun -v "$out:/out" -e BLUEZ_VER=$BLUEZ_VER -e BLUEZ_SHA=$BLUEZ_SHA -e BA_TAG=$BA_TAG \
   invoke-xenial-armhf-bt bash -euc '
-  H=arm-linux-gnueabihf; P=/opt/bt; R=/data/leuchtfeuer/bluez
+  H=arm-linux-gnueabihf; P=/opt/bt; R=/data/afterparty/bluez
   export PKG_CONFIG_LIBDIR=/usr/lib/$H/pkgconfig:/usr/share/pkgconfig:$P/lib/pkgconfig
   cd /tmp
   # AAC-Codec (fdk-aac), statisch: iPhones und viele Android-Geräte senden damit besser als mit SBC

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stellt die Dateien des Installationsverzeichnisses (Invoke: /data/leuchtfeuer) aus build/, dem gemeinsamen Teil
-# device/leuchtfeuer/ und dem Teil des Zielgeräts targets/<ziel>/ zusammen (ohne Einstellungen und Schlüssel).
+# Stellt die Dateien des Installationsverzeichnisses (Invoke: /data/afterparty) aus build/, dem gemeinsamen Teil
+# device/afterparty/ und dem Teil des Zielgeräts targets/<ziel>/ zusammen (ohne Einstellungen und Schlüssel).
 # Genutzt von install.sh, tools/make-release.sh und targets/generic (Paket für beliebiges Linux).
 #   scripts/assemble.sh <Ziel-Verzeichnis> [--target invoke|generic] [--arch amd64|arm64|armv7] [--tidal]
 # Ergebnis: <Ziel-Verzeichnis>/ mit hook.sh, target.sh, asound-music.conf, bin/, lib/ladspa/, services/, VERSION und
@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
     *) echo "unbekannte Option: $1" >&2; exit 2 ;;
   esac
 done
-d=device/leuchtfeuer t=targets/$TARGET
+d=device/afterparty t=targets/$TARGET
 [ -f "$t/target.env" ] || { echo "Zielgerät $TARGET unbekannt (targets/*)" >&2; exit 2; }
 DIR="" OUT="" CARD=""
 # shellcheck disable=SC1090
@@ -26,8 +26,8 @@ mkdir -p "$S"/{bin,services,lib/ladspa}
 cp "$d/hook.sh" "$d/migrate.sh" "$d/apply-update.sh" "$t/target.sh" "$S/"
 # Tonkette: Teil des Zielgeräts, dann der gemeinsame; Platzhalter aus target.env
 # (die erste Zeile merkt sich den eingebauten Pfad: der Hook schreibt ihn um, wenn die Installation woanders liegt)
-{ echo "# leuchtfeuer-dir: $DIR"; cat "$t/asound-target.conf"; echo; cat "$d/asound-music.conf"; } |
-  sed -e "s|@LEUCHTFEUER_DIR@|$DIR|g" -e "s|@OUT@|$OUT|g" -e "s|@CARD@|$CARD|g" > "$S/asound-music.conf"
+{ echo "# afterparty-dir: $DIR"; cat "$t/asound-target.conf"; echo; cat "$d/asound-music.conf"; } |
+  sed -e "s|@AFTERPARTY_DIR@|$DIR|g" -e "s|@OUT@|$OUT|g" -e "s|@CARD@|$CARD|g" > "$S/asound-music.conf"
 for f in "$d"/services/*.sh "$t"/services/*.sh; do
   [ -f "$f" ] || continue
   case $(basename "$f") in tidal-*) [ $TIDAL = 1 ] || continue ;; esac
@@ -37,6 +37,6 @@ done
 # shellcheck disable=SC1090
 . "$t/assemble.sh"
 git describe --tags --always --dirty 2>/dev/null > "$S/VERSION" || echo dev > "$S/VERSION"
-# entfallene Dateien älterer Versionen (volume-sync: jetzt in leuchtfeuerd; bis Oktober 2026 hieß alles "invoke")
+# entfallene Dateien älterer Versionen (volume-sync: jetzt in afterpartyd; bis Oktober 2026 hieß alles "invoke")
 printf '%s\n' services/volume-sync.sh services/invoked.sh bin/invoked lib/ladspa/invoke-viz-tap.so lib/ladspa/invoke-eq.so >> "$S/.remove"
 chmod 755 "$S"/*.sh "$S"/bin/* "$S"/services/*.sh

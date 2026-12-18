@@ -1,9 +1,9 @@
-# Konfiguration von Leuchtfeuer auf einem beliebigen Linux (sh-Syntax), angelegt von setup.sh als <Verzeichnis>/config.
+# Konfiguration von Afterparty auf einem beliebigen Linux (sh-Syntax), angelegt von setup.sh als <Verzeichnis>/config.
 # Fast alles lässt sich auch in der Weboberfläche ändern (Einstellungen).
 TARGET="generic"
 
 # Name, unter dem sich das Gerät in Spotify, UPnP, Cast, AirPlay, Sendspin und Bluetooth zeigt
-DEVICE_NAME="Leuchtfeuer"
+DEVICE_NAME="Afterparty"
 
 # Weboberfläche: Port (80 ist oft schon belegt) und Passwort (nur als Hash, setup.sh fragt danach)
 WEB_PORT="8080"
@@ -32,7 +32,7 @@ SENDSPIN_SERVER=""
 SNAPCAST_SERVER=""
 BLUETOOTH_PAIRING="button"
 
-# Firewall (Kette LEUCHTFEUER, braucht iptables): meist regelt das System das selbst
+# Firewall (Kette AFTERPARTY, braucht iptables): meist regelt das System das selbst
 FIREWALL="off"
 
 # Updates aus der Weboberfläche: öffentlicher Release-Schlüssel (docs/release-key.pub)

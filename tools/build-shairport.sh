@@ -54,7 +54,7 @@ drun -v "$out:/out" -e TAG="$tag" -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA in
   ./configure --host=$H --with-alsa --with-ssl=mbedtls --with-tinysvcmdns --with-metadata --with-apple-alac --without-ffmpeg \
      CPPFLAGS="-I/opt/alac/include -I$M/include" LDFLAGS="-L$M/lib" CXXFLAGS="-I/opt/alac/include -O2" \
      LIBS="-lmbedx509 -lmbedcrypto" \
-     --sysconfdir=/data/leuchtfeuer/shairport >/dev/null
+     --sysconfdir=/data/afterparty/shairport >/dev/null
   # popt, libconfig, mbedTLS und ALAC statisch einbinden (erst nach configure: dessen Pthread-Prüfung verträgt kein -Bstatic)
   L=/usr/lib/$H
   CXXLIB=$($H-g++ -print-file-name=libstdc++.a)

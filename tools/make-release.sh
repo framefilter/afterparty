@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Baut ein Release-Paket für Updates aus der Weboberfläche und install.sh --prebuilt:
-#   dist/leuchtfeuer-<Version>-<Paket>.tar.gz (+ .sha256, + .sig wenn ein Signierschlüssel da ist)
+#   dist/afterparty-<Version>-<Paket>.tar.gz (+ .sha256, + .sig wenn ein Signierschlüssel da ist)
 # Paket je Zielgerät: "invoke" (vorher ./build.sh --no-tidal; ohne Tidal, proprietär, nicht weiterzugeben) oder
 # "generic-<arch>" (vorher tools/build-generic.sh <arch>).
 #   tools/make-release.sh [--target invoke|generic] [--arch amd64|arm64|armv7] [--key <geheimer-schlüssel>]
-# Schlüssel auch über LEUCHTFEUER_SIGNING_KEY (Inhalt, Base64)
-# Schlüssel erzeugen: (cd src/relsign && go run . keygen ~/.config/leuchtfeuer/release.key); den ausgegebenen
+# Schlüssel auch über AFTERPARTY_SIGNING_KEY (Inhalt, Base64)
+# Schlüssel erzeugen: (cd src/relsign && go run . keygen ~/.config/afterparty/release.key); den ausgegebenen
 # öffentlichen Schlüssel in docs/release-key.pub eintragen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,11 +28,11 @@ else
   name=$TARGET
 fi
 mkdir -p dist
-pkg=dist/leuchtfeuer-$ver-$name.tar.gz
+pkg=dist/afterparty-$ver-$name.tar.gz
 tar -C "$stage/data" --owner=0 --group=0 --sort=name -czf "$pkg" .
 (cd dist && sha256sum "$(basename "$pkg")" > "$(basename "$pkg").sha256")
-if [ -z "$KEY" ] && [ -n "${LEUCHTFEUER_SIGNING_KEY:-}" ]; then
-  KEY=$stage/key; printf '%s\n' "$LEUCHTFEUER_SIGNING_KEY" > "$KEY"; chmod 600 "$KEY"
+if [ -z "$KEY" ] && [ -n "${AFTERPARTY_SIGNING_KEY:-}" ]; then
+  KEY=$stage/key; printf '%s\n' "$AFTERPARTY_SIGNING_KEY" > "$KEY"; chmod 600 "$KEY"
 fi
 if [ -n "$KEY" ]; then
   (cd src/relsign && go run . sign "$KEY" "$OLDPWD/$pkg")

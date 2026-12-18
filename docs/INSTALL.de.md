@@ -1,6 +1,6 @@
 # Installationsanleitung
 
-Leuchtfeuer läuft auf jedem kleinen Rechner mit Lautsprecher: einem Raspberry Pi mit Sound-HAT oder USB-DAC, einem Mini-PC
+Afterparty läuft auf jedem kleinen Rechner mit Lautsprecher: einem Raspberry Pi mit Sound-HAT oder USB-DAC, einem Mini-PC
 am HiFi-Verstärker, einem alten Laptop. Diese Anleitung richtet es auf **jedem Linux mit systemd und ALSA** ein (Zielgerät
 `generic`). [English](INSTALL.md)
 
@@ -15,7 +15,7 @@ Für den **Harman Kardon Invoke** gibt es eine eigene Anleitung, weil er vorher 
 - **Zum Bauen des Pakets:** `git`, Go ≥ 1.22 und ein C-Compiler für das Gerät (`cc` auf dem Gerät selbst oder ein
   Cross-Compiler: `aarch64-linux-gnu-gcc` für `arm64`, `arm-linux-gnueabihf-gcc` für `armv7`). Fertige Release-Pakete gibt
   es noch nicht.
-- **Empfänger** kommen aus deiner Distribution (siehe Schritt 3); Leuchtfeuer bringt seine Weboberfläche, den Cast-Empfänger
+- **Empfänger** kommen aus deiner Distribution (siehe Schritt 3); Afterparty bringt seine Weboberfläche, den Cast-Empfänger
   und den Bluetooth-Agenten selbst mit.
 
 ## 1. Paket bauen
@@ -23,9 +23,9 @@ Für den **Harman Kardon Invoke** gibt es eine eigene Anleitung, weil er vorher 
 Auf deinem Rechner oder direkt auf dem Gerät:
 
 ```sh
-git clone https://github.com/shrippen/leuchtfeuer.git && cd leuchtfeuer
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
 tools/build-generic.sh arm64                         # amd64, arm64 oder armv7; ohne Angabe: Architektur dieses Rechners
-tools/make-release.sh --target generic --arch arm64  # -> dist/leuchtfeuer-<Version>-generic-arm64.tar.gz
+tools/make-release.sh --target generic --arch arm64  # -> dist/afterparty-<Version>-generic-arm64.tar.gz
 ```
 
 ## 2. Installieren
@@ -33,17 +33,17 @@ tools/make-release.sh --target generic --arch arm64  # -> dist/leuchtfeuer-<Vers
 Das Paket aufs Gerät kopieren und daraus `setup.sh` starten:
 
 ```sh
-mkdir lf && tar -xzf leuchtfeuer-*-generic-arm64.tar.gz -C lf
+mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf
 sudo sh lf/setup.sh --name Küche --password 'dein Web-Passwort'
 ```
 
-`setup.sh` installiert nach `/opt/leuchtfeuer` (`--dir` ändert das), schreibt die Einstellungsdatei `config`
-(Weboberfläche auf Port 8080, `--port` ändert das; Zeitzone vom System) und aktiviert `leuchtfeuer.service`. Ohne
-`--password` erzeugt es ein Passwort und schreibt es nach `/opt/leuchtfeuer/log/leuchtfeuerd.log`.
+`setup.sh` installiert nach `/opt/afterparty` (`--dir` ändert das), schreibt die Einstellungsdatei `config`
+(Weboberfläche auf Port 8080, `--port` ändert das; Zeitzone vom System) und aktiviert `afterparty.service`. Ohne
+`--password` erzeugt es ein Passwort und schreibt es nach `/opt/afterparty/log/afterpartyd.log`.
 
 ## 3. Empfänger
 
-Leuchtfeuer startet jeden Empfänger, dessen Programm installiert ist; die anderen erscheinen als „nicht installiert“. Unter
+Afterparty startet jeden Empfänger, dessen Programm installiert ist; die anderen erscheinen als „nicht installiert“. Unter
 Debian und Raspberry Pi OS:
 
 ```sh
@@ -56,9 +56,9 @@ sudo apt install alsa-utils librespot shairport-sync gmediarender snapclient
 | AirPlay 1 | `shairport-sync` | |
 | UPnP / DLNA | `gmediarender` (gmrender-resurrect) | |
 | Snapcast | `snapclient` | anfangs aus; `SNAPCAST_SERVER` setzen |
-| Sendspin (Music Assistant) | `sendspin-player` aus [sendspin-go](https://github.com/Sendspin/sendspin-go/releases) | nach `/opt/leuchtfeuer/bin/` legen |
+| Sendspin (Music Assistant) | `sendspin-player` aus [sendspin-go](https://github.com/Sendspin/sendspin-go/releases) | nach `/opt/afterparty/bin/` legen |
 | Cast (für Music Assistant, Home Assistant, VLC) | `castrecv`, im Paket enthalten | |
-| Bluetooth A2DP | `bluetoothd` und bluez-alsa des Systems (`sudo apt install bluez bluez-alsa-utils`) | unter Einstellungen > Dienste einschalten; Leuchtfeuer ergänzt seinen Agenten |
+| Bluetooth A2DP | `bluetoothd` und bluez-alsa des Systems (`sudo apt install bluez bluez-alsa-utils`) | unter Einstellungen > Dienste einschalten; Afterparty ergänzt seinen Agenten |
 
 ### Tidal Connect (optionales Modul, nur ARM)
 
@@ -69,16 +69,16 @@ es nur auf Wunsch nach. Das Programm gibt es nur für 32-Bit-ARM, es läuft also
 Platinen (auch auf 64-Bit-Systemen per Multiarch), nicht auf x86.
 
 ```sh
-tools/build-tidal-bundle.sh generic && tools/make-tidal-module.sh      # -> dist/leuchtfeuer-tidal-<version>-armhf.tar.gz
+tools/build-tidal-bundle.sh generic && tools/make-tidal-module.sh      # -> dist/afterparty-tidal-<version>-armhf.tar.gz
 # auf dem Gerät:
-sudo sh /opt/leuchtfeuer/setup.sh --module leuchtfeuer-tidal-*-armhf.tar.gz
-sudo sh /opt/leuchtfeuer/setup.sh --remove-module tidal                # wieder entfernen
+sudo sh /opt/afterparty/setup.sh --module afterparty-tidal-*-armhf.tar.gz
+sudo sh /opt/afterparty/setup.sh --remove-module tidal                # wieder entfernen
 ```
 
 Das Modul (gepackt etwa 3,4 MB) bringt nur mit, was aktuellen Systemen fehlt; der Rest kommt vom System. Fehlt etwas,
 nennt `setup.sh` die `apt install`-Zeile (auf 64 Bit mit `:armhf`): `libstdc++6 libasound2 libportaudio2 libavahi-client3
 zlib1g libogg0`, dazu `alsa-utils` und `avahi-daemon`. Danach erscheint der Lautsprecher unter seinem Namen in der
-Tidal-App; Tidal spielt wie jede andere Quelle in die Tonkette von Leuchtfeuer.
+Tidal-App; Tidal spielt wie jede andere Quelle in die Tonkette von Afterparty.
 
 Das Programm ist von 2019 und erwartet alte Schnittstellen. Damit es so sicher wie möglich läuft, ersetzt das Modul, was
 geht: HTTPS läuft über eine aktuelle curl mit mbedTLS, sein eigenes TLS über OpenSSL 1.0.2u aus den
@@ -93,7 +93,7 @@ Gerät unter seinem Namen in Spotify, AirPlay, UPnP-Apps und Music Assistant.
 
 ## Einstellungen
 
-Fast alles lässt sich in der Weboberfläche einstellen. Die Datei `/opt/leuchtfeuer/config` enthält, was schon vor der
+Fast alles lässt sich in der Weboberfläche einstellen. Die Datei `/opt/afterparty/config` enthält, was schon vor der
 Weboberfläche gebraucht wird:
 
 | Einstellung | Bedeutung |
@@ -107,7 +107,7 @@ Weboberfläche gebraucht wird:
 | `FIREWALL` | `on` baut eine iptables-Kette für die eingeschalteten Dienste (anfangs aus) |
 | `UPDATE_PUBKEY` | Signaturschlüssel der Releases für Updates aus der Weboberfläche |
 
-Nach einer Änderung an der Datei: `sudo systemctl restart leuchtfeuer`.
+Nach einer Änderung an der Datei: `sudo systemctl restart afterparty`.
 
 Was die Weboberfläche alles kann, steht in der [README](README.de.md); die HTTP-API in [API.md](API.md) (englisch), die
 Home-Assistant-Integration in [HOMEASSISTANT.md](HOMEASSISTANT.md).
@@ -117,19 +117,19 @@ Home-Assistant-Integration in [HOMEASSISTANT.md](HOMEASSISTANT.md).
 - **Aktualisieren:** ein neueres Paket bauen und dessen `setup.sh` erneut ausführen; Einstellungen, Schlüssel und
   Kopplungen bleiben. Mit einem Signaturschlüssel (`UPDATE_PUBKEY`) installiert Einstellungen > Sichern & Update signierte
   Pakete und nimmt ein fehlerhaftes Update von selbst zurück.
-- **Entfernen:** `sudo sh /opt/leuchtfeuer/setup.sh --uninstall` (Einstellungen bleiben), `--purge` löscht auch die.
+- **Entfernen:** `sudo sh /opt/afterparty/setup.sh --uninstall` (Einstellungen bleiben), `--purge` löscht auch die.
 
 ## Fehlersuche
 
 | Anzeichen | Prüfen |
 |---|---|
-| Weboberfläche geht nicht auf | `systemctl status leuchtfeuer`; ist der Port (`WEB_PORT`) belegt oder von einer Firewall gesperrt? |
+| Weboberfläche geht nicht auf | `systemctl status afterparty`; ist der Port (`WEB_PORT`) belegt oder von einer Firewall gesperrt? |
 | Ein Empfänger ist „nicht installiert“ | sein Programm fehlt (Tabelle in Schritt 3); installieren, er startet binnen 30 s |
 | Kein Ton | `aplay -l` zeigt die Karte; steht `ALSA_CARD` darauf? Belegt ein Sound-Server die Karte: `ALSA_OUTPUT="pipewire"` |
-| Protokolle | `/opt/leuchtfeuer/log/` und `/opt/leuchtfeuer/hook.log`, oder Einstellungen > Dienste > Protokoll, oder `journalctl -u leuchtfeuer` |
+| Protokolle | `/opt/afterparty/log/` und `/opt/afterparty/hook.log`, oder Einstellungen > Dienste > Protokoll, oder `journalctl -u afterparty` |
 | In Apps nicht zu finden | mDNS zwischen WLAN und LAN (siehe [INVOKE.de.md](INVOKE.de.md#erkennung-zwischen-wlan--lan), gilt für jedes Gerät) |
 
 ## Ein Gerät mit eigener Hardware
 
 Tasten, ein Leuchtring oder Hersteller-Software sind **Erweiterungen** eines Zielgeräts. Wie man ein Gerät ergänzt
-(Treiber in leuchtfeuerd, Hook, Ton und Paket): [TARGETS.md](TARGETS.md) (englisch).
+(Treiber in afterpartyd, Hook, Ton und Paket): [TARGETS.md](TARGETS.md) (englisch).

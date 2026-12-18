@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"leuchtfeuer/lfbus"
+	"afterparty/lfbus"
 )
 
 type post struct {
@@ -47,7 +47,7 @@ func TestSetVolumeNoBus(t *testing.T) {
 	}
 }
 
-// Mit Bus gehen Lautstärke und Stumm als POST /volume an leuchtfeuerd.
+// Mit Bus gehen Lautstärke und Stumm als POST /volume an afterpartyd.
 func TestSetVolumeViaBus(t *testing.T) {
 	sent := useBus(t, true)
 

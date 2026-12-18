@@ -37,7 +37,7 @@ const (
 
 var (
 	name    = flag.String("name", "HK Invoke", "Anzeigename")
-	sink    = flag.String("device", "leuchtfeuer_music", "ALSA-Gerät")
+	sink    = flag.String("device", "afterparty_music", "ALSA-Gerät")
 	iface   = flag.String("iface", "wlan0", "Netzwerkschnittstelle für mDNS (leer = alle)")
 	port    = flag.Int("port", 8009, "Cast-Port (TLS)")
 	devID   string
@@ -91,7 +91,7 @@ func (s *server) broadcast(src, ns string, payload any) {
 	}
 }
 
-// getVolume liefert die Lautstärke 0..1 und Stumm, wie leuchtfeuerd sie über den lokalen Bus meldet.
+// getVolume liefert die Lautstärke 0..1 und Stumm, wie afterpartyd sie über den lokalen Bus meldet.
 // Ohne Bus ist der Wert unbekannt: volle Lautstärke, nicht stumm.
 func getVolume() (float64, bool) {
 	if v, m, ok := bus.get(); ok {
@@ -100,7 +100,7 @@ func getVolume() (float64, bool) {
 	return 1, false
 }
 
-// setVolume reicht die Lautstärke an leuchtfeuerd weiter. Ohne Bus stellt der Empfänger nichts selbst.
+// setVolume reicht die Lautstärke an afterpartyd weiter. Ohne Bus stellt der Empfänger nichts selbst.
 func setVolume(vol map[string]any) {
 	if !bus.connected() {
 		log.Printf("Lautstärke: %v", errNoBus)

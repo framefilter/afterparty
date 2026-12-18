@@ -60,7 +60,7 @@ func pairedSet() map[string]bool {
 	return set
 }
 
-// writeState schreibt den Zustand nach $LEUCHTFEUER_RUN/leuchtfeuer-bt-state.json (liest leuchtfeuerd für Weboberfläche und Home Assistant).
+// writeState schreibt den Zustand nach $AFTERPARTY_RUN/afterparty-bt-state.json (liest afterpartyd für Weboberfläche und Home Assistant).
 func (p *pairingWindow) writeState() {
 	p.mu.Lock()
 	open := p.always || p.open
@@ -70,13 +70,13 @@ func (p *pairingWindow) writeState() {
 	}
 	p.mu.Unlock()
 	b, _ := json.Marshal(map[string]any{"open": open, "until": until})
-	run := os.Getenv("LEUCHTFEUER_RUN")
+	run := os.Getenv("AFTERPARTY_RUN")
 	if run == "" {
 		run = "/run"
 	}
-	tmp := run + "/leuchtfeuer-bt-state.json.new"
+	tmp := run + "/afterparty-bt-state.json.new"
 	if os.WriteFile(tmp, b, 0o644) == nil {
-		os.Rename(tmp, run+"/leuchtfeuer-bt-state.json")
+		os.Rename(tmp, run+"/afterparty-bt-state.json")
 	}
 }
 
@@ -164,7 +164,7 @@ func (p *pairingWindow) check() {
 	}
 }
 
-// led spielt eine Ring-Animation ab (leuchtfeuerd übersetzt sie fürs Zielgerät; ohne Ring ohne Wirkung).
+// led spielt eine Ring-Animation ab (afterpartyd übersetzt sie fürs Zielgerät; ohne Ring ohne Wirkung).
 func led(name string) {
 	if !lf.Connected() {
 		return

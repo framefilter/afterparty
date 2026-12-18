@@ -78,7 +78,7 @@ func TestVolumeDeviceStillMaster(t *testing.T) {
 	}
 }
 
-// Lehnt leuchtfeuerd die Lautstärke ab, bleibt das Gerät maßgeblich: Der Abgleich bringt das Handy zurück.
+// Lehnt afterpartyd die Lautstärke ab, bleibt das Gerät maßgeblich: Der Abgleich bringt das Handy zurück.
 func TestVolumeDeviceRejects(t *testing.T) {
 	var pushed []int
 	s := newVolState(func(_ dbus.ObjectPath, p int) { pushed = append(pushed, p) },

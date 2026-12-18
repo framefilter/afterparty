@@ -5,7 +5,7 @@
 # ports:
 # requires: bluealsa-aplay
 # default: off
-# Spielt die Bluetooth-Audiodaten über ALSA "leuchtfeuer_bluetooth" (Quellen-Regler, Klang, "Leuchtfeuer Music") ab.
-D=${LEUCHTFEUER_DIR:-/opt/leuchtfeuer}; PATH=$D/bin:$PATH
+# Spielt die Bluetooth-Audiodaten über ALSA "afterparty_bluetooth" (Quellen-Regler, Klang, "Afterparty Music") ab.
+D=${AFTERPARTY_DIR:-/opt/afterparty}; PATH=$D/bin:$PATH
 export ALSA_CONFIG=$D/asound-music.conf
-exec bluealsa-aplay -D leuchtfeuer_bluetooth
+exec bluealsa-aplay -D afterparty_bluetooth

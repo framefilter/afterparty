@@ -1,11 +1,11 @@
 #!/bin/sh
-# Tests der Home-Assistant-Integration (custom_components/leuchtfeuer).
-# Legt bei Bedarf ein venv an (Standard: ~/.cache/leuchtfeuer-ha-venv, änderbar mit HA_VENV) und startet pytest.
+# Tests der Home-Assistant-Integration (custom_components/afterparty).
+# Legt bei Bedarf ein venv an (Standard: ~/.cache/afterparty-ha-venv, änderbar mit HA_VENV) und startet pytest.
 # Aufruf aus beliebigem Verzeichnis: tests/homeassistant/run.sh [pytest-Optionen]
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-VENV=${HA_VENV:-${XDG_CACHE_HOME:-$HOME/.cache}/leuchtfeuer-ha-venv}
+VENV=${HA_VENV:-${XDG_CACHE_HOME:-$HOME/.cache}/afterparty-ha-venv}
 
 if [ ! -x "$VENV/bin/python" ]; then
 	PY=""

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installiert Leuchtfeuer auf einem beliebigen Linux mit systemd und ALSA (Zielgerät "generic"), aus dem entpackten
-# Paket leuchtfeuer-<Version>-generic-<arch>.tar.gz:
-#   mkdir lf && tar -xzf leuchtfeuer-*-generic-*.tar.gz -C lf && sudo sh lf/setup.sh
-#   sudo sh lf/setup.sh --dir /opt/leuchtfeuer --password geheim --port 8080 --name Küche
+# Installiert Afterparty auf einem beliebigen Linux mit systemd und ALSA (Zielgerät "generic"), aus dem entpackten
+# Paket afterparty-<Version>-generic-<arch>.tar.gz:
+#   mkdir lf && tar -xzf afterparty-*-generic-*.tar.gz -C lf && sudo sh lf/setup.sh
+#   sudo sh lf/setup.sh --dir /opt/afterparty --password geheim --port 8080 --name Küche
 #   sudo sh @DIR@/setup.sh --uninstall          (Einstellungen bleiben; mit --purge auch die)
-#   sudo sh @DIR@/setup.sh --module leuchtfeuer-tidal-*.tar.gz     Modul nachrüsten (z. B. Tidal Connect)
+#   sudo sh @DIR@/setup.sh --module afterparty-tidal-*.tar.gz     Modul nachrüsten (z. B. Tidal Connect)
 #   sudo sh @DIR@/setup.sh --remove-module tidal                    Modul wieder entfernen
 # Ein zweiter Aufruf mit einem neueren Paket aktualisiert (Einstellungen, Schlüssel und Kopplungen bleiben).
 # Musikdienste anderer Projekte kommen aus den Paketen des Systems, z. B. Debian/Raspberry Pi OS:
@@ -29,8 +29,8 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || { echo "bitte als root (sudo)" >&2; exit 1; }
 command -v systemctl >/dev/null || { echo "systemd fehlt (systemctl)" >&2; exit 1; }
-UNIT=/etc/systemd/system/leuchtfeuer.service
-restart(){ systemctl is-active -q leuchtfeuer.service 2>/dev/null && systemctl restart leuchtfeuer.service || true; }
+UNIT=/etc/systemd/system/afterparty.service
+restart(){ systemctl is-active -q afterparty.service 2>/dev/null && systemctl restart afterparty.service || true; }
 
 # Module: eigene Dateien (MODULE: name, arch, check) nach $DIR; welche es waren, merkt modules/<name>.files fürs Entfernen
 module_remove(){
@@ -44,11 +44,11 @@ module_remove(){
   rm -f "$list" "$DIR/modules/$1.module"
 }
 if [ $MODE = module ]; then
-  [ -f "$DIR/hook.sh" ] || { echo "Leuchtfeuer ist nicht in $DIR installiert" >&2; exit 1; }
+  [ -f "$DIR/hook.sh" ] || { echo "Afterparty ist nicht in $DIR installiert" >&2; exit 1; }
   [ -f "$MOD" ] || { echo "Datei $MOD fehlt" >&2; exit 1; }
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   tar -xzf "$MOD" -C "$tmp"
-  [ -f "$tmp/MODULE" ] || { echo "$MOD ist kein Leuchtfeuer-Modul" >&2; exit 1; }
+  [ -f "$tmp/MODULE" ] || { echo "$MOD ist kein Afterparty-Modul" >&2; exit 1; }
   name=$(sed -n 's/^name=\([a-z0-9-]*\)$/\1/p' "$tmp/MODULE"); march=$(sed -n 's/^arch=//p' "$tmp/MODULE")
   [ -n "$name" ] || { echo "Modul ohne gültigen Namen" >&2; exit 1; }
   case $(uname -m)/$march in */any|armv7l/armhf|armv8l/armhf|aarch64/armhf|x86_64/amd64|aarch64/arm64) ;; *)
@@ -59,7 +59,7 @@ if [ $MODE = module ]; then
   cp "$tmp/MODULE" "$DIR/modules/$name.module"
   (cd "$tmp" && tar -cf - --exclude=./MODULE .) | (cd "$DIR" && tar -xf - --no-same-owner)
   chk=$(sed -n 's/^check=//p' "$tmp/MODULE")
-  [ -z "$chk" ] || (cd "$DIR" && LEUCHTFEUER_DIR=$DIR sh $chk) || echo "Modul $name installiert, aber noch nicht startbereit (siehe oben)" >&2
+  [ -z "$chk" ] || (cd "$DIR" && AFTERPARTY_DIR=$DIR sh $chk) || echo "Modul $name installiert, aber noch nicht startbereit (siehe oben)" >&2
   restart
   echo "Modul $name $(sed -n 's/^version=//p' "$tmp/MODULE") installiert ($(du -sh "$DIR" | cut -f1) insgesamt in $DIR)"
   exit 0
@@ -72,27 +72,27 @@ if [ $MODE = rmmodule ]; then
 fi
 
 if [ $MODE != install ]; then
-  systemctl disable --now leuchtfeuer.service 2>/dev/null || true
+  systemctl disable --now afterparty.service 2>/dev/null || true
   rm -f $UNIT; systemctl daemon-reload
-  if [ $MODE = purge ]; then rm -rf "$DIR"; echo "Leuchtfeuer entfernt (mit Einstellungen)"
+  if [ $MODE = purge ]; then rm -rf "$DIR"; echo "Afterparty entfernt (mit Einstellungen)"
   else
-    for f in hook.sh target.sh migrate.sh apply-update.sh setup.sh asound-music.conf leuchtfeuer.service config.example VERSION ARCH .remove; do rm -f "$DIR/$f"; done
+    for f in hook.sh target.sh migrate.sh apply-update.sh setup.sh asound-music.conf afterparty.service config.example VERSION ARCH .remove; do rm -f "$DIR/$f"; done
     for l in "$DIR"/modules/*.files; do [ -f "$l" ] && module_remove "$(basename "$l" .files)"; done
     rm -rf "${DIR:?}/bin" "${DIR:?}/lib" "${DIR:?}/services" "${DIR:?}/modules"
-    echo "Leuchtfeuer entfernt; Einstellungen liegen noch in $DIR (--purge löscht sie)"
+    echo "Afterparty entfernt; Einstellungen liegen noch in $DIR (--purge löscht sie)"
   fi
   exit 0
 fi
 
-[ -f "$src/hook.sh" ] && [ -f "$src/target.sh" ] || { echo "$src ist kein entpacktes Leuchtfeuer-Paket" >&2; exit 1; }
+[ -f "$src/hook.sh" ] && [ -f "$src/target.sh" ] || { echo "$src ist kein entpacktes Afterparty-Paket" >&2; exit 1; }
 arch=$(cat "$src/ARCH" 2>/dev/null || echo ?)
 case $(uname -m)/$arch in x86_64/amd64|aarch64/arm64|armv7l/armv7|armv8l/armv7|aarch64/armv7) ;; *)
   echo "Paket für $arch, dieser Rechner ist $(uname -m)" >&2; exit 1 ;; esac
 command -v aplay >/dev/null || echo "Hinweis: aplay fehlt (Paket alsa-utils) - Spotify und Snapcast brauchen es"
 
 first=0; [ -f "$DIR/config" ] || first=1
-running=0; systemctl is-active -q leuchtfeuer.service 2>/dev/null && running=1
-[ $running = 1 ] && systemctl stop leuchtfeuer.service
+running=0; systemctl is-active -q afterparty.service 2>/dev/null && running=1
+[ $running = 1 ] && systemctl stop afterparty.service
 mkdir -p "$DIR"
 if [ "$src" != "$(cd "$DIR" && pwd)" ]; then
   # Programme und Skripte ersetzen, Einstellungen bleiben
@@ -100,7 +100,7 @@ if [ "$src" != "$(cd "$DIR" && pwd)" ]; then
   if [ -f "$src/.remove" ]; then sed 's|^/*||' "$src/.remove" | while read -r f; do [ -n "$f" ] && rm -f "$DIR/$f"; done; fi
 fi
 if [ $first = 1 ]; then
-  sed -e "s|^DEVICE_NAME=.*|DEVICE_NAME=\"${NAME:-Leuchtfeuer}\"|" -e "s|^WEB_PORT=.*|WEB_PORT=\"${PORT:-8080}\"|" \
+  sed -e "s|^DEVICE_NAME=.*|DEVICE_NAME=\"${NAME:-Afterparty}\"|" -e "s|^WEB_PORT=.*|WEB_PORT=\"${PORT:-8080}\"|" \
     "$DIR/config.example" > "$DIR/config"
   tz=$(timedatectl show -p Timezone --value 2>/dev/null || true)
   [ -n "$tz" ] && sed -i "s|^TIMEZONE=.*|TIMEZONE=\"$tz\"|" "$DIR/config"
@@ -110,13 +110,13 @@ else
   [ -n "$PORT" ] && sed -i "s|^WEB_PORT=.*|WEB_PORT=\"$PORT\"|" "$DIR/config"
 fi
 if [ -n "$PW" ]; then
-  printf '%s\n' "$PW" | LEUCHTFEUER_DIR="$DIR" "$DIR/bin/leuchtfeuerd" -set-password -config "$DIR/config"
+  printf '%s\n' "$PW" | AFTERPARTY_DIR="$DIR" "$DIR/bin/afterpartyd" -set-password -config "$DIR/config"
 elif [ $first = 1 ]; then
-  echo "Kein Passwort angegeben: leuchtfeuerd erzeugt eines und schreibt es ins Protokoll ($DIR/log/leuchtfeuerd.log)."
+  echo "Kein Passwort angegeben: afterpartyd erzeugt eines und schreibt es ins Protokoll ($DIR/log/afterpartyd.log)."
 fi
-sed "s|^Environment=LEUCHTFEUER_DIR=.*|Environment=LEUCHTFEUER_DIR=$DIR|; s|^ExecStart=.*|ExecStart=/bin/sh $DIR/hook.sh|" \
-  "$DIR/leuchtfeuer.service" > $UNIT
+sed "s|^Environment=AFTERPARTY_DIR=.*|Environment=AFTERPARTY_DIR=$DIR|; s|^ExecStart=.*|ExecStart=/bin/sh $DIR/hook.sh|" \
+  "$DIR/afterparty.service" > $UNIT
 systemctl daemon-reload
-systemctl enable --now leuchtfeuer.service
+systemctl enable --now afterparty.service
 port=$(sed -n 's/^WEB_PORT="\{0,1\}\([0-9]*\).*/\1/p' "$DIR/config" | head -n 1)
-echo "Leuchtfeuer $(cat "$DIR/VERSION" 2>/dev/null) läuft: http://$(hostname):${port:-80}/"
+echo "Afterparty $(cat "$DIR/VERSION" 2>/dev/null) läuft: http://$(hostname):${port:-80}/"

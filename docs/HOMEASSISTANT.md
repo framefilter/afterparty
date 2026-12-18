@@ -1,25 +1,25 @@
 # Home Assistant
 
-Leuchtfeuer bringt eine eigene Integration für Home Assistant mit (`custom_components/leuchtfeuer`, ab Home Assistant
+Afterparty bringt eine eigene Integration für Home Assistant mit (`custom_components/afterparty`, ab Home Assistant
 2024.11). Sie spricht direkt mit der Web-API des Lautsprechers ([API.md](API.md)) und bekommt Änderungen sofort über den
 Ereignisstrom `/api/events` (kein Polling).
 
 ## Installieren
 
 **HACS:** HACS > Integrationen > Menü > *Benutzerdefinierte Repositories* >
-`https://github.com/shrippen/leuchtfeuer`, Typ *Integration*. Danach „Leuchtfeuer“ installieren und Home Assistant neu
-starten. Die Integration liegt im Repository unter `custom_components/leuchtfeuer`.
+`https://github.com/framefilter/afterparty`, Typ *Integration*. Danach „Afterparty“ installieren und Home Assistant neu
+starten. Die Integration liegt im Repository unter `custom_components/afterparty`.
 
-**Von Hand:** den Ordner `custom_components/leuchtfeuer` nach `<config>/custom_components/leuchtfeuer` kopieren und Home
+**Von Hand:** den Ordner `custom_components/afterparty` nach `<config>/custom_components/afterparty` kopieren und Home
 Assistant neu starten.
 
 ## Einrichten
 
 1. Am Lautsprecher unter **System > Zugang** einen API-Schlüssel mit Bereich **full** erstellen (`lf_...`). Er wird nur
    einmal angezeigt. Ein Schlüssel mit Bereich `read` wird abgelehnt, weil die Integration auch steuert.
-2. Home Assistant findet den Lautsprecher per Zeroconf (`_leuchtfeuer._tcp`) und zeigt ihn unter *Einstellungen > Geräte &
+2. Home Assistant findet den Lautsprecher per Zeroconf (`_afterparty._tcp`) und zeigt ihn unter *Einstellungen > Geräte &
    Dienste* als gefunden an. Nur noch den Schlüssel eingeben.
-3. Ohne Erkennung: *Integration hinzufügen > Leuchtfeuer*, Adresse (z. B. `kueche.lan` oder `http://192.168.1.23`) und
+3. Ohne Erkennung: *Integration hinzufügen > Afterparty*, Adresse (z. B. `kueche.lan` oder `http://192.168.1.23`) und
    Schlüssel eingeben. HTTPS mit dem selbstsignierten Zertifikat des Lautsprechers geht (`https://...`, ohne
    Zertifikatsprüfung).
 
@@ -38,16 +38,16 @@ Integration verbindet sich selbst wieder (2 bis 60 s Abstand).
 
 ## Aktionen (Dienste)
 
-Alle mit einem Leuchtfeuer-`media_player` als Ziel:
+Alle mit einem Afterparty-`media_player` als Ziel:
 
-- `leuchtfeuer.announce`: Durchsage über der Musik, `url` (auch `media-source://...`) oder `tone` (`chime`, `bell`,
+- `afterparty.announce`: Durchsage über der Musik, `url` (auch `media-source://...`) oder `tone` (`chime`, `bell`,
   `beep`), optional `volume` (%).
-- `leuchtfeuer.action`: eine Aktion wie bei der Tastenbelegung, z. B. `radio_next`, `sleep_toggle`, `alarm_snooze`
+- `afterparty.action`: eine Aktion wie bei der Tastenbelegung, z. B. `radio_next`, `sleep_toggle`, `alarm_snooze`
   (Liste in [API.md](API.md#playback-and-control)).
-- `leuchtfeuer.briefing`: startet das Briefing.
+- `afterparty.briefing`: startet das Briefing.
 
 ```yaml
-action: leuchtfeuer.announce
+action: afterparty.announce
 target:
   entity_id: media_player.kuche
 data:

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Tidal Connect (Modul, armhf): startet tidal_connect_application mit den Bibliotheken des Moduls (tidal/lib) und des
 # Systems (32-Bit-ARM; auf arm64 per Multiarch). Ton: eine Pipe in die Tonkette des Systems (aplay ->
-# "leuchtfeuer_tidal"), weil ein 32-Bit-Prozess die Plugins einer 64-Bit-Tonkette nicht laden kann.
+# "afterparty_tidal"), weil ein 32-Bit-Prozess die Plugins einer 64-Bit-Tonkette nicht laden kann.
 #   tidal-connect <Name>      starten (vom Dienst services/tidal-connect.sh)
 #   tidal-connect --check     prüfen, ob alles da ist, sonst sagen, was fehlt
-D=${LEUCHTFEUER_DIR:-/opt/leuchtfeuer}; T=$D/tidal; R=${LEUCHTFEUER_RUN:-/run/leuchtfeuer}
+D=${AFTERPARTY_DIR:-/opt/afterparty}; T=$D/tidal; R=${AFTERPARTY_RUN:-/run/afterparty}
 LD=/lib/ld-linux-armhf.so.3
 PKGS="libc6 libstdc++6 libasound2 libportaudio2 libavahi-client3 zlib1g libogg0"
 need(){
@@ -31,7 +31,7 @@ check(){
 }
 if [ "${1:-}" = --check ]; then check; echo "Tidal Connect: bereit"; exit 0; fi
 check
-NAME=${1:-Leuchtfeuer}
+NAME=${1:-Afterparty}
 IF=${WIFI_IFACE:-$(ip route 2>/dev/null | awk '/^default/{print $5; exit}')}
 ACP=${ALSA_CONFIG_PATH:-/usr/share/alsa/alsa.conf:$D/asound-music.conf}
 mkdir -p "$R"
@@ -39,7 +39,7 @@ cat > "$R/tidal-alsa.conf" <<CONF
 # von tidal-connect erzeugt: Tidal spielt in eine Pipe, aplay des Systems gibt sie an die Tonkette weiter
 pcm.!default { type plug slave { pcm "lf_tidal_pipe" format S16_LE rate 44100 channels 2 } }
 pcm.lf_tidal_pipe { type file slave.pcm "null" format "raw"
-  file "|exec env -u LD_LIBRARY_PATH ALSA_CONFIG_PATH=$ACP $(command -v aplay) -q -D leuchtfeuer_tidal -t raw -f S16_LE -r 44100 -c 2" }
+  file "|exec env -u LD_LIBRARY_PATH ALSA_CONFIG_PATH=$ACP $(command -v aplay) -q -D afterparty_tidal -t raw -f S16_LE -r 44100 -c 2" }
 CONF
 export LD_LIBRARY_PATH=$T/lib ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:$R/tidal-alsa.conf PA_ALSA_PLUGHW=1
 unset ALSA_CONFIG

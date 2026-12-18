@@ -9,6 +9,6 @@
 # (tidal-1-dbus): ohne Tidal lief dann auch Bluetooth nicht.
 mkdir -p /run/dbus
 # Systembus eines älteren Stands (tidal-1-dbus, nach dem Update ohne Dienstskript) ablösen
-for p in $(ps -o pid,args | grep '[d]bus-daemon --config-file=/data/leuchtfeuer/' | awk '{print $1}'); do kill "$p"; done
+for p in $(ps -o pid,args | grep '[d]bus-daemon --config-file=/data/afterparty/' | awk '{print $1}'); do kill "$p"; done
 rm -f /run/dbus/pid /run/dbus/system_bus_socket
-exec /usr/bin/dbus-daemon --config-file=/data/leuchtfeuer/dbus-system.conf --nofork --nopidfile
+exec /usr/bin/dbus-daemon --config-file=/data/afterparty/dbus-system.conf --nofork --nopidfile

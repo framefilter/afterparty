@@ -13,10 +13,10 @@ printf '#!/bin/sh\n[ "$1" = -u ] && echo 0 || command id "$@"\n' > "$T/bin/id"
 printf '#!/bin/sh\necho "$@" >> %s/systemctl.log\n[ "$1" = is-active ] && exit 1\nexit 0\n' "$T" > "$T/bin/systemctl"
 chmod 755 "$T/bin/id" "$T/bin/systemctl"
 export PATH="$T/bin:$PATH"
-: > "$T/d/hook.sh"; echo eigen > "$T/d/bin/leuchtfeuerd"; echo 'DEVICE_NAME="X"' > "$T/d/config"
+: > "$T/d/hook.sh"; echo eigen > "$T/d/bin/afterpartyd"; echo 'DEVICE_NAME="X"' > "$T/d/config"
 # ein Modul wie das von Tidal, aber für jede Architektur
 printf 'name=probe\nversion=1\narch=any\ncheck=bin/probe --check\n' > "$T/m/MODULE"
-printf '#!/bin/sh\necho "probe-check $LEUCHTFEUER_DIR"\n' > "$T/m/bin/probe"; chmod 755 "$T/m/bin/probe"
+printf '#!/bin/sh\necho "probe-check $AFTERPARTY_DIR"\n' > "$T/m/bin/probe"; chmod 755 "$T/m/bin/probe"
 echo dienst > "$T/m/services/probe.sh"; echo lib > "$T/m/tidal/lib/libx.so"
 tar -C "$T/m" -czf "$T/probe.tar.gz" .
 S=$ROOT/targets/generic/setup.sh
@@ -28,7 +28,7 @@ out=$(sh "$S" --dir "$T/d" --module "$T/probe.tar.gz" 2>&1)
 check "erneut installieren geht" '[ -x "$T/d/bin/probe" ] && [ "$(wc -l < "$T/d/modules/probe.files")" = 3 ]'
 sh "$S" --dir "$T/d" --remove-module probe >/dev/null 2>&1
 check "Entfernen löscht die Moduldateien und leere Modulordner" '[ ! -e "$T/d/bin/probe" ] && [ ! -e "$T/d/tidal" ] && [ ! -e "$T/d/modules/probe.files" ]'
-check "andere Dateien und Ordner bleiben" '[ -f "$T/d/bin/leuchtfeuerd" ] && [ -d "$T/d/log" ] && [ -d "$T/d/services" ] && [ -f "$T/d/config" ]'
+check "andere Dateien und Ordner bleiben" '[ -f "$T/d/bin/afterpartyd" ] && [ -d "$T/d/log" ] && [ -d "$T/d/services" ] && [ -f "$T/d/config" ]'
 check "Entfernen eines fehlenden Moduls scheitert" '! sh "$S" --dir "$T/d" --remove-module probe >/dev/null 2>&1'
 printf 'name=../böse\narch=any\n' > "$T/m/MODULE"; tar -C "$T/m" -czf "$T/bad.tar.gz" .
 check "ungültiger Modulname abgelehnt" '! sh "$S" --dir "$T/d" --module "$T/bad.tar.gz" >/dev/null 2>&1'

@@ -1,14 +1,14 @@
-# Leuchtfeuer on the Harman Kardon Invoke
+# Afterparty on the Harman Kardon Invoke
 
-The **Harman Kardon Invoke** (the Cortana speaker Harman abandoned) is one target of Leuchtfeuer, and the one it was
+The **Harman Kardon Invoke** (the Cortana speaker Harman abandoned) is one target of Afterparty, and the one it was
 first built for. This guide covers everything that only concerns the Invoke: the hardware access, the installer and what
-is different on this speaker. Leuchtfeuer itself (receivers, web interface, alarms, Home Assistant) is described in the
+is different on this speaker. Afterparty itself (receivers, web interface, alarms, Home Assistant) is described in the
 [README](../README.md); other devices are installed with the [general guide](INSTALL.md). [Deutsch](INVOKE.de.md)
 
-## What Leuchtfeuer does on the Invoke
+## What Afterparty does on the Invoke
 
 After the install the speaker shows up as **"HK Invoke"** (change it in the web interface) and plays everything through its
-own DSP and amplifier. On top of what every Leuchtfeuer device has, the Invoke target uses the hardware of the speaker:
+own DSP and amplifier. On top of what every Afterparty device has, the Invoke target uses the hardware of the speaker:
 
 - the **volume knob** controls all sources and stays in sync with the phone volume over Bluetooth in both directions;
 - the **Bluetooth button** opens a 2-minute pairing window (the light ring reacts); otherwise the speaker is invisible,
@@ -17,7 +17,7 @@ own DSP and amplifier. On top of what every Leuchtfeuer device has, the Invoke t
 - the **light ring** works as a music visualizer, a lamp, a sunrise light for alarms and a timer display, and as a light in
   Home Assistant;
 - the speaker's own **start, error and pairing sounds** can be replaced in the web interface;
-- its **microphones** feed the optional voice satellite for Home Assistant (`leuchtfeuer_mic`).
+- its **microphones** feed the optional voice satellite for Home Assistant (`afterparty_mic`).
 
 It also closes the speaker: SSH with key only (own dropbear), the open root shell on port 5555 (adb) is closed, a firewall
 only lets the needed ports in, and the Harman cloud services (Cortana, OTA updates, crash upload, the dead Harman Spotify)
@@ -30,7 +30,7 @@ partition survives reboots, so nothing in the read-only system image is changed 
    It is flashed over the service USB port with the vendor tool, **without erasing the device-specific `factory_setting`
    partition** (parts 1-3 below).
 2. `dnsmasq` (which runs as root at boot) is used as an **autostart hook** by a few lines in `/data/dnsmasq.conf`; it starts
-   `/data/leuchtfeuer/hook.sh`, the supervisor that sets up SSH and the firewall, trims the Harman service list and keeps
+   `/data/afterparty/hook.sh`, the supervisor that sets up SSH and the firewall, trims the Harman service list and keeps
    the services running.
 3. All programs are cross-built for the device (glibc 2.23 / musl, ARMv7) with Docker and Go (`build.sh`).
 
@@ -50,7 +50,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md); research notes (German): [RESEARCH-
 
 ### The device's old system software (important)
 
-Leuchtfeuer ships its own software up to date, but **the Invoke's operating system cannot be renewed**.
+Afterparty ships its own software up to date, but **the Invoke's operating system cannot be renewed**.
 Harman's 2018 image stays, and it contains programs that have had no security fixes for years yet sit on
 your Wi-Fi:
 
@@ -65,7 +65,7 @@ your Wi-Fi:
 | GStreamer | 1.8.3 | EOL |
 | BusyBox / dhcpcd | 1.24.1 / 5.5.6 | EOL |
 
-Leuchtfeuer uses these parts as little as it can and brings current libraries for everything of its own
+Afterparty uses these parts as little as it can and brings current libraries for everything of its own
 (its own curl with mbedTLS, its own mbedTLS for AirPlay, its own OpenSSL 3.5 for Snapcast, a current CA
 bundle). What remains is contained by the setup: the firewall ends in `DROP` and lets in only the ports
 that are needed, adbd is off, IPv6 is off, SSH takes keys only, and the vendor's update servers are
@@ -77,7 +77,7 @@ like the Raspberry Pi: there these parts come from the distribution and are upda
 
 ## Installation
 
-Complete path from a factory Invoke to a running Leuchtfeuer. The hardware parts (1-3) were done once on one device; the
+Complete path from a factory Invoke to a running Afterparty. The hardware parts (1-3) were done once on one device; the
 software part (4) is automated by `build.sh` and `install.sh`.
 
 > **Test status.** The update path of `install.sh` (SSH, checksum-based transfer, reboot, `verify-install.sh`) was run
@@ -96,7 +96,7 @@ Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `pyt
 (GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below).
 
 ```sh
-git clone <this repo> leuchtfeuer && cd leuchtfeuer
+git clone <this repo> afterparty && cd afterparty
 ./scripts/fetch.sh                      # downloads the vendor flashing tool, the rooted image "StockRoot" and the OTA
                                         # from github.com/coggy9/HKHacking releases into firmware/ (not in git)
 sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
@@ -189,7 +189,7 @@ The installer is **interactive**: it explains each step and asks for what it nee
 10. copies all files over SSH (only changed ones), closes adb, offers a reboot, and finally runs
     `scripts/verify-install.sh`.
 
-Messages are in English or German depending on `$LANG` (force with `LEUCHTFEUER_LANG=en|de`). Options skip questions:
+Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_LANG=en|de`). Options skip questions:
 `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Non-interactive** (scripts):
 `./install.sh --non-interactive --ip <ip> --key <pub> [--config FILE] [--no-tidal]`. Running it again later updates the
 speaker; only changed files are transferred, and your settings on the speaker are kept unless you choose new ones.
@@ -213,11 +213,11 @@ After the reboot the services come up within about 90 s.
 | AirPlay | "HK Invoke" appears in the AirPlay menu of iPhone, iPad and Mac (AirPlay 1, audio only) |
 | Web interface | `http://<speaker-ip>/` (port 80): login page, password set by `install.sh` (or a random one shown once at the end of a first install). The speaker stores only a salted PBKDF2 hash. Change it in Settings, or later with `scripts/set-web-password.sh` |
 | Tidal | "HK Invoke" appears in the Tidal app's Tidal Connect list |
-| Snapcast | off by default. Settings > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/leuchtfeuer/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
+| Snapcast | off by default. Settings > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
 
 The volume knob sets all sources; the volume slider in Spotify, AirPlay, Cast and Bluetooth moves the same volume (UPnP
-keeps its own software volume on top). Logs are in `/data/leuchtfeuer/log/` on the speaker
-(`ssh root@<ip> 'tail -f /data/leuchtfeuer/log/*.log'`).
+keeps its own software volume on top). Logs are in `/data/afterparty/log/` on the speaker
+(`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Web interface, alarms, Home Assistant
 
@@ -256,7 +256,7 @@ keeps its own software volume on top). Logs are in `/data/leuchtfeuer/log/` on t
   restoring it brings everything back, e.g. after a factory reset, except the access data for Let's Encrypt (stored
   encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings without
   secrets, logs) is meant for bug reports.
-- **HTTPS:** System > HTTPS (or `WEB_TLS` in `/data/leuchtfeuer/config`) switches the web interface to HTTPS; HTTP then
+- **HTTPS:** System > HTTPS (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
   redirects. *Own certificate* (`WEB_TLS="on"`) works at once, the browser warns once. *Let's Encrypt* (`WEB_TLS="acme"`)
   fetches a trusted certificate for a name in your own domain over the DNS challenge (Cloudflare, Hetzner Console, deSEC,
   netcup, Gandi, Porkbun, Namecheap or ACME-DNS): the speaker does not have to be reachable from the internet, but the name must point to it in your own network
@@ -279,14 +279,14 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 ## 6. Maintenance
 
 - **Update:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (or `./install.sh --prebuilt`). Before new files
-  are put in place the old ones are saved to `/data/leuchtfeuer/.prev`; if a service then keeps failing within 10 minutes, the
+  are put in place the old ones are saved to `/data/afterparty/.prev`; if a service then keeps failing within 10 minutes, the
   speaker goes back to the previous version by itself (Settings > Update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
   free (the normal case on the Invoke, where it takes about 40 MB); the button has nothing to restore then.
 - **Update from the web interface:** Settings > Update checks the release page and installs a newer release. It needs the
-  release signing key in `/data/leuchtfeuer/config` (`UPDATE_PUBKEY`, set by `install.sh` from `docs/release-key.pub`): only
+  release signing key in `/data/afterparty/config` (`UPDATE_PUBKEY`, set by `install.sh` from `docs/release-key.pub`): only
   packages signed with that key are accepted. Without internet on the speaker, upload the package and its `.sig` there.
-- **Releases (maintainer):** create a key once with `(cd src/relsign && go run . keygen ~/.config/leuchtfeuer/release.key)`,
-  put the printed public key into `docs/release-key.pub`, store the private key as secret `LEUCHTFEUER_SIGNING_KEY` in the
+- **Releases (maintainer):** create a key once with `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`,
+  put the printed public key into `docs/release-key.pub`, store the private key as secret `AFTERPARTY_SIGNING_KEY` in the
   GitHub repository for `.github/workflows/release.yml`. A tag `v*` then builds, signs and publishes the
   package; locally: `./build.sh --no-tidal && tools/make-release.sh --key <file>`.
 - **Tests without a speaker:** `tests/run.sh` (also run by the CI).
@@ -300,15 +300,15 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   - every capture device is recorded with its level, to find the microphone for the voice assistant
   - with a key: API, security headers and origin check
   - with `--listen`: chime, radio, ducking, cross-fade and briefing, asked one by one
-- **Hardware watchdog:** `WATCHDOG="on"` in `/data/leuchtfeuer/config` (only if `smoke.sh` found `/dev/watchdog` and nothing else
-  holds it). `leuchtfeuerd -watchdog` sets a 60 s timeout and feeds it only while the hook is alive. After 3 boots without
-  30 minutes of stable uptime it stays off; to re-arm, delete `/data/leuchtfeuer/watchdog-unstable`. The emergency brake
+- **Hardware watchdog:** `WATCHDOG="on"` in `/data/afterparty/config` (only if `smoke.sh` found `/dev/watchdog` and nothing else
+  holds it). `afterpartyd -watchdog` sets a 60 s timeout and feeds it only while the hook is alive. After 3 boots without
+  30 minutes of stable uptime it stays off; to re-arm, delete `/data/afterparty/watchdog-unstable`. The emergency brake
   closes it cleanly.
 - **Do not kill `mcu-interface`** (vendor ring/amplifier controller): the vendor supervisor then restarts its stack in recovery
   mode, `audio-ui` drops off the router and the amplifier stays muted. A reboot of the speaker fixes it.
-- **Emergency brake:** `ssh root@<ip> 'touch /data/leuchtfeuer/disable-hook'`, reboot → original behaviour.
+- **Emergency brake:** `ssh root@<ip> 'touch /data/afterparty/disable-hook'`, reboot → original behaviour.
 - **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores
-  `dnsmasq.conf`, reboots; `--purge` also deletes `/data/leuchtfeuer`).
+  `dnsmasq.conf`, reboots; `--purge` also deletes `/data/afterparty`).
 - **Factory state:** the vendor firmware can be flashed again with the vendor tool (`l2nand -m 83` with the vendor
   image); restore `factory_setting` from your backup if it was damaged.
 
@@ -319,11 +319,11 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 | `adb shell id` is not root | Not StockRoot (firmware 12.x has adbd off and port 22 closed) – part 2 |
 | `install.sh` slow or timing out | Wi-Fi link (ping loss); move the speaker, re-run – unchanged files are skipped |
 | SSH refuses | `--key` must be the public key matching your private key / agent; too many agent keys can exhaust dropbear's 10 tries → `-o IdentitiesOnly=yes` |
-| Service missing | `ssh root@<ip> 'ps; tail /data/leuchtfeuer/log/<service>.log'`; the hook restarts dead services every 30 s |
-| Bluetooth not visible | `scripts/verify-install.sh`; `/data/leuchtfeuer/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
+| Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
+| Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
 | Music Assistant says "legacy mode" for Sendspin | Expected: sendspin-go 1.8.x speaks the unencrypted dialect; accepted while "Allow legacy clients" is on |
-| No sound, "audio-ui not reachable" | `scripts/verify-install.sh` (plugins, `audio-ui`, source controls); a reboot of the speaker usually fixes it. If `/data/leuchtfeuer/lib/ladspa/leuchtfeuer-viz-tap.so` or `leuchtfeuer-eq.so` is missing, run `install.sh` again (the audio chain needs both) |
+| No sound, "audio-ui not reachable" | `scripts/verify-install.sh` (plugins, `audio-ui`, source controls); a reboot of the speaker usually fixes it. If `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` or `afterparty-eq.so` is missing, run `install.sh` again (the audio chain needs both) |
 | One source is silent | Settings > Sources: is it marked *paused (other source)*? It comes back 5 s after the other source stops, or switch to *All play together*. `amixer -c 0 sget "Quelle spotify"` should be 255 |
 | A service keeps failing | Overview shows it; Settings > Services > Log. After an update the speaker rolls back by itself; otherwise switch the service off |
-| Alarm at the wrong time | Overview warns if the clock is off; check `NTP_SERVER` and that the speaker reaches it (`/data/leuchtfeuer/hook.log`) |
+| Alarm at the wrong time | Overview warns if the clock is off; check `NTP_SERVER` and that the speaker reaches it (`/data/afterparty/hook.log`) |
 | Tidal login fails | iFi certificate may have been revoked; not fixable here |

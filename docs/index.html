@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Leuchtfeuer — a smart speaker from any small computer with a speaker</title>
-<meta name="description" content="Leuchtfeuer turns a Raspberry Pi, a mini PC or an abandoned smart speaker like the Harman Kardon Invoke into a network and smart speaker: Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth, with a web interface, alarms and Home Assistant.">
-<meta property="og:title" content="Leuchtfeuer — a smart speaker from any small computer with a speaker">
+<title>Afterparty — a smart speaker from any small computer with a speaker</title>
+<meta name="description" content="Afterparty turns a Raspberry Pi, a mini PC or an abandoned smart speaker like the Harman Kardon Invoke into a network and smart speaker: Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth, with a web interface, alarms and Home Assistant.">
+<meta property="og:title" content="Afterparty — a smart speaker from any small computer with a speaker">
 <meta property="og:description" content="Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth on a Raspberry Pi, a mini PC or the Harman Kardon Invoke, with a web interface, alarms and Home Assistant.">
-<meta property="og:image" content="https://shrippen.github.io/leuchtfeuer/social-preview.png">
+<meta property="og:image" content="social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -23,13 +23,13 @@
 <body>
 
 <nav class="nav"><div class="nav-inner">
-  <a class="nav-brand" href="#"><img src="icon.svg" alt="">Leuchtfeuer</a>
+  <a class="nav-brand" href="#"><img src="icon.svg" alt="">Afterparty</a>
   <div class="nav-links">
     <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
     <a href="#devices"><span lang="en">Devices</span><span lang="de">Geräte</span></a>
-    <a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INSTALL.md"><span lang="en">Install</span><span lang="de">Installation</span></a>
+    <a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Install</span><span lang="de">Installation</span></a>
     <a href="#changes"><span lang="en">Changes</span><span lang="de">Änderungen</span></a>
-    <a class="nav-hl" href="https://github.com/shrippen/leuchtfeuer">GitHub</a>
+    <a class="nav-hl" href="https://github.com/framefilter/afterparty">GitHub</a>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="en" aria-pressed="true">EN</button>
       <button type="button" data-lang="de" aria-pressed="false">DE</button>
@@ -41,8 +41,8 @@
   <img class="hero-wm" src="icon-mono.svg" alt="" aria-hidden="true">
   <div class="hero-main">
     <h1 style="font-size:clamp(2.6rem,8.4vw,6.6rem)">Leucht<br class="split">feuer</h1>
-    <p class="tagline" lang="en">Leuchtfeuer turns any small computer with a speaker into a smart speaker: a Raspberry Pi, a mini PC on your amplifier, or a speaker its vendor gave up, like the Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast and Bluetooth, with a web interface, alarms, a morning briefing and Home Assistant. No cloud.</p>
-    <p class="tagline" lang="de">Leuchtfeuer macht aus jedem kleinen Rechner mit Lautsprecher einen Smartspeaker: einem Raspberry Pi, einem Mini-PC am Verstärker oder einem Lautsprecher, den sein Hersteller aufgegeben hat, wie dem Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast und Bluetooth, mit Weboberfläche, Weckern, Morgen-Briefing und Home Assistant. Keine Cloud.</p>
+    <p class="tagline" lang="en">Afterparty turns any small computer with a speaker into a smart speaker: a Raspberry Pi, a mini PC on your amplifier, or a speaker its vendor gave up, like the Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast and Bluetooth, with a web interface, alarms, a morning briefing and Home Assistant. No cloud.</p>
+    <p class="tagline" lang="de">Afterparty macht aus jedem kleinen Rechner mit Lautsprecher einen Smartspeaker: einem Raspberry Pi, einem Mini-PC am Verstärker oder einem Lautsprecher, den sein Hersteller aufgegeben hat, wie dem Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast und Bluetooth, mit Weboberfläche, Weckern, Morgen-Briefing und Home Assistant. Keine Cloud.</p>
   </div>
 
   <div class="hero-side">
@@ -57,13 +57,13 @@
       <p class="install-note" lang="en">On any Linux with systemd and ALSA, from the unpacked package (built with <code>tools/build-generic.sh</code>); the receivers come from your distribution. The Harman Kardon Invoke has its own guide.</p>
       <p class="install-note" lang="de">Auf jedem Linux mit systemd und ALSA, aus dem entpackten Paket (gebaut mit <code>tools/build-generic.sh</code>); die Empfänger kommen aus deiner Distribution. Der Harman Kardon Invoke hat eine eigene Anleitung.</p>
       <div class="install-links">
-        <a class="btn btn-primary" href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INSTALL.md"><span lang="en">Guide</span><span lang="de">Anleitung</span></a>
-        <a class="btn btn-ghost" href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a>
+        <a class="btn btn-primary" href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Guide</span><span lang="de">Anleitung</span></a>
+        <a class="btn btn-ghost" href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a>
       </div>
     </div>
 
     <div class="hero-shot">
-      <img src="overview.webp" alt="Leuchtfeuer web interface: volume, now playing, alarms and timers, sleep timer, services">
+      <img src="overview.webp" alt="Afterparty web interface: volume, now playing, alarms and timers, sleep timer, services">
     </div>
   </div>
 </header>
@@ -98,21 +98,21 @@
     <h3 lang="en">Raspberry Pi, mini PC</h3><h3 lang="de">Raspberry Pi, Mini-PC</h3>
     <p lang="en">Any Linux with systemd and ALSA and a speaker on a sound card, HAT or USB DAC. One package, one <code>setup.sh</code>; the receivers come from your distribution.</p>
     <p lang="de">Jedes Linux mit systemd und ALSA und einem Lautsprecher an Soundkarte, HAT oder USB-DAC. Ein Paket, ein <code>setup.sh</code>; die Empfänger kommen aus deiner Distribution.</p>
-    <p><a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INSTALL.md"><span lang="en">Installation guide</span><span lang="de">Installationsanleitung</span></a></p>
+    <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Installation guide</span><span lang="de">Installationsanleitung</span></a></p>
   </div>
   <div class="feat" data-tier="blue">
     <span class="feat-tag">Harman Kardon Invoke</span>
     <h3 lang="en">The abandoned Cortana speaker</h3><h3 lang="de">Der aufgegebene Cortana-Lautsprecher</h3>
-    <p lang="en">Plays through its own amplifier; the volume knob, the buttons, the light ring (visualizer, lamp, sunrise light) and the microphones work with Leuchtfeuer. The Harman cloud is switched off.</p>
-    <p lang="de">Spielt über den eigenen Verstärker; Drehrad, Tasten, Leuchtring (Visualizer, Lampe, Lichtwecker) und Mikrofone arbeiten mit Leuchtfeuer. Die Harman-Cloud ist abgeschaltet.</p>
-    <p><a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a></p>
+    <p lang="en">Plays through its own amplifier; the volume knob, the buttons, the light ring (visualizer, lamp, sunrise light) and the microphones work with Afterparty. The Harman cloud is switched off.</p>
+    <p lang="de">Spielt über den eigenen Verstärker; Drehrad, Tasten, Leuchtring (Visualizer, Lampe, Lichtwecker) und Mikrofone arbeiten mit Afterparty. Die Harman-Cloud ist abgeschaltet.</p>
+    <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a></p>
   </div>
   <div class="feat" data-tier="red">
     <span class="feat-tag"><span lang="en">Your device</span><span lang="de">Dein Gerät</span></span>
     <h3 lang="en">Buttons and lights as extensions</h3><h3 lang="de">Tasten und Licht als Erweiterung</h3>
-    <p lang="en">A device with its own buttons, light ring or vendor software becomes a new target: a driver in leuchtfeuerd, a hook and an audio file. Everything else stays shared.</p>
-    <p lang="de">Ein Gerät mit eigenen Tasten, Leuchtring oder Hersteller-Software wird ein neues Zielgerät: ein Treiber in leuchtfeuerd, ein Hook und eine Ton-Datei. Alles andere bleibt gemeinsam.</p>
-    <p><a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/TARGETS.md"><span lang="en">Adding a device</span><span lang="de">Gerät ergänzen</span></a></p>
+    <p lang="en">A device with its own buttons, light ring or vendor software becomes a new target: a driver in afterpartyd, a hook and an audio file. Everything else stays shared.</p>
+    <p lang="de">Ein Gerät mit eigenen Tasten, Leuchtring oder Hersteller-Software wird ein neues Zielgerät: ein Treiber in afterpartyd, ein Hook und eine Ton-Datei. Alles andere bleibt gemeinsam.</p>
+    <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/TARGETS.md"><span lang="en">Adding a device</span><span lang="de">Gerät ergänzen</span></a></p>
   </div>
 </section>
 
@@ -124,7 +124,7 @@
       <p lang="en">The speaker registers itself over MQTT, and a custom integration adds a real media player: volume, mute, web radio, timers, sleep timer, alarm buttons, now playing, announcements over the music for text-to-speech or the door bell, and on the Invoke the light ring as a light.</p>
       <p lang="de">Der Lautsprecher meldet sich selbst per MQTT an, eine eigene Integration ergänzt einen echten Mediaplayer: Lautstärke, Stumm, Webradio, Timer, Schlummertimer, Wecker-Tasten, Läuft gerade, Durchsagen über die Musik für Sprachausgabe oder die Türklingel, und auf dem Invoke der Leuchtring als Licht.</p>
     </div>
-    <figure><img src="settings.webp" alt="Leuchtfeuer settings: sound, sources and volume, light ring, services, backup"></figure>
+    <figure><img src="settings.webp" alt="Afterparty settings: sound, sources and volume, light ring, services, backup"></figure>
   </div>
 </section>
 
@@ -135,7 +135,7 @@
     <div class="flow-arrow" aria-hidden="true"></div>
     <div class="flow-node"><b><span lang="en">hook</span><span lang="de">Hook</span></b><span lang="en">starts and watches the receivers, firewall, clock</span><span lang="de">startet und überwacht die Empfänger, Firewall, Uhr</span></div>
     <div class="flow-arrow" aria-hidden="true"></div>
-    <div class="flow-node"><b><span lang="en">receivers · leuchtfeuerd</span><span lang="de">Empfänger · leuchtfeuerd</span></b><span lang="en">one audio chain with sound and volume into the device's output</span><span lang="de">eine Tonkette mit Klang und Lautstärke in den Ausgang des Geräts</span></div>
+    <div class="flow-node"><b><span lang="en">receivers · afterpartyd</span><span lang="de">Empfänger · afterpartyd</span></b><span lang="en">one audio chain with sound and volume into the device's output</span><span lang="de">eine Tonkette mit Klang und Lautstärke in den Ausgang des Geräts</span></div>
   </div>
 </section>
 
@@ -228,21 +228,21 @@
   <div class="foot-inner">
     <div class="foot-brand">
       <img src="icon.svg" alt="">
-      <div><span class="foot-name">Leuchtfeuer</span>
+      <div><span class="foot-name">Afterparty</span>
         <span class="foot-tag"><span lang="en">A smart speaker from any small computer with a speaker</span><span lang="de">Ein Smartspeaker aus jedem kleinen Rechner mit Lautsprecher</span></span></div>
     </div>
     <nav class="foot-cols" aria-label="Footer">
       <div><h4><span lang="en">Project</span><span lang="de">Projekt</span></h4>
         <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
         <a href="#devices"><span lang="en">Devices</span><span lang="de">Geräte</span></a>
-        <a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/ARCHITECTURE.md"><span lang="en">Architecture</span><span lang="de">Aufbau</span></a>
+        <a href="https://github.com/framefilter/afterparty/blob/main/docs/ARCHITECTURE.md"><span lang="en">Architecture</span><span lang="de">Aufbau</span></a>
         <a href="#changes"><span lang="en">Changes</span><span lang="de">Änderungen</span></a></div>
       <div><h4><span lang="en">Guides</span><span lang="de">Anleitungen</span></h4>
-        <a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INSTALL.md"><span lang="en">Any Linux</span><span lang="de">Jedes Linux</span></a>
-        <a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/INVOKE.md">Harman Kardon Invoke</a>
-        <a href="https://github.com/shrippen/leuchtfeuer/blob/main/docs/HOMEASSISTANT.md">Home Assistant</a></div>
+        <a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Any Linux</span><span lang="de">Jedes Linux</span></a>
+        <a href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md">Harman Kardon Invoke</a>
+        <a href="https://github.com/framefilter/afterparty/blob/main/docs/HOMEASSISTANT.md">Home Assistant</a></div>
       <div><h4><span lang="en">Source</span><span lang="de">Quelltext</span></h4>
-        <a href="https://github.com/shrippen/leuchtfeuer">GitHub</a><a href="https://github.com/shrippen/leuchtfeuer/issues">Issues</a></div>
+        <a href="https://github.com/framefilter/afterparty">GitHub</a><a href="https://github.com/framefilter/afterparty/issues">Issues</a></div>
     </nav>
   </div>
   <div class="foot-meta"><p>shrippen · Kante · <a href="#changes">v1.0.4</a></p></div>

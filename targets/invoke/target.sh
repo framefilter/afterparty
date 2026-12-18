@@ -1,5 +1,5 @@
 # Zielgerät Harman Kardon Invoke (Marvell BG2CD, Android-init, Harman-Software "podium"). Vom Hook geladen
-# (device/leuchtfeuer/hook.sh, Schnittstelle dort und in docs/TARGETS.md).
+# (device/afterparty/hook.sh, Schnittstelle dort und in docs/TARGETS.md).
 #  - eigenes dropbear (ed25519, nur Schlüssel, eigener Host-Schlüssel) statt des Original-sshd (dropbear 2016.72,
 #    Host-Schlüssel auf allen Geräten gleich); authorized_keys aus $D nach /home/root/.ssh (tmpfs über dem ro-SquashFS)
 #  - adbd (Port 5555, root ohne Anmeldung) aus, sobald $D/disable-adb existiert
@@ -18,7 +18,7 @@ TARGET_FIREWALL=on
 TARGET_IFACE=wlan0
 # System-Bus des Geräts: das ALSA-Plugin "bluealsa" (Ausgabe an Bluetooth-Lautsprecher) in den Audiodiensten findet bluealsa dort
 TARGET_DBUS=unix:path=/run/dbus/system_bus_socket
-PIDF=$R/leuchtfeuer-dropbear.pid
+PIDF=$R/afterparty-dropbear.pid
 
 setup_home(){
   grep -q ' /home/root tmpfs ' /proc/mounts || mount -t tmpfs -o mode=700,size=1m tmpfs /home/root
@@ -91,9 +91,9 @@ target_fw_rules(){
 # Sendspin, UPnP-Server usw. sind unerreichbar. strict-order fragt die Server der Reihe nach (Router zuerst); gilt ab
 # dem nächsten Start von dnsmasq. Die Deinstallation stellt dnsmasq.conf.orig wieder her.
 dns_strict(){
-  f=${LEUCHTFEUER_DNSMASQ:-/data/dnsmasq.conf}
+  f=${AFTERPARTY_DNSMASQ:-/data/dnsmasq.conf}
   [ -f "$f" ] && ! grep -q '^strict-order' "$f" || return 0
-  printf '\n# Leuchtfeuer: Nameserver der Reihe nach (Router zuerst), damit lokale Namen aufgelöst werden\nstrict-order\n' >> "$f" &&
+  printf '\n# Afterparty: Nameserver der Reihe nach (Router zuerst), damit lokale Namen aufgelöst werden\nstrict-order\n' >> "$f" &&
     log "dnsmasq: strict-order ergänzt (gilt ab dem nächsten Start)"
 }
 
@@ -113,7 +113,7 @@ target_net(){ dhcp_name; }
 
 # Update: podium.conf geändert (oder Rückfall)? Dann nach dem Neustart der Dienste "podium" neu starten.
 # Aufruf von apply-update.sh; bei apply im Verzeichnis der Stufe.
-PODIUM_FLAG=$R/leuchtfeuer-podium-changed
+PODIUM_FLAG=$R/afterparty-podium-changed
 
 target_update_note(){
   if [ "$1" = rollback ]; then echo 1 > $PODIUM_FLAG; return 0; fi

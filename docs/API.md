@@ -1,18 +1,18 @@
-# Leuchtfeuer web API
+# Afterparty web API
 
-The web interface of a speaker (`leuchtfeuerd`, port 80, or 443 with `WEB_TLS="on"`) is a JSON API. Everything the
-interface can do, scripts, Home Assistant (`custom_components/leuchtfeuer`, see [HOMEASSISTANT.md](HOMEASSISTANT.md)), other Leuchtfeuer speakers
+The web interface of a speaker (`afterpartyd`, port 80, or 443 with `WEB_TLS="on"`) is a JSON API. Everything the
+interface can do, scripts, Home Assistant (`custom_components/afterparty`, see [HOMEASSISTANT.md](HOMEASSISTANT.md)), other Afterparty speakers
 and Prometheus can do through it as well.
 
 ## Access
 
 | Way | How | Allowed |
 |---|---|---|
-| Session | `POST /api/login {"password": "..."}` sets the cookie `leuchtfeuer_session` (HttpOnly, SameSite=Strict, 30 days) | everything |
+| Session | `POST /api/login {"password": "..."}` sets the cookie `afterparty_session` (HttpOnly, SameSite=Strict, 30 days) | everything |
 | API key | header `Authorization: Bearer lf_<64 hex>`; create one in the web interface under **System > Access** | `/api/*` and `/metrics`, except access management |
 | API key, scope `read` | as above | only `GET`/`HEAD` (status, settings, events, logs, metrics) |
 
-- Keys are shown once when they are created. The speaker stores only their SHA-256 (`/data/leuchtfeuer/tokens.json`).
+- Keys are shown once when they are created. The speaker stores only their SHA-256 (`/data/afterparty/tokens.json`).
 - Access management needs a session and never works with a key. This covers API keys (`/api/tokens*`), SSH keys
   (`/api/ssh-keys*`), other speakers (`/api/peers*`), the device section with the web password
   (`PUT /api/settings/device`), backup and restore.
@@ -41,7 +41,7 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 |---|---|
 | `name`, `version` | device name, installed version |
 | `volume`, `muted`, `volumeKnown` | volume 0-100, mute; on the Invoke from the vendor `audio-ui` (`volumeKnown` is false until it has answered) |
-| `device` | the target: `{id, model, capabilities[], link, linkOK}`. `capabilities` lists the extensions this device has: `buttons`, `ring` (light ring), `vendorSounds`, `vendorVolume`; `link` names the vendor software leuchtfeuerd talks to (`""` = none). Clients should hide what is missing. |
+| `device` | the target: `{id, model, capabilities[], link, linkOK}`. `capabilities` lists the extensions this device has: `buttons`, `ring` (light ring), `vendorSounds`, `vendorVolume`; `link` names the vendor software afterpartyd talks to (`""` = none). Clients should hide what is missing. |
 | `wamp` | same as `device.linkOK` (kept for older clients) |
 | `output` | chosen output of the sound chain: `{id: "default"\|"card:<n>"\|"bt:<MAC>", name, ok}`; `ok` is false while a Bluetooth speaker is not connected |
 | `player` | the speaker's own player: `{kind, name, state, title}`; `kind` is `radio`, `alarm`, `timer`, `briefing` or `""`; `state` is `idle`, `buffering`, `playing` or `reconnecting` |
@@ -78,12 +78,12 @@ Prometheus text format. Example `prometheus.yml`:
 
 ```yaml
 scrape_configs:
-  - job_name: leuchtfeuer
+  - job_name: afterparty
     authorization: { credentials: lf_... }   # key with scope "read"
     static_configs: [{ targets: ["speaker.lan:8080"] }]
 ```
 
-The metrics, all prefixed `leuchtfeuer_`:
+The metrics, all prefixed `afterparty_`:
 
 - `info{version,name}`
 - `uptime_seconds`
@@ -99,7 +99,7 @@ The metrics, all prefixed `leuchtfeuer_`:
 - `service_enabled|up|failures{service}`
 - `service_restarts_total{service}`
 - `source_playing{source}`: one series per source name (see `sources` above, including `briefing` and `measure`)
-- `audio_underruns_total{service}`: lines with "underrun"/"xrun" in the logs since leuchtfeuerd started
+- `audio_underruns_total{service}`: lines with "underrun"/"xrun" in the logs since afterpartyd started
 - `log_lines_total{service}`
 - `next_alarm_timestamp_seconds`
 - `sleep_timer_seconds`
@@ -181,7 +181,7 @@ speakers.
 | `viz` | light ring `{mode, color, rgb, brightness, rotate, timerRing}` (only meaningful with capability `ring`) |
 | `briefing` | `{lang "de"\|"en", place, lat, lon, items [{type, on, name, url, days, text, region}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather warnings pollen calendar podcast ha text` |
 | `homeAssistant` | `{url, token, ttsEngine}`. Used by the briefing for speech (`/api/tts_get_url`) and templates (`/api/template`, admin token). |
-| `voice` | `{enabled, port 10700, mic "leuchtfeuer_mic" (or "plughw:X,Y"), mode "wake"\|"button", area, duckDB, muted}` |
+| `voice` | `{enabled, port 10700, mic "afterparty_mic" (or "plughw:X,Y"), mode "wake"\|"button", area, duckDB, muted}` |
 | `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}` |
 | `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}` |
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
@@ -197,8 +197,8 @@ Further helpers for the settings:
 - `GET /api/briefing/geocode?q=Hamburg&lang=de`: `[{name, admin, country, lat, lon}]` (Open-Meteo)
 - `GET /api/briefing/pollen-regions`: `[{id, name}]` (DWD)
 - `POST /api/briefing/check-calendar {url, days}`: fetches a calendar and reports `{total, day, next[]}` (events in the file, on that day, the first titles)
-- `GET /api/audio/inputs`: capture devices `[{id, name, card, device, recommended}]`; first `leuchtfeuer_mic` (the target's microphone in the audio chain), then the cards raw (no loopback)
-- `GET /api/audio/level?dev=leuchtfeuer_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level)
+- `GET /api/audio/inputs`: capture devices `[{id, name, card, device, recommended}]`; first `afterparty_mic` (the target's microphone in the audio chain), then the cards raw (no loopback)
+- `GET /api/audio/level?dev=afterparty_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level)
 - `GET /api/ha/options`: from Home Assistant (address and admin token under `homeAssistant`): `{tts[], areas[], sensors[{id, name, unit}]}`
 - `POST /api/ha/test {url, token}` (empty = stored): `{ok, version, admin, tts, message}`
 - `GET /api/discover?kind=sendspin|mqtt|ha`: searches the Wi-Fi for 3 s (mDNS) and returns `[{name, host, port, url?}]`
@@ -210,7 +210,7 @@ Further helpers for the settings:
 ## Sounds
 
 - `GET /api/sounds` (`?rescan=1` searches again): returns `{tones, vendor}`.
-  - `tones`: Leuchtfeuer's own tones `alarm timer chime bell beep`, each `{id, replaced, seconds}`.
+  - `tones`: Afterparty's own tones `alarm timer chime bell beep`, each `{id, replaced, seconds}`.
   - `vendor`: the WAV files of the vendor software found on the speaker (start, error …), each
     `{path, name, format {rate, channels, bits}, seconds, replaced, mounted}`.
 - `POST /api/sounds/upload?target=tone:<id>|vendor:<path>`: the body is the audio file (WAV, MP3, OGG, FLAC; at most
@@ -237,7 +237,7 @@ Further helpers for the settings:
 | `GET /api/ssh-keys` | `[{type, comment, fingerprint, options}]` |
 | `POST /api/ssh-keys {key}` | adds one key (ed25519, ECDSA or RSA ≥ 2048 bit); active within 30 s |
 | `POST /api/ssh-keys/delete {fingerprint}` | the last key cannot be deleted |
-| `GET /api/peers` | `{peers [{name, url, online, version, volume, muted, playing, tempC, error}], found [{name, url, version, id, known}]}` (found via mDNS `_leuchtfeuer._tcp`) |
+| `GET /api/peers` | `{peers [{name, url, online, version, volume, muted, playing, tempC, error}], found [{name, url, version, id, known}]}` (found via mDNS `_afterparty._tcp`) |
 | `POST /api/peers/add {name, url, token}` | another speaker with one of its keys (scope `full`); with https the certificate fingerprint is pinned |
 | `POST /api/peers/delete {url}` | |
 | `POST /api/peers/copy {url, sections [...]}` | copy settings sections to the other speaker (`copySections` in `/api/settings`) |
@@ -254,14 +254,14 @@ Further helpers for the settings:
 - `POST /api/update/upload`: multipart `file` + `sig`.
 - `POST /api/update/rollback`: back to the previous version.
 
-Packages are per target: `leuchtfeuer-<version>-invoke.tar.gz`, `leuchtfeuer-<version>-generic-<amd64|arm64|armv7>.tar.gz`;
+Packages are per target: `afterparty-<version>-invoke.tar.gz`, `afterparty-<version>-generic-<amd64|arm64|armv7>.tar.gz`;
 the update check picks the one for its own target.
 
 ## Local bus
 
-Not part of the web API: the device-internal interface between leuchtfeuerd and its own helper programs (btagent,
-castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$LEUCHTFEUER_RUN/leuchtfeuer-bus.sock` (`/run` on the Invoke,
-`/run/leuchtfeuer` on `generic`), mode 600, no authentication beyond file permissions.
+Not part of the web API: the device-internal interface between afterpartyd and its own helper programs (btagent,
+castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$AFTERPARTY_RUN/afterparty-bus.sock` (`/run` on the Invoke,
+`/run/afterparty` on `generic`), mode 600, no authentication beyond file permissions.
 
 | Request | Body / answer |
 |---|---|
@@ -275,11 +275,11 @@ castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$LEUCHTFEUER_RUN/leuc
 Event `bt-sink {action: scan\|stop\|connect\|disconnect\|forget, addr}`: commands from the web interface to btagent.
 
 ```sh
-curl --unix-socket /run/leuchtfeuer-bus.sock http://bus/state
-curl --unix-socket /run/leuchtfeuer-bus.sock -N http://bus/events
+curl --unix-socket /run/afterparty-bus.sock http://bus/state
+curl --unix-socket /run/afterparty-bus.sock -N http://bus/events
 ```
 
 ## Discovery (mDNS)
 
-- **`_leuchtfeuer._tcp`:** the web interface. TXT `name`, `version`, `id` (Wi-Fi MAC without colons), `scheme`.
+- **`_afterparty._tcp`:** the web interface. TXT `name`, `version`, `id` (Wi-Fi MAC without colons), `scheme`.
 - **`_wyoming._tcp`:** the voice assistant (Home Assistant finds it in the Wyoming integration), when it is switched on.

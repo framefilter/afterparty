@@ -6,20 +6,20 @@ import (
 	"log"
 	"sync"
 
-	"leuchtfeuer/lfbus"
+	"afterparty/lfbus"
 )
 
-// Anbindung an leuchtfeuerd über den lokalen Bus (src/lfbus), auf jedem Zielgerät gleich:
-//   - Lautstärke und Stumm führt leuchtfeuerd (auf dem Invoke mit Drehrad und LEDs).
+// Anbindung an afterpartyd über den lokalen Bus (src/lfbus), auf jedem Zielgerät gleich:
+//   - Lautstärke und Stumm führt afterpartyd (auf dem Invoke mit Drehrad und LEDs).
 //     Ereignis "volume" -> RECEIVER_STATUS an die Sender; Regler am Sender -> POST /volume.
-//   - Zustand und Titel gehen als POST /source {name: "cast", ...} an leuchtfeuerd ("Läuft gerade", Home Assistant).
+//   - Zustand und Titel gehen als POST /source {name: "cast", ...} an afterpartyd ("Läuft gerade", Home Assistant).
 //   - Ereignis "claim": eine andere Quelle beginnt zu spielen, Cast hält an (Quellen-Regel "last").
 
 type busLink struct {
 	c *lfbus.Client
 
 	connected func() bool                       // Bus verbunden
-	post      func(path string, body any) error // POST an leuchtfeuerd
+	post      func(path string, body any) error // POST an afterpartyd
 	mu        sync.Mutex
 	vol       int
 	mute      bool
@@ -27,7 +27,7 @@ type busLink struct {
 	last      string
 }
 
-var errNoBus = errors.New("leuchtfeuerd nicht verbunden")
+var errNoBus = errors.New("afterpartyd nicht verbunden")
 
 var bus = newBusLink(lfbus.New(lfbus.DefaultPath()))
 
@@ -78,7 +78,7 @@ func (u *busLink) setMute(m bool) {
 	}
 }
 
-// reportState meldet Zustand und Titel an leuchtfeuerd (nur bei Änderung).
+// reportState meldet Zustand und Titel an afterpartyd (nur bei Änderung).
 func (u *busLink) reportState() {
 	st := pl.report()
 	key := st["state"].(string) + "|" + st["title"].(string) + "|" + st["artist"].(string)

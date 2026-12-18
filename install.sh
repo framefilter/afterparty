@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs Leuchtfeuer on a Harman Kardon Invoke running the StockRoot firmware
+# Installs Afterparty on a Harman Kardon Invoke running the StockRoot firmware
 # (Barracuda_rooted_libre-11.1842.0) and turns it into a network speaker:
 #   Spotify Connect, UPnP/DLNA, Sendspin (Music Assistant), Cast (emulated), Tidal Connect (optional),
 #   Bluetooth (BlueZ, A2DP), SSH with key only, Harman cloud services (Cortana, OTA, ...) off.
@@ -16,8 +16,8 @@
 #   --ip IP              IP address of the speaker in your Wi-Fi
 #   --key FILE           public SSH key (.pub) that may log in as root; the private key must be in your
 #                        ssh-agent or next to it
-#   --config FILE        settings file (template: device/leuchtfeuer/config.example); replaces the one on the speaker
-#   --web-password PW    password of the web interface (user admin); better: LEUCHTFEUER_WEB_PASSWORD=PW in the environment
+#   --config FILE        settings file (template: device/afterparty/config.example); replaces the one on the speaker
+#   --web-password PW    password of the web interface (user admin); better: AFTERPARTY_WEB_PASSWORD=PW in the environment
 #                        (not visible in the process list). Stored on the speaker only as a salted hash. Without it a
 #                        random one is generated on first install and the existing one is kept on updates.
 #                        Change it later with scripts/set-web-password.sh.
@@ -29,14 +29,14 @@
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
 #
-# Messages are English or German depending on $LANG (override with LEUCHTFEUER_LANG=en|de).
+# Messages are English or German depending on $LANG (override with AFTERPARTY_LANG=en|de).
 set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck source=scripts/lib.sh
 . scripts/lib.sh
 
-IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; WEBPASS=${LEUCHTFEUER_WEB_PASSWORD:-}; PREBUILT=""
-RELEASES=${LEUCHTFEUER_RELEASES:-https://api.github.com/repos/shrippen/leuchtfeuer/releases}
+IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
+RELEASES=${AFTERPARTY_RELEASES:-https://api.github.com/repos/framefilter/afterparty/releases}
 while [ $# -gt 0 ]; do
   case $1 in
     --ip) IP=$2; shift 2 ;;
@@ -61,7 +61,7 @@ STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
 
 # ====================================================================== welcome
 if [ "$INTERACTIVE" = 1 ]; then
-  say "Leuchtfeuer installer" "Leuchtfeuer-Installer"
+  say "Afterparty installer" "Afterparty-Installer"
   info "This turns your Harman Kardon Invoke into a network speaker (Spotify, UPnP/DLNA, Sendspin, Cast, Bluetooth,
 optionally Tidal). I will ask a few questions and explain what happens before each step.
 Nothing is flashed here: only the writable /data partition of the speaker is changed, and everything can be
@@ -71,7 +71,7 @@ Bluetooth, optional Tidal). Ich stelle ein paar Fragen und erkläre vor jedem Sc
 Hier wird nichts geflasht: nur die beschreibbare Partition /data des Lautsprechers wird geändert, und mit
 ./uninstall.sh lässt sich alles wieder entfernen. Mit Strg+C kannst du jederzeit abbrechen."
 else
-  say "Leuchtfeuer installer (non-interactive)" "Leuchtfeuer-Installer (nicht interaktiv)"
+  say "Afterparty installer (non-interactive)" "Afterparty-Installer (nicht interaktiv)"
 fi
 
 # ====================================================================== tools
@@ -109,7 +109,7 @@ if [ -z "$KEY" ] && [ "$INTERACTIVE" = 1 ]; then choose_key; fi
 [ -n "$KEY" ] && [ -f "$KEY" ] || die "no public SSH key (--key FILE)" "kein öffentlicher SSH-Schlüssel (--key DATEI)"
 ok "$KEY"
 if [ -f "${KEY%.pub}" ]; then SSH_ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else SSH_ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
-KNOWN=${LEUCHTFEUER_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}
+KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}
 STRICT=accept-new
 ssh_opts(){ echo -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking="$STRICT"; }
 # shellcheck disable=SC2046
@@ -119,8 +119,8 @@ sshd(){ ssh $(ssh_opts) "${SSH_ID[@]}" root@"$IP" "$@"; }
 say "Step 4: what is on the speaker?" "Schritt 4: Was ist auf dem Lautsprecher?"
 if sshd true 2>/dev/null; then
   MODE=update
-  ok "SSH with your key works: Leuchtfeuer is already installed, this will be an update." \
-     "SSH mit deinem Schlüssel geht: Leuchtfeuer ist schon installiert, das wird ein Update."
+  ok "SSH with your key works: Afterparty is already installed, this will be an update." \
+     "SSH mit deinem Schlüssel geht: Afterparty ist schon installiert, das wird ein Update."
 else
   MODE=first
   info "No SSH access with this key yet: this is a first installation. I will connect over adb (port 5555), set up
@@ -154,7 +154,7 @@ if [ -n "$CONFIG" ]; then
 else
   d_name="HK Invoke"; d_srv=""; d_host="invoke"; d_bt="button"; d_tz=$(host_tz); d_air="on"; keep=0
   if [ "$MODE" = update ]; then
-    cur=$(sshd 'cat /data/leuchtfeuer/config' 2>/dev/null || true)
+    cur=$(sshd 'cat /data/afterparty/config' 2>/dev/null || true)
     if [ -n "$cur" ]; then
       info "Current settings on the speaker:" "Aktuelle Einstellungen auf dem Lautsprecher:"
       printf '%s\n' "$cur" | sed 's/^/    /'
@@ -172,8 +172,8 @@ else
   if [ $keep = 1 ]; then
     ok "settings stay as they are" "Einstellungen bleiben unverändert"
   elif [ "$INTERACTIVE" = 0 ]; then
-    CONFIG="$STAGE/config.chosen"; sed "s|^TIMEZONE=.*|TIMEZONE=\"$d_tz\"|" device/leuchtfeuer/config.example > "$CONFIG"
-    ok "defaults (device/leuchtfeuer/config.example, time zone $d_tz)" "Standardwerte (device/leuchtfeuer/config.example, Zeitzone $d_tz)"
+    CONFIG="$STAGE/config.chosen"; sed "s|^TIMEZONE=.*|TIMEZONE=\"$d_tz\"|" device/afterparty/config.example > "$CONFIG"
+    ok "defaults (device/afterparty/config.example, time zone $d_tz)" "Standardwerte (device/afterparty/config.example, Zeitzone $d_tz)"
   else
     note "Name shown in Spotify, UPnP/DLNA apps, Cast, Music Assistant and in the Bluetooth list." \
          "Name, unter dem der Lautsprecher in Spotify, UPnP/DLNA-Apps, Cast, Music Assistant und der Bluetooth-Liste erscheint."
@@ -223,7 +223,7 @@ WEBPASS_SHOW=0
 if [ -z "$WEBPASS" ] && [ "$MODE" = first ]; then WEBPASS=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); WEBPASS_SHOW=1; fi
 # a replaced settings file would lose the existing hash: carry it over
 if [ "$MODE" = update ] && [ -n "$CONFIG" ]; then
-  oldhash=$(cfgval WEB_PASSWORD_HASH "$(sshd 'cat /data/leuchtfeuer/config' 2>/dev/null || true)")
+  oldhash=$(cfgval WEB_PASSWORD_HASH "$(sshd 'cat /data/afterparty/config' 2>/dev/null || true)")
   if [ -n "$oldhash" ] && ! grep -q '^WEB_PASSWORD_HASH=' "$CONFIG"; then
     [ "$CONFIG" = "$STAGE/config.chosen" ] || { cp "$CONFIG" "$STAGE/config.chosen"; CONFIG="$STAGE/config.chosen"; }
     printf 'WEB_PASSWORD_HASH="%s"\n' "$oldhash" >> "$CONFIG"
@@ -232,7 +232,7 @@ fi
 
 # ====================================================================== Tidal
 has_tidal=0
-if [ "$MODE" = update ] && sshd 'test -f /data/leuchtfeuer/services/tidal-3-connect.sh' 2>/dev/null; then has_tidal=1; fi
+if [ "$MODE" = update ] && sshd 'test -f /data/afterparty/services/tidal-3-connect.sh' 2>/dev/null; then has_tidal=1; fi
 if [ -z "$TIDAL" ]; then
   if [ "$INTERACTIVE" = 1 ]; then
     say "Step 6: Tidal Connect (optional)" "Schritt 6: Tidal Connect (optional)"
@@ -263,8 +263,8 @@ fi
 need=(build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender
       build/sendspin/sendspin-player build/castrecv/castrecv build/btagent/btagent
       build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig
-      build/bluez/hcitool build/bluez/lib/libsbc.so.1 build/shim/avahi-user-shim.so build/leuchtfeuerd/leuchtfeuerd build/shairport/shairport-sync build/viztap/leuchtfeuer-viz-tap.so
-      build/viztap/leuchtfeuer-eq.so build/snapclient/snapclient)
+      build/bluez/hcitool build/bluez/lib/libsbc.so.1 build/shim/avahi-user-shim.so build/afterpartyd/afterpartyd build/shairport/shairport-sync build/viztap/afterparty-viz-tap.so
+      build/viztap/afterparty-eq.so build/snapclient/snapclient)
 if [ "$TIDAL" = 1 ]; then need+=(build/tidal/bin/tidal_connect_application build/tidal/cert/IfiAudio_ZenStream.dat); fi
 missing=(); [ -n "$PREBUILT" ] || for f in "${need[@]}"; do [ -e "$f" ] || missing+=("$f"); done
 if [ ${#missing[@]} -gt 0 ]; then
@@ -312,7 +312,7 @@ fetch_prebuilt(){
 }
 
 assemble(){
-  local S=$STAGE/data d=device/leuchtfeuer name=""
+  local S=$STAGE/data d=device/afterparty name=""
   if [ "$DRY" = 1 ] && [ -z "$PREBUILT" ] && [ ! -e build/dropbear/dropbearmulti ]; then
     mkdir -p "$S"; cp targets/invoke/boot.sh targets/invoke/target.sh "$d/hook.sh" "$d/apply-update.sh" "$S/"; return 0
   fi
@@ -339,7 +339,7 @@ assemble(){
 }
 assemble
 if [ "$MODE" = first ]; then
-  [ -n "$CONFIG" ] || { CONFIG=device/leuchtfeuer/config.example; cp "$CONFIG" "$STAGE/data/config"; }
+  [ -n "$CONFIG" ] || { CONFIG=device/afterparty/config.example; cp "$CONFIG" "$STAGE/data/config"; }
 fi
 
 # ====================================================================== summary and confirmation
@@ -360,11 +360,11 @@ if [ "$MODE" = first ]; then
   note "On a first installation I will: set up SSH with a new host key and your key (the vendor sshd and the open adb
 root shell on port 5555 are switched off), add a few lines to /data/dnsmasq.conf (the original is saved as
 dnsmasq.conf.orig) as autostart hook, switch off Harman's cloud services (Cortana, OTA, crash upload) and the vendor
-Bluetooth stack, and copy about 55 MB of programs to /data/leuchtfeuer." \
+Bluetooth stack, and copy about 55 MB of programs to /data/afterparty." \
        "Bei einer Erstinstallation: SSH mit neuem Host-Schlüssel und deinem Schlüssel einrichten (der Hersteller-sshd und die
 offene adb-Root-Shell auf Port 5555 werden abgeschaltet), ein paar Zeilen als Autostart-Haken an /data/dnsmasq.conf
 anhängen (das Original wird als dnsmasq.conf.orig gesichert), die Harman-Clouddienste (Cortana, OTA, Absturzberichte)
-und den Hersteller-Bluetooth-Stack abschalten und etwa 55 MB Programme nach /data/leuchtfeuer kopieren."
+und den Hersteller-Bluetooth-Stack abschalten und etwa 55 MB Programme nach /data/afterparty kopieren."
 fi
 ask_yn "Proceed?" "Fortfahren?" y || die "aborted" "abgebrochen"
 
@@ -397,28 +397,28 @@ watches all services. A host key is generated on the speaker so I can check I am
 alle Dienste startet und beobachtet. Auf dem Lautsprecher wird ein Host-Schlüssel erzeugt, damit ich prüfen kann, dass
 ich mit dem richtigen Gerät spreche."
   if [ $DRY = 0 ]; then
-    adbsh 'mkdir -p /data/leuchtfeuer/log'
+    adbsh 'mkdir -p /data/afterparty/log'
     for f in dropbearmulti boot.sh hook.sh apply-update.sh authorized_keys config ports.local; do
-      adb -s "$A" push "$STAGE/data/$f" "/data/leuchtfeuer/$f" >/dev/null
+      adb -s "$A" push "$STAGE/data/$f" "/data/afterparty/$f" >/dev/null
     done
-    adbsh 'chmod 755 /data/leuchtfeuer/dropbearmulti /data/leuchtfeuer/boot.sh /data/leuchtfeuer/hook.sh /data/leuchtfeuer/apply-update.sh; chmod 600 /data/leuchtfeuer/authorized_keys'
+    adbsh 'chmod 755 /data/afterparty/dropbearmulti /data/afterparty/boot.sh /data/afterparty/hook.sh /data/afterparty/apply-update.sh; chmod 600 /data/afterparty/authorized_keys'
     for k in ed25519 ecdsa; do
-      adbsh "[ -s /data/leuchtfeuer/host_$k ] || /data/leuchtfeuer/dropbearmulti dropbearkey -t $k -f /data/leuchtfeuer/host_$k >/dev/null 2>&1"
+      adbsh "[ -s /data/afterparty/host_$k ] || /data/afterparty/dropbearmulti dropbearkey -t $k -f /data/afterparty/host_$k >/dev/null 2>&1"
     done
-    HOSTPUB=$(adbsh '/data/leuchtfeuer/dropbearmulti dropbearkey -y -f /data/leuchtfeuer/host_ed25519' | awk '/^ssh-ed25519/{print $1" "$2}')
+    HOSTPUB=$(adbsh '/data/afterparty/dropbearmulti dropbearkey -y -f /data/afterparty/host_ed25519' | awk '/^ssh-ed25519/{print $1" "$2}')
     [ -n "$HOSTPUB" ] || die "could not read the host key" "Host-Schlüssel konnte nicht gelesen werden"
-    adbsh '[ -f /data/leuchtfeuer/dnsmasq.conf.orig ] || cp /data/dnsmasq.conf /data/leuchtfeuer/dnsmasq.conf.orig'
-    if ! adbsh 'grep -q "Autostart-Haken (/data/leuchtfeuer/boot.sh)" /data/dnsmasq.conf && echo yes' | grep -q yes; then
-      adbsh "printf '\n# --- Leuchtfeuer: Autostart-Haken (/data/leuchtfeuer/boot.sh) ---\n# dhcp-script wird wegen leasefile-ro beim Start mit \"init\" aufgerufen. Die dhcp-range liegt\n# in keinem vorhandenen Netz, dnsmasq verteilt dadurch nirgends Adressen.\ndhcp-script=/data/leuchtfeuer/boot.sh\nleasefile-ro\ndhcp-range=10.254.254.10,10.254.254.20,1h\n' >> /data/dnsmasq.conf"
+    adbsh '[ -f /data/afterparty/dnsmasq.conf.orig ] || cp /data/dnsmasq.conf /data/afterparty/dnsmasq.conf.orig'
+    if ! adbsh 'grep -q "Autostart-Haken (/data/afterparty/boot.sh)" /data/dnsmasq.conf && echo yes' | grep -q yes; then
+      adbsh "printf '\n# --- Afterparty: Autostart-Haken (/data/afterparty/boot.sh) ---\n# dhcp-script wird wegen leasefile-ro beim Start mit \"init\" aufgerufen. Die dhcp-range liegt\n# in keinem vorhandenen Netz, dnsmasq verteilt dadurch nirgends Adressen.\ndhcp-script=/data/afterparty/boot.sh\nleasefile-ro\ndhcp-range=10.254.254.10,10.254.254.20,1h\n' >> /data/dnsmasq.conf"
     fi
     mkdir -p "$(dirname "$KNOWN")"; touch "$KNOWN"
     ssh-keygen -R "$IP" -f "$KNOWN" >/dev/null 2>&1 || true
     echo "$IP $HOSTPUB" >> "$KNOWN"
-    adbsh 'sh /data/leuchtfeuer/boot.sh init' || true
+    adbsh 'sh /data/afterparty/boot.sh init' || true
     info "Hook started, waiting for SSH ..." "Haken gestartet, warte auf SSH ..."
     STRICT=yes
     for _ in $(seq 1 40); do sshd true 2>/dev/null && break; sleep 3; done
-    sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/leuchtfeuer/hook.log)" "SSH kommt nicht hoch (Log: adb shell cat /data/leuchtfeuer/hook.log)"
+    sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log)" "SSH kommt nicht hoch (Log: adb shell cat /data/afterparty/hook.log)"
     ok "SSH is up, host key verified" "SSH läuft, Host-Schlüssel geprüft"
   fi
 fi
@@ -433,21 +433,21 @@ if [ $DRY = 1 ]; then
   (cd "$STAGE/data" && find . -type f | sort | head -70); echo "[dry-run] ... transfer via tar over SSH"
 else
   # ältere Installationen (/data/invoke, invoked): erst umziehen, dann vergleichen
-  sshd 'sh -s' < device/leuchtfeuer/migrate.sh || true
+  sshd 'sh -s' < device/afterparty/migrate.sh || true
   (cd "$STAGE/data" && find . -type f | sort | while read -r f; do sha256sum "$f"; done) > "$STAGE/local.sha"
-  sshd 'cd /data/leuchtfeuer 2>/dev/null && find . -type f ! -path "./log/*" ! -path "./librespot-cache/*" ! -path "./sendspin/*" ! -path "./bluez/var/*" ! -path "./.stage/*" ! -path "./.prev/*" ! -name sessions.json ! -name leuchtfeuerd.json ! -name "web-tls.*" ! -name update-pending ! -name update-rolledback | sort | while read -r f; do sha256sum "$f"; done' > "$STAGE/remote.sha" 2>/dev/null || : > "$STAGE/remote.sha"
+  sshd 'cd /data/afterparty 2>/dev/null && find . -type f ! -path "./log/*" ! -path "./librespot-cache/*" ! -path "./sendspin/*" ! -path "./bluez/var/*" ! -path "./.stage/*" ! -path "./.prev/*" ! -name sessions.json ! -name afterpartyd.json ! -name "web-tls.*" ! -name update-pending ! -name update-rolledback | sort | while read -r f; do sha256sum "$f"; done' > "$STAGE/remote.sha" 2>/dev/null || : > "$STAGE/remote.sha"
   awk 'NR==FNR{r[$2]=$1; next} !($2 in r) || r[$2]!=$1 {print $2}' "$STAGE/remote.sha" "$STAGE/local.sha" > "$STAGE/changed.txt"
   n=$(wc -l < "$STAGE/changed.txt"); total=$(wc -l < "$STAGE/local.sha")
   info "$n of $total files are new or changed" "$n von $total Dateien sind neu oder geändert"
-  sshd 'rm -rf /data/leuchtfeuer/.stage; mkdir -p /data/leuchtfeuer/.stage'
+  sshd 'rm -rf /data/afterparty/.stage; mkdir -p /data/afterparty/.stage'
   # Platz: die geänderten Dateien liegen erst in .stage (apply-update.sh sichert die alten per Hardlink nach .prev,
   # ohne zweite Kopie), dazu Reserve. Ein volles /data hinterlässt sonst leere Dateien (authorized_keys, dropbear).
   need=$(( $( (cd "$STAGE/data" && xargs -r du -k -c < "$STAGE/changed.txt") | awk 'END{print $1+0}') + 4096 ))
-  free=$(sshd 'df /data/leuchtfeuer | tail -1' | awk '{print $(NF-2)}')
+  free=$(sshd 'df /data/afterparty | tail -1' | awk '{print $(NF-2)}')
   [ "${free:-0}" -gt "$need" ] || die "not enough space on /data (${free:-?} KiB free, need about $need KiB)" \
     "zu wenig Platz auf /data (${free:-?} KiB frei, nötig ca. $need KiB)"
   if [ "$n" -gt 0 ]; then
-    tar -C "$STAGE/data" -cf - -T "$STAGE/changed.txt" | sshd 'tar -xf - -C /data/leuchtfeuer/.stage'
+    tar -C "$STAGE/data" -cf - -T "$STAGE/changed.txt" | sshd 'tar -xf - -C /data/afterparty/.stage'
   fi
   say "Step 11: activating the files" "Schritt 11: Dateien in Kraft setzen"
   note "New files are moved into place (running programs are not disturbed), the autostart hook is restarted, and the
@@ -459,42 +459,42 @@ gestartet, und die adb-Root-Shell wird dauerhaft geschlossen."
   WATCHARG=""; [ "$MODE" = first ] && WATCHARG=nowatch
   sshd "sh -s -- $WATCHARG" <<'REMOTE'
 set -e
-A=/data/leuchtfeuer/.stage/apply-update.sh; [ -f "$A" ] || A=/data/leuchtfeuer/apply-update.sh
-if [ -f "$A" ]; then sh "$A" apply /data/leuchtfeuer/.stage norestart ${1:-}
+A=/data/afterparty/.stage/apply-update.sh; [ -f "$A" ] || A=/data/afterparty/apply-update.sh
+if [ -f "$A" ]; then sh "$A" apply /data/afterparty/.stage norestart ${1:-}
 else
   # sehr alte Installation ohne apply-update.sh: Dateien direkt verschieben
-  cd /data/leuchtfeuer/.stage
-  [ -f podium.conf ] && { cmp -s podium.conf /data/leuchtfeuer/podium.conf 2>/dev/null || echo 1 > /run/leuchtfeuer-podium-changed; cat podium.conf > /data/leuchtfeuer/podium.conf; rm podium.conf; }
-  [ -f ca-certificates.crt ] && { cat ca-certificates.crt > /data/leuchtfeuer/ca-certificates.crt; rm ca-certificates.crt; }
-  find . -type f | while read -r f; do d=/data/leuchtfeuer/$(dirname "$f"); mkdir -p "$d"; mv -f "$f" "/data/leuchtfeuer/$f"; done
-  cd /data/leuchtfeuer && rm -rf .stage
+  cd /data/afterparty/.stage
+  [ -f podium.conf ] && { cmp -s podium.conf /data/afterparty/podium.conf 2>/dev/null || echo 1 > /run/afterparty-podium-changed; cat podium.conf > /data/afterparty/podium.conf; rm podium.conf; }
+  [ -f ca-certificates.crt ] && { cat ca-certificates.crt > /data/afterparty/ca-certificates.crt; rm ca-certificates.crt; }
+  find . -type f | while read -r f; do d=/data/afterparty/$(dirname "$f"); mkdir -p "$d"; mv -f "$f" "/data/afterparty/$f"; done
+  cd /data/afterparty && rm -rf .stage
 fi
-chmod 600 /data/leuchtfeuer/authorized_keys 2>/dev/null || true
+chmod 600 /data/afterparty/authorized_keys 2>/dev/null || true
 REMOTE
   # update: make sure the key is among the authorized keys (append, never remove other keys)
   if [ "$MODE" = update ]; then
-    sshd 'k=$(cat); grep -qxF "$k" /data/leuchtfeuer/authorized_keys 2>/dev/null || echo "$k" >> /data/leuchtfeuer/authorized_keys' < "$KEY"
+    sshd 'k=$(cat); grep -qxF "$k" /data/afterparty/authorized_keys 2>/dev/null || echo "$k" >> /data/afterparty/authorized_keys' < "$KEY"
   fi
-  if [ "$TIDAL" = 0 ]; then sshd 'rm -f /data/leuchtfeuer/services/tidal-*.sh'; fi
+  if [ "$TIDAL" = 0 ]; then sshd 'rm -f /data/afterparty/services/tidal-*.sh'; fi
   # ports.local älterer Versionen enthielt die Ports aller Dienste: durch die leere Vorlage ersetzen (der Hook öffnet
   # die Ports jetzt je nach eingeschalteten Diensten). Eigene Änderungen bleiben.
-  sshd 'f=/data/leuchtfeuer/ports.local; [ -f $f ] && [ "$(md5sum < $f | cut -d" " -f1)" = 10189e266e2db551527e95196cce327b ] && cat > $f' < device/leuchtfeuer/ports.local || true
-  sshd 'rm -f /data/leuchtfeuer/bin/sendspin-player.old /data/leuchtfeuer/podium.conf.vor-bluez'
+  sshd 'f=/data/afterparty/ports.local; [ -f $f ] && [ "$(md5sum < $f | cut -d" " -f1)" = 10189e266e2db551527e95196cce327b ] && cat > $f' < device/afterparty/ports.local || true
+  sshd 'rm -f /data/afterparty/bin/sendspin-player.old /data/afterparty/podium.conf.vor-bluez'
   sshd 'sh -s' <<'REMOTE'
-pid=$(cat /run/leuchtfeuer-hook.pid 2>/dev/null); [ -n "$pid" ] && kill "$pid" 2>/dev/null
+pid=$(cat /run/afterparty-hook.pid 2>/dev/null); [ -n "$pid" ] && kill "$pid" 2>/dev/null
 sleep 1
-if grep -q " /etc/podium/podium.conf " /proc/mounts && [ "$(cat /run/leuchtfeuer-podium-changed 2>/dev/null)" = 1 ]; then
+if grep -q " /etc/podium/podium.conf " /proc/mounts && [ "$(cat /run/afterparty-podium-changed 2>/dev/null)" = 1 ]; then
   stop podium; sleep 3; start podium
 fi
-sh /data/leuchtfeuer/boot.sh init
+sh /data/afterparty/boot.sh init
 REMOTE
-  # new password: leuchtfeuerd hashes it on the speaker (stdin, never the command line) and is restarted by the hook
+  # new password: afterpartyd hashes it on the speaker (stdin, never the command line) and is restarted by the hook
   if [ -n "$WEBPASS" ]; then
-    printf '%s\n' "$WEBPASS" | sshd '/data/leuchtfeuer/bin/leuchtfeuerd -set-password && { p=$(cat /run/leuchtfeuer-svc-leuchtfeuerd.pid 2>/dev/null); [ -n "$p" ] && kill "$p"; true; }' \
+    printf '%s\n' "$WEBPASS" | sshd '/data/afterparty/bin/afterpartyd -set-password && { p=$(cat /run/afterparty-svc-afterpartyd.pid 2>/dev/null); [ -n "$p" ] && kill "$p"; true; }' \
       && ok "web password set (stored as a salted hash)" "Web-Passwort gesetzt (nur als gesalzener Hash gespeichert)" \
       || warn "could not set the web password: use scripts/set-web-password.sh" "Web-Passwort konnte nicht gesetzt werden: scripts/set-web-password.sh nutzen"
   fi
-  sshd 'touch /data/leuchtfeuer/disable-adb'
+  sshd 'touch /data/afterparty/disable-adb'
 fi
 
 # ====================================================================== reboot and verification
@@ -536,8 +536,8 @@ info "What now:
   - Spotify / UPnP / Cast / AirPlay / Tidal: pick the speaker by its name in the app (same Wi-Fi).
   - Music Assistant: $mahint
   - Log in:  ssh -i ${KEY%.pub} root@$IP
-  - Settings: /data/leuchtfeuer/config on the speaker; logs: /data/leuchtfeuer/log/
-  - Emergency brake: ssh root@$IP 'touch /data/leuchtfeuer/disable-hook' and reboot = original behaviour.
+  - Settings: /data/afterparty/config on the speaker; logs: /data/afterparty/log/
+  - Emergency brake: ssh root@$IP 'touch /data/afterparty/disable-hook' and reboot = original behaviour.
   - Remove again: ./uninstall.sh" \
 "Wie weiter:
   - Weboberfläche: http://$IP/  (Anmeldeseite, $WEBPW):
@@ -550,6 +550,6 @@ info "What now:
   - Spotify / UPnP / Cast / AirPlay / Tidal: den Lautsprecher in der App über seinen Namen wählen (gleiches WLAN).
   - Music Assistant: $mahint
   - Anmelden: ssh -i ${KEY%.pub} root@$IP
-  - Einstellungen: /data/leuchtfeuer/config auf dem Lautsprecher; Logs: /data/leuchtfeuer/log/
-  - Notbremse: ssh root@$IP 'touch /data/leuchtfeuer/disable-hook' und neu starten = Originalverhalten.
+  - Einstellungen: /data/afterparty/config auf dem Lautsprecher; Logs: /data/afterparty/log/
+  - Notbremse: ssh root@$IP 'touch /data/afterparty/disable-hook' und neu starten = Originalverhalten.
   - Wieder entfernen: ./uninstall.sh"

@@ -6,7 +6,7 @@ index 189fc15..c37dcae 100644
      }
  
      fn get_soft_volume(&self) -> Box<dyn VolumeGetter + Send> {
-+        // Leuchtfeuer: "fixed" means no attenuation at all; the speaker sets its own volume from the
++        // Afterparty: "fixed" means no attenuation at all; the speaker sets its own volume from the
 +        // volume_changed event (--onevent), so the signal must not be attenuated twice.
 +        if matches!(self.volume_ctrl, VolumeCtrl::Fixed) {
 +            return Box::new(NoSoftVolume);

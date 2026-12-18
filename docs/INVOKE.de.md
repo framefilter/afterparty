@@ -1,15 +1,15 @@
-# Leuchtfeuer auf dem Harman Kardon Invoke
+# Afterparty auf dem Harman Kardon Invoke
 
-Der **Harman Kardon Invoke** (der Cortana-Lautsprecher, den Harman aufgegeben hat) ist ein Zielgerät von Leuchtfeuer, und
+Der **Harman Kardon Invoke** (der Cortana-Lautsprecher, den Harman aufgegeben hat) ist ein Zielgerät von Afterparty, und
 das, für das es zuerst entstanden ist. Diese Anleitung enthält alles, was nur den Invoke betrifft: den Zugang zur Hardware,
-den Installer und was auf diesem Lautsprecher anders ist. Leuchtfeuer selbst (Empfänger, Weboberfläche, Wecker, Home
+den Installer und was auf diesem Lautsprecher anders ist. Afterparty selbst (Empfänger, Weboberfläche, Wecker, Home
 Assistant) beschreibt die [README](README.de.md); andere Geräte richtet die [allgemeine Anleitung](INSTALL.de.md) ein.
 [English](INVOKE.md)
 
-## Was Leuchtfeuer auf dem Invoke macht
+## Was Afterparty auf dem Invoke macht
 
 Nach der Installation erscheint der Lautsprecher als **„HK Invoke“** (in der Weboberfläche änderbar) und spielt alles über
-den eigenen DSP und Verstärker. Zusätzlich zu dem, was jedes Leuchtfeuer kann, nutzt das Zielgerät Invoke die Hardware des
+den eigenen DSP und Verstärker. Zusätzlich zu dem, was jedes Afterparty kann, nutzt das Zielgerät Invoke die Hardware des
 Lautsprechers:
 
 - das **Drehrad** regelt alle Quellen und bleibt über Bluetooth in beide Richtungen mit der Handy-Lautstärke synchron;
@@ -19,7 +19,7 @@ Lautsprechers:
 - der **Leuchtring** dient als Musik-Visualizer, Lampe, Lichtwecker und Timer-Anzeige und erscheint in Home Assistant als
   Licht;
 - die eigenen **Start-, Fehler- und Kopplungstöne** des Lautsprechers lassen sich in der Weboberfläche ersetzen;
-- seine **Mikrofone** speisen den optionalen Sprach-Satelliten für Home Assistant (`leuchtfeuer_mic`).
+- seine **Mikrofone** speisen den optionalen Sprach-Satelliten für Home Assistant (`afterparty_mic`).
 
 Außerdem wird der Lautsprecher abgesichert: SSH nur mit Schlüssel (eigenes dropbear), die offene Root-Shell auf Port 5555
 (adb) ist zu, eine Firewall lässt nur die nötigen Ports herein, und die Harman-Clouddienste (Cortana, OTA-Updates,
@@ -34,7 +34,7 @@ schreibgeschützten Systemabbild geändert:
    ersten Zugang. Es wird mit dem Hersteller-Werkzeug über den Service-USB-Port geflasht, **ohne die gerätespezifische
    Partition `factory_setting` zu löschen** (Teile 1-3 unten).
 2. `dnsmasq` (läuft beim Start als root) dient über ein paar Zeilen in `/data/dnsmasq.conf` als **Autostart-Haken** und
-   startet `/data/leuchtfeuer/hook.sh`, den Überwacher: SSH und Firewall einrichten, Harman-Dienste kürzen, die Dienste am
+   startet `/data/afterparty/hook.sh`, den Überwacher: SSH und Firewall einrichten, Harman-Dienste kürzen, die Dienste am
    Laufen halten.
 3. Alle Programme werden mit Docker und Go für das Gerät gebaut (glibc 2.23 / musl, ARMv7; `build.sh`).
 
@@ -54,7 +54,7 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch); Forschungsnotizen: 
 
 ### Alte Systemsoftware des Geräts (wichtig)
 
-Leuchtfeuer bringt seine eigene Software aktuell mit, **das Betriebssystem des Invoke lässt sich aber nicht
+Afterparty bringt seine eigene Software aktuell mit, **das Betriebssystem des Invoke lässt sich aber nicht
 erneuern**. Harmans Stand von 2018 bleibt und enthält Programme, die seit Jahren keine Sicherheitsfixes mehr
 bekommen und trotzdem am WLAN hängen:
 
@@ -69,7 +69,7 @@ bekommen und trotzdem am WLAN hängen:
 | GStreamer | 1.8.3 | EOL |
 | BusyBox / dhcpcd | 1.24.1 / 5.5.6 | EOL |
 
-Leuchtfeuer nutzt diese Teile so wenig wie möglich und bringt für alles Eigene aktuelle Bibliotheken mit
+Afterparty nutzt diese Teile so wenig wie möglich und bringt für alles Eigene aktuelle Bibliotheken mit
 (eigene curl mit mbedTLS, eigenes mbedTLS für AirPlay, eigenes OpenSSL 3.5 für Snapcast, aktueller
 CA-Bestand). Was bleibt, mildert die Einrichtung ab: Die Firewall endet auf `DROP` und lässt nur die
 nötigen Ports herein, adbd ist aus, IPv6 ist aus, SSH nimmt nur Schlüssel, und die Update-Server des
@@ -82,7 +82,7 @@ und werden mit ihr aktualisiert.
 
 ## Installation
 
-Der vollständige Weg vom Werkszustand eines Invoke bis zu einem laufenden Leuchtfeuer. Die Hardware-Teile (1-3) wurden
+Der vollständige Weg vom Werkszustand eines Invoke bis zu einem laufenden Afterparty. Die Hardware-Teile (1-3) wurden
 einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` und `install.sh` automatisiert.
 
 > **Teststand.** Der Update-Weg von `install.sh` (SSH, Übertragung per Prüfsummenvergleich, Neustart,
@@ -102,7 +102,7 @@ Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `pyt
 (GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten).
 
 ```sh
-git clone <dieses Repo> leuchtfeuer && cd leuchtfeuer
+git clone <dieses Repo> afterparty && cd afterparty
 ./scripts/fetch.sh                      # lädt Hersteller-Flashwerkzeug, das geroottete Abbild „StockRoot“ und das OTA aus den
                                         # Releases von github.com/coggy9/HKHacking nach firmware/ (nicht im Git)
 sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
@@ -198,7 +198,7 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
 10. kopiert alle Dateien per SSH (nur geänderte), schließt adb, bietet einen Neustart an und führt zuletzt
     `scripts/verify-install.sh` aus.
 
-Die Meldungen sind je nach `$LANG` englisch oder deutsch (erzwingen mit `LEUCHTFEUER_LANG=en|de`). Optionen überspringen
+Die Meldungen sind je nach `$LANG` englisch oder deutsch (erzwingen mit `AFTERPARTY_LANG=en|de`). Optionen überspringen
 Fragen: `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Nicht interaktiv** (Skripte):
 `./install.sh --non-interactive --ip <ip> --key <pub> [--config DATEI] [--no-tidal]`. Späteres erneutes Ausführen
 aktualisiert den Lautsprecher; nur geänderte Dateien werden übertragen, und deine Einstellungen auf dem Lautsprecher
@@ -222,11 +222,11 @@ Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 | AirPlay | „HK Invoke“ erscheint im AirPlay-Menü von iPhone, iPad und Mac (AirPlay 1, nur Audio) |
 | Weboberfläche | `http://<ip-des-lautsprechers>/` (Port 80): Anmeldeseite, Passwort von `install.sh` gesetzt (oder bei der Erstinstallation ein zufälliges, das am Ende einmal angezeigt wird). Der Lautsprecher speichert nur einen gesalzenen PBKDF2-Hash. Änderbar in den Einstellungen oder später mit `scripts/set-web-password.sh` |
 | Tidal | „HK Invoke“ erscheint in der Tidal-Connect-Liste der Tidal-App |
-| Snapcast | anfangs aus. Einstellungen > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/leuchtfeuer/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
+| Snapcast | anfangs aus. Einstellungen > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
 
 Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast und Bluetooth bewegt dieselbe Lautstärke
-(UPnP behält zusätzlich seine eigene Software-Lautstärke). Logs liegen unter `/data/leuchtfeuer/log/` auf dem Lautsprecher
-(`ssh root@<ip> 'tail -f /data/leuchtfeuer/log/*.log'`).
+(UPnP behält zusätzlich seine eigene Software-Lautstärke). Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
+(`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Weboberfläche, Wecker, Home Assistant
 
@@ -267,7 +267,7 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   Zugangsdaten für Let's Encrypt (verschlüsselt mit einem Geräteschlüssel, der auf dem Lautsprecher bleibt; nach einem
   Zurücksetzen oder auf einem anderen Gerät neu eintragen). Das
   *Diagnosepaket* (Status, Einstellungen ohne Geheimnisse, Protokolle) ist für Fehlerberichte.
-- **HTTPS:** System > HTTPS (oder `WEB_TLS` in `/data/leuchtfeuer/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
+- **HTTPS:** System > HTTPS (oder `WEB_TLS` in `/data/afterparty/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
   dann um. *Eigenes Zertifikat* (`WEB_TLS="on"`) gilt sofort, der Browser warnt einmal. *Let's Encrypt* (`WEB_TLS="acme"`)
   holt über die DNS-Challenge ein vertrauenswürdiges Zertifikat für einen Namen in der eigenen Domain (Cloudflare, Hetzner
   Console, deSEC, netcup, Gandi, Porkbun, Namecheap oder ACME-DNS): Der Lautsprecher muss dafür nicht aus dem Internet erreichbar sein, der Name muss aber im
@@ -293,17 +293,17 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 ## 6. Wartung
 
 - **Aktualisieren:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (oder `./install.sh --prebuilt`). Bevor
-  neue Dateien an ihren Platz kommen, werden die alten nach `/data/leuchtfeuer/.prev` gesichert; fällt danach binnen 10 Minuten
+  neue Dateien an ihren Platz kommen, werden die alten nach `/data/afterparty/.prev` gesichert; fällt danach binnen 10 Minuten
   ein Dienst wiederholt aus, kehrt der Lautsprecher von selbst zur vorigen Version zurück (Einstellungen > Update zeigt das
   und hat einen Knopf zum Zurücknehmen von Hand). Nach bestandener Beobachtung wird die Sicherung verworfen, wenn weniger
   als 60 MB frei sind (beim Invoke der Normalfall, sie belegt rund 40 MB); der Knopf entfällt dann.
 - **Update aus der Weboberfläche:** Einstellungen > Update prüft die Release-Seite und installiert ein neueres Release. Dafür
-  braucht es den Signaturschlüssel der Releases in `/data/leuchtfeuer/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
+  braucht es den Signaturschlüssel der Releases in `/data/afterparty/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
   `docs/release-key.pub`): nur damit signierte Pakete werden angenommen. Ohne Internet am Lautsprecher dort Paket und `.sig`
   hochladen.
-- **Releases (Betreuer):** einmal einen Schlüssel erzeugen mit `(cd src/relsign && go run . keygen ~/.config/leuchtfeuer/release.key)`,
+- **Releases (Betreuer):** einmal einen Schlüssel erzeugen mit `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`,
   den ausgegebenen öffentlichen Schlüssel in `docs/release-key.pub` eintragen, den geheimen als Secret
-  `LEUCHTFEUER_SIGNING_KEY` im GitHub-Repository für `.github/workflows/release.yml` hinterlegen. Ein Tag
+  `AFTERPARTY_SIGNING_KEY` im GitHub-Repository für `.github/workflows/release.yml` hinterlegen. Ein Tag
   `v*` baut, signiert und veröffentlicht dann das Paket; von Hand: `./build.sh --no-tidal && tools/make-release.sh --key <datei>`.
 - **Tests ohne Lautsprecher:** `tests/run.sh` (läuft auch in der CI).
 - **Prüfen:** `scripts/verify-install.sh --ip <ip> --key <pub>` (prüft auch die Plugins der Tonkette, die Quellen-Regler und den Hersteller-Dienst `audio-ui`).
@@ -316,16 +316,16 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   - jedes Aufnahmegerät wird mit Pegel aufgenommen, um das Mikrofon für den Sprachassistenten zu finden
   - mit Schlüssel: API, Sicherheits-Header und Herkunftsprüfung
   - mit `--listen`: Gong, Radio, Absenken, Überblenden und Briefing, einzeln abgefragt
-- **Hardware-Watchdog:** `WATCHDOG="on"` in `/data/leuchtfeuer/config` (nur wenn `smoke.sh` ein `/dev/watchdog` gefunden hat und
-  es nicht belegt ist). `leuchtfeuerd -watchdog` setzt eine Frist von 60 s und füttert ihn nur, solange der Hook lebt. Nach
-  3 Starts ohne 30 Minuten stabile Laufzeit bleibt er aus; wieder scharf schalten: `/data/leuchtfeuer/watchdog-unstable`
+- **Hardware-Watchdog:** `WATCHDOG="on"` in `/data/afterparty/config` (nur wenn `smoke.sh` ein `/dev/watchdog` gefunden hat und
+  es nicht belegt ist). `afterpartyd -watchdog` setzt eine Frist von 60 s und füttert ihn nur, solange der Hook lebt. Nach
+  3 Starts ohne 30 Minuten stabile Laufzeit bleibt er aus; wieder scharf schalten: `/data/afterparty/watchdog-unstable`
   löschen. Die Notbremse schließt ihn ordentlich.
 - **`mcu-interface` nicht beenden** (Hersteller-Dienst für Ring und Verstärker): Der Hersteller-Überwacher startet dann seinen
   Stapel im Wiederherstellungsmodus neu, `audio-ui` verliert die Verbindung zum Router und der Verstärker bleibt stumm.
   Ein Neustart des Lautsprechers behebt das.
-- **Notbremse:** `ssh root@<ip> 'touch /data/leuchtfeuer/disable-hook'`, neu starten → Originalverhalten.
+- **Notbremse:** `ssh root@<ip> 'touch /data/afterparty/disable-hook'`, neu starten → Originalverhalten.
 - **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (entfernt den Autostart-Haken, stellt
-  `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/leuchtfeuer`).
+  `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/afterparty`).
 - **Werkszustand:** Die Hersteller-Firmware lässt sich mit dem Hersteller-Werkzeug erneut flashen (`l2nand -m 83` mit
   dem Hersteller-Abbild); eine beschädigte `factory_setting` aus der Sicherung wiederherstellen.
 
@@ -336,11 +336,11 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 | `adb shell id` zeigt nicht root | Kein StockRoot (Firmware 12.x hat adbd aus und Port 22 zu) – Teil 2 |
 | `install.sh` langsam oder Zeitüberschreitung | WLAN-Verbindung (Ping-Verlust); Lautsprecher näher stellen, erneut starten – unveränderte Dateien werden übersprungen |
 | SSH verweigert | `--key` muss der öffentliche Schlüssel zum privaten Schlüssel/Agenten sein; zu viele Agent-Schlüssel erschöpfen die 10 Versuche von dropbear → `-o IdentitiesOnly=yes` |
-| Dienst fehlt | `ssh root@<ip> 'ps; tail /data/leuchtfeuer/log/<dienst>.log'`; der Haken startet tote Dienste alle 30 s neu |
-| Bluetooth nicht sichtbar | `scripts/verify-install.sh`; `/data/leuchtfeuer/log/bluetooth-*.log`; `hciconfig hci0` muss `UP RUNNING PSCAN ISCAN` zeigen |
+| Dienst fehlt | `ssh root@<ip> 'ps; tail /data/afterparty/log/<dienst>.log'`; der Haken startet tote Dienste alle 30 s neu |
+| Bluetooth nicht sichtbar | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` muss `UP RUNNING PSCAN ISCAN` zeigen |
 | Music Assistant meldet „Legacy-Modus“ bei Sendspin | Erwartet: sendspin-go 1.8.x spricht den unverschlüsselten Dialekt; wird akzeptiert, solange „Allow legacy clients“ an ist |
-| Kein Ton, „audio-ui nicht erreichbar“ | `scripts/verify-install.sh` (Plugins, `audio-ui`, Quellen-Regler); meist hilft ein Neustart des Lautsprechers. Fehlt `/data/leuchtfeuer/lib/ladspa/leuchtfeuer-viz-tap.so` oder `leuchtfeuer-eq.so`, erneut `install.sh` ausführen (die Tonkette braucht beide) |
+| Kein Ton, „audio-ui nicht erreichbar“ | `scripts/verify-install.sh` (Plugins, `audio-ui`, Quellen-Regler); meist hilft ein Neustart des Lautsprechers. Fehlt `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` oder `afterparty-eq.so`, erneut `install.sh` ausführen (die Tonkette braucht beide) |
 | Eine Quelle ist stumm | Einstellungen > Quellen: steht sie auf *pausiert (andere Quelle)*? Sie kommt 5 s nach dem Ende der anderen zurück, oder *Alle spielen zusammen* wählen. `amixer -c 0 sget "Quelle spotify"` sollte 255 sein |
 | Ein Dienst fällt wiederholt aus | Die Übersicht zeigt es; Einstellungen > Dienste > Protokoll. Nach einem Update geht der Lautsprecher von selbst zurück; sonst den Dienst ausschalten |
-| Wecker zur falschen Zeit | Die Übersicht warnt, wenn die Uhr falsch geht; `NTP_SERVER` prüfen und ob der Lautsprecher ihn erreicht (`/data/leuchtfeuer/hook.log`) |
+| Wecker zur falschen Zeit | Die Übersicht warnt, wenn die Uhr falsch geht; `NTP_SERVER` prüfen und ob der Lautsprecher ihn erreicht (`/data/afterparty/hook.log`) |
 | Tidal-Anmeldung scheitert | Das iFi-Zertifikat wurde evtl. gesperrt; hier nicht behebbar |

@@ -42,14 +42,14 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
-from custom_components.leuchtfeuer.api import CannotConnect, InvalidAuth
-from custom_components.leuchtfeuer.coordinator import LeuchtfeuerData
-from custom_components.leuchtfeuer.media_player import media_state
+from custom_components.afterparty.api import CannotConnect, InvalidAuth
+from custom_components.afterparty.coordinator import AfterpartyData
+from custom_components.afterparty.media_player import media_state
 
 from lf_testdata import HOST, SETTINGS, STATUS
 
 MP = "media_player.kuche"
-EVENTS = "custom_components.leuchtfeuer.api.LeuchtfeuerClient.events"
+EVENTS = "custom_components.afterparty.api.AfterpartyClient.events"
 
 
 async def _idle_events(self):
@@ -74,7 +74,7 @@ async def setup(hass: HomeAssistant, aioclient_mock, mock_entry):
 
 def _push(hass: HomeAssistant, entry, status: dict[str, Any]) -> None:
     coord = entry.runtime_data
-    coord.async_set_updated_data(LeuchtfeuerData(status=status, stations=coord.data.stations))
+    coord.async_set_updated_data(AfterpartyData(status=status, stations=coord.data.stations))
 
 
 def _last_post(aioclient_mock) -> tuple[str, Any]:
@@ -187,7 +187,7 @@ async def test_play_media_source(hass: HomeAssistant, setup, aioclient_mock) -> 
 
     resolved = PlayMedia(url="http://ha.lan:8123/api/tts_proxy/abc.mp3", mime_type="audio/mpeg")
     with patch(
-        "custom_components.leuchtfeuer.media_player.media_source.async_resolve_media", return_value=resolved
+        "custom_components.afterparty.media_player.media_source.async_resolve_media", return_value=resolved
     ) as resolve:
         await hass.services.async_call(
             MP_DOMAIN,
@@ -206,15 +206,15 @@ async def test_play_media_source(hass: HomeAssistant, setup, aioclient_mock) -> 
 
 async def test_custom_services(hass: HomeAssistant, setup, aioclient_mock) -> None:
     await hass.services.async_call(
-        "leuchtfeuer", "announce", {ATTR_ENTITY_ID: MP, "tone": "bell", "volume": 40}, blocking=True
+        "afterparty", "announce", {ATTR_ENTITY_ID: MP, "tone": "bell", "volume": 40}, blocking=True
     )
     assert _last_post(aioclient_mock) == ("/api/announce", {"tone": "bell", "volume": 40})
-    await hass.services.async_call("leuchtfeuer", "action", {ATTR_ENTITY_ID: MP, "action": "radio_next"}, blocking=True)
+    await hass.services.async_call("afterparty", "action", {ATTR_ENTITY_ID: MP, "action": "radio_next"}, blocking=True)
     assert _last_post(aioclient_mock) == ("/api/action", {"action": "radio_next"})
-    await hass.services.async_call("leuchtfeuer", "briefing", {ATTR_ENTITY_ID: MP}, blocking=True)
+    await hass.services.async_call("afterparty", "briefing", {ATTR_ENTITY_ID: MP}, blocking=True)
     assert _last_post(aioclient_mock) == ("/api/briefing/start", {})
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call("leuchtfeuer", "announce", {ATTR_ENTITY_ID: MP}, blocking=True)
+        await hass.services.async_call("afterparty", "announce", {ATTR_ENTITY_ID: MP}, blocking=True)
 
 
 async def test_button_and_switch(hass: HomeAssistant, setup, aioclient_mock) -> None:
@@ -250,7 +250,7 @@ async def test_disconnect_and_reauth(hass: HomeAssistant, aioclient_mock, mock_e
 
     with (
         patch(EVENTS, events),
-        patch("custom_components.leuchtfeuer.coordinator.BACKOFF_MIN", 0),
+        patch("custom_components.afterparty.coordinator.BACKOFF_MIN", 0),
     ):
         assert await hass.config_entries.async_setup(mock_entry.entry_id)
         await hass.async_block_till_done()

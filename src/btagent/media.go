@@ -10,7 +10,7 @@ import (
 )
 
 // Wiedergabe am Handy über AVRCP (BlueZ org.bluez.MediaPlayer1): Titel, Interpret, Album und Zustand gehen als
-// POST /source {name: "bluetooth", state, title, artist, album} über den lokalen Bus an leuchtfeuerd (Anzeige "Läuft gerade",
+// POST /source {name: "bluetooth", state, title, artist, album} über den lokalen Bus an afterpartyd (Anzeige "Läuft gerade",
 // Home Assistant, Quellen-Regel). Befehle kommen als Ereignis "bt-control" ("pause" | "play" | "stop" | "next" | "previous").
 
 type mediaState struct {

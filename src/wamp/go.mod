@@ -1,4 +1,4 @@
-module leuchtfeuer/wamp
+module afterparty/wamp
 
 go 1.22
 

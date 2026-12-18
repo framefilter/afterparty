@@ -9,17 +9,17 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-	"leuchtfeuer/lfbus"
+	"afterparty/lfbus"
 )
 
 // Lautstärke: Die Lautstärke des Geräts und die Handy-Lautstärke (AVRCP-Absolutvolumen, bei bluez-alsa die
-// Eigenschaft Volume des PCM, 0..127 je Kanal) bilden eine gemeinsame Lautstärke. Maßgeblich ist leuchtfeuerd
+// Eigenschaft Volume des PCM, 0..127 je Kanal) bilden eine gemeinsame Lautstärke. Maßgeblich ist afterpartyd
 // (0..100 %; auf dem Invoke führt sie die Hersteller-Software, Drehrad und LEDs inklusive): Änderungen kommen als
 // Ereignis "volume" über den lokalen Bus, Änderungen am Handy gehen als POST /volume zurück.
 // bluealsa läuft mit --a2dp-volume und dämpft nicht selbst. Das Gerät ist Master: verbindet sich ein
 // Handy, bekommt es den Wert des Geräts.
 
-var errNotConnected = errors.New("leuchtfeuerd nicht verbunden")
+var errNotConnected = errors.New("afterpartyd nicht verbunden")
 
 // bluealsa (v3.1): Transport des Empfangs-PCM, Signale des Managers.
 const (
@@ -52,7 +52,7 @@ func newVolState(toPhone func(dbus.ObjectPath, int), toDevice func(int) error) *
 		sentPhone: echoes{}, sentDevice: echoes{}}
 }
 
-// postVolume setzt die Lautstärke des Geräts über leuchtfeuerd.
+// postVolume setzt die Lautstärke des Geräts über afterpartyd.
 func postVolume(n int) error {
 	if !lf.Connected() {
 		return errNotConnected
@@ -83,7 +83,7 @@ func setPhone(pcm dbus.ObjectPath, p int) {
 	}
 }
 
-// lf: lokaler Bus von leuchtfeuerd (src/lfbus); verbindet selbst neu.
+// lf: lokaler Bus von afterpartyd (src/lfbus); verbindet selbst neu.
 var lf = lfbus.New(lfbus.DefaultPath())
 
 // setupBus meldet die Ereignisse an: Lautstärke, Bluetooth-Taste, Befehle der Weboberfläche, Vorrang anderer Quellen.
@@ -100,7 +100,7 @@ func setupBus() {
 			pw.toggle(*window)
 		}
 	})
-	// Befehle von leuchtfeuerd (Weboberfläche, Home Assistant)
+	// Befehle von afterpartyd (Weboberfläche, Home Assistant)
 	lf.On("bt-pairing", func(b json.RawMessage) {
 		var v lfbus.Action
 		if json.Unmarshal(b, &v) == nil && v.Action != "" {

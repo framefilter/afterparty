@@ -1,10 +1,10 @@
 # Zielgerät "generic": beliebiges Linux mit ALSA (Raspberry Pi, alter Rechner, Mini-PC). Vom Hook geladen
-# (device/leuchtfeuer/hook.sh, Schnittstelle dort und in docs/TARGETS.md). SSH, Netz, Uhr und Bluetooth-Stack
-# kommen vom System; Leuchtfeuer bringt nur seine Dienste mit. Firewall standardmäßig aus (FIREWALL="on" schaltet
-# die Kette LEUCHTFEUER ein, braucht iptables).
+# (device/afterparty/hook.sh, Schnittstelle dort und in docs/TARGETS.md). SSH, Netz, Uhr und Bluetooth-Stack
+# kommen vom System; Afterparty bringt nur seine Dienste mit. Firewall standardmäßig aus (FIREWALL="on" schaltet
+# die Kette AFTERPARTY ein, braucht iptables).
 # shellcheck shell=sh disable=SC2034
 TARGET_ID=generic
-TARGET_NAME=Leuchtfeuer
+TARGET_NAME=Afterparty
 TARGET_FIREWALL=off
 TARGET_IFACE=''
 # Tonkette per ALSA_CONFIG_PATH hinter die Grundkonfiguration (Debian, Fedora, Arch: /usr/share/alsa/alsa.conf)

@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-	"leuchtfeuer/lfbus"
+	"afterparty/lfbus"
 )
 
 // Bluetooth-Lautsprecher als Ausgabe (Weboberfläche > Einstellungen > Ausgabe): btagent sucht, koppelt, verbindet und
-// trennt sie und hält die Verbindung zu dem Lautsprecher, den leuchtfeuerd als Ausgabe gewählt hat. Den Ton spielt
-// bluez-alsa als A2DP-Quelle (ALSA "bluealsa:DEV=..." in output.conf, geschrieben von leuchtfeuerd).
+// trennt sie und hält die Verbindung zu dem Lautsprecher, den afterpartyd als Ausgabe gewählt hat. Den Ton spielt
+// bluez-alsa als A2DP-Quelle (ALSA "bluealsa:DEV=..." in output.conf, geschrieben von afterpartyd).
 //
 //	POST /bt {devices, scanning, busy, error} -> {ok, want}   Zustand melden, gewünschten Lautsprecher erfahren
 //	Ereignis bt-sink {action: scan|stop|connect|disconnect|forget, addr}   Befehle der Oberfläche
@@ -254,7 +254,7 @@ func (s *sinkState) tick() {
 	}
 }
 
-// report schickt den Zustand an leuchtfeuerd (bei Änderung, sonst alle 10 s als Lebenszeichen) und merkt sich die Antwort.
+// report schickt den Zustand an afterpartyd (bei Änderung, sonst alle 10 s als Lebenszeichen) und merkt sich die Antwort.
 func (s *sinkState) report() {
 	if !lf.Connected() {
 		return

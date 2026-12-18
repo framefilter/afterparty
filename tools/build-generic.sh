@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baut die eigenen Programme für das Zielgerät "generic" (beliebiges Linux): leuchtfeuerd, castrecv, btagent und die
+# Baut die eigenen Programme für das Zielgerät "generic" (beliebiges Linux): afterpartyd, castrecv, btagent und die
 # beiden LADSPA-Plugins der Tonkette. Musikdienste anderer Projekte (librespot, shairport-sync, gmediarender,
 # snapclient, sendspin-player) kommen dort aus den Paketen des Systems (Kopfzeile "# requires:" der Dienste).
 #   tools/build-generic.sh [amd64|arm64|armv7]   -> build/generic-<arch>/   (Vorgabe: Architektur dieses Rechners)
@@ -16,14 +16,14 @@ esac
 out=$here/build/generic-$arch
 mkdir -p "$out"
 ver=$(git -C "$here" describe --tags --always --dirty 2>/dev/null || echo dev)
-for m in leuchtfeuerd castrecv btagent; do
+for m in afterpartyd castrecv btagent; do
   (cd "$here/src/$m" && CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=7 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "$out/$m" .)
 done
-if grep -aq "LEUCHTFEUER-DEMO-BUILD" "$out/leuchtfeuerd"; then
-  rm -f "$out/leuchtfeuerd"; echo "FEHLER: Demo-Code im Release-Programm - abgebrochen" >&2; exit 1
+if grep -aq "AFTERPARTY-DEMO-BUILD" "$out/afterpartyd"; then
+  rm -f "$out/afterpartyd"; echo "FEHLER: Demo-Code im Release-Programm - abgebrochen" >&2; exit 1
 fi
 # shellcheck disable=SC2086
-"$cc" -shared -fPIC -O2 -Wall -Wextra -o "$out/leuchtfeuer-viz-tap.so" "$here/device/src/leuchtfeuer-viz-tap.c"
+"$cc" -shared -fPIC -O2 -Wall -Wextra -o "$out/afterparty-viz-tap.so" "$here/device/src/afterparty-viz-tap.c"
 # shellcheck disable=SC2086
-"$cc" -shared -fPIC -O2 $cflags -Wall -Wextra -o "$out/leuchtfeuer-eq.so" "$here/device/src/leuchtfeuer-eq.c" -lm
+"$cc" -shared -fPIC -O2 $cflags -Wall -Wextra -o "$out/afterparty-eq.so" "$here/device/src/afterparty-eq.c" -lm
 file "$out"/* 2>/dev/null || ls -la "$out"

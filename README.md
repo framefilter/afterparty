@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/icon.svg" alt="Leuchtfeuer" width="96" height="96"></p>
+<p align="center"><img src="docs/icon.svg" alt="Afterparty" width="96" height="96"></p>
 
-# Leuchtfeuer
+# Afterparty
 
 _Turns a small computer with a speaker into a smart speaker_
 
-Leuchtfeuer makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
+Afterparty makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
 sound HAT, a mini PC on the hi-fi amplifier, or a smart speaker whose vendor gave it up, like the **Harman Kardon Invoke**.
 The shared part (receivers, web interface, alarms, Home Assistant) is the same everywhere; what a device has on top
 (buttons, a light ring, its own amplifier) comes from its **target**. [Deutsch](docs/README.de.md)
@@ -52,9 +52,9 @@ live updates. A **setup assistant** asks for name, time zone, place, stations an
   Assist (Wyoming, optional, with a microphone)
 - the **Wi-Fi guard** (measures the real link quality and switches to a better access point of the same network)
 - **services on/off**, **backup and restore**, a **diagnostics package**, **signed updates with automatic rollback**
-- an overview of **other Leuchtfeuer speakers** (copy settings, start updates)
+- an overview of **other Afterparty speakers** (copy settings, start updates)
 - **API keys**, **SSH keys**, **Prometheus metrics**, a **live log**, **syslog** forwarding
-- **sounds**: replace Leuchtfeuer's tones with your own files
+- **sounds**: replace Afterparty's tones with your own files
 
 On devices with these extensions also: **button mapping** (any button, learned by pressing it), the **light ring**
 (visualizer, lamp, sunrise light, timer progress, a light in Home Assistant) and the device's **own sounds**.
@@ -68,7 +68,7 @@ API: [docs/API.md](docs/API.md).
 ## How it works (short)
 
 A small supervisor (`hook.sh`, started by systemd or by the device's own boot) starts and watches the receivers, sets up
-the firewall and SSH where the target wants it, and keeps time. **leuchtfeuerd** serves the web interface and the API and
+the firewall and SSH where the target wants it, and keeps time. **afterpartyd** serves the web interface and the API and
 runs alarms, timers, the briefing, Home Assistant and the volume. All sources play into **one ALSA chain** with per-source
 controls, the sound plugin and the visualizer tap, which ends at the device's output. Details:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -78,10 +78,10 @@ controls, the sound plugin and the visualizer tap, which ends at the device's ou
 **Any Linux** (Raspberry Pi, mini PC), see [docs/INSTALL.md](docs/INSTALL.md):
 
 ```sh
-git clone https://github.com/shrippen/leuchtfeuer.git && cd leuchtfeuer
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
 tools/build-generic.sh arm64 && tools/make-release.sh --target generic --arch arm64
 # on the device, with the package from dist/:
-mkdir lf && tar -xzf leuchtfeuer-*-generic-arm64.tar.gz -C lf && sudo sh lf/setup.sh --name Kitchen
+mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf && sudo sh lf/setup.sh --name Kitchen
 sudo apt install alsa-utils librespot shairport-sync gmediarender     # the receivers you want
 ```
 

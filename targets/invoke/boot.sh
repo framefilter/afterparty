@@ -5,7 +5,7 @@
 [ "$1" = init ] || exit 0
 # Übergang älterer Installationen (/data/invoke, invoked): siehe migrate.sh
 sh "$(dirname "$0")/migrate.sh" </dev/null >/dev/null 2>&1
-pid=$(cat /run/leuchtfeuer-hook.pid 2>/dev/null)
+pid=$(cat /run/afterparty-hook.pid 2>/dev/null)
 [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
-setsid /data/leuchtfeuer/hook.sh </dev/null >/dev/null 2>&1 &
+setsid /data/afterparty/hook.sh </dev/null >/dev/null 2>&1 &
 exit 0

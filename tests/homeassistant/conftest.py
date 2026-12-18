@@ -1,4 +1,4 @@
-"""Gemeinsame Fixtures für die Tests der Leuchtfeuer-Integration.
+"""Gemeinsame Fixtures für die Tests der Afterparty-Integration.
 
 Ausführen (aus dem Repo-Wurzelverzeichnis):
     tests/homeassistant/run.sh
@@ -41,7 +41,7 @@ def status() -> dict[str, Any]:
 @pytest.fixture
 def mock_entry() -> MockConfigEntry:
     return MockConfigEntry(
-        domain="leuchtfeuer",
+        domain="afterparty",
         title="Küche",
         unique_id=DEVICE_ID,
         data={CONF_HOST: HOST, CONF_API_KEY: KEY},

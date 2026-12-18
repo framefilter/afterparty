@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/grandcat/zeroconf v1.0.0
-	leuchtfeuer/lfbus v0.0.0
+	afterparty/lfbus v0.0.0
 )
 
 require (
@@ -14,4 +14,4 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 )
 
-replace leuchtfeuer/lfbus => ../lfbus
+replace afterparty/lfbus => ../lfbus

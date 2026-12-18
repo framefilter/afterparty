@@ -19,21 +19,21 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from custom_components.leuchtfeuer.const import DOMAIN
+from custom_components.afterparty.const import DOMAIN
 
 from lf_testdata import DEVICE_ID, KEY, STATUS
 
-SETUP = "custom_components.leuchtfeuer.async_setup_entry"
+SETUP = "custom_components.afterparty.async_setup_entry"
 
 
 def _zc(ip: str = "192.168.1.23", scheme: str = "http", port: int = 80) -> ZeroconfServiceInfo:
     return ZeroconfServiceInfo(
         ip_address=ip_address(ip),
         ip_addresses=[ip_address(ip)],
-        hostname="leuchtfeuer-aabbccddeeff.local.",
-        name="Leuchtfeuer-aabbccddeeff._leuchtfeuer._tcp.local.",
+        hostname="afterparty-aabbccddeeff.local.",
+        name="Afterparty-aabbccddeeff._afterparty._tcp.local.",
         port=port,
-        type="_leuchtfeuer._tcp.local.",
+        type="_afterparty._tcp.local.",
         properties={"name": "Küche", "version": "2.4.0", "id": DEVICE_ID, "scheme": scheme},
     )
 

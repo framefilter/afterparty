@@ -12,11 +12,11 @@ import pytest
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from custom_components.leuchtfeuer.api import (
+from custom_components.afterparty.api import (
     CannotConnect,
     Forbidden,
     InvalidAuth,
-    LeuchtfeuerClient,
+    AfterpartyClient,
     SSEParser,
     host_id,
     normalize_url,
@@ -75,7 +75,7 @@ async def test_events_stream(hass, aioclient_mock) -> None:
         'event: settings\ndata: {"changed": true}\n\n'
     )
     aioclient_mock.get(f"{HOST}/api/events", text=body)
-    client = LeuchtfeuerClient(async_get_clientsession(hass), HOST, KEY)
+    client = AfterpartyClient(async_get_clientsession(hass), HOST, KEY)
     got = []
     with pytest.raises(CannotConnect):  # Strom endet -> Neuverbindung im Koordinator
         async for ev in client.events():
@@ -86,7 +86,7 @@ async def test_events_stream(hass, aioclient_mock) -> None:
 
 async def test_events_401(hass, aioclient_mock) -> None:
     aioclient_mock.get(f"{HOST}/api/events", status=401, json={"error": "API-Schlüssel ungültig"})
-    client = LeuchtfeuerClient(async_get_clientsession(hass), HOST, KEY)
+    client = AfterpartyClient(async_get_clientsession(hass), HOST, KEY)
     with pytest.raises(InvalidAuth):
         async for _ in client.events():
             pass
@@ -96,7 +96,7 @@ async def test_request_errors(hass, aioclient_mock) -> None:
     aioclient_mock.post(f"{HOST}/api/action", status=403, json={"error": "read-only key"})
     aioclient_mock.get(f"{HOST}/api/status", exc=TimeoutError())
     aioclient_mock.post(f"{HOST}/api/announce", json={"ok": True})
-    client = LeuchtfeuerClient(async_get_clientsession(hass), HOST, KEY)
+    client = AfterpartyClient(async_get_clientsession(hass), HOST, KEY)
     with pytest.raises(Forbidden, match="read-only"):
         await client.action("none")
     with pytest.raises(CannotConnect):

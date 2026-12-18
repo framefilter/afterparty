@@ -1,11 +1,11 @@
 'use strict';
-// Prüft die DNS-Felder der Oberfläche (src/leuchtfeuerd/web/dnsfields.js) mit der echten JSON-Ausgabe des Dienstes
+// Prüft die DNS-Felder der Oberfläche (src/afterpartyd/web/dnsfields.js) mit der echten JSON-Ausgabe des Dienstes
 // (dnsProviders in https.go, wie GET /api/settings sie sendet): node tests/dnsfields_test.js
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const F = require('../src/leuchtfeuerd/web/dnsfields.js');
+const F = require('../src/afterpartyd/web/dnsfields.js');
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'ok     ' : 'FEHLER ') + msg); if (!cond) fails++; };
@@ -13,7 +13,7 @@ const ok = (cond, msg) => { console.log((cond ? 'ok     ' : 'FEHLER ') + msg); i
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dnsfields-'));
 const out = path.join(dir, 'providers.json');
 execFileSync('go', ['test', '-count=1', '-run', 'TestDNSProvidersDump', '.'], {
-  cwd: path.join(__dirname, '..', 'src', 'leuchtfeuerd'), env: { ...process.env, DNS_JSON_OUT: out }, stdio: 'pipe',
+  cwd: path.join(__dirname, '..', 'src', 'afterpartyd'), env: { ...process.env, DNS_JSON_OUT: out }, stdio: 'pipe',
 });
 const list = JSON.parse(fs.readFileSync(out, 'utf8'));
 fs.rmSync(dir, { recursive: true });

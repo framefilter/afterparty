@@ -1,10 +1,10 @@
-<p align="center"><img src="icon.svg" alt="Leuchtfeuer" width="96" height="96"></p>
+<p align="center"><img src="icon.svg" alt="Afterparty" width="96" height="96"></p>
 
-# Leuchtfeuer
+# Afterparty
 
 _Macht aus einem kleinen Rechner mit Lautsprecher einen Smartspeaker_
 
-Leuchtfeuer macht aus jedem kleinen Linux-Rechner mit Lautsprecher einen **Netzwerk- und Smartspeaker**: einen Raspberry Pi
+Afterparty macht aus jedem kleinen Linux-Rechner mit Lautsprecher einen **Netzwerk- und Smartspeaker**: einen Raspberry Pi
 mit Sound-HAT, einen Mini-PC am HiFi-Verstärker oder einen Smartspeaker, den der Hersteller aufgegeben hat, wie den
 **Harman Kardon Invoke**. Der gemeinsame Teil (Empfänger, Weboberfläche, Wecker, Home Assistant) ist überall gleich; was ein
 Gerät zusätzlich hat (Tasten, einen Leuchtring, einen eigenen Verstärker), kommt von seinem **Zielgerät**.
@@ -55,9 +55,9 @@ aktualisiert. Beim ersten Start fragt ein **Einrichtungsassistent** nach Name, Z
   für Assist (Wyoming, optional, mit Mikrofon)
 - der **WLAN-Wächter** (misst die echte Verbindungsqualität und wechselt zu einem besseren Access Point desselben Netzes)
 - **Dienste an/aus**, **Sichern und Wiederherstellen**, ein **Diagnosepaket**, **signierte Updates mit automatischem Rückfall**
-- eine Übersicht **anderer Leuchtfeuer** (Einstellungen kopieren, Updates anstoßen)
+- eine Übersicht **anderer Afterparty** (Einstellungen kopieren, Updates anstoßen)
 - **API-Schlüssel**, **SSH-Schlüssel**, **Prometheus-Metriken**, ein **Live-Protokoll**, Weitergabe an **Syslog**
-- **Klänge**: die Töne von Leuchtfeuer durch eigene Dateien ersetzen
+- **Klänge**: die Töne von Afterparty durch eigene Dateien ersetzen
 
 Auf Geräten mit diesen Erweiterungen außerdem: **Tastenbelegung** (jede Taste, per Drücken angelernt), der **Leuchtring**
 (Visualizer, Lampe, Lichtwecker, Timer-Fortschritt, als Licht in Home Assistant) und die **eigenen Klänge** des Geräts.
@@ -72,7 +72,7 @@ weiter.
 ## Funktionsweise (kurz)
 
 Ein kleiner Überwacher (`hook.sh`, gestartet von systemd oder vom Startvorgang des Geräts) startet und beobachtet die
-Empfänger, richtet Firewall und SSH ein, wo das Zielgerät es will, und stellt die Uhr. **leuchtfeuerd** liefert
+Empfänger, richtet Firewall und SSH ein, wo das Zielgerät es will, und stellt die Uhr. **afterpartyd** liefert
 Weboberfläche und API und kümmert sich um Wecker, Timer, Briefing, Home Assistant und Lautstärke. Alle Quellen spielen in
 **eine ALSA-Tonkette** mit Reglern je Quelle, dem Klang-Plugin und dem Visualizer-Abgriff, die am Ausgang des Geräts endet.
 Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch).
@@ -82,10 +82,10 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch).
 **Jedes Linux** (Raspberry Pi, Mini-PC), siehe [INSTALL.de.md](INSTALL.de.md):
 
 ```sh
-git clone https://github.com/shrippen/leuchtfeuer.git && cd leuchtfeuer
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
 tools/build-generic.sh arm64 && tools/make-release.sh --target generic --arch arm64
 # auf dem Gerät, mit dem Paket aus dist/:
-mkdir lf && tar -xzf leuchtfeuer-*-generic-arm64.tar.gz -C lf && sudo sh lf/setup.sh --name Küche
+mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf && sudo sh lf/setup.sh --name Küche
 sudo apt install alsa-utils librespot shairport-sync gmediarender     # die gewünschten Empfänger
 ```
 

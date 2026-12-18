@@ -1,6 +1,6 @@
-// Package lfbus: Client für den lokalen Bus von leuchtfeuerd (HTTP über den Unix-Socket
-// $LEUCHTFEUER_RUN/leuchtfeuer-bus.sock, siehe src/leuchtfeuerd/bus.go). Damit sprechen btagent und castrecv mit
-// leuchtfeuerd, auf jedem Zielgerät gleich: Ereignisse abonnieren (Server-Sent Events, verbindet selbst neu) und
+// Package lfbus: Client für den lokalen Bus von afterpartyd (HTTP über den Unix-Socket
+// $AFTERPARTY_RUN/afterparty-bus.sock, siehe src/afterpartyd/bus.go). Damit sprechen btagent und castrecv mit
+// afterpartyd, auf jedem Zielgerät gleich: Ereignisse abonnieren (Server-Sent Events, verbindet selbst neu) und
 // Befehle schicken (JSON).
 package lfbus
 
@@ -22,13 +22,13 @@ import (
 	"time"
 )
 
-// DefaultPath: Socket nach LEUCHTFEUER_RUN (Standard /run).
+// DefaultPath: Socket nach AFTERPARTY_RUN (Standard /run).
 func DefaultPath() string {
-	r := os.Getenv("LEUCHTFEUER_RUN")
+	r := os.Getenv("AFTERPARTY_RUN")
 	if r == "" {
 		r = "/run"
 	}
-	return filepath.Join(r, "leuchtfeuer-bus.sock")
+	return filepath.Join(r, "afterparty-bus.sock")
 }
 
 type Client struct {
