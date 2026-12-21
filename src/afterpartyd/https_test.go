@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -272,5 +274,20 @@ func TestDNSProvidersDump(t *testing.T) {
 	}
 	if err := os.WriteFile(out, raw, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Eigenes Zertifikat: der Status nennt seinen SHA-256, damit Home Assistant (angeheftet) ihn vergleichen lässt.
+func TestHTTPSOwnCertFingerprint(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config")
+	os.WriteFile(cfgPath, []byte("WEB_TLS=\"on\"\nDHCP_HOSTNAME=\"test\"\n"), 0o600)
+	m, err := newHTTPS(&shellConfig{path: cfgPath}, dir)
+	if err != nil || m == nil {
+		t.Fatalf("newHTTPS: %v", err)
+	}
+	sum := sha256.Sum256(m.self.Certificate[0])
+	if st := m.Status(); st.Fingerprint != hex.EncodeToString(sum[:]) {
+		t.Fatalf("Fingerabdruck %q", st.Fingerprint)
 	}
 }

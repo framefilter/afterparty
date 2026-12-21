@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-HOST = "http://invoke.lan"
+HOST = "https://invoke.lan"
+FINGERPRINT = "ab" * 32  # angeheftetes Zertifikat (SHA-256, hex)
 KEY = "lf_" + "a" * 64
 DEVICE_ID = "aabbccddeeff"
 

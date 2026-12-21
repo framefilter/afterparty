@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import codecs
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+import hashlib
 import json
+import ssl
 from typing import Any
 
 import aiohttp
 from yarl import URL
+
+from homeassistant.util.ssl import get_default_context, get_default_no_verify_context
 
 from .const import REQUEST_TIMEOUT, SSE_READ_TIMEOUT
 
@@ -29,14 +34,48 @@ class Forbidden(AfterpartyError):
     """Mit diesem Schlüssel nicht erlaubt (403, z. B. Schlüssel nur zum Lesen)."""
 
 
+class CertMismatch(AfterpartyError):
+    """Der Lautsprecher zeigt ein anderes Zertifikat als das angeheftete."""
+
+
+async def peer_cert(base_url: str) -> tuple[str, bool]:
+    """SHA-256 (hex) des Zertifikats unter base_url und ob die üblichen Zertifizierungsstellen es bestätigen.
+
+    Selbst signiert (WEB_TLS="on"): nicht bestätigt, der Fingerabdruck wird angeheftet (beim ersten Kontakt).
+    Let's Encrypt (WEB_TLS="acme"): bestätigt, dann die normale Prüfung (das Zertifikat wechselt alle paar Monate).
+    """
+    url = URL(base_url)
+    fingerprint = await _cert_sha256(url, get_default_no_verify_context())
+    try:
+        await _cert_sha256(url, get_default_context())
+    except ssl.SSLCertVerificationError:
+        return fingerprint, False
+    return fingerprint, True
+
+
+async def _cert_sha256(url: URL, ctx: ssl.SSLContext) -> str:
+    """Öffnet eine TLS-Verbindung und liefert den SHA-256 des Zertifikats der Gegenstelle."""
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(url.host, url.port, ssl=ctx, server_hostname=url.host), REQUEST_TIMEOUT
+        )
+    except ssl.SSLCertVerificationError:
+        raise
+    except (OSError, TimeoutError) as err:
+        raise CannotConnect(str(err) or type(err).__name__) from err
+    der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    writer.close()
+    return hashlib.sha256(der).hexdigest()
+
+
 def normalize_url(host: str) -> str:
-    """Macht aus "invoke.lan", "192.168.1.23:8080" oder "https://x/" eine Basis-URL ohne Schrägstrich."""
+    """Macht aus "invoke.lan", "192.168.1.23:8080" oder "https://x/" eine Basis-URL ohne Schrägstrich (Vorgabe https)."""
     host = host.strip()
     if "://" not in host:
-        host = f"http://{host}"
+        host = f"https://{host}"
     url = URL(host)
     if url.scheme not in ("http", "https") or not url.host:
-        raise ValueError(f"ungültige Adresse: {host}")
+        raise ValueError(f"invalid address: {host}")
     # Pfad, Query und Fragment verwerfen; Standardport weglassen
     return str(url.origin()).rstrip("/")
 
@@ -82,11 +121,26 @@ class SSEParser:
 class AfterpartyClient:
     """Zugriff auf /api/* mit API-Schlüssel."""
 
-    def __init__(self, session: aiohttp.ClientSession, base_url: str, api_key: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        base_url: str,
+        api_key: str,
+        fingerprint: str = "",
+        language: Callable[[], str] | None = None,
+    ) -> None:
+        """fingerprint: SHA-256 (hex) des angehefteten Zertifikats; leer = Prüfung über Zertifizierungsstellen.
+        language: Sprache von Home Assistant (zur Laufzeit gelesen); Fehlertexte des Lautsprechers deutsch nur bei "de"."""
+        self._language = language or (lambda: "en")
         self._session = session
         self.base_url = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {api_key}"}
+        self._ssl: aiohttp.Fingerprint | bool = aiohttp.Fingerprint(bytes.fromhex(fingerprint)) if fingerprint else True
 
+
+    def _german(self) -> bool:
+        """Fehlertexte des Lautsprechers deutsch, wenn Home Assistant deutsch spricht."""
+        return (self._language() or "").startswith("de")
     async def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         try:
             async with self._session.request(
@@ -95,18 +149,21 @@ class AfterpartyClient:
                 json=body,
                 headers=self._headers,
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                ssl=self._ssl,
             ) as resp:
                 if resp.status == 401:
-                    raise InvalidAuth(await _error_text(resp))
+                    raise InvalidAuth(await _error_text(resp, self._german()))
                 if resp.status == 403:
-                    raise Forbidden(await _error_text(resp))
+                    raise Forbidden(await _error_text(resp, self._german()))
                 if resp.status >= 400:
-                    raise AfterpartyError(f"HTTP {resp.status}: {await _error_text(resp)}")
+                    raise AfterpartyError(f"HTTP {resp.status}: {await _error_text(resp, self._german())}")
                 return await resp.json(content_type=None)
+        except aiohttp.ServerFingerprintMismatch as err:
+            raise CertMismatch(str(err)) from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err) or type(err).__name__) from err
         except ValueError as err:
-            raise AfterpartyError(f"ungültige Antwort: {err}") from err
+            raise AfterpartyError(f"invalid response: {err}") from err
 
     async def get_status(self) -> dict[str, Any]:
         """GET /api/status."""
@@ -177,12 +234,12 @@ class AfterpartyClient:
         headers = {**self._headers, "Accept": "text/event-stream"}
         try:
             async with self._session.get(
-                f"{self.base_url}/api/events", headers=headers, timeout=timeout
+                f"{self.base_url}/api/events", headers=headers, timeout=timeout, ssl=self._ssl
             ) as resp:
                 if resp.status == 401:
-                    raise InvalidAuth(await _error_text(resp))
+                    raise InvalidAuth(await _error_text(resp, self._german()))
                 if resp.status >= 400:
-                    raise AfterpartyError(f"HTTP {resp.status}: {await _error_text(resp)}")
+                    raise AfterpartyError(f"HTTP {resp.status}: {await _error_text(resp, self._german())}")
                 parser = SSEParser()
                 decoder = _Utf8Decoder()
                 stream = resp.content
@@ -195,9 +252,11 @@ class AfterpartyClient:
                             yield event, json.loads(data)
                         except ValueError:
                             continue  # kaputter Rahmen: überspringen
+        except aiohttp.ServerFingerprintMismatch as err:
+            raise CertMismatch(str(err)) from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err) or type(err).__name__) from err
-        raise CannotConnect("Ereignisstrom beendet")
+        raise CannotConnect("event stream ended")
 
 
 class _Utf8Decoder:
@@ -210,8 +269,7 @@ class _Utf8Decoder:
         return self._dec.decode(chunk)
 
 
-async def _error_text(resp: aiohttp.ClientResponse) -> str:
-    """Fehlermeldung aus {"error": "..."} oder dem Text."""
+async def _error_text(resp: aiohttp.ClientResponse, german: bool = False) -> str:
     try:
         text = await resp.text()
     except (aiohttp.ClientError, TimeoutError, UnicodeDecodeError):
@@ -221,5 +279,4 @@ async def _error_text(resp: aiohttp.ClientResponse) -> str:
     except ValueError:
         return text.strip()[:200] or f"HTTP {resp.status}"
     if isinstance(data, dict) and data.get("error"):
-        return str(data["error"])
     return f"HTTP {resp.status}"

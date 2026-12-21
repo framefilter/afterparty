@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -110,6 +112,8 @@ type httpsStatus struct {
 	Issuer   string `json:"issuer,omitempty"`   // Aussteller des Let's-Encrypt-Zertifikats
 	NotAfter string `json:"notAfter,omitempty"` // gültig bis (RFC 3339)
 	Staging  bool   `json:"staging,omitempty"`  // Test-CA von Let's Encrypt
+
+	Fingerprint string `json:"fingerprint,omitempty"` // SHA-256 (hex) des eigenen Zertifikats, von Home Assistant angeheftet
 }
 
 type httpsMgr struct {
@@ -328,6 +332,10 @@ func (m *httpsMgr) Status() httpsStatus {
 		return httpsStatus{}
 	}
 	s := httpsStatus{Mode: m.mode, Domain: m.domain, Staging: m.staging}
+	if len(m.self.Certificate) > 0 {
+		sum := sha256.Sum256(m.self.Certificate[0])
+		s.Fingerprint = hex.EncodeToString(sum[:])
+	}
 	if m.mode != "acme" {
 		return s
 	}

@@ -50,9 +50,9 @@ def test_sse_parser_multiline_and_default_event() -> None:
 @pytest.mark.parametrize(
     ("raw", "url", "uid"),
     [
-        ("invoke.lan", "http://invoke.lan", "invoke.lan"),
-        ("Invoke.LAN/", "http://invoke.lan", "invoke.lan"),
-        ("192.168.1.23:8080", "http://192.168.1.23:8080", "192.168.1.23:8080"),
+        ("invoke.lan", "https://invoke.lan", "invoke.lan"),
+        ("Invoke.LAN/", "https://invoke.lan", "invoke.lan"),
+        ("192.168.1.23:8080", "https://192.168.1.23:8080", "192.168.1.23:8080"),
         ("https://192.168.1.23/", "https://192.168.1.23", "192.168.1.23"),
         ("http://invoke.lan:80/api", "http://invoke.lan", "invoke.lan"),
     ],

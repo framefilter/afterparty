@@ -10,7 +10,7 @@
           "api_key": "API key"
         },
         "data_description": {
-          "host": "Address of the speaker, e.g. invoke.lan or http://192.168.1.23 (https with a self-signed certificate works).",
+          "host": "Address of the speaker, e.g. invoke.lan or https://192.168.1.23. HTTPS must be on (speaker: System > HTTPS); a self-signed certificate is pinned at the first connection.",
           "api_key": "Key starting with lf_ (scope \"full\")."
         }
       },
@@ -25,13 +25,20 @@
         }
       },
       "reauth_confirm": {
-        "title": "New API key",
-        "description": "The API key for {name} ({host}) was rejected. Enter a new one.",
+        "title": "Confirm API key and certificate",
+        "description": "The API key or the certificate of {name} ({host}) was rejected. The speaker now shows the certificate with SHA-256 fingerprint {fingerprint}. Compare it with System > HTTPS on the speaker, then enter the API key to trust this certificate.",
         "data": {
           "api_key": "API key"
         },
         "data_description": {
           "api_key": "Key starting with lf_ (scope \"full\")."
+        }
+      },
+      "reconfigure": {
+        "title": "New address",
+        "description": "Enter the new HTTPS address of {name}. The API key stays; the certificate at the new address is pinned.",
+        "data": {
+          "host": "Host"
         }
       }
     },
@@ -40,11 +47,14 @@
       "invalid_auth": "The API key is invalid.",
       "read_only_key": "The API key may only read. Create one with scope \"full\".",
       "invalid_host": "Invalid address.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "https_required": "HTTPS is required: turn on HTTPS on the speaker (System > HTTPS) and use an https:// address."
     },
     "abort": {
       "already_configured": "This speaker is already configured.",
-      "reauth_successful": "The API key was updated."
+      "reauth_successful": "The API key was updated.",
+      "https_required": "The speaker does not offer HTTPS. Turn on HTTPS on the speaker (System > HTTPS) first.",
+      "reconfigure_successful": "The address was updated."
     }
   },
   "entity": {
@@ -194,6 +204,30 @@
     "briefing": {
       "name": "Briefing",
       "description": "Start the briefing."
+    }
+  },
+  "issues": {
+    "https_required": {
+      "title": "{name}: HTTPS required",
+      "description": "{name} is set up with an http:// address, so the API key would travel in plain text. Turn on HTTPS on the speaker (System > HTTPS), then open the integration and choose Reconfigure to enter the https:// address."
+    },
+    "address_changed": {
+      "title": "{name} announced a different address",
+      "description": "A device on the network announced {name} at {host} (stored: {stored}). The stored address was not changed: such an announcement can come from any device on the network. If the speaker really moved, open the integration and choose Reconfigure."
+    }
+  },
+  "exceptions": {
+    "unknown_source": {
+      "message": "Unknown station: {source}"
+    },
+    "url_or_tone": {
+      "message": "Give a url or a tone (chime, bell, beep)."
+    },
+    "command_failed": {
+      "message": "Afterparty: {error}"
+    },
+    "https_only": {
+      "message": "Afterparty works over https only, so the API key is never sent in plain text. Turn on HTTPS on the speaker and reconfigure this entry."
     }
   }
 }

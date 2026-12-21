@@ -28,6 +28,7 @@ from .const import (
     ATTR_TONE,
     ATTR_URL,
     ATTR_VOLUME,
+    DOMAIN,
     SERVICE_ACTION,
     SERVICE_ANNOUNCE,
     SERVICE_BRIEFING,
@@ -196,7 +197,9 @@ class AfterpartyMediaPlayer(AfterpartyEntity, MediaPlayerEntity):
         try:
             index = self.source_list.index(source)
         except ValueError as err:
-            raise ServiceValidationError(f"Unbekannter Sender: {source}") from err
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="unknown_source", translation_placeholders={"source": source}
+            ) from err
         await self._call(self.coordinator.client.radio_play(index))
 
     async def _resolve(self, media_id: str) -> str:
@@ -233,7 +236,7 @@ class AfterpartyMediaPlayer(AfterpartyEntity, MediaPlayerEntity):
     ) -> None:
         """afterparty.announce: Adresse/Medienquelle oder Ton."""
         if not url and not tone:
-            raise ServiceValidationError("url oder tone angeben / give url or tone")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="url_or_tone")
         target = await self._resolve(url) if url else None
         await self._call(self.coordinator.client.announce(url=target, tone=None if url else tone, volume=volume))
 

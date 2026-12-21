@@ -15,16 +15,25 @@ Assistant neu starten.
 
 ## Einrichten
 
-1. Am Lautsprecher unter **System > Zugang** einen API-Schlüssel mit Bereich **full** erstellen (`lf_...`). Er wird nur
+1. Am Lautsprecher **HTTPS** einschalten (**System > HTTPS**): Die Integration verbindet sich nur über https, damit der
+   API-Schlüssel nicht im Klartext durchs Netz geht.
+2. Am Lautsprecher im Bereich **Home Assistant** (Karte *API-Schlüssel*) einen Schlüssel mit Bereich **full** erstellen (`lf_...`). Er wird nur
    einmal angezeigt. Ein Schlüssel mit Bereich `read` wird abgelehnt, weil die Integration auch steuert.
-2. Home Assistant findet den Lautsprecher per Zeroconf (`_afterparty._tcp`) und zeigt ihn unter *Einstellungen > Geräte &
+3. Home Assistant findet den Lautsprecher per Zeroconf (`_afterparty._tcp`) und zeigt ihn unter *Einstellungen > Geräte &
    Dienste* als gefunden an. Nur noch den Schlüssel eingeben.
-3. Ohne Erkennung: *Integration hinzufügen > Afterparty*, Adresse (z. B. `kueche.lan` oder `http://192.168.1.23`) und
-   Schlüssel eingeben. HTTPS mit dem selbstsignierten Zertifikat des Lautsprechers geht (`https://...`, ohne
-   Zertifikatsprüfung).
+4. Ohne Erkennung: *Integration hinzufügen > Afterparty*, Adresse (z. B. `kueche.lan` oder `https://192.168.1.23`) und
+   Schlüssel eingeben.
 
-Ändert sich die IP-Adresse, übernimmt die Zeroconf-Erkennung die neue Adresse. Wird der Schlüssel gelöscht, fragt Home
-Assistant nach einem neuen. Ist der Lautsprecher nicht erreichbar, sind seine Entitäten „nicht verfügbar“; die
+Zertifikat: Das eigene, selbst signierte Zertifikat des Lautsprechers heftet die Integration beim ersten Kontakt an
+(SHA-256 im Eintrag, am Lautsprecher unter System > HTTPS zu sehen); ein Zertifikat von Let's Encrypt prüft sie wie
+üblich. Zeigt der Lautsprecher später ein anderes Zertifikat, verbindet sie sich nicht und fragt nach (Neu-Anmeldung mit
+dem neuen Fingerabdruck zum Vergleichen). Ein Eintrag mit `http://` lädt nicht; Home Assistant meldet das unter
+*Reparaturen*: HTTPS einschalten und den Eintrag über *Neu konfigurieren* auf `https://` umstellen.
+
+Ändert sich die IP-Adresse, übernimmt die Integration sie **nicht** aus der Zeroconf-Erkennung (jedes Gerät im Netz
+kann eine solche Anzeige senden und bekäme sonst den Schlüssel); sie meldet die neue Adresse unter *Reparaturen*. Die
+Adresse ändert man über *Neu konfigurieren*. Am besten bekommt der Lautsprecher im Router eine feste Adresse. Wird der
+Schlüssel gelöscht, fragt Home Assistant nach einem neuen. Ist der Lautsprecher nicht erreichbar, sind seine Entitäten „nicht verfügbar“; die
 Integration verbindet sich selbst wieder (2 bis 60 s Abstand).
 
 ## Entitäten

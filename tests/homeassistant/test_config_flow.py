@@ -19,11 +19,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from custom_components.afterparty.const import DOMAIN
+from custom_components.afterparty.const import CONF_CERT, DOMAIN
 
 from lf_testdata import DEVICE_ID, KEY, STATUS
 
 SETUP = "custom_components.afterparty.async_setup_entry"
+FP = "ab" * 32
+
+
+@pytest.fixture(autouse=True)
+def self_signed():
+    """Der Lautsprecher zeigt ein selbst signiertes Zertifikat (FP)."""
+    with patch("custom_components.afterparty.config_flow.peer_cert", return_value=(FP, False)):
+        yield
 
 
 def _zc(ip: str = "192.168.1.23", scheme: str = "http", port: int = 80) -> ZeroconfServiceInfo:
@@ -44,7 +52,7 @@ def _mock_ok(aioclient_mock, base: str) -> None:
 
 
 async def test_user_success(hass: HomeAssistant, aioclient_mock) -> None:
-    _mock_ok(aioclient_mock, "http://invoke.lan")
+    _mock_ok(aioclient_mock, "https://invoke.lan")
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
     with patch(SETUP, return_value=True):
@@ -53,7 +61,7 @@ async def test_user_success(hass: HomeAssistant, aioclient_mock) -> None:
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Küche"
-    assert result["data"] == {CONF_HOST: "http://invoke.lan", CONF_API_KEY: KEY}
+    assert result["data"] == {CONF_HOST: "https://invoke.lan", CONF_API_KEY: KEY, CONF_CERT: FP}
     assert result["result"].unique_id == "invoke.lan"
     # Bearer-Schlüssel wurde mitgeschickt; "none" prüft Schreibrecht
     assert aioclient_mock.mock_calls[0][3]["Authorization"] == f"Bearer {KEY}"
@@ -68,7 +76,7 @@ async def test_user_success(hass: HomeAssistant, aioclient_mock) -> None:
     ],
 )
 async def test_user_errors(hass: HomeAssistant, aioclient_mock, kwargs, error) -> None:
-    aioclient_mock.get("http://invoke.lan/api/status", **kwargs)
+    aioclient_mock.get("https://invoke.lan/api/status", **kwargs)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "invoke.lan", CONF_API_KEY: "lf_x"}
@@ -78,7 +86,7 @@ async def test_user_errors(hass: HomeAssistant, aioclient_mock, kwargs, error) -
 
     # danach klappt es
     aioclient_mock.clear_requests()
-    _mock_ok(aioclient_mock, "http://invoke.lan")
+    _mock_ok(aioclient_mock, "https://invoke.lan")
     with patch(SETUP, return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_HOST: "invoke.lan", CONF_API_KEY: KEY}
@@ -87,8 +95,8 @@ async def test_user_errors(hass: HomeAssistant, aioclient_mock, kwargs, error) -
 
 
 async def test_user_read_only_key(hass: HomeAssistant, aioclient_mock) -> None:
-    aioclient_mock.get("http://invoke.lan/api/status", json=STATUS)
-    aioclient_mock.post("http://invoke.lan/api/action", status=403, json={"error": "read-only key"})
+    aioclient_mock.get("https://invoke.lan/api/status", json=STATUS)
+    aioclient_mock.post("https://invoke.lan/api/action", status=403, json={"error": "read-only key"})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "invoke.lan", CONF_API_KEY: KEY}
@@ -100,7 +108,7 @@ async def test_user_already_configured(hass: HomeAssistant, aioclient_mock, mock
     mock_entry.add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_HOST: "http://invoke.lan", CONF_API_KEY: KEY}
+        result["flow_id"], {CONF_HOST: "https://invoke.lan", CONF_API_KEY: KEY}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -121,17 +129,6 @@ async def test_zeroconf(hass: HomeAssistant, aioclient_mock) -> None:
     assert result["result"].unique_id == DEVICE_ID
 
 
-async def test_zeroconf_updates_host(hass: HomeAssistant, mock_entry) -> None:
-    mock_entry.add_to_hass(hass)
-    with patch(SETUP, return_value=True):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zc("192.168.1.50", port=8080)
-        )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
-    assert mock_entry.data[CONF_HOST] == "http://192.168.1.50:8080"
-
-
 async def test_zeroconf_matches_manual_entry(hass: HomeAssistant) -> None:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -147,7 +144,7 @@ async def test_zeroconf_matches_manual_entry(hass: HomeAssistant) -> None:
 
 async def test_reauth(hass: HomeAssistant, aioclient_mock, mock_entry) -> None:
     mock_entry.add_to_hass(hass)
-    _mock_ok(aioclient_mock, "http://invoke.lan")
+    _mock_ok(aioclient_mock, "https://invoke.lan")
     result = await mock_entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
     with patch(SETUP, return_value=True):

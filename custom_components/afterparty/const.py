@@ -12,6 +12,8 @@ TXT_NAME: Final = "name"
 TXT_VERSION: Final = "version"
 TXT_SCHEME: Final = "scheme"
 
+CONF_CERT: Final = "cert_sha256"
+
 # Wiederverbindung des Ereignisstroms (Sekunden)
 BACKOFF_MIN: Final = 2
 BACKOFF_MAX: Final = 60

@@ -20,7 +20,7 @@ const dnsHint = p => DNS_HINTS[p] ? T(...DNS_HINTS[p]) : '';
 function httpsStatusHTML() {
   const h = S.https || {};
   if (!h.mode) return `<p class="mono small">${T('Off: the web interface uses HTTP only.', 'Aus: die Weboberfläche nutzt nur HTTP.')}</p>`;
-  if (h.mode === 'on') return `<p class="mono small">${T('On, own certificate.', 'An, eigenes Zertifikat.')}</p>`;
+  if (h.mode === 'on') return `<p class="mono small">${T('On, own certificate.', 'An, eigenes Zertifikat.')}<br>SHA-256: ${esc(h.fingerprint)}</p>`;
   const until = h.notAfter ? new Date(h.notAfter).toLocaleDateString() : '';
   const ok = h.notAfter ? `<p class="mono small">${T('Let\'s Encrypt certificate for', 'Let\'s-Encrypt-Zertifikat für')} ${esc(h.domain)}${h.issuer ? ' (' + esc(h.issuer) + ')' : ''}, ${T('valid until', 'gültig bis')} ${esc(until)}${h.staging ? ' · ' + T('test certificate', 'Test-Zertifikat') : ''}</p>` : '';
   if (h.state === 'error') return ok + `<div class="callout callout-warn">${T('Let\'s Encrypt failed', 'Let\'s Encrypt gescheitert')}: ${esc(h.error)}${h.notAfter ? '' : ' ' + T('- the own certificate is used meanwhile.', '- bis dahin gilt das eigene Zertifikat.')}</div>`;

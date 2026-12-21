@@ -40,7 +40,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.afterparty.api import CannotConnect, InvalidAuth
 from custom_components.afterparty.coordinator import AfterpartyData
@@ -282,3 +282,38 @@ async def test_setup_auth_failed(hass: HomeAssistant, aioclient_mock, mock_entry
     mock_entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(mock_entry.entry_id)
     assert mock_entry.state is ConfigEntryState.SETUP_ERROR
+
+
+# Meldungen an Home Assistant: übersetzbar (strings.json "exceptions"), Fehlertext des Lautsprechers in der Sprache von HA
+async def test_errors_translated(hass: HomeAssistant, setup, aioclient_mock) -> None:
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            MP_DOMAIN, SERVICE_SELECT_SOURCE, {ATTR_ENTITY_ID: MP, ATTR_INPUT_SOURCE: "gibt es nicht"}, blocking=True
+        )
+    assert (err.value.translation_domain, err.value.translation_key) == ("afterparty", "unknown_source")
+    assert err.value.translation_placeholders == {"source": "gibt es nicht"}
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call("afterparty", "announce", {ATTR_ENTITY_ID: MP}, blocking=True)
+    assert err.value.translation_key == "url_or_tone"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{HOST}/api/action", status=400, json={"error": "Wecker 2: keine Zeit", "errorEn": "Alarm 2: no time"})
+    for lang, text in (("en", "Alarm 2: no time"), ("de", "Wecker 2: keine Zeit")):
+        hass.config.language = lang
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call(
+                "afterparty", "action", {ATTR_ENTITY_ID: MP, "action": "radio_next"}, blocking=True
+            )
+        assert err.value.translation_key == "command_failed"
+        assert text in err.value.translation_placeholders["error"]
+
+
+def test_exception_strings_complete() -> None:
+    import json
+    from pathlib import Path
+
+    base = Path(__file__).parents[2] / "custom_components" / "afterparty"
+    keys = set(json.loads((base / "strings.json").read_text())["exceptions"])
+    assert {"unknown_source", "url_or_tone", "command_failed", "https_only"} <= keys
+    for lang in ("en", "de"):
+        assert set(json.loads((base / "translations" / f"{lang}.json").read_text())["exceptions"]) == keys

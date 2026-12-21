@@ -44,4 +44,3 @@ class AfterpartyEntity(CoordinatorEntity[AfterpartyCoordinator]):
         try:
             await aw
         except AfterpartyError as err:
-            raise HomeAssistantError(f"Afterparty: {err}") from err

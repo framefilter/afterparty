@@ -24,7 +24,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa
 
 from homeassistant.const import CONF_API_KEY, CONF_HOST  # noqa: E402
 
-from lf_testdata import DEVICE_ID, HOST, KEY, STATUS  # noqa: E402
+from lf_testdata import DEVICE_ID, FINGERPRINT, HOST, KEY, STATUS  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -44,5 +44,5 @@ def mock_entry() -> MockConfigEntry:
         domain="afterparty",
         title="Küche",
         unique_id=DEVICE_ID,
-        data={CONF_HOST: HOST, CONF_API_KEY: KEY},
+        data={CONF_HOST: HOST, CONF_API_KEY: KEY, "cert_sha256": FINGERPRINT},
     )

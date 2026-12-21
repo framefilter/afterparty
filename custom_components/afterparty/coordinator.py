@@ -13,7 +13,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import InvalidAuth, AfterpartyClient, AfterpartyError
+from .api import CertMismatch, InvalidAuth, AfterpartyClient, AfterpartyError
 from .const import BACKOFF_MAX, BACKOFF_MIN, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class AfterpartyCoordinator(DataUpdateCoordinator[AfterpartyData]):
         try:
             status = await self.client.get_status()
             settings = await self.client.get_settings()
-        except InvalidAuth as err:
+        except (InvalidAuth, CertMismatch) as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except AfterpartyError as err:
             raise UpdateFailed(str(err)) from err
@@ -97,8 +97,8 @@ class AfterpartyCoordinator(DataUpdateCoordinator[AfterpartyData]):
                             await self._async_refresh_stations()
                     elif event == "settings":
                         await self._async_refresh_stations()
-            except InvalidAuth as err:
-                _LOGGER.warning("Afterparty %s: API-Schlüssel abgelehnt", self.client.base_url)
+            except (InvalidAuth, CertMismatch) as err:
+                _LOGGER.warning("Afterparty %s: API-Schlüssel oder Zertifikat abgelehnt: %s", self.client.base_url, err)
                 self.async_set_update_error(err)
                 self.config_entry.async_start_reauth(self.hass)
                 return
