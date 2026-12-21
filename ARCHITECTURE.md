@@ -24,7 +24,6 @@ Linux).
 | `src/afterpartyd/target.go`, `target_<id>.go` | What a device provides: volume (required), and the extensions buttons, light ring, vendor sounds. The only Go files that know a device. |
 | `src/afterpartyd/web/` | The web interface in the browser: `app.js` (frame: navigation, header, the tick that calls the open page), `core.js` (shared helpers, state, labels of the sources), `pages/<page>.js` (one file per page: view, handlers, its own tick, registered in `PAGES`), `roomeq.js` (analysis of the room measurement), `dnsfields.js` (the HTTPS fields of each DNS provider, from the service's table), login. `kante/` is a synced copy of the design system, never edited here. |
 | `src/castrecv/`, `src/btagent/` | The own receivers: Cast, and the Bluetooth agent (pairing, volume, media keys). |
-| `src/lfbus/`, `src/wamp/`, `src/relsign/` | The client of the local bus; the client for the Invoke's vendor software; signing and checking a release. |
 | `device/afterparty/` | The shared part installed on the device: the hook (services, firewall, logs, updates, watchdog), the audio chain, one start script per receiver in `services/`, update and migration. |
 | `device/src/` | The audio plug-ins in C: equalizer, the tap for the visualizer, two shims. |
 | `targets/<id>/` | The device's part: its hook functions (`target.sh`), audio output, own services, packaging, optional modules (Tidal). |

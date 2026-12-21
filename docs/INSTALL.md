@@ -56,7 +56,7 @@ sudo apt install alsa-utils librespot shairport-sync gmediarender snapclient
 | UPnP / DLNA | `gmediarender` (gmrender-resurrect) | |
 | Snapcast | `snapclient` | off by default; set `SNAPCAST_SERVER` |
 | Sendspin (Music Assistant) | `sendspin-player` from [sendspin-go](https://github.com/Sendspin/sendspin-go/releases) | put it into `/opt/afterparty/bin/` |
-| Cast (for Music Assistant, Home Assistant, VLC) | `castrecv`, part of the package | |
+| Cast (for Music Assistant, Home Assistant, VLC) | `castrecv`, part of the package | off by default (no login: anyone on the LAN can control it); System > Services |
 | Bluetooth A2DP | the system's `bluetoothd` and bluez-alsa (`sudo apt install bluez bluez-alsa-utils`) | switch on in Settings > Services; Afterparty adds its agent |
 
 ### Tidal Connect (optional module, ARM only)

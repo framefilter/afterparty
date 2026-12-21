@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/grandcat/zeroconf v1.0.0
 	afterparty/lfbus v0.0.0
+	afterparty/mediaurl v0.0.0
 )
 
 require (
@@ -15,3 +16,5 @@ require (
 )
 
 replace afterparty/lfbus => ../lfbus
+
+replace afterparty/mediaurl => ../mediaurl

@@ -183,3 +183,38 @@ func TestMixerRampAndTrim(t *testing.T) {
 		t.Fatalf("Trims: %v", tr)
 	}
 }
+
+// Eine Adresse mit Tab, Anführungszeichen oder fremdem Schema erreicht gst-launch nie (Pipeline-Einschleusung).
+func TestPlayerRejectsBadURL(t *testing.T) {
+	for _, u := range []string{"http://x/a\t!\tfilesink\tlocation=/tmp/p", "http://x/a\" ! fakesink \"", "file:///etc/shadow"} {
+		var mu sync.Mutex
+		runs := 0
+		p := newPlayer(map[string]string{"": "null"})
+		p.gst = func(url, sink string) *exec.Cmd {
+			mu.Lock()
+			runs++
+			mu.Unlock()
+			return exec.Command("true")
+		}
+		p.PlayURL("announce", "x", u)
+		time.Sleep(100 * time.Millisecond)
+		mu.Lock()
+		n := runs
+		mu.Unlock()
+		if k, _, st, _ := p.Info(); n != 0 || k != "" || st != "idle" {
+			t.Errorf("%q: gst-Aufrufe=%d kind=%q state=%q", u, n, k, st)
+		}
+	}
+}
+
+// Durchsage und Stream von Home Assistant/MQTT: eine unsichere Adresse ist ein Fehler, keine stille Ablehnung.
+func TestAnnounceRejectsBadURL(t *testing.T) {
+	an := &announcer{}
+	if err := an.check(announceReq{URL: "http://x/a\tb"}); err == nil {
+		t.Fatal("Durchsage mit Tab angenommen")
+	}
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	if err := ta.app.PlayStream("", "http://x/a\" ! fakesink \"", ""); err == nil {
+		t.Fatal("Stream mit Anführungszeichen angenommen")
+	}
+}

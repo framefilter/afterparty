@@ -9,6 +9,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"afterparty/mediaurl"
 )
 
 // player spielt genau einen Stream über gst-launch-1.0 (GStreamer 1.10 des Geräts). Pause und
@@ -25,21 +27,31 @@ type player struct {
 	sessionID int
 	started   time.Time
 	elapsed   float64 // Sekunden bis zur letzten Pause
+
+	gst func(url, sink string) *exec.Cmd // austauschbar für Tests
 }
 
 func newPlayer(sink string, onChange func()) *player {
-	return &player{sink: sink, onChange: onChange, state: "IDLE"}
+	return &player{sink: sink, onChange: onChange, state: "IDLE", gst: gstCommand}
 }
 
-func (p *player) load(media map[string]any, url string) {
+func gstCommand(url, sink string) *exec.Cmd {
+	return exec.Command("gst-launch-1.0", "-e", "uridecodebin", "uri="+url,
+		"!", "audioconvert", "!", "audioresample", "!", "alsasink", "device="+sink)
+}
+
+// load spielt url ab; nur geprüfte Adressen erreichen gst-launch (mediaurl).
+func (p *player) load(media map[string]any, url string) error {
+	if err := mediaurl.Check(url); err != nil {
+		return err
+	}
 	p.mu.Lock()
 	p.killLocked()
 	p.sessionID++
 	p.media = media
 	p.state, p.idle = "BUFFERING", ""
 	p.elapsed = 0
-	cmd := exec.Command("gst-launch-1.0", "-e", "uridecodebin", "uri="+url,
-		"!", "audioconvert", "!", "audioresample", "!", "alsasink", "device="+p.sink)
+	cmd := p.gst(url, p.sink)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C") // Meldungen von gst-launch auf Englisch
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
@@ -49,7 +61,7 @@ func (p *player) load(media map[string]any, url string) {
 		p.state, p.idle = "IDLE", "ERROR"
 		p.mu.Unlock()
 		p.onChange()
-		return
+		return nil
 	}
 	p.cmd = cmd
 	p.mu.Unlock()
@@ -57,6 +69,7 @@ func (p *player) load(media map[string]any, url string) {
 	sc := bufio.NewScanner(out)
 	sc.Split(splitLines)
 	go p.watch(cmd, sc)
+	return nil
 }
 
 func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner) {

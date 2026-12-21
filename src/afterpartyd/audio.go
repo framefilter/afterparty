@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/binary"
+	"io"
 	"log"
 	"math"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"afterparty/mediaurl"
 )
 
 func clamp(x, lo, hi int) int {
@@ -45,16 +48,22 @@ type player struct {
 
 	// austauschbar für Tests
 	gst     func(url, sink string) *exec.Cmd
+	gstIn   func(sink string) *exec.Cmd             // spielt, was auf stdin kommt (PlayFetched)
+	open    func(url string) (io.ReadCloser, error) // lädt eine Adresse (PlayFetched)
 	backoff func(n int) time.Duration
 	retries map[string]bool // Arten, die nach einem Abbruch neu verbinden
 }
 
-type playSession struct{ stop chan struct{} }
+type playSession struct {
+	stop  chan struct{}
+	fetch bool // Inhalt lädt afterpartyd selbst, gst-launch bekommt ihn über stdin (PlayFetched)
+}
 
 const maxReconnects = 8
 
 func newPlayer(sinks map[string]string) *player {
-	return &player{sinks: sinks, State: "idle", gst: gstCommand, backoff: reconnectDelay, retries: map[string]bool{"radio": true}}
+	return &player{sinks: sinks, State: "idle", gst: gstCommand, gstIn: gstStdin, open: openMedia, backoff: reconnectDelay,
+		retries: map[string]bool{"radio": true}}
 }
 
 func gstCommand(url, sink string) *exec.Cmd {
@@ -129,10 +138,16 @@ func (p *player) set(s *playSession, f func()) bool {
 }
 
 // PlayURL spielt einen Stream (Webradio) oder eine Datei ab.
-func (p *player) PlayURL(kind, name, url string) {
+func (p *player) PlayURL(kind, name, url string) { p.play(kind, name, url, false) }
+
+// PlayFetched spielt eine Adresse, die afterpartyd selbst lädt: Die Adresse erreicht GStreamer nie, nur der Inhalt
+// (stdin). Für Adressen aus der ESPHome-API (Medien, Durchsagen, Antworten des Sprachassistenten).
+func (p *player) PlayFetched(kind, name, url string) { p.play(kind, name, url, true) }
+
+func (p *player) play(kind, name, url string, fetch bool) {
 	p.mu.Lock()
 	p.stopLocked()
-	s := &playSession{stop: make(chan struct{})}
+	s := &playSession{stop: make(chan struct{}), fetch: fetch}
 	p.sess = s
 	p.Kind, p.Name, p.URL, p.State, p.Title = kind, name, url, "buffering", ""
 	retry := p.retries[kind]
@@ -142,6 +157,14 @@ func (p *player) PlayURL(kind, name, url string) {
 }
 
 func (p *player) runURL(s *playSession, kind, url string, retry bool) {
+	// Nur geprüfte Adressen erreichen gst-launch (mediaurl); sonst endet die Wiedergabe wie ein Abbruch.
+	if err := mediaurl.Check(url); err != nil {
+		p.set(s, func() {
+			p.Kind, p.Name, p.URL, p.State, p.Title = "", "", "", "idle", ""
+		})
+		return
+	}
+
 	fails := 0
 	for {
 		t0 := time.Now()
@@ -179,23 +202,36 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 
 // runGst spielt einmal ab: "eos" (Ende), "error" (Abbruch) oder "stopped" (Stop/anderes Stück).
 func (p *player) runGst(s *playSession, kind, url string) string {
+	body, err := p.fetch(s, url) // vor der Sperre: Laden kann dauern
+	if err != nil {
+		return "error"
+	}
 	p.mu.Lock()
 	if p.sess != s {
 		p.mu.Unlock()
+		closeBody(body)
 		return "stopped"
 	}
-	cmd := p.gst(url, p.sink(kind))
+	cmd := p.gstFor(s, kind, url)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
+	var in io.WriteCloser
+	if body != nil {
+		in, _ = cmd.StdinPipe()
+	}
 	if err := cmd.Start(); err != nil {
 		p.mu.Unlock()
+		closeBody(body)
 		log.Printf("gst-launch: %v", err)
 		return "error"
 	}
 	p.cmd = cmd
 	p.mu.Unlock()
+	if body != nil {
+		go feed(in, body)
+	}
 	res := ""
 	sc := bufio.NewScanner(out)
 	sc.Split(splitLines)
@@ -217,7 +253,8 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 			res = "error"
 		}
 	}
-	err := cmd.Wait()
+	err = cmd.Wait()
+	closeBody(body) // gst ist fertig: ein hängender Download endet auch
 	select {
 	case <-s.stop:
 		return "stopped"

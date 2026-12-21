@@ -4,7 +4,7 @@
 # process: castrecv
 # ports: tcp 8009, tcp 8008, tcp 8443
 # requires: castrecv
-# default: on
+# default: off
 # uses: DEVICE_NAME
 # Cast-Empfänger (Chromecast Audio, nachgebildet; src/castrecv). Sichtbar unter dem Gerätenamen für
 # Sender ohne Geräteprüfung durch Google (Music Assistant, Home Assistant, VLC). Ports 8009 (TLS),

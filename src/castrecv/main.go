@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -227,12 +228,11 @@ func (c *conn) handle(m *castMessage) {
 		case "LOAD":
 			media, _ := req["media"].(map[string]any)
 			url, _ := media["contentId"].(string)
-			log.Printf("LOAD %s (%v)", url, media["contentType"])
-			if url == "" {
+			log.Printf("LOAD %q (%v)", url, media["contentType"])
+			if err := pl.load(media, url); err != nil {
 				reply(nsMedia, map[string]any{"type": "LOAD_FAILED", "requestId": reqID})
 				return
 			}
-			pl.load(media, url)
 			reply(nsMedia, mediaStatus(reqID))
 		case "PLAY":
 			pl.resume()
@@ -260,14 +260,23 @@ func (c *conn) handle(m *castMessage) {
 	}
 }
 
+
 func (s *server) serve(ln net.Listener) {
 	for {
 		nc, err := ln.Accept()
-		if err != nil {
-			log.Fatal(err)
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil { // etwa keine freien Dateien: kurz warten statt den Dienst zu beenden
+			log.Printf("accept: %v", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
 		c := &conn{c: nc, joined: map[string]bool{}}
 		s.mu.Lock()
+			nc.Close()
+			continue
+		}
 		s.conns[c] = true
 		s.mu.Unlock()
 		go func() {
@@ -328,8 +337,13 @@ func main() {
 		http.NotFound(w, r)
 	})
 	cert := selfSigned()
-	go http.ListenAndServe(":8008", info)
-	go (&http.Server{Addr: ":8443", Handler: info, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}}}).ListenAndServeTLS("", "")
+	// Fristen: eine Verbindung, die nichts oder nur langsam sendet, hält keinen Speicher fest
+	limits := func(addr string) *http.Server {
+	}
+	go limits(":8008").ListenAndServe()
+	tlsSrv := limits(":8443")
+	tlsSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
+	go tlsSrv.ListenAndServeTLS("", "")
 
 	ln, err := tls.Listen("tcp", fmt.Sprintf(":%d", *port), &tls.Config{Certificates: []tls.Certificate{cert}})
 	if err != nil {

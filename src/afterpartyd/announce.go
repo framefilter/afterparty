@@ -38,8 +38,7 @@ func (an *announcer) check(r announceReq) error {
 		}
 		return nil
 	}
-	if !isHTTPURL(r.URL) {
-		return fmt.Errorf("Adresse muss mit http:// oder https:// beginnen")
+		return err
 	}
 	return nil
 }

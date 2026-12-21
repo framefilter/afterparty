@@ -121,7 +121,7 @@ func (rb *radioBrowser) Search(q, country string) ([]radioStation, error) {
 				s.URL = r.Resolved
 			}
 			s.Name = strings.TrimSpace(s.Name)
-			if s.Name == "" || !isHTTPURL(s.URL) {
+			if s.Name == "" || !isMediaURL(s.URL) {
 				continue
 			}
 			out = append(out, s)

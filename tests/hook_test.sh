@@ -65,6 +65,9 @@ WEB_TLS_PORT="9443"' > $T/d/config
 check "HTTPS mit Let's Encrypt öffnet den eigenen Port" 'fw_rules | grep -q -- "-p tcp --dport 9443 -j RETURN$"'
 echo 'WEB_TLS=""' > $T/d/config
 check "HTTPS aus: kein HTTPS-Port" '! fw_rules | grep -q -- "^-p tcp --dport 443 -j RETURN$"'
+: > $T/d/config
+check "Cast ohne Schalter aus (nur auf Wunsch an)" '! svc_on "$ROOT/device/afterparty/services/castrecv.sh"'
+check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example" && grep -q "^SERVICE_CAST=\"off\"" "$ROOT/targets/generic/config.example"'
 
 : > $T/ipt.log
 firewall

@@ -26,7 +26,7 @@ After the install the device shows up under its name in:
 | **UPnP / DLNA renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | works with e.g. Symfonium, BubbleUPnP, foobar2000 |
 | **Sendspin** (Music Assistant) | [sendspin-go](https://github.com/Sendspin/sendspin-go) | "legacy" (unencrypted) protocol dialect |
 | **AirPlay** (AirPlay 1) | [shairport-sync](https://github.com/mikebrady/shairport-sync) | iPhone, iPad, Mac; AirPlay 2 is not supported (multiroom: Snapcast or Sendspin) |
-| **Google Cast** (audio) | own receiver emulation (`src/castrecv`) | only for senders that do not verify the device with Google: Music Assistant, Home Assistant, VLC, pychromecast. **Not** YouTube / Spotify-Cast / Chrome tab |
+| **Google Cast** (audio) | own receiver emulation (`src/castrecv`) | only for senders that do not verify the device with Google: Music Assistant, Home Assistant, VLC, pychromecast. **Not** YouTube / Spotify-Cast / Chrome tab. Off by default: anyone on the LAN can control it without a login |
 | **Snapcast** (optional) | [snapclient](https://github.com/badaix/snapcast) | multiroom in sync with other Snapcast speakers; off by default, needs your snapserver |
 | **Bluetooth A2DP sink** | BlueZ + bluez-alsa + own agent (`src/btagent`) | pairing window from the web interface, Home Assistant or a button; remembers pairings, phone volume stays in sync |
 | **Tidal Connect** (optional, ARM only) | proprietary iFi binary | **not licensed for your device**, can be revoked – opt-in, never in a package: Invoke see [INVOKE.md](docs/INVOKE.md#risks), others as a module, see [INSTALL.md](docs/INSTALL.md) |

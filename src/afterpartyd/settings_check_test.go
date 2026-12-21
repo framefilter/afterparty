@@ -50,6 +50,9 @@ func TestPutRadioAlarmsButtons(t *testing.T) {
 		{name: "radio ohne Name", section: "radio", body: `[{"name":"","url":"http://x"}]`, err: "Sender 1: Name und http(s)-Adresse nötig"},
 		{name: "radio ftp", section: "radio", body: `[{"name":"A","url":"http://x"},{"name":"B","url":"ftp://x"}]`, err: "Sender 2: Name und http(s)-Adresse nötig"},
 		{name: "radio kaputt", section: "radio", body: `[`, err: "unexpected EOF"},
+		{name: "radio Tab in Adresse", section: "radio", body: `[{"name":"A","url":"http://x/a\t!\tfakesink"}]`, err: "Sender 1: Name und http(s)-Adresse nötig"},
+		{name: "radio Anführungszeichen", section: "radio", body: `[{"name":"A","url":"http://x/a\"b"}]`, err: "Sender 1: Name und http(s)-Adresse nötig"},
+		{name: "alarm Adresse mit Tab", section: "alarms", body: `[{"time":"07:30","source":"url:http://x/a\tb"}]`, err: "Wecker 1: Adresse enthält Leerraum, Anführungszeichen, Backslash oder Steuerzeichen"},
 
 		{name: "alarm Grenzen", section: "alarms", body: `[{"time":"07:30","volume":500,"rampSecs":-1,"snoozeMin":99,"maxMins":999,"sunriseMin":61,"fadeOutSecs":121,"skipDate":"quatsch"}]`,
 			check: func(t *testing.T, s Settings) {

@@ -23,7 +23,7 @@ TIMEZONE="Europe/Berlin"
 # Dienste: fehlende Programme (Paket nicht installiert) zeigt die Oberfläche als "nicht installiert".
 SERVICE_SPOTIFY="on"
 SERVICE_UPNP="on"
-SERVICE_CAST="on"
+SERVICE_CAST="off"
 SERVICE_AIRPLAY="on"
 SERVICE_SENDSPIN="on"
 SERVICE_BLUETOOTH="off"

@@ -234,7 +234,7 @@ func checkRadio(list *[]Preset) error {
 	v := *list
 	for i := range v {
 		v[i].Name, v[i].URL = strings.TrimSpace(v[i].Name), strings.TrimSpace(v[i].URL)
-		if v[i].Name == "" || !isHTTPURL(v[i].URL) {
+		if v[i].Name == "" || !isMediaURL(v[i].URL) {
 			return fmt.Errorf("Sender %d: Name und http(s)-Adresse nötig", i+1)
 		}
 	}

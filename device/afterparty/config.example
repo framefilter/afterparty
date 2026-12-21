@@ -24,10 +24,11 @@ BLUETOOTH_PAIRING="button"
 TIMEZONE="Europe/Berlin"
 
 # Dienste ein- und ausschalten (auch in der Weboberfläche, Einstellungen > Dienste). Ausgeschaltete Dienste startet der
-# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast.
+# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast und Cast
+# (Cast: ohne Anmeldung aus dem ganzen LAN steuerbar, daher nur auf Wunsch).
 SERVICE_SPOTIFY="on"
 SERVICE_UPNP="on"
-SERVICE_CAST="on"
+SERVICE_CAST="off"
 SERVICE_AIRPLAY="on"
 SERVICE_SENDSPIN="on"
 SERVICE_BLUETOOTH="on"

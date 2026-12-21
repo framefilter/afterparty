@@ -639,8 +639,7 @@ func checkAlarms(list *[]Alarm) error {
 				v[i].SkipDate = ""
 			}
 		}
-		if u, ok := strings.CutPrefix(v[i].Source, "url:"); ok && !isHTTPURL(u) {
-			return fmt.Errorf("Wecker %d: Adresse muss mit http:// oder https:// beginnen", i+1)
+		if u, ok := strings.CutPrefix(v[i].Source, "url:"); ok && !isMediaURL(u) {
 		}
 	}
 	return nil

@@ -99,6 +99,10 @@ func readVarint(b []byte) (uint64, int) {
 	return 0, 0
 }
 
+// maxFrame: Obergrenze einer Nachricht, vor dem Belegen geprüft. Sender schicken höchstens 64 KiB; das Doppelte lässt
+// Platz (der Test für mehrbytige Längen nutzt 70000), und 16 Verbindungen belegen so höchstens 2 MiB.
+const maxFrame = 128 << 10
+
 // readFrame liest eine Nachricht: 4 Byte Länge (big endian) + Protobuf.
 func readFrame(r io.Reader) (*castMessage, error) {
 	var hdr [4]byte
@@ -106,7 +110,7 @@ func readFrame(r io.Reader) (*castMessage, error) {
 		return nil, err
 	}
 	n := binary.BigEndian.Uint32(hdr[:])
-	if n > 1<<20 {
+	if n > maxFrame {
 		return nil, errors.New("Nachricht zu groß")
 	}
 	buf := make([]byte, n)
