@@ -90,11 +90,7 @@ func (c *shellConfig) Set(kv map[string]string) error {
 			lines = append(lines, k+"="+shellQuote(v))
 		}
 	}
-	tmp := c.path + ".new"
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, c.path)
+	return writePrivate(c.path, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // Delete entfernt Schlüssel samt Zeile.
@@ -119,11 +115,7 @@ func (c *shellConfig) Delete(keys ...string) error {
 	if !changed {
 		return nil
 	}
-	tmp := c.path + ".new"
-	if err := os.WriteFile(tmp, []byte(strings.Join(out, "\n")+"\n"), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, c.path)
+	return writePrivate(c.path, []byte(strings.Join(out, "\n")+"\n"))
 }
 
 func (c *shellConfig) String() string { return fmt.Sprintf("config(%s)", c.path) }

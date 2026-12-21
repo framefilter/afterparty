@@ -43,17 +43,17 @@ var allRoutes = []routeCase{
 	{"/api/sounds/file", "", 0, "", false},
 	{"/api/measure/start", http.MethodGet, 405, "", false},
 	{"/api/measure/stop", http.MethodGet, 405, "", false},
-	{"/api/briefing/preview", "", 0, "", false},
+	{"/api/briefing/preview", "", 0, "", true},
 	{"/api/briefing/start", http.MethodGet, 405, "", false},
 	{"/api/briefing/stop", http.MethodGet, 405, "", false},
 	{"/api/briefing/geocode", "", 0, "", false},
 	{"/api/briefing/pollen-regions", "", 0, "", false},
 	{"/api/audio/inputs", "", 0, "", false},
-	{"/api/ha/options", "", 0, "", false},
-	{"/api/discover", "", 0, "", false},
+	{"/api/ha/options", "", 0, "", true},
+	{"/api/discover", "", 0, "", true},
 	{"/api/audio/level", "", 0, "", false},
-	{"/api/ha/test", http.MethodGet, 400, "", false},
-	{"/api/briefing/check-calendar", http.MethodGet, 400, "", false},
+	{"/api/ha/test", http.MethodGet, 400, "", true},
+	{"/api/briefing/check-calendar", http.MethodGet, 400, "", true},
 	{"/api/eq/preview", http.MethodGet, 405, "", false},
 	{"/api/voice/listen", http.MethodGet, 405, "", false},
 	{"/api/voice/ha-address", http.MethodGet, 405, "", true},
@@ -63,14 +63,14 @@ var allRoutes = []routeCase{
 	{"/api/peers/copy", "", 0, "", true},
 	{"/api/peers/update", "", 0, "", true},
 	{"/api/peers/action", "", 0, "", true},
-	{"/api/logs/stream", "", 0, "", false},
-	{"/api/logs/names", "", 0, "", false},
+	{"/api/logs/stream", "", 0, "", true},
+	{"/api/logs/names", "", 0, "", true},
 	{"/api/tokens", "", 0, "", true},
 	{"/api/tokens/delete", "", 0, "", true},
 	{"/api/ssh-keys", "", 0, "", true},
 	{"/api/ssh-keys/delete", "", 0, "", true},
-	{"/api/logs", "", 0, "", false},
-	{"/api/wifi/scan", "", 0, "", false},
+	{"/api/logs", "", 0, "", true},
+	{"/api/wifi/scan", "", 0, "", true},
 	{"/api/wifi/roam", http.MethodGet, 405, "", false},
 	{"/api/led/test", "", 0, "", false},
 	{"/api/events", "", 0, "", false},
@@ -82,14 +82,21 @@ var allRoutes = []routeCase{
 	{"/api/alarms/skip", http.MethodGet, 405, "", false},
 	{"/api/bluetooth/control", http.MethodGet, 405, "", false},
 	{"/api/backup", "", 0, "", true},
-	{"/api/diag", "", 0, "", false},
+	{"/api/diag", "", 0, "", true},
 	{"/api/restore", "", 0, "", true},
 	{"/api/update", "", 0, "", false},
 	{"/api/update/install", http.MethodGet, 405, "", false},
-	{"/api/update/upload", http.MethodGet, 405, "", false},
-	{"/api/update/rollback", http.MethodGet, 405, "", false},
+	{"/api/update/upload", http.MethodGet, 405, "", true},
+	{"/api/update/rollback", http.MethodGet, 405, "", true},
 	{"/api/settings/device", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/https", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/settings/homeAssistant", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/settings/mqtt", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/settings/voice", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/settings/update", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/settings/syslog", http.MethodGet, 405, "/api/settings/", true},
+	{"/api/voice/wake-test", "", 0, "", true},
+	{"/api/esphome/key", "", 0, "", true},
 }
 
 // TestRoutesTable hält jede Adresse samt Methode und Zugriffsschutz fest:
@@ -131,6 +138,13 @@ func TestRoutesTable(t *testing.T) {
 		}
 		if got := do(http.MethodPost, c.path, ro); got != 403 {
 			t.Errorf("POST %s mit Leseschlüssel: %d statt 403", c.path, got)
+		}
+		// Schlüssel "read": nur die ausdrücklich erlaubten Adressen (readview.go; deren Inhalt prüft
+		// TestReadKeySettingsRedacted mit einer echten App), alles andere 403
+		if !readKeyRoutes[c.path] {
+			if got := do(http.MethodGet, c.path, ro); got != 403 {
+				t.Errorf("GET %s mit Leseschlüssel: %d statt 403", c.path, got)
+			}
 		}
 		if c.session {
 			if got := do(http.MethodGet, c.path, full); got != 403 {

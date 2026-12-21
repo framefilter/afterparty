@@ -54,7 +54,13 @@ func ensureCert(dir, host string) (tls.Certificate, error) {
 		return tls.Certificate{}, err
 	}
 	kb, _ := x509.MarshalECPrivateKey(priv)
-	if err := os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
+	// neue Datei mit 600 und umbenennen: WriteFile behielte die Rechte einer vorhandenen (lesbaren) Datei
+	tmp := key + ".new"
+	os.Remove(tmp)
+	if err := os.WriteFile(tmp, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
+		return tls.Certificate{}, err
+	}
+	if err := os.Rename(tmp, key); err != nil {
 		return tls.Certificate{}, err
 	}
 	os.WriteFile(crt, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)

@@ -50,11 +50,7 @@ func deviceKey(dir string, create bool) ([]byte, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	tmp := p + ".new"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return nil, err
-	}
-	return b, os.Rename(tmp, p)
+	return b, writePrivate(p, b)
 }
 
 func secretAEAD(key []byte) (cipher.AEAD, error) {
@@ -159,4 +155,15 @@ func migrateConfigSecrets(c *shellConfig, dir string) {
 		return
 	}
 	logf("Geheimnisse in der config verschlüsselt (%d)", len(kv))
+}
+
+// writePrivate schreibt eine Datei mit Geheimnissen: neue Datei p.new mit 0600 (eine liegengebliebene vorher weg, sonst
+// behielte WriteFile ihre Rechte), dann umbenennen. So ist auch der Wechsel atomar.
+func writePrivate(p string, b []byte) error {
+	tmp := p + ".new"
+	os.Remove(tmp)
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }

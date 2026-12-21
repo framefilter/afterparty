@@ -185,11 +185,6 @@ func (st *store) Update(f func(s *Settings)) error {
 	if err != nil {
 		return err
 	}
-	tmp := st.path + ".new"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, st.path)
 }
 
 // logSave protokolliert einen Fehler beim Speichern, den der Aufrufer nicht weitergeben kann.

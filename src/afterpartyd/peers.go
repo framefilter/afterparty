@@ -59,7 +59,7 @@ type peerStatus struct {
 }
 
 // Bereiche, die sich auf andere Geräte kopieren lassen (nicht: Gerätename, Passwort, Sprachassistent, Geräte-Liste).
-var copySections = []string{"radio", "alarms", "buttons", "viz", "sources", "eq", "holidays", "timezone", "briefing", "homeAssistant", "mqtt", "syslog", "wifi"}
+var copySections = []string{"radio", "alarms", "buttons", "viz", "sources", "eq", "holidays", "timezone", "briefing", "syslog", "wifi"}
 
 type peerHub struct {
 	a     *app

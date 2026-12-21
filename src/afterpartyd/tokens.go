@@ -50,12 +50,11 @@ func (ts *tokenStore) saveLocked() error {
 		return nil
 	}
 	b, _ := json.MarshalIndent(ts.list, "", "  ")
-	tmp := ts.path + ".new"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writePrivate(ts.path, b); err != nil {
 		return err
 	}
 	ts.dirty = false
-	return os.Rename(tmp, ts.path)
+	return nil
 }
 
 // Create legt einen Schlüssel an und liefert ihn im Klartext (einmalig).
@@ -148,7 +147,18 @@ func bearer(r *http.Request) string {
 // Zugangsverwaltung nur mit angemeldeter Sitzung, nie mit einem API-Schlüssel.
 func sessionOnly(path string) bool {
 	return strings.HasPrefix(path, "/api/tokens") || strings.HasPrefix(path, "/api/ssh-keys") || strings.HasPrefix(path, "/api/peers") ||
-		path == "/api/settings/device" || path == "/api/settings/https" || path == "/api/restore" || path == "/api/backup"
+		sessionOnlyPaths[path]
+}
+
+// API-Schlüssel könnte sonst das Token umleiten, das Mikrofon an einen anderen Ort schicken oder Updates zurückdrehen.
+var sessionOnlyPaths = map[string]bool{
+	"/api/settings/homeAssistant": true, "/api/settings/mqtt": true, "/api/settings/voice": true,
+	// Protokolle und Diagnosepaket (Adressen, Namen, Fehlermeldungen) und das Ziel der Protokolle
+	"/api/diag": true, "/api/logs": true, "/api/logs/names": true, "/api/logs/stream": true, "/api/settings/syslog": true,
+	// was private Quellen abruft oder ausgibt (Vorlagen mit dem Token von Home Assistant, Kalender, beliebige
+	// Adressen im Netz), das Netz durchsucht oder das Mikrofon nutzt: nur die Oberfläche
+	"/api/briefing/preview": true, "/api/briefing/check-calendar": true, "/api/ha/options": true, "/api/discover": true,
+	"/api/wifi/scan": true, "/api/voice/wake-test": true,
 }
 
 // readOnlyOK: was ein Schlüssel mit Umfang "read" darf.

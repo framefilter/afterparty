@@ -61,22 +61,9 @@ func main() {
 	}
 	a := newApp(cfg, st)
 
-	hash := cfg.Get("WEB_PASSWORD_HASH", "")
-	if plain := cfg.Get("WEB_PASSWORD", ""); plain != "" { // Altbestand: Klartext einmalig in einen Hash umwandeln
-		if hash == "" && checkNewPassword(plain) == nil {
-			hash, _ = storePassword(cfg, plain)
-		} else {
-			cfg.Delete("WEB_PASSWORD")
-		}
-	}
-	if hash == "" {
-		pw := randomPassword()
-		var err error
-		if hash, err = storePassword(cfg, pw); err != nil {
+	hash := ensurePassword(cfg)
 			log.Printf("Passwort speichern: %v", err)
-		}
 		log.Printf("Weboberfläche: kein Passwort gesetzt, einmalig erzeugt: %s (ändern: scripts/set-web-password.sh)", pw)
-	}
 	// Lautstärke ("Afterparty Music": gespiegelt oder eigen) und Quellen-Regler
 	a.out.ensureConf()
 	a.mix = newMixSync(amixer{card: hw.MixerCard})

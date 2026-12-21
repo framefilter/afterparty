@@ -80,6 +80,25 @@ func TestHATest(t *testing.T) {
 	}
 }
 
+// Andere Adresse ohne Token: das gespeicherte Token geht nicht an eine fremde Adresse.
+func TestHATestStoredTokenStaysHome(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	ta.brief = newBriefing(ta.app)
+	srv := haTestServer(t, http.StatusOK)
+	other := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("gespeichertes Token an fremde Adresse geschickt")
+		}
+		rw.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer other.Close()
+	ta.st.Update(func(s *Settings) { s.HA = HASettings{URL: srv.URL, Token: "tok"} })
+	got := ta.haTest(other.URL, "")
+		t.Errorf("fremde Adresse: %+v", got)
+	}
+
+}
+
 func TestHATestNoAdmin(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.brief = newBriefing(ta.app)

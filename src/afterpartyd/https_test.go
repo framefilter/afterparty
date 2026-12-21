@@ -291,3 +291,16 @@ func TestHTTPSOwnCertFingerprint(t *testing.T) {
 		t.Fatalf("Fingerabdruck %q", st.Fingerprint)
 	}
 }
+
+// Ein unbrauchbarer, für alle lesbarer Schlüssel eines früheren Laufs wird ersetzt, der neue ist nur für root lesbar.
+func TestEnsureCertKeyMode(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "web-tls.key"), []byte("kaputt"), 0o644)
+	if _, err := ensureCert(dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(dir, "web-tls.key"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("Schlüssel: %v %v", st.Mode(), err)
+	}
+}

@@ -9,13 +9,16 @@ and Prometheus can do through it as well.
 | Way | How | Allowed |
 |---|---|---|
 | Session | `POST /api/login {"password": "..."}` sets the cookie `afterparty_session` (HttpOnly, SameSite=Strict, 30 days) | everything |
+| API key, scope `read` | as above | only `GET`/`HEAD` of `/metrics`, `/api/status` and `/api/settings`, the last two in a reduced view built from an allow-list (volume, state, names, times, numbers; no addresses, hosts, network names, place, credentials or content of private sources); everything else `403` |
 | API key | header `Authorization: Bearer lf_<64 hex>`; create one in the web interface under **System > Access** | `/api/*` and `/metrics`, except access management |
-| API key, scope `read` | as above | only `GET`/`HEAD` (status, settings, events, logs, metrics) |
 
 - Keys are shown once when they are created. The speaker stores only their SHA-256 (`/data/afterparty/tokens.json`).
 - Access management needs a session and never works with a key. This covers API keys (`/api/tokens*`), SSH keys
   (`/api/ssh-keys*`), other speakers (`/api/peers*`), the device section with the web password
   (`PUT /api/settings/device`), backup and restore.
+- Credentials for other services, the microphone and updates need a session too: `PUT /api/settings/homeAssistant`,
+  key can then neither redirect the Home Assistant token or MQTT password, nor send the microphone elsewhere, nor roll
+  back an update. Copying settings to other speakers leaves out `homeAssistant` and `mqtt` for the same reason.
 - **Cross-origin protection:** a request with a session cookie that changes something (`POST`, `PUT`) must come from
   the speaker's own page. The `Origin` (or `Referer`) host must match `Host`; otherwise the answer is `403`. Requests
   with an API key carry no cookie and are not checked.
@@ -180,9 +183,8 @@ speakers.
 | `sources` | `{policy "last"\|"mix", max, duckDB, limits {"<source>": {max, start, trimDB}}}`. `trimDB` (0-20) permanently lowers a source to even out loudness. |
 | `eq` | `{bass, treble, loudness, night, roomOn, room [{hz, db, q}]}`, room filters: up to 6, -15…+6 dB, Q 0.3…10 |
 | `viz` | light ring `{mode, color, rgb, brightness, rotate, timerRing}` (only meaningful with capability `ring`) |
-| `briefing` | `{lang "de"\|"en", place, lat, lon, items [{type, on, name, url, days, text, region}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather warnings pollen calendar podcast ha text` |
-| `homeAssistant` | `{url, token, ttsEngine}`. Used by the briefing for speech (`/api/tts_get_url`) and templates (`/api/template`, admin token). |
-| `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}` |
+| `briefing` | `{lang "de"\|"en", place, lat, lon, items [{type, on, name, url, days, text, region}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather warnings pollen calendar podcast ha text`. With an API key the `ha` templates and `tts`/`ttsUrl` must stay as they are (only a session changes them, since templates run with the Home Assistant admin token); the rest can change. |
+| `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}`. An empty `pass` keeps the stored one only if `host`, `port`, `user`, `tls` and `insecure` all stay the same. |
 | `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}` |
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
 | `holidays` | `{region: ""\|"DE"\|"DE-BY"…}` |
@@ -200,7 +202,6 @@ Further helpers for the settings:
 - `GET /api/audio/inputs`: capture devices `[{id, name, card, device, recommended}]`; first `afterparty_mic` (the target's microphone in the audio chain), then the cards raw (no loopback)
 - `GET /api/audio/level?dev=afterparty_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level)
 - `GET /api/ha/options`: from Home Assistant (address and admin token under `homeAssistant`): `{tts[], areas[], sensors[{id, name, unit}]}`
-- `POST /api/ha/test {url, token}` (empty = stored): `{ok, version, admin, tts, message}`
 - `GET /api/discover?kind=sendspin|mqtt|ha`: searches the Wi-Fi for 3 s (mDNS) and returns `[{name, host, port, url?}]`
 - `POST /api/eq/preview`: plays a quiet 6 s sample (bass, chord, treble) through the sound and room correction
 - `GET /api/radio/search?country=DE` without `q`: the most popular stations of that country
@@ -222,7 +223,7 @@ Further helpers for the settings:
 
 ## Logs
 
-- `GET /api/logs?name=<service>`: the last 200 lines.
+- `GET /api/logs?name=<service>`: the last 200 lines. Session only, like the two below.
 - `GET /api/logs/names`: the known logs.
 - `GET /api/logs/stream?service=<name>` (empty = all): Server-Sent Events `line` with `{time, service, text}`. It
   first sends the last 200 lines, then live lines.
@@ -247,7 +248,7 @@ Further helpers for the settings:
 ## Backup, update
 
 - `GET /api/backup`: download the backup, tar.gz with secrets. Session only.
-- `GET /api/diag`: diagnostics package without secrets.
+- `GET /api/diag`: diagnostics package without secrets. Session only.
 - `POST /api/restore`: upload a backup (tar.gz body). Session only.
 - `GET /api/update`: check for a new version.
 - `POST /api/update/install`: install it.

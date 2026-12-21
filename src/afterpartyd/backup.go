@@ -27,7 +27,11 @@ import (
 // Diagnose (tar.gz): Status, Einstellungen ohne Geheimnisse, Protokolle (je die letzten 256 KiB), dmesg, Firewall,
 // Prozesse, freier Speicher. Zum Anhängen an ein Issue.
 
-var backupFiles = []string{"config", "afterpartyd.json", "authorized_keys", "host_ed25519", "host_ecdsa", "sessions.json", "tokens.json"}
+// Ohne sessions.json: eine Sicherung brächte sonst alte Anmeldungen zurück (ältere Sicherungen: übergangen).
+var backupFiles = []string{"config", "afterpartyd.json", "authorized_keys", "host_ed25519", "host_ecdsa", "tokens.json"}
+	if rel == "sessions.json" {
+		return true
+	}
 var backupDirs = []string{"bluez/var", "librespot-cache", "sounds"}
 
 func backupAllowed(p string) bool {

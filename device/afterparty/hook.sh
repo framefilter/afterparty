@@ -123,6 +123,30 @@ firewall(){
   log "Firewall gesetzt ($(echo "$want" | grep -c dport) Ports)"
 }
 
+# manifest_entry <./pfad>: "<sha256> <modus>" aus der Prüfsummenliste des Pakets. Nur eine Liste, die root gehört und
+# für niemanden sonst schreibbar ist, in einem per cd -P bestätigten lib/ von root; sonst gilt sie als nicht da.
+manifest_entry(){
+  (
+    cd -P "$DR/lib" 2>/dev/null && [ "$(pwd -P)" = "$DR/lib" ] || exit 1
+    f=afterparty-manifest.sha256
+    for x in . $f; do
+      [ ! -L $x ] && [ "$(stat -c %u $x)" = "$ME" ] || exit 1
+      case $(stat -c %A $x) in ?????w????|????????w?) exit 1 ;; esac
+    done
+    [ -f $f ] && awk -v p="$1" '$3 == p { print $1, $2; exit }' $f
+  )
+}
+
+# safe_mode <modus>: nur rwx für root, r-x für andere; nie setuid, setgid oder sticky
+safe_mode(){ printf '%o' $(( 0$1 & 0755 )); }
+
+# mit manifest nur, wenn die Kopie die Prüfsumme des Pakets hat, und mit den Rechten aus der Liste. Rechte nie mit
+# setuid/setgid und nie für andere schreibbar. Scheitert (1), wenn etwas nicht passt.
+  want=""; mode=$6
+    e=$(manifest_entry ".${1#"$DR"}/$2") && [ -n "$e" ] || return 1
+    want=${e%% *}; mode=${e#* }
+  chmod "$(safe_mode "$mode")" "$t" || { rm -f "$t"; return 1; }
+    log "NOTE: $1/$2 (uid $3, $5) replaced by a copy owned by root, mode $(safe_mode "$mode")"
 # Uhr per NTP stellen (einmalig, im Hintergrund, höchstens 30 s); nicht, wenn das Gerät selbst einen Zeitdienst hat
 time_sync(){
   # eigener Zeitdienst des Geräts (sntpd: Harman-Firmware des Invoke)

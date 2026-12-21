@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,7 +91,49 @@ func storePassword(cfg *shellConfig, pw string) (string, error) {
 	if err := cfg.Set(map[string]string{"WEB_PASSWORD_HASH": h}); err != nil {
 		return "", err
 	}
+	os.Remove(initialPasswordFile(cfg)) // ein eigenes Passwort ersetzt das erzeugte
 	return h, cfg.Delete("WEB_PASSWORD")
+}
+
+// initialPasswordFile: das beim ersten Start erzeugte Passwort, nur für root lesbar, neben der config. Nie im
+// Protokoll (das gehen Diagnosepaket und Syslog weiter); gelöscht, sobald ein eigenes Passwort gesetzt wird.
+func initialPasswordFile(cfg *shellConfig) string {
+	return filepath.Join(filepath.Dir(cfg.path), "initial-password")
+}
+
+// generatedPasswordActive: gilt noch das erzeugte Passwort? (Hinweis in der Oberfläche)
+func generatedPasswordActive(cfg *shellConfig) bool {
+	_, err := os.Stat(initialPasswordFile(cfg))
+	return err == nil
+}
+
+// ensurePassword: Hash des Web-Passworts; Altbestand im Klartext wird einmalig gehasht, ohne Passwort wird eines
+// erzeugt und in initialPasswordFile abgelegt.
+func ensurePassword(cfg *shellConfig) string {
+	hash := cfg.Get("WEB_PASSWORD_HASH", "")
+	if plain := cfg.Get("WEB_PASSWORD", ""); plain != "" { // Altbestand: Klartext einmalig in einen Hash umwandeln
+		if hash == "" && checkNewPassword(plain) == nil {
+			hash, _ = storePassword(cfg, plain)
+		} else {
+			cfg.Delete("WEB_PASSWORD")
+		}
+	}
+	if hash != "" {
+		return hash
+	}
+	pw := randomPassword()
+	hash, err := storePassword(cfg, pw)
+	if err != nil {
+		logf("Saving password: %v", err)
+	}
+	f := initialPasswordFile(cfg)
+	os.Remove(f)
+	if err := os.WriteFile(f, []byte(pw+"\n"), 0o600); err != nil {
+		logf("ERROR: Web interface: generated password could not be saved (%v) - set one with scripts/set-web-password.sh", err)
+		return hash
+	}
+	logf("Web interface: no password set, generated one, readable only by root in %s (change it in Settings)", f)
+	return hash
 }
 
 // setPasswordFromStdin: `afterpartyd -set-password` liest das Passwort aus der ersten Zeile von stdin (nie aus der Kommandozeile).
@@ -117,6 +161,7 @@ type loginState struct {
 	fails    map[string]*failure
 	path     string // Ablage der Sitzungen ("" = nicht speichern)
 	secure   bool   // nur über HTTPS: Cookie mit Secure
+	verify   func(pw, hash string) bool // nil: verifyPassword (Tests setzen eine schnelle Prüfung)
 }
 
 type failure struct {
@@ -134,7 +179,17 @@ func tokenKey(t string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// load liest gespeicherte Sitzungen (nur noch gültige).
+// sessionFile: Ablage der Sitzungen, gebunden an den Passwort-Hash, mit dem sie entstanden. Ein Passwort, das außerhalb
+// der Oberfläche gesetzt wird (scripts/set-web-password.sh), beendet sie so beim nächsten Start.
+type sessionFile struct {
+	Bind     string               `json:"bind"`
+	Sessions map[string]time.Time `json:"sessions"`
+}
+
+	return hex.EncodeToString(h[:16])
+}
+
+// load liest gespeicherte Sitzungen (nur noch gültige und nur zum aktuellen Passwort).
 func (l *loginState) load(path string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -143,11 +198,11 @@ func (l *loginState) load(path string) {
 	if err != nil {
 		return
 	}
-	var m map[string]time.Time
-	if json.Unmarshal(b, &m) != nil {
+	var f sessionFile
+		l.saveLocked() // andere oder ältere Ablage: verworfen
 		return
 	}
-	for k, exp := range m {
+	for k, exp := range f.Sessions {
 		if time.Now().Before(exp) && len(k) == 64 {
 			l.sessions[k] = exp
 		}
@@ -159,11 +214,8 @@ func (l *loginState) saveLocked() {
 	if l.path == "" {
 		return
 	}
-	b, _ := json.Marshal(l.sessions)
-	tmp := l.path + ".new"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		os.Rename(tmp, l.path)
-	}
+	b, _ := json.Marshal(sessionFile{Bind: l.bindTag(), Sessions: l.sessions})
+	writePrivate(l.path, b)
 }
 
 // cleanup entfernt abgelaufene Sitzungen und Fehlversuche, die älter als 10 Minuten sind.
@@ -230,22 +282,7 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST nötig", http.StatusMethodNotAllowed)
 		return
 	}
-	ip := clientIP(r)
-	l.mu.Lock()
-	f := l.fails[ip]
-	if f == nil {
-		f = &failure{}
-		l.fails[ip] = f
-	}
-	if time.Now().Before(f.until) {
-		wait := int(time.Until(f.until).Seconds()) + 1
-		l.mu.Unlock()
 		fail(rw, http.StatusTooManyRequests, fmt.Errorf("zu viele Versuche, bitte %d s warten / too many attempts, wait %d s", wait, wait))
-		return
-	}
-	hash := l.hash
-	l.mu.Unlock()
-
 	var v struct {
 		Password string `json:"password"`
 	}
@@ -253,14 +290,23 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 		fail(rw, 400, err)
 		return
 	}
-	if !verifyPassword(v.Password, hash) {
-		l.mu.Lock()
-		f.last = time.Now()
-		if f.n++; f.n >= maxFailures {
-			f.n, f.until = 0, time.Now().Add(lockDuration)
+	f, hash, wait, strict := l.admit(clientIP(r))
+	if f == nil {
+		fail(rw, http.StatusTooManyRequests, uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten", wait))
+		return
+	}
+	if strict { // Liste voller Sperren: strengere Bremse, Warteschlange begrenzt (login_limits.go)
+		d, ok := strictBrake.reserve(nowFn(), strictAhead)
+		if !ok {
+			rw.Header().Set("Retry-After", strconv.Itoa(int(strictBrake.interval.Seconds())))
+			fail(rw, http.StatusTooManyRequests, uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten",
+				int(strictBrake.interval.Seconds())))
+			return
 		}
-		l.mu.Unlock()
-		time.Sleep(time.Second)
+		sleepFn(d)
+	}
+	if !l.check(v.Password, hash) {
+		time.Sleep(failDelay)
 		fail(rw, http.StatusUnauthorized, fmt.Errorf("falsches Passwort / wrong password"))
 		return
 	}
@@ -268,7 +314,7 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 	rand.Read(tok)
 	t := hex.EncodeToString(tok)
 	l.mu.Lock()
-	f.n = 0
+	l.passedLocked(f)
 	l.sessions[tokenKey(t)] = time.Now().Add(sessionLife)
 	for k, exp := range l.sessions { // abgelaufene aufräumen
 		if time.Now().After(exp) {
@@ -325,6 +371,16 @@ func securityHeaders(h http.Header) {
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Permissions-Policy", "microphone=(self), geolocation=(self), camera=()")
+}
+
+	case scope == "read" && (!readOnlyOK(r) || !readKeyRoutes[p]):
+		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), keyScopeCtx{}, scope)))
+type keyScopeCtx struct{}
+
+// keyScope: Umfang des API-Schlüssels der Anfrage ("read", "full"); "" bei einer angemeldeten Sitzung.
+func keyScope(r *http.Request) string {
+	s, _ := r.Context().Value(keyScopeCtx{}).(string)
+	return s
 }
 
 // auth lässt nur die Anmeldeseite samt Gestaltung ohne Sitzung durch; die API antwortet mit 401, Seiten leiten um.

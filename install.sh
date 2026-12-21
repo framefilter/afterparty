@@ -301,6 +301,7 @@ fetch_prebuilt(){
   [ "$(sha256sum "$STAGE/pkg.tar.gz" | awk '{print $1}')" = "$sha" ] || die "checksum does not match" "Prüfsumme stimmt nicht"
   ok "checksum" "Prüfsumme"
   pub=$(grep -v '^#' docs/release-key.pub 2>/dev/null | head -n 1 || true)
+  mkdir -p "$dst"; tar --no-same-owner -xzf "$STAGE/pkg.tar.gz" -C "$dst"
   if [ -n "$pub" ] && command -v go >/dev/null; then
     curl -fsSL -o "$STAGE/pkg.tar.gz.sig" "$url.sig" || die "signature missing" "Signatur fehlt"
     (cd src/relsign && go run . verify "$pub" "$STAGE/pkg.tar.gz") || die "signature does not match" "Signatur stimmt nicht"
@@ -308,7 +309,6 @@ fetch_prebuilt(){
   else
     warn "signature not checked (no key in docs/release-key.pub or no Go)" "Signatur nicht geprüft (kein Schlüssel in docs/release-key.pub oder kein Go)"
   fi
-  mkdir -p "$dst"; tar -xzf "$STAGE/pkg.tar.gz" -C "$dst"
 }
 
 assemble(){
@@ -447,6 +447,9 @@ else
   [ "${free:-0}" -gt "$need" ] || die "not enough space on /data (${free:-?} KiB free, need about $need KiB)" \
     "zu wenig Platz auf /data (${free:-?} KiB frei, nötig ca. $need KiB)"
   if [ "$n" -gt 0 ]; then
+    # root als Besitzer, nie die Nummer dieses Rechners: so im Archiv, und auf dem Gerät entpackt -o (busybox tar,
+    # wie --no-same-owner) ohnehin als root
+    tar -C "$STAGE/data" --owner=0 --group=0 -cf - -T "$STAGE/changed.txt" | sshd 'tar -xof - -C /data/afterparty/.stage'
     tar -C "$STAGE/data" -cf - -T "$STAGE/changed.txt" | sshd 'tar -xf - -C /data/afterparty/.stage'
   fi
   say "Step 11: activating the files" "Schritt 11: Dateien in Kraft setzen"

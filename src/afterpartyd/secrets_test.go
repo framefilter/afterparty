@@ -97,3 +97,17 @@ func TestHTTPSAlias(t *testing.T) {
 		}
 	}
 }
+
+// Geheimnisse (Einstellungen, config, Schlüssel, Sitzungen): eine liegengebliebene, lesbare .new-Datei gibt ihre Rechte
+// nicht an die neue Datei weiter.
+func TestWritePrivateMode(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "geheim.json")
+	os.WriteFile(p+".new", []byte("alt"), 0o644)
+	if err := writePrivate(p, []byte("neu")); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(p)
+	if b, _ := os.ReadFile(p); string(b) != "neu" || st.Mode().Perm() != 0o600 {
+		t.Fatalf("%q %v", b, st.Mode())
+	}
+}

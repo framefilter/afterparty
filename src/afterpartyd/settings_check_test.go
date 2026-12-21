@@ -278,3 +278,69 @@ func TestPutDevice(t *testing.T) {
 		t.Fatalf("Kopplung %q", got)
 	}
 }
+
+// Neue Adresse ohne neues Geheimnis: das alte Token / Passwort gilt nicht für die neue Gegenstelle.
+func TestPutWipesSecretOnNewAddress(t *testing.T) {
+	put := func(ta *testApp, section, body string) {
+		t.Helper()
+		w := &webServer{app: ta.app}
+		r := httptest.NewRequest(http.MethodPut, "/api/settings/"+section, strings.NewReader(body))
+		if err := w.putSettings(section, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	ta.st.Update(func(s *Settings) {
+		s.HA = HASettings{URL: "http://ha:8123", Token: "geheim"}
+		s.MQTT = MQTTSettings{Host: "broker", Port: 1883, User: "u", Pass: "pw"}
+	})
+	put(ta, "homeAssistant", `{"url":"http://ha:8123","ttsEngine":"tts.x"}`)
+	put(ta, "mqtt", `{"host":"broker","port":1883,"user":"u"}`)
+	if s := ta.st.Snapshot(); s.HA.Token != "geheim" || s.MQTT.Pass != "pw" {
+		t.Fatalf("gleiche Adresse: Token %q, Passwort %q", s.HA.Token, s.MQTT.Pass)
+	}
+	put(ta, "homeAssistant", `{"url":"http://evil:8123"}`)
+	put(ta, "mqtt", `{"host":"evil","port":1883,"user":"u"}`)
+	if s := ta.st.Snapshot(); s.HA.Token != "" || s.MQTT.Pass != "" {
+		t.Fatalf("neue Adresse: Token %q, Passwort %q", s.HA.Token, s.MQTT.Pass)
+	}
+	ta.st.Update(func(s *Settings) { s.MQTT = MQTTSettings{Host: "broker", Port: 1883, Pass: "pw"} })
+	put(ta, "mqtt", `{"host":"broker","port":8883}`)
+	if s := ta.st.Snapshot(); s.MQTT.Pass != "" {
+		t.Fatalf("neuer Port: Passwort %q", s.MQTT.Pass)
+	}
+}
+
+// Gleiche Adresse, aber schwächere Verbindung (TLS aus, Zertifikat nicht prüfen, http statt https) oder anderer
+// Benutzer: das gespeicherte Geheimnis ginge ungeschützt oder an ein anderes Konto, also verwerfen.
+func TestPutWipesSecretOnWeakerConnection(t *testing.T) {
+	broker := MQTTSettings{Host: "broker", Port: 8883, User: "u", Pass: "pw", TLS: true}
+	for _, c := range []struct{ name, body string }{
+		{"TLS aus", `{"host":"broker","port":8883,"user":"u","tls":false}`},
+		{"Zertifikat nicht prüfen", `{"host":"broker","port":8883,"user":"u","tls":true,"insecure":true}`},
+		{"anderer Benutzer", `{"host":"broker","port":8883,"user":"x","tls":true}`},
+	} {
+		ta := newTestApp(t, "2026-01-05 08:00:00")
+		ta.st.Update(func(s *Settings) { s.MQTT = broker })
+		w := &webServer{app: ta.app}
+		if err := w.putSettings("mqtt", httptest.NewRequest(http.MethodPut, "/api/settings/mqtt", strings.NewReader(c.body))); err != nil {
+			t.Fatal(err)
+		}
+		if p := ta.st.Snapshot().MQTT.Pass; p != "" {
+			t.Errorf("mqtt %s: Passwort %q behalten", c.name, p)
+		}
+	}
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	ta.st.Update(func(s *Settings) { s.MQTT = broker })
+	w := &webServer{app: ta.app}
+	w.putSettings("mqtt", httptest.NewRequest(http.MethodPut, "/api/settings/mqtt", strings.NewReader(`{"host":"broker","port":8883,"user":"u","tls":true,"discovery":"x"}`)))
+	if p := ta.st.Snapshot().MQTT.Pass; p != "pw" {
+		t.Errorf("mqtt gleiche Verbindung: Passwort %q", p)
+	}
+
+	ta.st.Update(func(s *Settings) { s.HA = HASettings{URL: "https://ha:8123", Token: "geheim"} })
+	w.putSettings("homeAssistant", httptest.NewRequest(http.MethodPut, "/api/settings/homeAssistant", strings.NewReader(`{"url":"http://ha:8123"}`)))
+	if tok := ta.st.Snapshot().HA.Token; tok != "" {
+		t.Errorf("ha https -> http: Token %q behalten", tok)
+	}
+}

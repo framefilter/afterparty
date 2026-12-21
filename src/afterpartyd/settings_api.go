@@ -34,24 +34,21 @@ var sections = map[string]sectionFn{
 	"alarms":  section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
 	"buttons": section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
 	"mqtt": section((*MQTTSettings).check, func(s *Settings, v MQTTSettings) {
-		if v.Pass == "" { // leer = unverändert
+		if v.Pass == "" && sameBroker(v, s.MQTT) { // leer = unverändert, nur bei derselben Verbindung
 			v.Pass = s.MQTT.Pass
 		}
 		s.MQTT = v
 	}),
-	"wifi":    section((*WifiSettings).check, func(s *Settings, v WifiSettings) { s.Wifi = v }),
-	"viz":     section((*VizSettings).check, func(s *Settings, v VizSettings) { s.Viz = v }),
-	"sources": section((*SourceSettings).check, func(s *Settings, v SourceSettings) { s.Sources = v }),
-	"eq":      section((*EqSettings).check, func(s *Settings, v EqSettings) { s.Eq = v }),
-	"briefing": section((*BriefingSettings).check, func(s *Settings, v BriefingSettings) {
-		s.Briefing = v
-	}),
+	"wifi":          section((*WifiSettings).check, func(s *Settings, v WifiSettings) { s.Wifi = v }),
+	"viz":           section((*VizSettings).check, func(s *Settings, v VizSettings) { s.Viz = v }),
+	"sources":       section((*SourceSettings).check, func(s *Settings, v SourceSettings) { s.Sources = v }),
+	"eq":            section((*EqSettings).check, func(s *Settings, v EqSettings) { s.Eq = v }),
+	"briefing":      putBriefing,
 	"homeAssistant": putHA,
 	"voice":         putVoice,
 	"holidays":      section((*holidayReq).check, func(s *Settings, v holidayReq) { s.Holidays = v.Region }),
 	"update":        section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
 	"syslog":        section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
-		if v.Token == "" { // leer = unverändert
 	"setup": section(nil, func(s *Settings, v struct {
 		Done bool `json:"done"`
 	}) {
@@ -60,6 +57,12 @@ var sections = map[string]sectionFn{
 	"timezone": section((*timezoneReq).check, func(s *Settings, v timezoneReq) { s.Timezone = v.Timezone }),
 	"device":   (*webServer).putDevice,
 	"https":    (*webServer).putHTTPS,
+}
+
+// sameBroker: dieselbe Verbindung (Rechner, Port, Benutzer, TLS, Zertifikatsprüfung). Sonst ginge das gespeicherte
+// Passwort an einen anderen Broker, an ein anderes Konto oder ungeschützt (TLS aus, Zertifikat nicht geprüft).
+func sameBroker(a, b MQTTSettings) bool {
+	return a.Host == b.Host && a.Port == b.Port && a.User == b.User && a.TLS == b.TLS && a.Insecure == b.Insecure
 }
 
 func (w *webServer) putSettings(name string, r *http.Request) error {
@@ -153,4 +156,60 @@ func (w *webServer) putHTTPS(r *http.Request) error {
 		go func() { time.Sleep(time.Second); restartService("afterpartyd") }()
 	}
 	return nil
+}
+
+var putBriefingSettings = section((*BriefingSettings).check, func(s *Settings, v BriefingSettings) { s.Briefing = v })
+
+// putBriefing: Vorlagen für Home Assistant laufen mit dessen Administrator-Token, die TTS-Adresse bekommt jeden Text.
+// Beides ändert nur eine angemeldete Sitzung; ein API-Schlüssel (auch die Kopie an andere Afterparty) ändert den Rest.
+func putBriefing(w *webServer, r *http.Request) error {
+	if keyScope(r) == "" {
+		return putBriefingSettings(w, r)
+	}
+	var v BriefingSettings
+	if err := decode(r, &v); err != nil {
+		return err
+	}
+	if err := v.check(); err != nil {
+		return err
+	}
+	var err error
+	uerr := w.app.st.Update(func(s *Settings) {
+		if !sameHAItems(s.Briefing, v) {
+			err = errKeyBriefing
+			return
+		}
+		s.Briefing = v
+	})
+	if err != nil {
+		return err
+	}
+	return uerr
+}
+
+var errKeyBriefing = uiErrorf("Home Assistant templates and the TTS address can only be changed when signed in",
+	"Vorlagen für Home Assistant und die TTS-Adresse ändert nur eine angemeldete Sitzung")
+
+// sameHAItems: gleiche Vorlagen (Reihenfolge egal, an/aus egal) und gleiche Sprachausgabe
+func sameHAItems(a, b BriefingSettings) bool {
+	if a.TTS != b.TTS || a.TTSURL != b.TTSURL {
+		return false
+	}
+	n := map[string]int{}
+	for _, it := range a.Items {
+		if it.Type == "ha" {
+			n[it.Text]++
+		}
+	}
+	for _, it := range b.Items {
+		if it.Type == "ha" {
+			n[it.Text]--
+		}
+	}
+	for _, c := range n {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
 }

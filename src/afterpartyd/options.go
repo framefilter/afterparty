@@ -196,8 +196,9 @@ type haTestResult struct {
 // haTest prüft Adresse und Token (leeres Token: das gespeicherte).
 func (a *app) haTest(url, token string) haTestResult {
 	ha := a.st.Snapshot().HA
-	if url = strings.TrimSpace(url); url != "" {
-		ha.URL = url
+	// das gespeicherte Token nur an die gespeicherte Adresse
+	if url = strings.TrimRight(strings.TrimSpace(url), "/"); url != "" && url != ha.URL {
+		ha.URL, ha.Token = url, ""
 	}
 	if token = strings.TrimSpace(token); token != "" {
 		ha.Token = token

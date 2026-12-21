@@ -103,9 +103,9 @@ func (w *webServer) status() statusResp {
 	s := statusResp{
 		Name: a.cfg.Get("DEVICE_NAME", hw.DefaultName), Version: a.version, Volume: vol, Muted: muted, VolKnown: known,
 		WampOK: hw.linkOK == nil || hw.linkOK(a), Device: deviceStatus{ID: hw.ID, Model: hw.Model, Capabilities: hw.capabilities(), Link: hw.Link, LinkOK: hw.linkOK == nil || hw.linkOK(a)}, Player: map[string]any{"kind": kind, "name": name, "state": state, "title": title},
+		Now: a.sch.Now().Format(time.RFC3339), Timezone: set.Timezone, Demo: demoMode, WebDefault: generatedPasswordActive(a.cfg),
 		Alarm: a.sch.State(), Wifi: a.wifiFn(), Sys: a.sysFn(), Bluetooth: a.btFn(),
 		BTMode: a.cfg.Get("BLUETOOTH_PAIRING", "button"), MQTT: a.mqttOK(), Buttons: a.Buttons(),
-		Now: a.sch.Now().Format(time.RFC3339), Timezone: set.Timezone, Demo: demoMode,
 		Viz:     map[string]bool{"tap": demoMode, "active": false},
 		Sources: a.src.List(), Active: a.src.Active(), SleepSecs: a.sch.SleepRemaining(), Clock: a.clkFn(),
 		Update: a.updateStatus(), Holiday: holidayName(set.Holidays, a.sch.Now()), Output: a.out.Status(),
@@ -184,8 +184,20 @@ func (w *webServer) newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(webFS, "web")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
-	mux.HandleFunc("/api/status", func(rw http.ResponseWriter, r *http.Request) { writeJSON(rw, w.status()) })
-	mux.HandleFunc("/api/settings", func(rw http.ResponseWriter, r *http.Request) { writeJSON(rw, w.settings()) })
+	mux.HandleFunc("/api/status", func(rw http.ResponseWriter, r *http.Request) {
+		if keyScope(r) == "read" {
+			writeJSON(rw, readView(w.status(), readStatusSpec))
+			return
+		}
+		writeJSON(rw, w.status())
+	})
+	mux.HandleFunc("/api/settings", func(rw http.ResponseWriter, r *http.Request) {
+		if keyScope(r) == "read" {
+			writeJSON(rw, readView(w.settings(), readSettingsSpec))
+			return
+		}
+		writeJSON(rw, w.settings())
+	})
 	mux.HandleFunc("/api/settings/", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
 			http.Error(rw, "PUT nötig", http.StatusMethodNotAllowed)
@@ -575,11 +587,17 @@ func (w *webServer) Run(addr string) {
 			log.Print(srv.ListenAndServe())
 		}()
 		w.https.Start(context.Background())
+		srv.TLSConfig, srv.ErrorLog = w.https.TLSConfig(), tlsErrorLog()
+		ln, err := net.Listen("tcp", ":"+port)
+		if err != nil {
+			log.Fatal(err)
+		}
 		srv := &http.Server{Addr: ":" + port, Handler: h, ReadHeaderTimeout: 10 * time.Second, TLSConfig: w.https.TLSConfig()}
-		log.Printf("Weboberfläche auf :%s (HTTPS, %s)", port, map[string]string{"on": "eigenes Zertifikat", "acme": "Let's Encrypt"}[w.https.mode])
-		log.Fatal(srv.ListenAndServeTLS("", ""))
 	}
-	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatal(err)
+		log.Printf("Weboberfläche auf :%s (HTTPS, %s)", port, map[string]string{"on": "eigenes Zertifikat", "acme": "Let's Encrypt"}[w.https.mode])
+	}
 	log.Printf("Weboberfläche auf %s ", addr)
-	log.Fatal(srv.ListenAndServe())
 }

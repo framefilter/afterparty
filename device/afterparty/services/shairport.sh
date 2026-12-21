@@ -18,6 +18,11 @@ D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
 NAME=$(printf '%s' "${DEVICE_NAME:-${AFTERPARTY_NAME:-Afterparty}}" | tr -d '"\\')
 EV=$D/bin/afterpartyd
 export ALSA_CONFIG=$D/asound-music.conf
+# die Konfiguration enthält das Passwort: neue Datei mit 600 (mktemp), dann über die alte geschoben; so wird auch eine
+# lesbare Datei eines früheren Starts ersetzt
+CONF=${AFTERPARTY_RUN:-/run}/shairport-sync.conf
+TMP=$(mktemp "$CONF.XXXXXX") || exit 1
+cat > "$TMP" <<CFG
 cat > ${AFTERPARTY_RUN:-/run}/shairport-sync.conf <<CFG
 general = {
   name = "$NAME";
@@ -37,4 +42,4 @@ metadata = {
 };
 alsa = { output_device = "afterparty_airplay"; };
 CFG
-exec shairport-sync -c ${AFTERPARTY_RUN:-/run}/shairport-sync.conf
+mv -f "$TMP" "$CONF" || exit 1

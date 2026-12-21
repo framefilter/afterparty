@@ -112,6 +112,7 @@ fi
 if [ -n "$PW" ]; then
   printf '%s\n' "$PW" | AFTERPARTY_DIR="$DIR" "$DIR/bin/afterpartyd" -set-password -config "$DIR/config"
 elif [ $first = 1 ]; then
+  echo "No password given: afterpartyd creates one and stores it in $DIR/initial-password (root only) until you set your own."
   echo "Kein Passwort angegeben: afterpartyd erzeugt eines und schreibt es ins Protokoll ($DIR/log/afterpartyd.log)."
 fi
 sed "s|^Environment=AFTERPARTY_DIR=.*|Environment=AFTERPARTY_DIR=$DIR|; s|^ExecStart=.*|ExecStart=/bin/sh $DIR/hook.sh|" \
