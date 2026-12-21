@@ -103,8 +103,8 @@ func main() {
 	a.eq = newEqWriter(a, eqPath)
 	go a.eq.Run()
 	if hw.ring != nil { // Erweiterung Leuchtring: Visualizer und Szenen
-		a.viz = newVisualizer(a, hw.ring.writer())
-		a.viz.scenes = []ringScene{a.voiceScene, a.sunriseScene, a.timerScene}
+		a.viz = newVisualizer(a, micRing{w: hw.ring.writer(), a: a})
+		a.viz.scenes = []ringScene{a.voiceScene, a.sunriseScene, a.timerScene, a.micScene}
 		a.led = holdLED{ledAPI: a.led, v: a.viz}
 		go a.viz.Run()
 	}

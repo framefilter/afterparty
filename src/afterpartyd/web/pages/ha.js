@@ -106,10 +106,11 @@ function bindHA() {
   }, tt('Saved', 'Gespeichert'));
   saver('ha-save', async () => { await api('/api/settings/homeAssistant', 'PUT', { url: $('#ha-url').value.trim(), token: $('#ha-tok').value.trim(), ttsEngine: $('#ha-tts').value.trim() }); $('#ha-tok').value = ''; await loadCfg(); haOpts = null; haOptsErr = ''; dirty = false; loadHAOptions(); }, tt('Saved', 'Gespeichert'));
   saver('vo-save', async () => {
-    await api('/api/settings/voice', 'PUT', { enabled: swVal('vo-en'), muted: swVal('vo-mute'), mode: segVal('vo-mode'), mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), area: $('#vo-area').value.trim(), duckDB: +$('#vo-duck').value || 0, port: +$('#vo-port').value || 10700 });
     await loadCfg();
   }, tt('Saved', 'Gespeichert'));
   $('#vo-listen').onclick = () => act(() => api('/api/voice/listen', 'POST', {}));
+  // Name in der URL: einmal auflösen und anzeigen; gilt erst nach Speichern (afterpartyd löst selbst nie auf)
+  $('#vo-allow-ha').onclick = () => act(async () => { const r = await api('/api/voice/ha-address', 'POST', {}); $('#vo-allow').value = r.addresses; markDirtyIds(['vo-save']); }, tt('Check the address, then save', 'Adresse prüfen, dann speichern'));
 }
 
 function tickHA() {

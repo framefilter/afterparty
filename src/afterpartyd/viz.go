@@ -78,6 +78,7 @@ type visualizer struct {
 	phase   float64
 	tapOK   atomic.Bool
 	showing atomic.Bool
+	playing atomic.Bool // Musik am Abgriff (für micScene)
 	scenes  []ringScene
 }
 
@@ -141,6 +142,7 @@ func (v *visualizer) step(now time.Time) {
 		}
 		playing = now.Sub(v.lastNew) < 300*time.Millisecond
 	}
+	v.playing.Store(playing)
 	if v.held() {
 		v.stop(false)
 		return

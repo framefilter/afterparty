@@ -7,10 +7,12 @@ import (
 	"log"
 	"math"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -27,6 +29,10 @@ import (
 //
 // Welches ALSA-Gerät die Mikrofone liefert, ist am Gerät zu prüfen (scripts/smoke.sh listet und misst die
 // Aufnahmegeräte); ohne Eintrag (Voice.Mic) bleibt der Satellit aus.
+//
+// Wyoming kennt keine Anmeldung. Deshalb: Verbindungen nur von den Adressen in Voice.Allow (ohne Eintrag bleibt der
+// Satellit aus), kein Wechsel zu einem zweiten Client, solange Home Assistant verbunden ist, und eine LED auf dem
+// Ring, solange das Mikrofon Ton schickt (micRing).
 
 type VoiceSettings struct {
 	Enabled bool   `json:"enabled"`
@@ -36,9 +42,12 @@ type VoiceSettings struct {
 	Area    string `json:"area"`   // Bereich in Home Assistant (optional)
 	DuckDB  int    `json:"duckDB"` // Musik während Zuhören und Antwort absenken
 	Muted   bool   `json:"muted"`  // Mikrofon aus (Privatsphäre)
+	Allow   string `json:"allow"`  // Adresse(n) von Home Assistant, die sich verbinden dürfen
 }
 
 func defaultVoice() VoiceSettings { return VoiceSettings{Port: 10700, Mode: "wake", DuckDB: 20} }
+
+// ready: eingeschaltet, mit Mikrofon und erlaubter Adresse von Home Assistant.
 
 const (
 	micRate  = 16000
@@ -90,6 +99,8 @@ type voiceSat struct {
 	lvlPeak  float64
 	lvlAt    time.Time
 	kick     chan struct{}
+	allowIPs atomic.Pointer[[]netip.Addr] // erlaubte Gegenstellen (voice_allow.go)
+	applyMu  sync.Mutex
 	out      *exec.Cmd
 	outIn    io.WriteCloser
 
@@ -119,8 +130,10 @@ func (v *voiceSat) settings() VoiceSettings { return v.a.st.Snapshot().Voice }
 
 // Apply startet oder stoppt den Satelliten nach den Einstellungen (beim Start und nach jeder Änderung).
 func (v *voiceSat) Apply() {
+	v.applyMu.Lock() // Aufrufe aus Einstellungen (Sprachassistent, Home Assistant) nacheinander
+	defer v.applyMu.Unlock()
+	v.refreshAllow()
 	set := v.settings()
-	on := set.Enabled && set.Mic != ""
 	v.mu.Lock()
 	running, port := v.ln != nil, v.port
 	v.mu.Unlock()
@@ -142,6 +155,10 @@ func (v *voiceSat) Apply() {
 		v.mu.Unlock()
 		log.Printf("Sprachassistent: wartet auf Home Assistant (Port %d, Mikrofon %s, Modus %s)", set.Port, set.Mic, set.Mode)
 		go v.accept(ln)
+	}
+	if set.Enabled && set.Mic != "" && len(v.allowList()) == 0 {
+		v.setErr(uiErrorf("voice needs Home Assistant's address: enter it as allowed address, or set the Home Assistant URL",
+			"Der Sprachassistent braucht die Adresse von Home Assistant: als erlaubte Adresse eintragen oder die URL von Home Assistant setzen"))
 	}
 	v.writePorts()
 	v.wake()
@@ -185,7 +202,7 @@ func (v *voiceSat) Status() voiceStatus {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	st := v.state
-	if !set.Enabled || set.Mic == "" {
+	if !v.ready(set) {
 		st = "off"
 	}
 	return voiceStatus{Enabled: set.Enabled, Connected: v.active != nil, State: st, Streaming: v.micOn,
@@ -208,8 +225,35 @@ func (v *voiceSat) accept(ln net.Listener) {
 		if err != nil {
 			return
 		}
+		if !v.allowed(c.RemoteAddr()) {
+			c.Close()
+			continue
+		}
 		go v.serve(&wyConn{c: c})
 	}
+}
+
+// claim: w wird der verbundene Home Assistant, wenn kein anderer verbunden ist.
+func (v *voiceSat) claim(w *wyConn) bool {
+	set := v.settings()
+	v.mu.Lock()
+	if v.active != nil && v.active != w {
+	}
+	v.mu.Unlock()
+	}
+	v.setState("idle")
+	v.wake()
+	return true
+}
+
+// owns: w ist der verbundene Home Assistant. Andere Verbindungen dürfen nur describe, ping und run-satellite.
+func (v *voiceSat) owns(w *wyConn, typ string) bool {
+	if typ == "describe" || typ == "ping" || typ == "run-satellite" {
+		return true
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.active == w
 }
 
 func (v *voiceSat) info() map[string]any {
@@ -254,26 +298,18 @@ func (v *voiceSat) serve(w *wyConn) {
 		if err != nil {
 			return
 		}
+		if !v.owns(w, ev.Type) {
+			continue
+		}
 		switch ev.Type {
 		case "describe":
 			w.send("info", v.info(), nil)
 		case "ping":
 			w.send("pong", map[string]any{"text": wyStr(ev.Data, "text")}, nil)
 		case "run-satellite":
-			set := v.settings()
-			v.mu.Lock()
-			old := v.active
-			v.active, v.stream, v.errText = w, set.Mode != "button", ""
-			v.mu.Unlock()
-			if old != nil && old != w {
-				old.c.Close()
+			if !v.claim(w) {
+				return
 			}
-			log.Printf("Sprachassistent: Home Assistant verbunden (%s)", w.c.RemoteAddr())
-			if set.Mode != "button" {
-				v.runPipeline(w, "wake")
-			}
-			v.setState("idle")
-			v.wake()
 		case "pause-satellite":
 			v.mu.Lock()
 			if v.active == w {
@@ -397,7 +433,7 @@ func (v *voiceSat) finishOutput(w *wyConn) {
 // PushToTalk: zuhören ab der Spracherkennung (Taste, Oberfläche).
 func (v *voiceSat) PushToTalk() error {
 	set := v.settings()
-	if !set.Enabled || set.Mic == "" {
+	if !v.ready(set) {
 		return fmt.Errorf("Sprachassistent ist aus")
 	}
 	if set.Muted {
@@ -434,7 +470,7 @@ func (v *voiceSat) micWanted() (*wyConn, bool) {
 	set := v.settings()
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.active == nil || !set.Enabled || set.Mic == "" || set.Muted {
+	if v.active == nil || !v.ready(set) || set.Muted {
 		return v.active, false
 	}
 	return v.active, v.stream || time.Now().Before(v.ptt)
@@ -565,6 +601,45 @@ func (a *app) voiceScene(now time.Time, fr *ringFrame) bool {
 	return true
 }
 
+func (v *voiceSat) streaming() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+}
+
+// micColor: Mikrofon-LED, gedämpftes Cortana-Blau.
+var micColor = [3]byte{11, 32, 72}
+
+// micRing setzt über jedes Bild des Rings die Mikrofon-LED (Start-LED, Viz.Rotate), solange das Mikrofon streamt:
+// im Modus wake also dauernd, solange Home Assistant verbunden und das Mikrofon an ist.
+type micRing struct {
+	w ringWriter
+	a *app
+}
+
+func (m micRing) Write(f *ringFrame) error {
+	if m.a.voice == nil || !m.a.voice.streaming() {
+		return m.w.Write(f)
+	}
+	out := *f
+	i := (m.a.st.Viz().Rotate%vizLEDs + vizLEDs) % vizLEDs
+	out[i] = micColor
+	return m.w.Write(&out)
+}
+
+// micScene: Mikrofon streamt, aber Visualizer oder statischer Ring zeigen nichts: dunkler Ring, micRing setzt die LED.
+func (a *app) micScene(now time.Time, fr *ringFrame) bool {
+	if a.voice == nil || !a.voice.streaming() {
+		return false
+	}
+	set := a.st.Viz()
+	_, muted, _ := a.vol.Get()
+	if set.Mode == "static" || (set.Mode != "off" && !muted && a.viz.playing.Load()) {
+		return false
+	}
+	*fr = ringFrame{}
+	return true
+}
+
 // ---- Ports für den Hook ----
 
 // writePorts: zusätzliche Ports, die afterpartyd braucht (Sprachassistent), für die Firewall des Hooks
@@ -572,7 +647,6 @@ func (a *app) voiceScene(now time.Time, fr *ringFrame) bool {
 
 func (v *voiceSat) writePorts() {
 	var lines []string
-	if set := v.settings(); set.Enabled && set.Mic != "" {
 		lines = append(lines, fmt.Sprintf("tcp %d sprachassistent", set.Port))
 	}
 	body := "# von afterpartyd geschrieben (Sprachassistent), nicht von Hand ändern\n" + strings.Join(lines, "\n")
@@ -602,5 +676,11 @@ func (v *VoiceSettings) check() error {
 	if strings.ContainsAny(v.Mic, " \t'\"$`;|&") {
 		return fmt.Errorf("Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0")
 	}
+	allow := splitAllow(v.Allow)
+	for _, a := range allow {
+		if _, err := netip.ParseAddr(a); err != nil {
+		}
+	}
+	v.Allow = strings.Join(allow, ", ")
 	return nil
 }

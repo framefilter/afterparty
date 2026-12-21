@@ -387,6 +387,17 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 		}
 		return a.voice.PushToTalk()
 	})
+	mux.HandleFunc("/api/voice/ha-address", func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			return
+		}
+		ips, err := haAddresses(a.st.Snapshot().HA.URL, lookupHost)
+		if err != nil {
+			fail(rw, 400, err)
+			return
+		}
+		writeJSON(rw, map[string]string{"addresses": addrList(ips)})
+	})
 }
 
 // deviceRoutes: Protokolle, WLAN, LED, Ereignisse, Dienstgruppen.

@@ -36,7 +36,7 @@ func TestWyomingRoundtrip(t *testing.T) {
 func TestVoiceSatellite(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
-		s.Voice = VoiceSettings{Enabled: true, Port: 0, Mic: "plughw:9,0", Mode: "wake", DuckDB: 20}
+		s.Voice = VoiceSettings{Enabled: true, Port: 0, Mic: "plughw:9,0", Mode: "wake", DuckDB: 20, Allow: "127.0.0.1"}
 	})
 	portsFile = t.TempDir() + "/ports.afterpartyd"
 	v := newVoice(ta.app)
@@ -157,7 +157,7 @@ func TestVoiceSceneStates(t *testing.T) {
 		t.Fatal("ohne Sprachassistent")
 	}
 	ta.voice = newVoice(ta.app)
-	ta.st.Update(func(s *Settings) { s.Voice.Enabled, s.Voice.Mic = true, "x" })
+	ta.st.Update(func(s *Settings) { s.Voice.Enabled, s.Voice.Mic, s.Voice.Allow = true, "x", "127.0.0.1" })
 	for _, st := range []string{"listening", "thinking", "speaking"} {
 		ta.voice.state = st
 		var fr ringFrame
@@ -168,5 +168,129 @@ func TestVoiceSceneStates(t *testing.T) {
 	ta.voice.state = "idle"
 	if ta.voiceScene(time.Now(), &ringFrame{}) {
 		t.Fatal("idle zeigt etwas")
+	}
+}
+
+// voiceListen: Satellit wie Apply, aber auf 127.0.0.1 mit freiem Port.
+func voiceListen(t *testing.T, ta *testApp, allow string) (*voiceSat, string, chan bool) {
+	t.Helper()
+	ta.st.Update(func(s *Settings) {
+		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "button", Allow: allow}
+	})
+	v := newVoice(ta.app)
+	ta.voice = v
+	v.arecord = func(string) *exec.Cmd { return exec.Command("sh", "-c", "sleep 5") }
+	played := make(chan bool, 4)
+	v.aplay = func(int, int, int) *exec.Cmd {
+		played <- true
+		return exec.Command("sh", "-c", "cat >/dev/null")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.ln, v.state = ln, "idle"
+	go v.accept(ln)
+	t.Cleanup(v.shutdown)
+	return v, ln.Addr().String(), played
+}
+
+// closed: die Gegenstelle hat die Verbindung beendet (keine Antwort, EOF).
+func closed(c net.Conn) bool {
+	c.SetReadDeadline(time.Now().Add(time.Second))
+	_, err := bufio.NewReader(c).ReadByte()
+	return err != nil && !strings.Contains(err.Error(), "timeout")
+}
+
+// Nur die eingetragene Adresse von Home Assistant darf sich verbinden.
+func TestVoiceAllowList(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	_, addr, _ := voiceListen(t, ta, "192.0.2.7")
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	writeWyoming(c, "describe", nil, nil)
+	if !closed(c) {
+		t.Fatal("fremde Adresse bedient")
+	}
+}
+
+// Ein zweiter Client übernimmt nicht, solange Home Assistant verbunden ist, und spielt nichts ab.
+func TestVoiceNoTakeover(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	defer c1.Close()
+	writeWyoming(c1, "run-satellite", nil, nil)
+	time.Sleep(100 * time.Millisecond)
+	v.mu.Lock()
+	first := v.active
+	v.mu.Unlock()
+	if first == nil {
+		t.Fatal("Home Assistant nicht verbunden")
+	}
+	c2, _ := net.Dial("tcp", addr)
+	defer c2.Close()
+	writeWyoming(c2, "audio-start", map[string]any{"rate": 22050, "width": 2, "channels": 1}, nil)
+	writeWyoming(c2, "run-satellite", nil, nil)
+	if !closed(c2) {
+		t.Fatal("zweiter Client nicht getrennt")
+	}
+	v.mu.Lock()
+	still := v.active == first
+	v.mu.Unlock()
+	if !still {
+		t.Fatal("zweiter Client hat übernommen")
+	}
+	select {
+	case <-played:
+		t.Fatal("Ton vom zweiten Client abgespielt")
+	default:
+	}
+}
+
+func TestVoiceAllowCheck(t *testing.T) {
+	v := VoiceSettings{Allow: " 192.168.1.10, fe80::1 "}
+	if err := v.check(); err != nil || v.Allow != "192.168.1.10, fe80::1" {
+		t.Fatalf("%v %q", err, v.Allow)
+	}
+	for _, bad := range []string{"homeassistant.local", "192.168.1.0/24", "1.2.3"} {
+		v := VoiceSettings{Allow: bad}
+		if v.check() == nil {
+			t.Errorf("%q angenommen", bad)
+		}
+	}
+}
+
+type memRing struct{ last ringFrame }
+
+func (m *memRing) Write(f *ringFrame) error { m.last = *f; return nil }
+
+// Solange das Mikrofon an Home Assistant streamt, leuchtet eine LED, über jedem anderen Bild und allein.
+func TestMicIndicator(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	ta.voice = newVoice(ta.app)
+	mem := &memRing{}
+	ta.viz = newVisualizer(ta.app, micRing{w: mem, a: ta.app})
+	ta.st.Update(func(s *Settings) { s.Viz.Mode = "off" })
+	var fr ringFrame
+	if ta.micScene(time.Now(), &fr) {
+		t.Fatal("Mikrofon aus, trotzdem Bild")
+	}
+	ta.viz.ring.Write(&ringFrame{})
+	if mem.last != (ringFrame{}) {
+		t.Fatal("Mikrofon aus, trotzdem LED")
+	}
+	ta.voice.micOn = true
+	if !ta.micScene(time.Now(), &fr) {
+		t.Fatal("Mikrofon streamt, Ring bleibt dunkel")
+	}
+	ta.viz.ring.Write(&fr)
+	if mem.last == (ringFrame{}) {
+		t.Fatal("Mikrofon streamt, keine LED")
+	}
+	ta.st.Update(func(s *Settings) { s.Viz.Mode = "static" })
+	if ta.micScene(time.Now(), &fr) {
+		t.Fatal("statischer Ring verdrängt")
 	}
 }

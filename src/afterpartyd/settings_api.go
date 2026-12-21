@@ -46,16 +46,12 @@ var sections = map[string]sectionFn{
 	"briefing": section((*BriefingSettings).check, func(s *Settings, v BriefingSettings) {
 		s.Briefing = v
 	}),
-	"homeAssistant": section((*HASettings).check, func(s *Settings, v HASettings) {
+	"homeAssistant": putHA,
+	"voice":         putVoice,
+	"holidays":      section((*holidayReq).check, func(s *Settings, v holidayReq) { s.Holidays = v.Region }),
+	"update":        section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
+	"syslog":        section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
 		if v.Token == "" { // leer = unverändert
-			v.Token = s.HA.Token
-		}
-		s.HA = v
-	}),
-	"voice":    putVoice,
-	"holidays": section((*holidayReq).check, func(s *Settings, v holidayReq) { s.Holidays = v.Region }),
-	"update":   section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
-	"syslog":   section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
 	"setup": section(nil, func(s *Settings, v struct {
 		Done bool `json:"done"`
 	}) {
@@ -72,6 +68,24 @@ func (w *webServer) putSettings(name string, r *http.Request) error {
 		return fmt.Errorf("unbekannter Bereich %q", name)
 	}
 	return put(w, r)
+}
+
+var putHASettings = section((*HASettings).check, func(s *Settings, v HASettings) {
+	if v.Token == "" && v.URL == s.HA.URL { // leer = unverändert, nur bei derselben Adresse samt Schema
+		v.Token = s.HA.Token
+	}
+	s.HA = v
+})
+
+// putHA: Ohne eingetragene Adresse erlaubt der Sprachassistent den Rechner aus der URL (voice_allow.go): neu anwenden.
+func putHA(w *webServer, r *http.Request) error {
+	if err := putHASettings(w, r); err != nil {
+		return err
+	}
+	if w.app.voice != nil {
+		go w.app.voice.Apply()
+	}
+	return nil
 }
 
 var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) { s.Voice = v })

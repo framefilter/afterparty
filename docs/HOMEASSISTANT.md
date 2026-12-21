@@ -68,5 +68,8 @@ Lautsprecher.
 Der Sprach-Satellit ist davon getrennt. Sobald der Sprachassistent am Lautsprecher eingeschaltet ist, meldet er sich per
 Zeroconf als `_wyoming._tcp` (Port 10700). In Home Assistant die gefundene Integration **Wyoming Protocol** hinzufügen
 (oder von Hand: Adresse des Lautsprechers, Port 10700) und dem Satelliten unter *Einstellungen > Sprachassistenten* eine
-Assist-Pipeline zuweisen. Die Sensoren „Sprachassistent“ und „Zuletzt gehört“ sowie der Mikrofon-Schalter dieser
+Assist-Pipeline zuweisen. Vorher am Lautsprecher unter *Adresse von Home Assistant (IP)* die IP-Adresse von Home
+Assistant eintragen: Wyoming kennt keine Anmeldung, deshalb nimmt der Lautsprecher nur von dieser Adresse Verbindungen
+an, und nur eine zur Zeit. Bleibt das Feld leer, gilt die IP-Adresse aus der URL von Home Assistant (Reiter Home Assistant);
+steht dort ein Name, ermittelt der Knopf „Ermitteln“ die Adresse zum Übernehmen (der Lautsprecher
 Integration zeigen bzw. steuern seinen Zustand.
