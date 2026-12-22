@@ -1,5 +1,5 @@
 #!/bin/sh
-# Der Fork gibt sich als Fork zu erkennen: Hinweis mit Dank an das Original in beiden READMEs, kein Besucherzähler
+# Der Fork gibt sich als Fork zu erkennen: Hinweis mit Dank an das Original im README, kein Besucherzähler
 # des Originals auf der Projektseite, keine Formulierungen über eigene Lautsprecher in FORK_NOTES.md.
 #   sh tests/fork_identity_test.sh
 set -u
@@ -8,11 +8,10 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 # Dank an das Original im README (Abschnitt "Where this comes from"), freundlich, ohne Kritik
 check "README: Abschnitt über die Herkunft mit Link" 'grep -q "^## Where this comes from$" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
-# Nachprüfbar: beide READMEs zeigen, wie man die Basis (v1.0.4 des Originals) prüft und jede Änderung liest
-check "READMEs: Basis und Änderungen nachprüfbar" 'for f in README.md docs/README.de.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git merge-base --is-ancestor v1.0.4 main" "git log --reverse v1.0.4..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
-check "README.de: Abschnitt über die Herkunft, oben" 'awk "/^## /{n++} /^## Woher das kommt/{w=n} END{exit !(w==1)}" "$ROOT/docs/README.de.md" && grep -q "Wer das Original möchte, nimmt Leuchtfeuer" "$ROOT/docs/README.de.md"'
+# Nachprüfbar: das README zeigt, wie man die Basis (v1.0.4 des Originals) prüft und jede Änderung liest
+check "README: Basis und Änderungen nachprüfbar" 'for f in README.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git merge-base --is-ancestor v1.0.4 main" "git log --reverse v1.0.4..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
 # keine Darstellung als Behebung fremder Fehler: Änderungen heißen, was dieser Fork tut
-check "keine Formulierung über Fehler des Originals" '! grep -n -i -E "(upstream|original|leuchtfeuer)(.s)? (bugs?|flaws?|mistakes?|faults?|vulnerabilit)|fix(ed|es)? (the |their |its )?(upstream|original)|security review" "$ROOT/README.md" "$ROOT/docs/README.de.md" "$ROOT/FORK_NOTES.md" "$ROOT/docs/index.html"'
+check "keine Formulierung über Fehler des Originals" '! grep -n -i -E "(upstream|original|leuchtfeuer)(.s)? (bugs?|flaws?|mistakes?|faults?|vulnerabilit)|fix(ed|es)? (the |their |its )?(upstream|original)|security review" "$ROOT/README.md" "$ROOT/FORK_NOTES.md" "$ROOT/docs/index.html"'
 check "Projektseite ohne Besucherzähler" '! grep -q -i -e "umami" -e "data-website-id" -e "googletagmanager" -e "plausible" "$ROOT/docs/index.html"'
 check "Notizen und Anleitungen ohne eigenen Lautsprecher" '! grep -n -i -E "\bour speakers?\b" "$ROOT/FORK_NOTES.md" "$ROOT/README.md" "$ROOT"/docs/*.md'
 # Projektseite: keine Anfrage an Dritte (Schriften, Skripte, Styles, Bilder nur von hier), strenge CSP nur für "self",
@@ -45,7 +44,7 @@ done
 check "Anleitungen: kein Signierschlüssel als Secret" '! git -C "$ROOT" grep -n "SIGNING_KEY" -- "*.md" "docs/*" ":!CHANGELOG.md" | grep -q .'
 check ".gitignore: Zielgerät-Dateien bleiben" '! git -C "$ROOT" check-ignore -q --no-index targets/invoke/target.env'
 # Adresse des Projekts (B1): Links auf dieses Projekt zeigen auf den Fork. Das Original steht nur im Dank und im
-# Nachprüfen (Abschnitt über die Herkunft beider READMEs), in seiner Geschichte (CHANGELOG.md, Änderungen auf der Projektseite) und im Hinweis auf seine Projektseite.
+# Nachprüfen (Abschnitt über die Herkunft im README), in seiner Geschichte (CHANGELOG.md, Änderungen auf der Projektseite) und im Hinweis auf seine Projektseite.
 check "Links aufs Original nur im Dank und in der Geschichte" 'python3 - "$ROOT" <<"P2"
 import re, subprocess, sys
 root = sys.argv[1]
@@ -55,10 +54,9 @@ out = subprocess.run(["git", "-C", root, "grep", "-n", "-I", "-E", pat, "--", ".
 html = open(root + "/docs/index.html", encoding="utf-8").read().split("\n")
 a = next(i for i, l in enumerate(html) if "<ol class=\"changelog\">" in l) + 1
 b = next(i for i in range(a, len(html)) if "</ol>" in html[i]) + 1
-credit = {"README.md": "started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen",
-          "docs/README.de.md": "ist aus [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) von shrippen"}
-# im Abschnitt über die Herkunft beider READMEs (mit dem Nachprüfen) darf das Original stehen
-head = {"README.md": "## Where this comes from", "docs/README.de.md": "## Woher das kommt"}
+credit = {"README.md": "started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen"}
+# im Abschnitt über die Herkunft des README (mit dem Nachprüfen) darf das Original stehen
+head = {"README.md": "## Where this comes from"}
 first = {}
 for f in credit:
     lines = open(root + "/" + f, encoding="utf-8").read().split("\n")
@@ -76,13 +74,13 @@ for line in out.splitlines():
 assert not bad, "\n".join(bad)
 P2'
 check "Links auf dieses Projekt zeigen auf den Fork" 'grep -q "https://github.com/framefilter/afterparty/issues" "$ROOT/custom_components/afterparty/manifest.json" && grep -q "api.github.com/repos/framefilter/afterparty/releases" "$ROOT/install.sh" && grep -q "api.github.com/repos/framefilter/afterparty/releases/latest" "$ROOT/src/afterpartyd/update.go"'
-# Installation im README (beide Sprachen): Klonen vom Fork, jede genannte Datei gibt es, jede Option kennt das
+# Installation im README: Klonen vom Fork, jede genannte Datei gibt es, jede Option kennt das
 # Skript, das sie bekommt; der ungetestete Weg (Erstinstallation auf einem Invoke ab Werk) steht offen da.
 check "README: Installation nennt nur, was es gibt" 'python3 - "$ROOT" <<"P2"
 import os, re, sys
 root = sys.argv[1]
 paths = re.compile(r"(?<![\w/.-])(?:\./)?((?:scripts|tools|docs|device|targets|custom_components)/[\w.-]+(?:/[\w.-]+)*|install\.sh|build\.sh|uninstall\.sh|[\w-]+/setup\.sh)")
-for readme, head in (("README.md", "## Install"), ("docs/README.de.md", "## Installation")):
+for readme, head in (("README.md", "## Install"),):
     text = open(os.path.join(root, readme), encoding="utf-8").read()
     m = re.search(r"^" + re.escape(head) + r"\n(.*?)(?=^## )", text, re.S | re.M)
     assert m, (readme, "kein Abschnitt " + head)
@@ -109,7 +107,7 @@ for readme, head in (("README.md", "## Install"), ("docs/README.de.md", "## Inst
                 for opt in re.findall(r"(?<![\w-])--[a-z][a-z-]*", cmd.split(scripts[0], 1)[1]):
                     assert opt in src, (readme, s + " kennt " + opt + " nicht")
 P2'
-check "README: Erstinstallation ab Werk als ungetestet genannt" 'grep -q "The first install on a factory-fresh Invoke has not been run yet" "$ROOT/README.md" && grep -q "noch nicht auf einem Invoke ab Werk gelaufen" "$ROOT/docs/README.de.md"'
+check "README: Erstinstallation ab Werk als ungetestet genannt" 'grep -q "The first install on a factory-fresh Invoke has not been run yet" "$ROOT/README.md"'
 # erster Schritt aus einem frischen Klon: firmware/ ist nicht im Git, scripts/fetch.sh legt es an
 check "scripts/fetch.sh in einem frischen Klon" 'T=$(mktemp -d) && mkdir -p "$T/r/scripts" "$T/bin" && cp "$ROOT/scripts/fetch.sh" "$T/r/scripts/" && printf "#!/bin/sh\nwhile [ \$# -gt 0 ]; do [ \"\$1\" = -O ] && : > \"\$2\"; shift; done\n" > "$T/bin/gh" && printf "#!/bin/sh\nexit 0\n" > "$T/bin/unzip" && chmod +x "$T/bin/gh" "$T/bin/unzip" && PATH="$T/bin:$PATH" bash "$T/r/scripts/fetch.sh" > /dev/null 2>&1 && [ -f "$T/r/firmware/83_IMAGE" ]; r=$?; rm -rf "$T"; [ $r = 0 ]'
 exit $fail

@@ -8,7 +8,7 @@
 
 > Arbeitsnotizen aus der Entstehung des Originalprojekts (deutsch), bereinigt um gerätespezifische und persönliche
 > Angaben (Kennungen, Adressen, Schlüssel). Sie halten fest, *wie* die Erkenntnisse zustande kamen.
-> Der **aktuelle Stand** und die Anleitung stehen in der [README](README.de.md) und [INVOKE.de.md](INVOKE.de.md);
+> Der **aktuelle Stand** und die Anleitung stehen in der [README](../README.md) und [INVOKE.de.md](INVOKE.de.md);
 > spätere Änderungen (BlueZ statt Bluedroid, Cast-Empfänger, Lautstärke-Abgleich) in [ARCHITECTURE.md](ARCHITECTURE.md).
 > Der Abschnitt „Plan“ ist historisch.
 

@@ -3,7 +3,7 @@
 Der **Harman Kardon Invoke** (der Cortana-Lautsprecher, den Harman aufgegeben hat) ist das Gerät, das dieser Fork von
 Afterparty unterstützt. Diese Anleitung enthält alles, was nur den Invoke betrifft: den Zugang zur Hardware, den Installer
 und was auf diesem Lautsprecher anders ist. Afterparty selbst (Empfänger, Weboberfläche, Wecker, Home Assistant)
-beschreibt die [README](README.de.md). [English](INVOKE.md)
+beschreibt die [README](../README.md) (englisch). [English](INVOKE.md)
 
 ## Was Afterparty auf dem Invoke macht
 
