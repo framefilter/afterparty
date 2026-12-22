@@ -12,9 +12,6 @@ build/
 # Persönliche/lokale Dateien
 config
 config.local
-STAND.md
-NOTES.md
-tools/yaffs2_extract.py
 build-demo/
 dist/
 src/afterpartyd/afterpartyd
