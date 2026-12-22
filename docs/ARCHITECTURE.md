@@ -214,7 +214,7 @@ change (knob, web) updates the sender's volume slider at once (`RECEIVER_STATUS`
 | Room measurement | `measure.go`: pink noise (Kellet filter) through `afterparty_music` while the EQ is neutral and other sources paused. Analysis in the browser (`web/roomeq.js`, tested with node): 1/6-octave smoothing, reference 200 Hz–2 kHz, up to 4 cut-only peaking filters for peaks of 3 dB or more between 35 and 350 Hz. |
 | Alarms, timers | scheduler in the configured IANA time zone (the target can let the system zone follow it: `ZoneLink`, Invoke `/data/localtime`); fade-in through the volume driver; ring animations `alarm`, `timer` (Invoke: `L_111_c_alarm`, `L_112_c_timer` via `com.harman.ledAnimate`) |
 | Wi-Fi guard | `wpa_cli` (`status`, `signal_poll`, `pktcnt_poll`, `scan_results`, `roam`), `/proc/net/wireless` and `arping` to the default gateway (`ping` only without arping); judging in `wifi_judge.go`; hysteresis, minimum dwell, per-access-point penalty list |
-| Home Assistant | MQTT 3.1.1 (paho), discovery topics under `homeassistant/`, state under `afterparty/<mac>/…`, availability via last will |
+| Home Assistant | MQTT 3.1.1 (paho), discovery topics under `homeassistant/`, state under `afterparty/<mac>/…`, availability via last will. With `homeAssistant.link` = `esphome`: an ESPHome device on TCP 6053 (`esphome*.go`, `src/esphomeapi`; Noise encryption only, key generated on the device, connections only from the voice allowlist, announced as `_esphomelib._tcp`); the Afterparty integration's API keys and Wyoming are then off |
 | Sources | `sources.go`: who plays what. Spotify and AirPlay report through `afterpartyd -source-event ...` (librespot `--onevent`, shairport-sync session commands) over the Unix socket `/run/afterparty-events.sock`; AirPlay titles from the metadata pipe; Bluetooth and Cast over the local bus (`POST /source`); UPnP, Sendspin, Tidal and Snapcast count as playing while one of their processes has an ALSA playback device open (`/proc/*/fd`, matched to the service by its parent processes). **Source rule** `last`: when a source starts, the bus event `claim` makes Bluetooth and Cast pause, web radio stops, the others are muted through their source control; 5 s after the newest one ends they come back. Volume limits (overall, per source) and a start volume per source |
 | Sound | `eq.go` -> `/dev/shm/afterparty-eq` (layout `IEQ2`, 128 bytes: bass/treble shelves, compressor, up to 6 peaking filters for room correction) for the LADSPA plugin (see *Audio path*). The plugin checks the file size before mapping it; an old `IEQ1` file means pass-through. |
 | Announcements | `announce.go`: URL (TTS, door bell) or built-in tones on `afterparty_announce`, sources lowered by `DuckDB` meanwhile, one after the other |
@@ -275,7 +275,7 @@ fails three times in a row, `apply-update.sh rollback` restores `.prev`, deletes
 `update-rolledback` tells the web interface why. Once the 10 minutes pass, the hook discards `.prev` when less than 60 MB
 are free (on the Invoke it holds about 40 MB of old binaries); only the manual rollback is lost then. `install.sh` (over SSH) and the web interface use the same script.
 
-The web interface can update itself from the release page (GitHub API, `Settings.Update.URL`) or from an uploaded package:
+The web interface can update itself from a release channel (`stable` or `beta`: a signed `manifest.json` among the GitHub release assets or in a mirror directory, `Settings.Update.URL`, `update_channel.go`; optionally installed automatically in a night window, `update_auto.go`) or from an uploaded package:
 `afterparty-<version>-<package>.tar.gz` (`invoke` or `generic-<arch>`; layout of the installation directory, from
 `tools/make-release.sh --target …`) with an Ed25519 signature over
 `"afterparty-release:" + sha256(package)` (`src/relsign`). afterpartyd accepts it only with a valid signature for `UPDATE_PUBKEY`
@@ -319,4 +319,4 @@ Outputs go to `build/` (not in git). `tools/build-generic.sh <arch>` builds the 
 - Updates from the web interface need a valid Ed25519 signature (`UPDATE_PUBKEY`); without a key the feature is off.
 - Bluetooth pairing needs no PIN, but is only possible during the 2-minute window after a press on the speaker's
   Bluetooth button (default). `BLUETOOTH_PAIRING="always"` makes it permanently open to anyone in range.
-- mDNS announcements come from avahi (Tidal), librespot (libmdns) and castrecv.
+- mDNS announcements come from avahi (Tidal), librespot (libmdns), castrecv and afterpartyd (`_afterparty._tcp`, `_wyoming._tcp`, `_esphomelib._tcp`).

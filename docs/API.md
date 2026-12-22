@@ -1,6 +1,7 @@
 # Afterparty web API
 
-The web interface of a speaker (`afterpartyd`, port 80, or 443 with `WEB_TLS="on"`) is a JSON API. Everything the
+The web interface of a speaker (`afterpartyd`, port 80 or `WEB_PORT`, which the `generic` example configuration sets to
+8080; 443 with `WEB_TLS="on"`) is a JSON API. Everything the
 interface can do, scripts, Home Assistant (`custom_components/afterparty`, see [HOMEASSISTANT.md](HOMEASSISTANT.md)), other Afterparty speakers
 and Prometheus can do through it as well.
 
@@ -20,6 +21,12 @@ and Prometheus can do through it as well.
   `.../haLink`, `.../mqtt`, `.../voice`, `.../update`, `GET /api/esphome/key`, `POST /api/ha/test`, `/api/update/upload` and `/api/update/rollback`. A stolen
   key can then neither redirect the Home Assistant token or MQTT password, nor send the microphone elsewhere, nor roll
   back an update. Copying settings to other speakers leaves out `homeAssistant` and `mqtt` for the same reason.
+- Also session only, because they reveal addresses, names or private content, search the network or use the
+  microphone: `PUT /api/settings/https`, `PUT /api/settings/syslog`, `GET /api/diag`, the logs (`/api/logs*`),
+  `GET /api/audio/level`, `GET /api/briefing/preview`, `POST /api/briefing/check-calendar`, `GET /api/ha/options`,
+  `GET /api/discover`, `GET /api/wifi/scan`, `POST /api/voice/ha-address`, `/api/voice/wake-test` and the wake word
+  models (`/api/voice/wake-words/…`).
+- `POST /api/login {"password"}` and `POST /api/logout` (ends the session) never accept a key.
 - **Cross-origin protection:** a request with a session cookie that changes something (`POST`, `PUT`) must come from
   the speaker's own page. The `Origin` (or `Referer`) host must match `Host`; otherwise the answer is `403`. Requests
   with an API key carry no cookie and are not checked.
@@ -58,9 +65,11 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 | `sleepSecs` | time left on the sleep timer, 0 = off |
 | `wifi` | `{ssid, bssid, freq, rssi, linkMbps, state, gateway, lossPct, rttMs, probe, txFailPct, beaconLossPct, good, lastCheck, lastAction, lastActionEn, log[], logEn[]}`; `lossPct`/`rttMs` come from the router check (`probe`: `arp`, `ping` only without arping, `paused` while the router ignores the check although the radio link is fine); `txFailPct`/`beaconLossPct` from the radio link (-1 = unknown) |
 | `sys` | `{tempC, uptimeSecs, load1, memTotalMB, memFreeMB, dataFreeMB, dataSizeMB, services[]}`; each service is `{name, title, group, process, ports, requires, running, enabled, missing, fails, restarts, waitSecs, failing}`; `missing`: a program from `requires` is not installed |
-| `bluetooth`, `btMode` | pairing window `{open, until}`; `button` or `always` |
+| `bluetooth`, `btMode` | pairing window `{open, until, window}` (`until` Unix time, `window` its length in seconds); `button` or `always` |
 | `clock` | `{offsetMs, checked, server, lastSync, synced, error, errorEn, noNtpTool}` |
+| `update` | `{current, latest, name, notes, releaseUrl, channel, available, keySet, keyMismatch, checkOff, busy, pending, rolledBack, status, message, messageEn}`; `channel` is the release channel of the manifest (`""` = plain release API), `keyMismatch`: a newer version exists but is not signed for `UPDATE_PUBKEY` (not offered), `checkOff`: the release page is not asked (`UPDATE_CHECK` not `on`), `status`: result of the last automatic check or installation |
 | `voice` | voice assistant (`streaming`: sound goes to Home Assistant; `local`: the microphone only listens for the wake word on the speaker): `{enabled, connected, state: off\|idle\|listening\|thinking\|speaking, streaming, local, lastHeard, lastAnswer, error, errorEn, muted, wakeTest?}`; `wakeTest` while a wake word test runs (`POST /api/voice/wake-test`) |
+| `esphome` | ESPHome native API (see `haLink`): `{on, connected, port, node, error?, errorEn?}` |
 | `briefing` | a briefing is playing |
 | `https` | `{mode, domain, state: obtaining\|ok\|error, error, errorEn, issuer, notAfter, staging, fingerprint}` (Let's Encrypt: state of the certificate; `fingerprint`: SHA-256 of the own certificate) |
 | `holiday` | name of today's public holiday in the configured region |
@@ -131,6 +140,11 @@ The metrics, all prefixed `afterparty_`:
 | `GET /api/briefing/preview` | | the texts and audio addresses of the briefing right now: `[{type, text, audio, error, errorEn}]` |
 | `POST /api/voice/listen` | `{}` | voice assistant: listen now (push-to-talk) |
 | `POST /api/voice/mute` | `{"muted": true}` | voice assistant: microphone off (`true`) or on (`false`); sets the state, unlike the toggle action `voice_mute` |
+| `GET /api/voice/wake-words` | | wake words for mode `local`: `{models [{name, phrase, languages, author, website, source: builtin\|user\|ha, hidden, size, error, cutoff, window, …}], offered, slots, active, off, problem, count, maxCount, bytes, maxBytes}` (`slots`: the chosen words, at most 2) |
+| `POST /api/voice/wake-words/upload` | multipart `model` (.tflite, at most 512 KB) with `manifest` (.json) or the fields `phrase`, `cutoff`, `window` | add an own wake word model; session only, like the routes below |
+| `POST /api/voice/wake-words/fetch` | `{"url": "…/name.json", "sha256": "…"}` | fetch a model from its description |
+| `DELETE /api/voice/wake-words/<name>`; `PUT …/<name>/hidden {"hidden": true}`; `POST …/<name>/check`, `…/<name>/test` | | delete an own model; hide a built-in one; check it again; a 20 s trial |
+| `POST /api/voice/wake-test` | `{"words": [...], "minutes": 30, "chime": false}` (`DELETE` ends it) | wake word test mode for up to two words; progress in `voice.wakeTest` |
 | `POST /api/voice/ha-address` | `{}` | browser session only: look up the host of the Home Assistant URL once and return `{addresses}` (usable addresses only) for the user to confirm as `voice.allow`; nothing is saved |
 | `POST /api/measure/start` | `{"seconds": 12}` (3-40) | pink noise for room measurement, sound neutral, other sources paused |
 | `POST /api/measure/stop` | `{}` | |
@@ -195,7 +209,7 @@ speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (neve
 | `holidays` | `{region: ""\|"DE"\|"DE-BY"…}` |
 | `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
 | `setup` | `{done: true}`: the setup card is finished or skipped |
-| `update` | `{url}` (release page, https) |
+| `update` | `{url, channel, auto, autoWindow}`: `url` release page (https, or a mirror under `file:///data/afterparty/updates/`; empty = default), `channel` `""`/`stable` or `beta`, `auto` installs updates in the night window `autoWindow` (`"02:00-05:00"` when empty, local time). Session only. |
 | `device` | `{name, dhcpHostname, sendspinServer, bluetoothPairing, startSound?, webPassword?}`. Fields left out stay unchanged; an empty `sendspinServer` means find Music Assistant automatically. `startSound` (only where the target has a vendor start sound): `chime`, `original`, `off` or `own` (the one uploaded under Sounds); `GET /api/settings` reports it in `device.startSound`, with `device.startSoundOwn` when an own one is uploaded. Session only. |
 | `https` | `{mode ""\|"on"\|"acme", port 443, domain, email, dns "cloudflare"\|"hetzner"\|"desec"\|"netcup"\|"gandi"\|"porkbun"\|"namecheap"\|"acmedns", alias (CNAME target for the challenge, optional), staging, token?, netcupCustomer, netcupPassword?, user (Namecheap, ACME-DNS), server and subdomain (ACME-DNS), secret? (Porkbun)}`. `GET /api/settings` returns it as `https` (secrets only as `tokenSet`, `netcupPasswordSet`, `secretSet`) together with `dnsProviders` (a list of `{id, name, fields: [{id, secret}]}`: the providers and the extra fields each one requires). Saving restarts the web interface. Session only. |
 
@@ -213,6 +227,9 @@ Further helpers for the settings:
 - `GET /api/radio/search?country=DE` without `q`: the most popular stations of that country
 - `POST /api/services/group {group, enabled}`: switch a service group (Spotify, AirPlay …) on or off
 - `POST /api/services/restart {name}`: restart a service
+- `GET /api/wifi/scan`: the access points of the own network `[{bssid, freq, rssi, current, avoidedMins}]` (session only);
+  `POST /api/wifi/roam {bssid}`: switch to one of them
+- `GET /api/led/test`: plays the light ring's `success` animation
 
 ## Sounds
 
