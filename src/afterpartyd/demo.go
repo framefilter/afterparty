@@ -1,6 +1,6 @@
 //go:build demo
 
-// Demo-Modus: nur ein internes Werkzeug zum Erstellen von Screenshots mit den gemeinsamen Demodaten
+// Demo-Modus: ein internes Werkzeug für Screenshots und die Tests der Weboberfläche, mit den Demodaten
 // („Studio Weber“, demo/world.json). Dieser Build entsteht nur mit dem Tag "demo" und wird nie ausgeliefert;
 // tools/build-afterpartyd.sh bricht ab, wenn die Marke unten im Release-Programm steht.
 package main

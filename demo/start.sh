@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Startet die Weboberfläche von afterpartyd mit den gemeinsamen Demodaten (Studio Weber) – intern, nur für Screenshots.
+# Startet die Weboberfläche von afterpartyd mit den Demodaten (Studio Weber) – intern, für Screenshots und die Tests der Weboberfläche.
 #   demo/start.sh [de|en]        Port: $PORT (Standard 8099), Adresse http://127.0.0.1:<Port>/
 # Baut dafür ein eigenes Programm mit dem Build-Tag "demo" nach build-demo/ (nie Teil eines Release-Builds).
 # Der Demo-Modus braucht kein Gerät: Wiedergabe, Wecker, Timer und Messwerte sind nachgebildet, nichts greift auf echte
