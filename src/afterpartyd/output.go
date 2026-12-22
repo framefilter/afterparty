@@ -289,6 +289,12 @@ func (m *outputMgr) restartAudio() {
 			n++
 		}
 	}
+	signalHook()
+	logf("Output changed: %d audio services restarted", n)
+}
+
+// signalHook weckt den Hook (SIGUSR1): er gleicht die Dienste sofort ab statt in bis zu 30 s.
+func signalHook() {
 	if b, err := os.ReadFile(filepath.Join(runDir, "afterparty-hook.pid")); err == nil {
 		var pid int
 		fmt.Sscan(string(b), &pid)

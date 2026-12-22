@@ -12,6 +12,9 @@ package main
 import (
 	"flag"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -26,7 +29,7 @@ var (
 	name    = flag.String("name", "HK Invoke", "Anzeigename")
 	adapter = flag.String("adapter", "hci0", "Adapter")
 	pairing = flag.String("pairing", "button", "button = nur nach Druck auf den Bluetooth-Knopf koppelbereit, always = dauerhaft")
-	window  = flag.Duration("pairing-window", 2*time.Minute, "Dauer des Pairing-Fensters nach dem Knopfdruck")
+	window  = flag.Duration("pairing-window", 5*time.Minute, "Dauer des Pairing-Fensters nach dem Knopfdruck")
 	bus     *dbus.Conn
 )
 
@@ -126,6 +129,16 @@ func tick() {
 	}
 }
 
+// stopOnSignal: Bluetooth aus (der Hook beendet btagent) schließt ein offenes Fenster, damit der Ring aufhört.
+func stopOnSignal() {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGTERM, syscall.SIGINT)
+	<-ch
+	pw.stop()
+	time.Sleep(300 * time.Millisecond) // Rückmeldung an afterpartyd abschicken lassen
+	os.Exit(0)
+}
+
 func main() {
 	flag.Parse()
 	var err error
@@ -142,6 +155,7 @@ func main() {
 	pw.always = *pairing == "always"
 	log.Printf("Bluetooth pairing: %s", *pairing)
 	setupBus()
+	go stopOnSignal()
 	go volumeLoop()
 	for {
 		tick()

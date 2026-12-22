@@ -8,6 +8,7 @@ cd "$ROOT"
 fail=0
 step(){ printf '\n== %s\n' "$1"; shift; "$@" || { echo "FEHLER: $*"; fail=1; }; }
 step "Strukturgrenzen" pipx run tools/structure-check.py
+step "bluez-alsa ohne fdk-aac (Standard)" sh tests/bluez_build_aac_test.sh
 for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv relsign; do
   [ -d src/$m ] || continue
   step "go vet $m" sh -c "cd src/$m && go vet ./..."

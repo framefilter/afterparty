@@ -67,7 +67,7 @@ func init() {
 | `audioCtl` (required) | `Get`, `SetVolume`, `Adjust`, `SetMute`, `ToggleMute`, `OnChange`. Call the `OnChange` callback after **every** change, also changes made on the device itself (knob). `softVolume` is a complete implementation that owns the state and drives `Afterparty Music`; use it unless the device has its own volume authority (like `audio-ui` on the Invoke). |
 | `start` | starts the driver: subscribe to buttons and vendor events, call `a.onButton(name, value)` for a button (the actions, Home Assistant and the bus event `button` follow from that). |
 | `ringSpec.writer` | `ringWriter.Write(*ringFrame)`: shows one frame (12 RGB LEDs on the Invoke) for the visualizer, sunrise light, timer and voice scenes. |
-| `ringSpec.led` | `ledAPI.Animate(name, repeat)`, `Off()`: logical animations `alarm`, `timer`, `success`, `bt_open`, `bt_closed`; map them to whatever the device can do and ignore unknown names. |
+| `ringSpec.led` | `ledAPI.Animate(name, repeat)`, `Off()`: logical animations `alarm`, `timer`, `success`, `bt_pairing` (repeated while the pairing window is open), `bt_connected` (and `bt_open` from an older btagent); `bt_closed` and `bt_cancelled` call `Off()`; map them to whatever the device can do and ignore unknown names. |
 
 Add a case to `TestTargetsAndCapabilities` in `target_test.go`.
 

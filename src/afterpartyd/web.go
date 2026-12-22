@@ -492,11 +492,7 @@ func (w *webServer) deviceRoutes(mux *http.ServeMux) {
 		if err := decode(r, &v); err != nil {
 			return err
 		}
-		if err := setGroup(a.cfg, v.Group, v.Enabled); err != nil {
-			return err
-		}
-		a.emit("settings", nil)
-		return nil
+		return a.setServiceGroup(v.Group, v.Enabled)
 	})
 }
 

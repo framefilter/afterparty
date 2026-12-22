@@ -275,7 +275,7 @@ castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$AFTERPARTY_RUN/after
 | `GET /state` | `{volume, muted, known}` |
 | `POST /volume` | `{volume}` or `{delta}` or `{muted}` |
 | `POST /source` | `{name, state, title, artist, album}`: state of a source (now playing, source rule) |
-| `POST /ring` | `{animation, repeat}`: `bt_open`, `bt_closed`, `alarm`, `timer`, `success`; no effect without a ring |
+| `POST /ring` | `{animation, repeat}`: `bt_open`, `bt_closed` (ring off), `bt_cancelled` (ring off and the cancel sound), `alarm`, `timer`, `success`; no effect without a ring |
 | `POST /bt` | btagent reports `{devices[{addr, name, paired, connected, rssi}], scanning, busy, error, errorEn}` (speakers it sees) and gets `{ok, want}` back: the speaker that should be connected (output `bt:…`), `""` = none |
 
 Event `bt-sink {action: scan\|stop\|connect\|disconnect\|forget, addr}`: commands from the web interface to btagent.

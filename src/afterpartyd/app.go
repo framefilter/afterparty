@@ -72,6 +72,9 @@ type app struct {
 	wifiFn func() wifiStatus
 	btFn   func() btState
 	mqttOK func() bool
+	// austauschbar für Tests (nil: signalHook bzw. Ton über die Durchsage)
+	wakeHook func()
+	playCue  func(path string)
 
 	wakeChecked readyGate // Wörter der Plätze nach dem Start geprüft (wake_install.go)
 
@@ -366,6 +369,9 @@ const (
 func (a *app) Pair(action string) error {
 	if action != pairOpen && action != pairClose && action != pairToggle {
 		return uiErrorf("open, close or toggle", "open, close oder toggle")
+	}
+	if exists, on := a.bluetoothGroup(); exists && !on && action != pairClose {
+		return uiErrorf("Bluetooth is off", "Bluetooth ist aus")
 	}
 	a.bus.Publish("bt-pairing", map[string]string{"action": action})
 	return nil

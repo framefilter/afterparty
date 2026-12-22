@@ -27,7 +27,17 @@ var invokeWAMP = struct {
 // eigene Animationsnamen -> Muster der Hersteller-Software
 var invokeAnimations = map[string]string{
 	"alarm": "L_111_c_alarm", "timer": "L_112_c_timer", "success": "L_106_c_success",
-	"bt_open": "L_106_c_success", "bt_closed": "L_312_d_shorttap",
+	// Bluetooth wie die Hersteller-Software (audio-ui): Kopplungsfenster offen = Muster der Einrichtung, wiederholt;
+	// Gerät verbunden = "verbunden". bt_open: ältere btagent
+	"bt_pairing": "L_302_d_wifisetup", "bt_connected": "L_402b_o_apconnected", "bt_open": "L_106_c_success",
+}
+
+// Töne der Hersteller-Software zu den Rückmeldungen (audio-ui spielt sie dort). Für den Abbruch hat audio-ui keinen
+// Ton; ihr Kopplungston ist der Einstiegston der WLAN-Einrichtung (S_302, fast gleich), daher hier deren Ausstiegston.
+var invokeCues = map[string]string{
+	"bt_pairing":   "/usr/share/sounds/podium/S_307_d_btpairing.wav",
+	"bt_connected": "/usr/share/sounds/podium/S_308_d_btconnected.wav",
+	"bt_cancelled": "/usr/share/sounds/podium/S_304_d_exitwifisetup.wav",
 }
 
 const (
@@ -45,6 +55,7 @@ func init() {
 		UpdateFiles: []string{"podium.conf"},
 		ZoneLink:    "/data/localtime", // /etc/localtime zeigt dorthin
 		ButtonNames: []string{"mic", "bluetooth", "volumeup", "volumedown", "reset", "play", "mute"},
+		Cues:        invokeCues,
 		newVolume:   func(a *app) audioCtl { return newVolumeCtl(invokeHub()) },
 		start:       startInvoke,
 		linkOK:      func(a *app) bool { return invokeHub().Connected() },

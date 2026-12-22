@@ -24,18 +24,20 @@ type target struct {
 	ID           string
 	Manufacturer string
 	Model        string
-	DefaultName  string   // Gerätename, solange DEVICE_NAME fehlt
-	DefaultHost  string   // Name im Netz, solange DHCP_HOSTNAME fehlt ("" = Rechnername)
-	MixerCard    string   // ALSA-Karte der eigenen Softvol-Regler
-	MirrorCtl    string   // Regler der Hersteller-Software, der nach "Afterparty Music" kopiert wird ("" = keiner)
-	TempPath     string   // Temperatur (Datei mit Zahl)
-	TempDiv      float64  // Teiler auf °C (1 oder 1000 für Milligrad)
-	WifiIface    string   // WLAN-Schnittstelle (wpa_cli, Gerätekennung, mDNS)
-	SoundDirs    []string // Klänge der Hersteller-Software (sounds.go); leer = keine
-	UpdateFiles  []string // Dateien der Hersteller-Software, die ein Update zusätzlich ersetzen darf
-	Link         string   // Verbindung zur Hersteller-Software für die Statusanzeige ("" = keine)
-	ButtonNames  []string // Namen der Tasten (Home Assistant: Ereignis-Typen)
-	Package      string   // Endung des Release-Pakets (Updates): afterparty-<Version>-<Package>.tar.gz
+	DefaultName  string            // Gerätename, solange DEVICE_NAME fehlt
+	DefaultHost  string            // Name im Netz, solange DHCP_HOSTNAME fehlt ("" = Rechnername)
+	MixerCard    string            // ALSA-Karte der eigenen Softvol-Regler
+	MirrorCtl    string            // Regler der Hersteller-Software, der nach "Afterparty Music" kopiert wird ("" = keiner)
+	TempPath     string            // Temperatur (Datei mit Zahl)
+	TempDiv      float64           // Teiler auf °C (1 oder 1000 für Milligrad)
+	WifiIface    string            // WLAN-Schnittstelle (wpa_cli, Gerätekennung, mDNS)
+	SoundDirs    []string          // Klänge der Hersteller-Software (sounds.go); leer = keine
+	UpdateFiles  []string          // Dateien der Hersteller-Software, die ein Update zusätzlich ersetzen darf
+	Link         string            // Verbindung zur Hersteller-Software für die Statusanzeige ("" = keine)
+	ButtonNames  []string          // Namen der Tasten (Home Assistant: Ereignis-Typen)
+	Cues         map[string]string // Rückmeldung (bt_pairing ...) -> Ton der Hersteller-Software; leer = keine Töne
+	Package      string            // Endung des Release-Pakets (Updates): afterparty-<Version>-<Package>.tar.gz
+	ZoneLink     string            // beschreibbarer Link für die Systemzeitzone ("" = das System führt sie selbst)
 
 	newVolume func(a *app) audioCtl // Lautstärke (Pflicht)
 	start     func(a *app)          // Treiber starten (Ereignisse, Tasten); nil = nichts

@@ -77,10 +77,11 @@ func (p *fakePlayer) Stop() { p.mu.Lock(); p.kind, p.name, p.state = "", "", "id
 type fakeLED struct {
 	mu    sync.Mutex
 	anims []string
+	offs  int
 }
 
 func (l *fakeLED) Animate(n string, _ bool) { l.mu.Lock(); l.anims = append(l.anims, n); l.mu.Unlock() }
-func (l *fakeLED) Off()                     {}
+func (l *fakeLED) Off()                     { l.mu.Lock(); l.offs++; l.mu.Unlock() }
 
 type fakeMixer struct {
 	mu  sync.Mutex

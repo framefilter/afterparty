@@ -1,27 +1,43 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"time"
-
-	"github.com/godbus/dbus/v5"
 )
 
-// Pairing-Fenster: Der Lautsprecher ist normalerweise weder sichtbar noch koppelbar (schon gekoppelte,
-// vertraute Geräte verbinden sich trotzdem von selbst wieder). Ein kurzer Druck auf den Bluetooth-Knopf
-// öffnet das Fenster für -pairing-window; ein zweiter Druck schließt es früher. Nach einer erfolgreichen
-// neuen Kopplung schließt es sich kurz darauf von selbst.
+// Pairing-Fenster wie in der Hersteller-Software (audio-ui): Der Lautsprecher ist normalerweise weder sichtbar
+// noch koppelbar (schon gekoppelte, vertraute Geräte verbinden sich trotzdem von selbst wieder). Ein kurzer Druck
+// auf den Bluetooth-Knopf trennt das verbundene Handy und öffnet das Fenster für -pairing-window (5 Minuten);
+// ein zweiter Druck schließt es früher. Verbindet sich ein Gerät, schließt es sich kurz darauf von selbst.
 //
 // Der Knopf meldet sich über den WAMP-Router des Invoke (mcu-interface -> com.harman.test.inputEvent
-// ["bluetooth", "0"]; ein langer Druck erzeugt kein Ereignis). Rückmeldung über den Leuchtring:
-// com.harman.ledAnimate mit vorhandenen Animationen (eine eigene Pairing-Animation gibt es nicht).
+// ["bluetooth", "0"]; den langen Druck wertet die Hersteller-Software nur für Fehlerberichte aus, FORK_NOTES.md).
+// Rückmeldung über afterpartyd (POST /ring): Muster und Töne der Hersteller-Software, soweit das Zielgerät sie hat.
 
 const (
-	ledOpen   = "bt_open"   // Fenster geöffnet / Gerät gekoppelt (Animation des Zielgeräts, falls es einen Ring hat)
-	ledClosed = "bt_closed" // Fenster geschlossen
+	cuePairing   = "bt_pairing"   // Fenster offen (wiederholt, bis eine andere Rückmeldung kommt)
+	cueConnected = "bt_connected" // Gerät verbunden
+	cueClosed    = "bt_closed"    // Fenster ohne Verbindung geschlossen (Ablauf, Programmende): Ring aus
+	cueCancelled = "bt_cancelled" // Fenster durch den zweiten Druck geschlossen: Ring aus, eigener Ton
+)
+
+// btDev: ein Gerät aus BlueZ (sink = Bluetooth-Lautsprecher als Ausgabe, sink.go)
+type btDev struct {
+	addr                    string
+	paired, connected, sink bool
+}
+
+// austauschbar für Tests
+var (
+	listDevices   = bluezDevices
+	disconnectDev = func(addr string) { go disconnectNow(addr) }
+	cue           = postCue
+	now           = time.Now
 )
 
 type pairingWindow struct {
@@ -29,8 +45,8 @@ type pairingWindow struct {
 	always  bool
 	open    bool
 	until   time.Time
-	known   map[string]bool // beim Öffnen bereits gekoppelte Geräte
-	settled time.Time       // Zeitpunkt einer neuen Kopplung (Fenster schließt kurz danach)
+	known   map[string]bool // beim Öffnen gekoppelte oder verbundene Geräte
+	settled time.Time       // Zeitpunkt einer Verbindung (Fenster schließt kurz danach)
 }
 
 var pw = &pairingWindow{}
@@ -41,23 +57,37 @@ func (p *pairingWindow) isOpen() bool {
 	return p.always || p.open
 }
 
-// pairedSet liefert die Adressen aller gekoppelten Geräte.
-func pairedSet() map[string]bool {
-	set := map[string]bool{}
-	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
-	if err := bus.Object(bluez, "/").Call("org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).Store(&objs); err != nil {
-		return set
+// bluezDevices liefert alle Geräte aus BlueZ.
+func bluezDevices() []btDev {
+	objs := managedObjects()
+	sinks := map[string]bool{}
+	for _, d := range sinkDevices(objs) {
+		sinks[d.Addr] = true
 	}
+	var out []btDev
 	for _, ifs := range objs {
-		if d, ok := ifs["org.bluez.Device1"]; ok {
-			if paired, _ := d["Paired"].Value().(bool); paired {
-				if a, _ := d["Address"].Value().(string); a != "" {
-					set[a] = true
-				}
-			}
+		d, ok := ifs["org.bluez.Device1"]
+		if !ok {
+			continue
 		}
+		a, _ := d["Address"].Value().(string)
+		if a == "" {
+			continue
+		}
+		dev := btDev{addr: strings.ToUpper(a), sink: sinks[strings.ToUpper(a)]}
+		dev.paired, _ = d["Paired"].Value().(bool)
+		dev.connected, _ = d["Connected"].Value().(bool)
+		out = append(out, dev)
 	}
-	return set
+	return out
+}
+
+func disconnectNow(addr string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := devCall(ctx, addr, "Disconnect"); err != nil {
+		log.Printf("Disconnect %s: %v", addr, err)
+	}
 }
 
 // writeState schreibt den Zustand nach $AFTERPARTY_RUN/afterparty-bt-state.json (liest afterpartyd für Weboberfläche und Home Assistant).
@@ -107,66 +137,81 @@ func (p *pairingWindow) toggle(window time.Duration) {
 		return
 	}
 	if p.open {
-		p.open = false
 		p.mu.Unlock()
-		led(ledClosed)
-		p.writeState()
+		p.close("Pairing window closed", cueCancelled)
 		return
 	}
 	p.mu.Unlock()
-	known := pairedSet()
+	known := map[string]bool{}
+	for _, d := range listDevices() {
+		if d.connected && !d.sink {
+			log.Printf("Disconnecting %s for pairing", d.addr)
+			disconnectDev(d.addr)
+		}
+		known[d.addr] = d.paired || d.connected
+	}
 	p.mu.Lock()
-	p.open, p.until, p.known, p.settled = true, time.Now().Add(window), known, time.Time{}
 	p.mu.Unlock()
 	log.Printf("Pairing window open for %s", window)
-	led(ledOpen)
+	cue(cuePairing, true)
 	p.writeState()
 }
 
-// check läuft im tick(): schließt das Fenster nach Ablauf oder kurz nach einer neuen Kopplung.
-func (p *pairingWindow) check() {
+// close schließt das Fenster (c: Rückmeldung, "" = keine).
+func (p *pairingWindow) close(msg, c string) {
 	p.mu.Lock()
-	if !p.open {
-		p.mu.Unlock()
-		return
-	}
-	expired := time.Now().After(p.until)
-	known := p.known
-	settled := p.settled
+	p.open = false
 	p.mu.Unlock()
-	if expired {
-		p.mu.Lock()
-		p.open = false
-		p.mu.Unlock()
-		led(ledClosed)
-		p.writeState()
-		return
+	log.Print(msg)
+	if c != "" {
+		cue(c, false)
 	}
-	if settled.IsZero() {
-		for a := range pairedSet() {
-			if !known[a] {
-				p.mu.Lock()
-				p.settled = time.Now()
-				p.mu.Unlock()
-				led(ledOpen)
-				return
-			}
-		}
-	} else if time.Since(settled) > 5*time.Second {
-		p.mu.Lock()
-		p.open = false
-		p.mu.Unlock()
-		p.writeState()
+	p.writeState()
+}
+
+// stop: Programmende (Bluetooth aus): ein offenes Fenster schließen, damit der Ring aufhört.
+func (p *pairingWindow) stop() {
+	if p.isOpen() && !p.always {
+		p.close("Pairing window closed: stopping", cueClosed)
 	}
 }
 
-// led spielt eine Ring-Animation ab (afterpartyd übersetzt sie fürs Zielgerät; ohne Ring ohne Wirkung).
-func led(name string) {
+// check läuft im tick(): schließt das Fenster nach Ablauf oder kurz nach einer Verbindung. Als Verbindung zählt ein
+// neu gekoppeltes Gerät oder eines, das beim Öffnen weder gekoppelt noch verbunden war und jetzt verbunden ist
+// (der Bluetooth-Lautsprecher als Ausgabe zählt nicht).
+func (p *pairingWindow) check() {
+	p.mu.Lock()
+	open, until, known, settled := p.open, p.until, p.known, p.settled
+	p.mu.Unlock()
+	switch {
+	case !open:
+	case now().After(until):
+		p.close("Pairing window expired", cueClosed)
+	case !settled.IsZero():
+		if now().Sub(settled) > 5*time.Second {
+			p.close("Pairing window closed after connecting", "") // "verbunden" hat die Wiederholung abgelöst
+		}
+	default:
+		for _, d := range listDevices() {
+			if !d.sink && !known[d.addr] && (d.paired || d.connected) {
+				p.mu.Lock()
+				p.settled = now()
+				p.mu.Unlock()
+				log.Printf("Device connected (%s): window closes in 5 s", d.addr)
+				cue(cueConnected, false)
+				return
+			}
+		}
+	}
+}
+
+// postCue: Rückmeldung über afterpartyd (übersetzt sie fürs Zielgerät; ohne Ring und Töne ohne Wirkung).
+func postCue(name string, repeat bool) {
 	if !lf.Connected() {
 		return
 	}
 	go func() {
-		if err := lf.Post("/ring", map[string]string{"animation": name}, nil); err != nil {
+		if err := lf.Post("/ring", map[string]any{"animation": name, "repeat": repeat}, nil); err != nil {
 			log.Printf("Ring %s: %v", name, err)
 		}
 	}()

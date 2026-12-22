@@ -45,6 +45,10 @@ func (s *esphomeSvc) entities() []espEntity {
 			Icon: "mdi:sleep", MinValue: 0, MaxValue: 180, Step: 5, UnitOfMeasurement: "min", Mode: esphomeapi.NumberModeBox},
 			state: s.sleepState},
 	}
+	if exists, _ := s.a.bluetoothGroup(); exists {
+		out = append(out, espEntity{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "bluetooth",
+			Key: esphomeKey("bluetooth"), Name: "Bluetooth", Icon: "mdi:bluetooth"}, state: s.btState})
+	}
 	out = append(out, s.sensorEntities()...)
 	out = append(out, s.updateEntities()...)
 	if hw.has("ring") {
@@ -100,6 +104,11 @@ func (s *esphomeSvc) micState() esphomeapi.Message {
 
 func (s *esphomeSvc) pairState() esphomeapi.Message {
 	return &esphomeapi.SwitchStateResponse{Key: esphomeKey("bluetooth_pairing"), State: orZero(s.a.btFn).Open}
+}
+
+func (s *esphomeSvc) btState() esphomeapi.Message {
+	_, on := s.a.bluetoothGroup()
+	return &esphomeapi.SwitchStateResponse{Key: esphomeKey("bluetooth"), State: on}
 }
 
 func (s *esphomeSvc) sleepState() esphomeapi.Message {
@@ -240,6 +249,8 @@ func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 			act = pairOpen
 		}
 		logErr("ESPHome: pairing", s.a.Pair(act))
+	case esphomeKey("bluetooth"):
+		logErr("ESPHome: Bluetooth", s.a.setServiceGroup("bluetooth", m.State))
 	}
 }
 

@@ -24,7 +24,7 @@ import (
 //	GET  /state   {volume, muted, known}
 //	POST /volume  {volume} | {delta} | {muted}
 //	POST /source  {name, state, title, artist, album}   Zustand einer Quelle ("Läuft gerade")
-//	POST /ring    {animation, repeat}  Animation mit eigenem Namen (bt_open, bt_closed ...); ohne Ring ohne Wirkung
+//	POST /ring    {animation, repeat}  Animation mit eigenem Namen (bt_open, bt_closed, bt_cancelled ...); ohne Ring ohne Wirkung
 //	POST /bt      {devices, scanning, busy, error}  Bluetooth-Geräte für die Ausgabe an einen Lautsprecher (btagent);
 //	              Antwort {ok, want}: Adresse des Lautsprechers, mit dem verbunden sein soll ("" = keiner)
 //	Ereignis bt-sink {action: scan|stop|connect|disconnect|forget, addr}: Befehle der Oberfläche an btagent
@@ -131,7 +131,7 @@ func (b *localBus) handler() http.Handler {
 		if err := decode(r, &v); err != nil {
 			return err
 		}
-		b.a.led.Animate(v.Animation, v.Repeat)
+		b.a.cue(v.Animation, v.Repeat)
 		return nil
 	})
 	return mux

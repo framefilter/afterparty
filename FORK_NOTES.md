@@ -539,6 +539,16 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   installed release's commit instead (same sources, byte-identical to the installed files, so not staged); the
   switch to the stamp-free builds comes with a release that does not also replace sendspin-cli.
 
+- **A sound when the second press cancels.** Stock `audio-ui` has none: its state table maps `bluetooth:pairing`
+  to `L_302_d_wifisetup` + `S_307_d_btpairing` and `bluetooth:connected` to `L_402b_o_apconnected` +
+  `S_308_d_btconnected`, and has no entry for cancel (the button action is `bluetooth-cancel`). Ruling: btagent
+  sends `bt_cancelled` when a user closes the window (second press, or closing it in the web interface or Home
+  Assistant); afterpartyd turns the ring off and plays
+  `S_304_d_exitwifisetup.wav`, the stock sound for leaving Wi-Fi setup. Why that one: the stock pairing sound is the
+  Wi-Fi setup sound (S_302 and S_307 correlate 0.89, same pitch contour) and pairing also borrows its ring
+  pattern, so the exit sound of that mode is the matching "ended" (0.5 s, quieter, same motif). Expiry and Bluetooth
+  off still send `bt_closed` (ring off, silent); a connect keeps `S_308`. Cost if wrong: one map entry. Tests
+  `TestPairingCancelIsNotATimeout` (src/btagent) and `TestBluetoothCancelCue` failed before.
 ## Updates from Home Assistant, modelled on TECHO5
   speaker; until the clock is confirmed (the daemon's own SNTP measurement within 2 s), the install waits and tries
   again later in the window (as built: a failed measurement is repeated after a minute, and the name lookup has

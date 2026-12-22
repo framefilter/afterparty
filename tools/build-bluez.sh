@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Baut BlueZ (bluetoothd), bluez-alsa mit AAC (fdk-aac statisch; A2DP-Empfänger, bluealsa-aplay) für den
-# Invoke: glibc 2.23 armhf (Xenial-Cross), libsbc (Xenial-Paket)/libbluetooth statisch, GLib/D-Bus/ALSA dynamisch
+# Baut BlueZ (bluetoothd), bluez-alsa (A2DP-Empfänger, bluealsa-aplay; Codec SBC) für den Invoke: glibc 2.23 armhf (Xenial-Cross), libsbc (Xenial-Paket)/libbluetooth statisch, GLib/D-Bus/ALSA dynamisch
 # aus dem Gerät. Pfade zur Laufzeit liegen unter /data/afterparty/bluez (Zustand der Kopplungen auf /data).
 #   tools/build-bluez.sh   -> build/bluez/{bluetoothd,bluealsa,bluealsa-aplay,...}
+#   BLUEALSA_AAC=1 tools/build-bluez.sh   dazu AAC (fdk-aac statisch), nur für einen eigenen Bau
+#
+# Ohne AAC ist der Standard: die Lizenz von fdk-aac (Fraunhofer FDK AAC Codec Library) gilt nicht als freie Lizenz
+# und nennt Patente, die sie nicht einräumt; veröffentlichte Pakete enthalten es darum nicht (THIRD_PARTY.md). iPhones
+# und Android-Geräte senden dann mit SBC.
 #
 # BlueZ ist der wichtigste Posten für den Sicherheitsstand des Geräts: bluetoothd nimmt über Funk Verbindungen
 # entgegen und parst SDP/A2DP/AVRCP fremder Geräte. Darum die neueste 5.x-Fassung; die Prüfsumme unten ist gegen
@@ -21,6 +25,18 @@ BLUEZ_SHA=26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f
 BA_TAG=v3.1.0
 BA_COMMIT=b09f373ea7dbc6e3ecbcb74d7299f5230cdc6e59    # Commits der Tags (git ls-remote)
 FDK_COMMIT=716f4394641d53f0d79c9ddac3fa93b03a49f278   # fdk-aac v2.0.3
+# Das Skript im Container entsteht aus Teilen: der Teil für fdk-aac kommt nur mit BLUEALSA_AAC=1 hinein
+aac_off='AACFLAGS=()
+'
+aac_on='AACFLAGS=(--enable-aac "FDKAAC_CFLAGS=-I$P/include/fdk-aac" "FDKAAC_LIBS=$P/lib/libfdk-aac.a -lm")
+  # AAC-Codec (fdk-aac), statisch: iPhones und viele Android-Geräte senden damit besser als mit SBC
+  git clone -q --depth 1 --branch v2.0.3 https://github.com/mstorsjo/fdk-aac.git
+  [ "$(git -C fdk-aac rev-parse HEAD)" = "$FDK_COMMIT" ] || { echo "ERROR: fdk-aac v2.0.3 is not $FDK_COMMIT" >&2; exit 1; }
+  (cd fdk-aac && autoreconf -fi >/dev/null 2>&1 \
+     && ./configure -q --host=$H --prefix=$P --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
+'
+aac=$aac_off
+[ "${BLUEALSA_AAC:-0}" = 1 ] && aac=$aac_on
 mkdir -p "$out"
 docker image inspect invoke-xenial-armhf >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf -f "$here/tools/docker/xenial-armhf.Dockerfile" "$here/tools/docker"
@@ -31,8 +47,7 @@ drun -v "$out:/out" -e BLUEZ_VER=$BLUEZ_VER -e BLUEZ_SHA=$BLUEZ_SHA -e BA_TAG=$B
   H=arm-linux-gnueabihf; P=/opt/bt; R=/data/afterparty/bluez
   export PKG_CONFIG_LIBDIR=/usr/lib/$H/pkgconfig:/usr/share/pkgconfig:$P/lib/pkgconfig
   cd /tmp
-  # AAC-Codec (fdk-aac), statisch: iPhones und viele Android-Geräte senden damit besser als mit SBC
-     && ./configure -q --host=$H --prefix=$P --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
+  '"$aac"'
   # BlueZ (--disable-health/--disable-sap gibt es seit 5.5x nicht mehr: die Plugins sind entfallen)
   wget -q https://www.kernel.org/pub/linux/bluetooth/bluez-$BLUEZ_VER.tar.xz
   echo "$BLUEZ_SHA  bluez-$BLUEZ_VER.tar.xz" | sha256sum -c --quiet
@@ -58,9 +73,10 @@ PC
   [ "$(git rev-parse HEAD)" = "$BA_COMMIT" ] || { echo "ERROR: bluez-alsa $BA_TAG is not $BA_COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/bluez-alsa.commit
   autoreconf --install >/dev/null 2>&1
-  ./configure -q --host=$H --prefix=$R --enable-aac --enable-aplay --disable-hcitop --disable-rfcomm --disable-manpages \
+  # ${a[@]+...}: ein leeres Feld gilt in bash 4.3 (Xenial) unter set -u sonst als ungesetzt
+  ./configure -q --host=$H --prefix=$R ${AACFLAGS[@]+"${AACFLAGS[@]}"} --enable-aplay --disable-hcitop --disable-rfcomm --disable-manpages \
      --disable-payloadcheck --disable-debug --disable-ofono --disable-upower \
-     PKG_CONFIG_PATH=$P/lib/pkgconfig SBC_CFLAGS=" " SBC_LIBS="-Wl,-Bstatic -lsbc -Wl,-Bdynamic" FDKAAC_CFLAGS="-I$P/include/fdk-aac" FDKAAC_LIBS="$P/lib/libfdk-aac.a -lm" >/dev/null
+     PKG_CONFIG_PATH=$P/lib/pkgconfig SBC_CFLAGS=" " SBC_LIBS="-Wl,-Bstatic -lsbc -Wl,-Bdynamic" >/dev/null
   make -s -j$(nproc) >/dev/null
   mkdir -p /tmp/ba && make -s install DESTDIR=/tmp/ba >/dev/null
   # Ergebnis einsammeln
