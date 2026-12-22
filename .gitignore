@@ -1,9 +1,7 @@
 # Große Binär-Assets nicht ins Git (per scripts/fetch.sh holen)
 firmware/*.zip
-firmware/*.img
 firmware/83_IMAGE
 firmware/extracted/
-recon/*.log
 *.o
 backup/
 __pycache__/
@@ -11,11 +9,9 @@ build/
 
 # Persönliche/lokale Dateien
 config
-config.local
 build-demo/
 dist/
 src/afterpartyd/afterpartyd
-__pycache__/
 .pytest_cache/
 src/btagent/btagent
 src/castrecv/castrecv
