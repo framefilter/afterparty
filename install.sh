@@ -7,7 +7,7 @@
 #   ./install.sh                         interactive: asks and explains every step (default)
 #   ./install.sh --non-interactive --ip 192.168.1.50 --key ~/.ssh/id_ed25519.pub [options]
 #
-# Prerequisite: the speaker is flashed (docs/INVOKE.md parts 1-3) and in your Wi-Fi. Other devices: docs/INSTALL.md.
+# Prerequisite: the speaker is flashed (docs/INVOKE.md parts 1-3) and in your Wi-Fi.
 # First install talks to the speaker over adb (port 5555, open on StockRoot) and from then on over SSH;
 # running it again updates the speaker (idempotent, only changed files are transferred, the speaker's
 # configuration is kept).

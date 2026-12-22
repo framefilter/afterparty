@@ -242,8 +242,7 @@ Alle als Dienste unter `/data/afterparty/services/*.sh` (Quelle `device/afterpar
   Verbunden, client_id = WLAN-MAC. Angebot auf 48 kHz/24 bit begrenzt.
 - **Tidal Connect** (nur auf ausdrücklichen Wunsch; iFi-Binary 1.1.3 mit
   iFi-Zertifikat `IfiAudio_ZenStream.dat`, nicht für das Gerät lizenziert, kann gesperrt
-  werden): `tools/build-tidal-bundle.sh` -> `/data/afterparty/tidal/` (~8,4 MB; für andere ARM-Geräte
-  `tools/build-tidal-bundle.sh generic` + `tools/make-tidal-module.sh`, ~6,8 MB). Läuft mit der
+  werden): `tools/build-tidal-bundle.sh` -> `/data/afterparty/tidal/` (~8,4 MB). Läuft mit der
   glibc 2.23 des Geräts (braucht nur ≥ 2.9); mitgeliefert: FFmpeg 3.4.13 ohne Netzwerk/TLS
   (`tools/build-ffmpeg34.sh`, Sonamen 57/57/55/2), libstdc++ 6.0.22 (GLIBCXX_3.4.22), portaudio/FLAC++/avahi aus stretch.
   TLS: curl 8.x mit statischem mbedTLS 3.6 (`tools/build-curl-tidal.sh`, Versionsname per `libcurl.vers` auf

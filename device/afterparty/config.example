@@ -1,8 +1,8 @@
 # Konfiguration von Afterparty (sh-Syntax). Der Installer legt sie als /data/afterparty/config ab;
 # Änderungen danach auf dem Gerät: Datei bearbeiten und die Dienste neu starten (oder neu booten).
 
-# Zielgerät dieser Vorlage (Harman Kardon Invoke). Andere Geräte: targets/<ziel>/, docs/TARGETS.md; der Hook setzt
-# AFTERPARTY_TARGET aus targets/<ziel>/target.sh, dieser Wert gilt nur ohne Hook.
+# Zielgerät (Harman Kardon Invoke, das einzige; docs/TARGETS.md). Der Hook setzt AFTERPARTY_TARGET aus
+# targets/invoke/target.sh, dieser Wert gilt nur ohne Hook.
 TARGET="invoke"
 
 # Name, unter dem sich das Gerät in Spotify, Tidal, UPnP, Cast, Sendspin und Bluetooth zeigt

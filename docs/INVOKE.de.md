@@ -1,10 +1,9 @@
 # Afterparty auf dem Harman Kardon Invoke
 
-Der **Harman Kardon Invoke** (der Cortana-Lautsprecher, den Harman aufgegeben hat) ist ein Zielgerät von Afterparty, und
-das, für das es zuerst entstanden ist. Diese Anleitung enthält alles, was nur den Invoke betrifft: den Zugang zur Hardware,
-den Installer und was auf diesem Lautsprecher anders ist. Afterparty selbst (Empfänger, Weboberfläche, Wecker, Home
-Assistant) beschreibt die [README](README.de.md); andere Geräte richtet die [allgemeine Anleitung](INSTALL.de.md) ein.
-[English](INVOKE.md)
+Der **Harman Kardon Invoke** (der Cortana-Lautsprecher, den Harman aufgegeben hat) ist das Gerät, das dieser Fork von
+Afterparty unterstützt. Diese Anleitung enthält alles, was nur den Invoke betrifft: den Zugang zur Hardware, den Installer
+und was auf diesem Lautsprecher anders ist. Afterparty selbst (Empfänger, Weboberfläche, Wecker, Home Assistant)
+beschreibt die [README](README.de.md). [English](INVOKE.md)
 
 ## Was Afterparty auf dem Invoke macht
 
@@ -48,7 +47,7 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch); Forschungsnotizen: 
   Kalibrierung) gibt es nur im Lautsprecher und in dieser Sicherung. Niemals `l2nand 83` ohne `-m`.
 - Dieses Projekt **enthält keine Harman- oder Marvell-Firmware**; `scripts/fetch.sh` lädt sie aus den öffentlichen
   Releases von coggy9/HKHacking. Die NAND-Sicherung nicht weitergeben (enthält die Geräteschlüssel).
-- **Tidal Connect** (als Modul auch für andere ARM-Geräte, siehe [INSTALL.de.md](INSTALL.de.md)) nutzt das proprietäre
+- **Tidal Connect** nutzt das proprietäre
   `tidal_connect_application` von iFi audio mit iFis Gerätezertifikat (aus
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). Das ist für diesen Lautsprecher nicht lizenziert, Tidal kann es jederzeit sperren. Es ist freiwillig: `./build.sh --no-tidal` und
   `./install.sh --no-tidal` lassen es weg, Release-Pakete enthalten es nie.
@@ -78,8 +77,6 @@ Herstellers sind über `/etc/hosts` gesperrt.
 
 **Daraus folgt für den Betrieb:** Stell den Lautsprecher nur in ein Netz, dem du traust. Gib ihn nicht aus
 dem Internet frei (keine Portweiterleitung, kein DMZ), und hänge ihn möglichst in ein Gäste- oder IoT-Netz.
-Auf Zielgeräten wie dem Raspberry Pi stellt sich das nicht: dort kommen diese Teile aus der Distribution
-und werden mit ihr aktualisiert.
 
 **Weitere Härtung je Lautsprecher** (alles aus, bis es in der config steht; siehe `config.example`):
 `HARDEN_SYSCTL="on"` (keine ICMP-Umleitungen, verborgene Kernel-Adressen, die sysctl-Abhilfen für CVE-2016-5696 und

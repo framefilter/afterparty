@@ -1,14 +1,13 @@
 # Architecture
 
 How the installed system fits together. File names are relative to `device/afterparty/` (shared part) or
-`targets/<target>/` (device-specific part) in this repo and to the installation directory on the device:
-`/data/afterparty/` on the Invoke (`/data` → `/lsync/data1`, a writable, persistent YAFFS2 partition),
-`/opt/afterparty/` on any other Linux (target `generic`).
+`targets/invoke/` (device-specific part) in this repo and to the installation directory on the device:
+`/data/afterparty/` on the Invoke (`/data` → `/lsync/data1`, a writable, persistent YAFFS2 partition).
 
 ## Targets
 
-Afterparty is device-independent; what one device needs on top lives in one place per layer
-(how to add a device: [TARGETS.md](TARGETS.md)):
+The shared code knows no particular device; what the device needs on top lives in one place per layer
+(how the Invoke is described: [TARGETS.md](TARGETS.md)):
 
 | Layer | Shared | Device-specific |
 |---|---|---|
@@ -18,19 +17,17 @@ Afterparty is device-independent; what one device needs on top lives in one plac
 | Services | `device/afterparty/services/*.sh` (`# requires:` names the programs) | `targets/<id>/services/*.sh` (Invoke: BlueZ build, Tidal) |
 | Package | `scripts/assemble.sh --target <id>` | `targets/<id>/assemble.sh` (programs, system files) |
 
-Targets today: **invoke** (Harman Kardon Invoke; WAMP link to the vendor software, buttons, light ring, vendor sounds)
-and **generic** (any Linux with systemd and ALSA; no extensions, afterpartyd owns the volume, music services come from
-the distribution's packages, installed by `setup.sh` as `afterparty.service`).
+The one target is **invoke** (Harman Kardon Invoke; WAMP link to the vendor software, buttons, light ring, vendor
+sounds); this fork supports no other device.
 
 Own programs (btagent, castrecv) talk to afterpartyd over the **local bus** (`src/lfbus`; HTTP + Server-Sent Events on
-the Unix socket `$AFTERPARTY_RUN/afterparty-bus.sock`, root only), never to vendor software, so they run unchanged
-on every target. Events: `volume`, `claim`, `bt-pairing`, `bt-control`, `button`; commands: `POST /volume`, `/source`,
+the Unix socket `$AFTERPARTY_RUN/afterparty-bus.sock`, root only), never to vendor software, so they do not depend
+on the target. Events: `volume`, `claim`, `bt-pairing`, `bt-control`, `button`; commands: `POST /volume`, `/source`,
 `/ring`. See [API.md](API.md#local-bus).
 
 ## Boot and supervision
 
-On `generic`, systemd starts `hook.sh` (`afterparty.service`, environment `AFTERPARTY_DIR`, `AFTERPARTY_RUN=/run/afterparty`);
-everything below that is not marked as Invoke applies there too. On the Invoke:
+On the Invoke:
 
 ```
 power on → Harman init (Android init + Yocto) → dnsmasq (root, when wlan0 is up)
@@ -46,7 +43,7 @@ calls the script once with `init` at start and never hands out leases. `boot.sh`
   directories; `/data` is 777),
 - stops the vendor `sshd` and starts its own **dropbear 2026.94** (ed25519/ecdsa host keys generated per device,
   password login compiled out),
-- builds an **iptables chain `AFTERPARTY`** (`FIREWALL`, on by default on the Invoke, off on `generic`; SSH, mDNS, DHCP replies, ICMP, established, the web port, the ports of the
+- builds an **iptables chain `AFTERPARTY`** (`FIREWALL`, on by default on the Invoke; SSH, mDNS, DHCP replies, ICMP, established, the web port, the ports of the
   **switched-on** services from their `# ports:` header line, and own extra ports from `ports.local`). Each loop computes
   the wanted rules; when they differ (a service switched off, `ports.local` edited) it builds a new chain and swaps it in,
   so closed ports really close and there is never a moment without the final `DROP`. Switches IPv6 off, stops `adbd`
@@ -72,7 +69,7 @@ calls the script once with `init` at start and never hands out leases. `boot.sh`
 **Service header lines.** Each `services/<name>.sh` starts with `# title:`, `# group:` (spotify, upnp, cast, airplay,
 sendspin, bluetooth, tidal, snapcast, core), `# process:`, `# ports:` (`tcp 8009, udp 6001:6011`), `# requires:`
 (programs) and `# default: on|off`. Services inherit `AFTERPARTY_DIR`, `AFTERPARTY_RUN`, `AFTERPARTY_TARGET`,
-`AFTERPARTY_NAME` (default device name), `WIFI_IFACE`, `ALSA_CONFIG` and, on `generic`, `ALSA_CONFIG_PATH`.
+`AFTERPARTY_NAME` (default device name), `WIFI_IFACE` and `ALSA_CONFIG`.
 They are the one source for the hook (start, firewall), afterpartyd (service list, switches, logs, source detection) and
 `scripts/verify-install.sh`. A group is switched with `SERVICE_<GROUP>="on|off"` in `config` (the web interface writes it;
 the old `AIRPLAY="off"` still works).
@@ -84,12 +81,11 @@ Emergency brake: a file `/data/afterparty/disable-hook` makes the hook do nothin
 ```
 service -> ALSA "afterparty_<source>" (plug -> softvol "Quelle <source>")
         -> "afterparty_music" (plug to 48 kHz float -> LADSPA: afterparty_viz_tap, afterparty_eq -> softvol "Afterparty Music")
-        -> @OUT@  (Invoke: dmix "volmix_music" -> DSP, card 1, wm8904, 48 kHz; generic: dmix on ALSA_CARD or ALSA_OUTPUT)
+        -> @OUT@  (Invoke: dmix "volmix_music" -> DSP, card 1, wm8904, 48 kHz)
 alarm/timer tones -> "afterparty_music" directly         announcements -> "afterparty_announce" (softvol "Afterparty Announce") -> dmix
 ```
 
-`asound-music.conf` (on the Invoke loaded through the `ALSA_CONFIG` hook of `/etc/asound.conf`; on `generic` appended to
-the alsa-lib base configuration with `ALSA_CONFIG_PATH`) defines these PCMs. Every source has its
+`asound-music.conf` (loaded through the `ALSA_CONFIG` hook of the Invoke's `/etc/asound.conf`) defines these PCMs. Every source has its
 own PCM with its own softvol control `Quelle <source>` (spotify, upnp, cast, airplay, bluetooth, sendspin, tidal, snapcast,
 radio): normally at 255 (0 dB), so it does not change the volume; afterpartyd uses it to mute one source (source rule) or to
 lower all of them during an announcement. Programs that only use the ALSA default device (Sendspin/miniaudio,
@@ -99,8 +95,7 @@ with a `hint` block, otherwise miniaudio picks the ALSA `null` device.
 Invoke: the vendor service `audio-ui` ducks the ALSA control `music` to 0 at every click of the volume knob, which made
 music drop out. The services therefore use their **own** control `Afterparty Music`, which `audio-ui` does not know.
 afterpartyd copies the knob's ALSA control `system` into `Afterparty Music` whenever `audio-ui` reports `com.harman.volumeChanged`
-and every 5 s as a safety net (this replaced `volume-sync.sh`, which forked `amixer` five times a second). On `generic`
-afterpartyd owns the volume itself (`volume.json`) and sets `Afterparty Music` directly.
+and every 5 s as a safety net (this replaced `volume-sync.sh`, which forked `amixer` five times a second).
 
 **Sound** (`device/src/afterparty-eq.c`, LADSPA `afterparty_eq`): low shelf (bass, 120 Hz), high shelf (treble, 6 kHz), preamp
 against clipping, a feed-forward compressor (night mode) and a soft limiter. afterpartyd writes the effective values
@@ -119,15 +114,13 @@ line of `asound-music.conf` includes and which overrides the alias (`pcm.!afterp
 ALSA reads the configuration when a program starts, so after a switch afterpartyd stops the speaker's own playback and
 terminates the audio services (`.expected`, not counted as failures); the hook is woken with SIGUSR1 and starts them
 right away. The file must exist (ALSA drops the whole configuration otherwise): the hook creates it empty, `afterpartyd`
-rewrites it from the saved choice at start. The hook also rewrites the install path baked into `asound-music.conf`
-(first line `# afterparty-dir:`) when the installation is not where the package was built for.
+rewrites it from the saved choice at start.
 
 Bluetooth speakers: `btagent` (`sink.go`) lists devices with an A2DP sink or class Audio/Video from BlueZ, searches for
 30 s on request, pairs (agent `NoInputNoOutput`, Just Works), trusts and connects, and reconnects the chosen speaker every
 20 s while it is away. It reports to afterpartyd with `POST /bt` and receives commands as bus event `bt-sink`. Needs
-bluealsa with `-p a2dp-source` (the Invoke service passes it; on `generic` the system's bluez-alsa usually does) and, on the
-Invoke, `libasound_module_pcm_bluealsa.so` (built by `tools/build-bluez.sh`, loaded through `pcm_type.bluealsa` in
-`targets/invoke/asound-target.conf`). While the speaker is not connected the sources cannot open the output; the web
+bluealsa with `-p a2dp-source` (the Invoke service passes it) and `libasound_module_pcm_bluealsa.so` (built by
+`tools/build-bluez.sh`, loaded through `pcm_type.bluealsa` in `targets/invoke/asound-target.conf`). While the speaker is not connected the sources cannot open the output; the web
 interface shows "not connected" and switching back to the built-in output restores sound.
 
 ## Services (`services/*.sh`)
@@ -163,9 +156,6 @@ Invoke: the vendor stack (Bluedroid) forgot pairings and was unreliable. It is r
 3. `bluetooth-3`: **bluez-alsa** `-p a2dp-sink --a2dp-volume` (SBC). 
 4. `bluetooth-4`: `bluealsa-aplay -D afterparty_bluetooth`.
 
-On `generic`, bluetoothd and bluealsa come from the system; `targets/generic/services` only adds btagent and
-bluealsa-aplay (off by default).
-
 ### Volume: knob ↔ phone
 
 afterpartyd owns the volume (on the Invoke it delegates to `audio-ui`, which sets the ALSA controls and the LEDs).
@@ -200,7 +190,7 @@ change (knob, web) updates the sender's volume slider at once (`RECEIVER_STATUS`
 
 | Part | How |
 |---|---|
-| Volume, mute | `audioCtl` of the target. generic: own state (`volume.json`) on `Afterparty Music`. Invoke: through the vendor `audio-ui` over its WAMP router (`com.harman.volumeGet`, `volumeAdjust`, `musicMuteSet`, `musicMuteToggle`; events `volumeChanged`, `musicMuteChanged`), so the ALSA controls and LEDs stay consistent |
+| Volume, mute | `audioCtl` of the target. Invoke: through the vendor `audio-ui` over its WAMP router (`com.harman.volumeGet`, `volumeAdjust`, `musicMuteSet`, `musicMuteToggle`; events `volumeChanged`, `musicMuteChanged`), so the ALSA controls and LEDs stay consistent |
 | Buttons | extension `buttons`; Invoke: subscribes to `com.harman.test.inputEvent [name, value]` (mic, volumeup/down, bluetooth); maps them to actions (settings) and forwards them to Home Assistant |
 | Web radio, alarm and timer tones | `gst-launch-1.0` (streams) or generated beeps piped to `aplay`, always on ALSA `afterparty_music`. Web radio reconnects after an error or the end of a live stream (2, 4, 8, 16, 30 s; gives up after 8 tries in a row, state `reconnecting`). An alarm whose stream does not play within 15 s or ends while it rings switches to the built-in alarm tone. |
 | Station search | `radiosearch.go`: radio-browser.info through afterpartyd (server list from `all.api.radio-browser.info`, failover); `POST /api/radio/url` plays any stream without saving it |
@@ -209,7 +199,7 @@ change (knob, web) updates the sender's volume slider at once (`RECEIVER_STATUS`
 | Other speakers | `peers.go`: mDNS `_afterparty._tcp` (announce and browse, grandcat/zeroconf as in castrecv). Peers are added with their API key; https peers get their certificate fingerprint pinned (TOFU). afterpartyd itself fetches status, copies settings sections (`PUT /api/settings/<section>` on the peer), starts updates and runs actions. |
 | Access, logs, metrics | `tokens.go` (API keys `lf_…`, SHA-256 stored, scopes `read`/`full`, access management session-only), `sshkeys.go` (`authorized_keys` list/add/delete, never the last key), `auth.go` (origin check for cookie requests, CSP and other headers), `logs.go` (tails all service logs every second, copytruncate-aware; SSE live log; syslog RFC 5424 over UDP/TCP; counts `underrun` lines), `metrics.go` (Prometheus text format). See [API.md](API.md). |
 | Sounds | `sounds.go`: finds the WAV sounds of the vendor software (start, error, pairing …) below `hw.SoundDirs`. An uploaded file (WAV parsed in Go, other formats decoded by GStreamer) is converted to the original's rate, channels and bits and bind-mounted over it. `sounds/vendor.map` lists the replacements; the hook mounts them at boot before it restarts the vendor services. Afterparty's own tones (alarm, timer, chime, bell, beep) play `sounds/tone-<id>.wav` instead of the generated sequence when one exists. Part of the backup. |
-| Target | `target.go` (interface, capabilities), `target_invoke.go`, `target_generic.go`. `AFTERPARTY_TARGET` (set by the hook) or `TARGET` in config selects it; see *Targets* and [TARGETS.md](TARGETS.md). |
+| Target | `target.go` (interface, capabilities), `target_invoke.go`. `AFTERPARTY_TARGET` (set by the hook) or `TARGET` in config selects it; see *Targets* and [TARGETS.md](TARGETS.md). |
 | Local bus | `bus.go`: HTTP + SSE on `$AFTERPARTY_RUN/afterparty-bus.sock` for btagent and castrecv (see *Targets*) |
 | Room measurement | `measure.go`: pink noise (Kellet filter) through `afterparty_music` while the EQ is neutral and other sources paused. Analysis in the browser (`web/roomeq.js`, tested with node): 1/6-octave smoothing, reference 200 Hz–2 kHz, up to 4 cut-only peaking filters for peaks of 3 dB or more between 35 and 350 Hz. |
 | Alarms, timers | scheduler in the configured IANA time zone (the target can let the system zone follow it: `ZoneLink`, Invoke `/data/localtime`); fade-in through the volume driver; ring animations `alarm`, `timer` (Invoke: `L_111_c_alarm`, `L_112_c_timer` via `com.harman.ledAnimate`) |
@@ -276,8 +266,8 @@ fails three times in a row, `apply-update.sh rollback` restores `.prev`, deletes
 are free (on the Invoke it holds about 40 MB of old binaries); only the manual rollback is lost then. `install.sh` (over SSH) and the web interface use the same script.
 
 The web interface can update itself from a release channel (`stable` or `beta`: a signed `manifest.json` among the GitHub release assets or in a mirror directory, `Settings.Update.URL`, `update_channel.go`; optionally installed automatically in a night window, `update_auto.go`) or from an uploaded package:
-`afterparty-<version>-<package>.tar.gz` (`invoke` or `generic-<arch>`; layout of the installation directory, from
-`tools/make-release.sh --target …`) with an Ed25519 signature over
+`afterparty-<version>-<package>.tar.gz` (`invoke`; layout of the installation directory, from
+`tools/make-release.sh`) with an Ed25519 signature over
 `"afterparty-release:" + sha256(package)` (`src/relsign`). afterpartyd accepts it only with a valid signature for `UPDATE_PUBKEY`
 and only files below `bin/`, `lib/`, `services/`, `bluez/{bin,lib}/` and the system scripts, never settings or keys.
 `.github/workflows/release.yml` (on GitHub only) builds, signs and publishes on a tag `v*`; `install.sh --prebuilt` installs such a package
@@ -293,8 +283,7 @@ reconnecting `Hub`) only by afterpartyd's Invoke target; both through `replace` 
 `build.sh` runs `tools/build-*.sh`. Toolchains are Docker images: `tools/docker/xenial-armhf*.Dockerfile` (Ubuntu
 16.04 cross, glibc 2.23 like the speaker; GStreamer/GLib headers), `armv7-musl.Dockerfile` (static dropbear and
 librespot), `rust-armv7.Dockerfile`. The Go programs are pure Go (`CGO_ENABLED=0`) except sendspin-go (cgo, miniaudio).
-Outputs go to `build/` (not in git). `tools/build-generic.sh <arch>` builds the own programs and the LADSPA plugins for
-`generic` (amd64, arm64, armv7) into `build/generic-<arch>/`.
+Outputs go to `build/` (not in git).
 
 ## Security notes
 

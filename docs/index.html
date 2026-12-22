@@ -5,10 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Afterparty — a smart speaker from any small computer with a speaker</title>
-<meta name="description" content="Afterparty turns a Raspberry Pi, a mini PC or an abandoned smart speaker like the Harman Kardon Invoke into a network and smart speaker: Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth, with a web interface, alarms and Home Assistant.">
-<meta property="og:title" content="Afterparty — a smart speaker from any small computer with a speaker">
-<meta property="og:description" content="Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth on a Raspberry Pi, a mini PC or the Harman Kardon Invoke, with a web interface, alarms and Home Assistant.">
+<title>Afterparty — a smart speaker from the Harman Kardon Invoke</title>
+<meta name="description" content="Afterparty turns the Harman Kardon Invoke, an abandoned smart speaker, into a network and smart speaker: Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth, with a web interface, alarms and Home Assistant.">
+<meta property="og:title" content="Afterparty — a smart speaker from the Harman Kardon Invoke">
+<meta property="og:description" content="Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth on the Harman Kardon Invoke, with a web interface, alarms and Home Assistant.">
 <meta property="og:image" content="social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -25,7 +25,7 @@
   <div class="nav-links">
     <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
     <a href="#devices"><span lang="en">Devices</span><span lang="de">Geräte</span></a>
-    <a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Install</span><span lang="de">Installation</span></a>
+    <a href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Install</span><span lang="de">Installation</span></a>
     <a href="#changes"><span lang="en">History</span><span lang="de">Geschichte</span></a>
     <a class="nav-hl" href="https://github.com/framefilter/afterparty">GitHub</a>
     <div class="lang" role="group" aria-label="Language">
@@ -39,24 +39,23 @@
   <img class="hero-wm" src="icon-mono.svg" alt="" aria-hidden="true">
   <div class="hero-main">
     <h1>After<br class="split">party</h1>
-    <p class="tagline" lang="en">Afterparty turns any small computer with a speaker into a smart speaker: a Raspberry Pi, a mini PC on your amplifier, or a speaker its vendor gave up, like the Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast and Bluetooth, with a web interface, alarms, a morning briefing and Home Assistant. No cloud.</p>
-    <p class="tagline" lang="de">Afterparty macht aus jedem kleinen Rechner mit Lautsprecher einen Smartspeaker: einem Raspberry Pi, einem Mini-PC am Verstärker oder einem Lautsprecher, den sein Hersteller aufgegeben hat, wie dem Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast und Bluetooth, mit Weboberfläche, Weckern, Morgen-Briefing und Home Assistant. Keine Cloud.</p>
+    <p class="tagline" lang="en">Afterparty turns the Harman Kardon Invoke, a speaker its vendor gave up, back into a smart speaker. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast and Bluetooth, with a web interface, alarms, a morning briefing and Home Assistant. No cloud.</p>
+    <p class="tagline" lang="de">Afterparty macht aus dem Harman Kardon Invoke, einem Lautsprecher, den sein Hersteller aufgegeben hat, wieder einen Smartspeaker. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast und Bluetooth, mit Weboberfläche, Weckern, Morgen-Briefing und Home Assistant. Keine Cloud.</p>
   </div>
 
   <div class="hero-side">
     <div class="install-card">
       <label>Installation</label>
       <div class="cmd-row">
-        <div class="cmd-box">sudo sh ap/setup.sh</div>
+        <div class="cmd-box">./install.sh</div>
         <button class="copy-btn" type="button" title="Copy" aria-label="Copy">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
         </button>
       </div>
-      <p class="install-note" lang="en">On any Linux with systemd and ALSA, from the unpacked package (built with <code>tools/build-generic.sh</code>); the receivers come from your distribution. The Harman Kardon Invoke has its own guide.</p>
-      <p class="install-note" lang="de">Auf jedem Linux mit systemd und ALSA, aus dem entpackten Paket (gebaut mit <code>tools/build-generic.sh</code>); die Empfänger kommen aus deiner Distribution. Der Harman Kardon Invoke hat eine eigene Anleitung.</p>
+      <p class="install-note" lang="en">From a clone of the repository, once the Invoke is flashed and in your Wi-Fi; the guide walks through the hardware step first.</p>
+      <p class="install-note" lang="de">Aus einem Klon des Repositorys, sobald der Invoke geflasht und im WLAN ist; die Anleitung führt zuerst durch den Hardware-Schritt.</p>
       <div class="install-links">
-        <a class="btn btn-primary" href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Guide</span><span lang="de">Anleitung</span></a>
-        <a class="btn btn-ghost" href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a>
+        <a class="btn btn-primary" href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a>
       </div>
     </div>
 
@@ -91,26 +90,12 @@
 </section>
 
 <section class="features" id="devices">
-  <div class="feat" data-tier="yellow">
-    <span class="feat-tag"><span lang="en">Any Linux</span><span lang="de">Jedes Linux</span></span>
-    <h3 lang="en">Raspberry Pi, mini PC</h3><h3 lang="de">Raspberry Pi, Mini-PC</h3>
-    <p lang="en">Any Linux with systemd and ALSA and a speaker on a sound card, HAT or USB DAC. One package, one <code>setup.sh</code>; the receivers come from your distribution.</p>
-    <p lang="de">Jedes Linux mit systemd und ALSA und einem Lautsprecher an Soundkarte, HAT oder USB-DAC. Ein Paket, ein <code>setup.sh</code>; die Empfänger kommen aus deiner Distribution.</p>
-    <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Installation guide</span><span lang="de">Installationsanleitung</span></a></p>
-  </div>
   <div class="feat" data-tier="blue">
     <span class="feat-tag">Harman Kardon Invoke</span>
     <h3 lang="en">The abandoned Cortana speaker</h3><h3 lang="de">Der aufgegebene Cortana-Lautsprecher</h3>
     <p lang="en">Plays through its own amplifier; the volume knob, the buttons, the light ring (visualizer, lamp, sunrise light) and the microphones work with Afterparty. The Harman cloud is switched off.</p>
     <p lang="de">Spielt über den eigenen Verstärker; Drehrad, Tasten, Leuchtring (Visualizer, Lampe, Lichtwecker) und Mikrofone arbeiten mit Afterparty. Die Harman-Cloud ist abgeschaltet.</p>
     <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md"><span lang="en">Invoke guide</span><span lang="de">Invoke-Anleitung</span></a></p>
-  </div>
-  <div class="feat" data-tier="red">
-    <span class="feat-tag"><span lang="en">Your device</span><span lang="de">Dein Gerät</span></span>
-    <h3 lang="en">Buttons and lights as extensions</h3><h3 lang="de">Tasten und Licht als Erweiterung</h3>
-    <p lang="en">A device with its own buttons, light ring or vendor software becomes a new target: a driver in afterpartyd, a hook and an audio file. Everything else stays shared.</p>
-    <p lang="de">Ein Gerät mit eigenen Tasten, Leuchtring oder Hersteller-Software wird ein neues Zielgerät: ein Treiber in afterpartyd, ein Hook und eine Ton-Datei. Alles andere bleibt gemeinsam.</p>
-    <p><a href="https://github.com/framefilter/afterparty/blob/main/docs/TARGETS.md"><span lang="en">Adding a device</span><span lang="de">Gerät ergänzen</span></a></p>
   </div>
 </section>
 
@@ -129,7 +114,7 @@
 <section class="section">
   <h2 lang="en">How it works</h2><h2 lang="de">So funktioniert es</h2>
   <div class="flow">
-    <div class="flow-node"><b><span lang="en">target</span><span lang="de">Zielgerät</span></b><span lang="en">systemd on any Linux, or the device's own boot (Invoke)</span><span lang="de">systemd auf jedem Linux oder der Startvorgang des Geräts (Invoke)</span></div>
+    <div class="flow-node"><b><span lang="en">target</span><span lang="de">Zielgerät</span></b><span lang="en">the Invoke's own boot (a dnsmasq hook)</span><span lang="de">der Startvorgang des Invoke (ein dnsmasq-Haken)</span></div>
     <div class="flow-arrow" aria-hidden="true"></div>
     <div class="flow-node"><b><span lang="en">hook</span><span lang="de">Hook</span></b><span lang="en">starts and watches the receivers, firewall, clock</span><span lang="de">startet und überwacht die Empfänger, Firewall, Uhr</span></div>
     <div class="flow-arrow" aria-hidden="true"></div>
@@ -139,8 +124,8 @@
 
 <section class="section">
   <h2 lang="en">Prerequisites</h2><h2 lang="de">Voraussetzungen</h2>
-  <ul lang="en"><li>A small computer with Linux, systemd and ALSA and a speaker on its sound card (Raspberry Pi, mini PC), or a Harman Kardon Invoke with a USB cable for its service port</li><li>To build: Go and a C compiler (Invoke: Docker); a Linux PC with ssh (Invoke: also adb)</li><li>A network; for Snapcast a snapserver, for Sendspin Music Assistant</li></ul>
-  <ul lang="de"><li>Ein kleiner Rechner mit Linux, systemd und ALSA und einem Lautsprecher an der Soundkarte (Raspberry Pi, Mini-PC), oder ein Harman Kardon Invoke mit USB-Kabel für seinen Service-Port</li><li>Zum Bauen: Go und ein C-Compiler (Invoke: Docker); ein Linux-PC mit ssh (Invoke: auch adb)</li><li>Ein Netzwerk; für Snapcast ein snapserver, für Sendspin Music Assistant</li></ul>
+  <ul lang="en"><li>A Harman Kardon Invoke with a USB cable for its service port</li><li>To build: Go and Docker; a Linux PC with ssh and adb</li><li>A network; for Snapcast a snapserver, for Sendspin Music Assistant</li></ul>
+  <ul lang="de"><li>Ein Harman Kardon Invoke mit USB-Kabel für seinen Service-Port</li><li>Zum Bauen: Go und Docker; ein Linux-PC mit ssh und adb</li><li>Ein Netzwerk; für Snapcast ein snapserver, für Sendspin Music Assistant</li></ul>
 </section>
 <section class="section" id="changes">
   <h2 lang="en">Leuchtfeuer release history</h2><h2 lang="de">Versionsgeschichte von Leuchtfeuer</h2>
@@ -227,7 +212,7 @@
     <div class="foot-brand">
       <img src="icon.svg" alt="">
       <div><span class="foot-name">Afterparty</span>
-        <span class="foot-tag"><span lang="en">A smart speaker from any small computer with a speaker</span><span lang="de">Ein Smartspeaker aus jedem kleinen Rechner mit Lautsprecher</span></span></div>
+        <span class="foot-tag"><span lang="en">A smart speaker from the Harman Kardon Invoke</span><span lang="de">Ein Smartspeaker aus dem Harman Kardon Invoke</span></span></div>
     </div>
     <nav class="foot-cols" aria-label="Footer">
       <div><h4><span lang="en">Project</span><span lang="de">Projekt</span></h4>
@@ -236,7 +221,6 @@
         <a href="https://github.com/framefilter/afterparty/blob/main/docs/ARCHITECTURE.md"><span lang="en">Architecture</span><span lang="de">Aufbau</span></a>
         <a href="#changes"><span lang="en">History</span><span lang="de">Geschichte</span></a></div>
       <div><h4><span lang="en">Guides</span><span lang="de">Anleitungen</span></h4>
-        <a href="https://github.com/framefilter/afterparty/blob/main/docs/INSTALL.md"><span lang="en">Any Linux</span><span lang="de">Jedes Linux</span></a>
         <a href="https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md">Harman Kardon Invoke</a>
         <a href="https://github.com/framefilter/afterparty/blob/main/docs/HOMEASSISTANT.md">Home Assistant</a></div>
       <div><h4><span lang="en">Source</span><span lang="de">Quelltext</span></h4>

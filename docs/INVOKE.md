@@ -1,9 +1,9 @@
 # Afterparty on the Harman Kardon Invoke
 
-The **Harman Kardon Invoke** (the Cortana speaker Harman abandoned) is one target of Afterparty, and the one it was
-first built for. This guide covers everything that only concerns the Invoke: the hardware access, the installer and what
-is different on this speaker. Afterparty itself (receivers, web interface, alarms, Home Assistant) is described in the
-[README](../README.md); other devices are installed with the [general guide](INSTALL.md). [Deutsch](INVOKE.de.md)
+The **Harman Kardon Invoke** (the Cortana speaker Harman abandoned) is the device this fork of Afterparty supports.
+This guide covers everything that only concerns the Invoke: the hardware access, the installer and what is different on
+this speaker. Afterparty itself (receivers, web interface, alarms, Home Assistant) is described in the
+[README](../README.md). [Deutsch](INVOKE.de.md)
 
 ## What Afterparty does on the Invoke
 
@@ -44,7 +44,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md); research notes (German): [RESEARCH-
   backup. Never run `l2nand 83` without `-m`.
 - This project **does not contain Harman or Marvell firmware**; `scripts/fetch.sh` downloads it from the public releases of
   coggy9/HKHacking. Do not share your NAND backup (it contains your device keys).
-- **Tidal Connect** (also available as a module for other ARM devices, see [INSTALL.md](INSTALL.md)) runs the
+- **Tidal Connect** runs the
   proprietary `tidal_connect_application` of iFi audio with iFi's device certificate (from
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). That is not licensed for this speaker, and Tidal may block it any time. It is opt-in: `./build.sh --no-tidal` and
   `./install.sh --no-tidal` leave it out, and release packages never contain it.
@@ -73,8 +73,7 @@ that are needed, adbd is off, IPv6 is off, SSH takes keys only, and the vendor's
 blocked through `/etc/hosts`.
 
 **What that means for running it:** only put the speaker on a network you trust. Do not expose it to the
-internet (no port forwarding, no DMZ), and prefer a guest or IoT network. This does not apply to targets
-like the Raspberry Pi: there these parts come from the distribution and are updated with it.
+internet (no port forwarding, no DMZ), and prefer a guest or IoT network.
 
 **Further hardening, per speaker** (all off until set in the config; see `config.example`): `HARDEN_SYSCTL="on"`
 (no ICMP redirects, hidden kernel addresses, the sysctl mitigations for CVE-2016-5696 and CVE-2019-11477),

@@ -7,11 +7,11 @@ installed system runs (boot, audio path, services, updates) is described in
 
 ## What it does
 
-Afterparty turns a small computer with a speaker into a smart speaker: audio receivers
+Afterparty turns the Harman Kardon Invoke into a smart speaker: audio receivers
 (Spotify, AirPlay, Cast, UPnP, Bluetooth and others), web radio, alarms, a morning
-briefing, a web interface and Home Assistant. One shared platform runs on every device;
-a device adds only what it has (target `invoke`: Harman Kardon Invoke; `generic`: any
-Linux).
+briefing, a web interface and Home Assistant. The shared platform knows no particular
+device; the Invoke adds what it has through its target (`invoke`), the only one this
+fork supports.
 
 ## Building blocks
 
@@ -33,7 +33,7 @@ Linux).
 | `targets/<id>/` | The device's part: its hook functions (`target.sh`), audio output, own services, packaging, optional modules (Tidal). |
 | `custom_components/afterparty/` | The Home Assistant integration (installed through HACS). |
 | `tools/`, `build.sh`, `scripts/` | Building each program (`build-*.sh`, Docker toolchains), the release package, the structure check; assembling and checking an installation. The Invoke's tools for flashing and backup lie here too, beside the shared ones. |
-| `install.sh`, `uninstall.sh` | Installing on and removing from the Invoke over the network. An exception at the top level, where the guides point; `generic` has `targets/generic/setup.sh`. |
+| `install.sh`, `uninstall.sh` | Installing on and removing from the Invoke over the network. An exception at the top level, where the guides point. |
 | `tests/` | Everything that runs without a speaker (`run.sh`); Go tests lie beside their file. |
 | `demo/`, `docs/` | The demo world for screenshots; guides, the API, the landing page. |
 
@@ -53,7 +53,7 @@ Linux).
    volume, player, LED, clock (interfaces)    store.go, cfg.go (settings)
                           │
                           ▼
-   target_<id>.go ─► the device (Invoke: vendor software over src/wamp; generic: ALSA)
+   target_<id>.go ─► the device (Invoke: vendor software over src/wamp)
 
  hook.sh ─► services/*.sh (shared) + targets/<id>/ (target.sh, services) ─► the programs
 ```
@@ -91,8 +91,7 @@ Linux).
 
 | Change | Touch |
 |---|---|
-| A new device | `src/afterpartyd/target_<id>.go`, `targets/<id>/`, `docs/TARGETS.md` |
-| A new receiver | Its start script in `device/afterparty/services/` (or `targets/<id>/services/`), `tools/build-<name>.sh` and `build.sh`, the packaging of each target (`targets/<id>/assemble.sh`, `targets/generic/setup.sh`, `install.sh`), its name in `mixer.go`, the audio chain; until they are derived, its labels in `web/core.js`, `web/pages/settings.js` and `custom_components/afterparty/` |
+| A new receiver | Its start script in `device/afterparty/services/` (or `targets/<id>/services/`), `tools/build-<name>.sh` and `build.sh`, the packaging (`targets/invoke/assemble.sh`, `install.sh`), its name in `mixer.go`, the audio chain; until they are derived, its labels in `web/core.js`, `web/pages/settings.js` and `custom_components/afterparty/` |
 | A new named action | Its steps in the file of their topic, the action in `Do` and the list of names in `app.go`; `docs/API.md`; until they are derived, the labels in `web/pages/buttons.js` and the lists in `custom_components/afterparty/` |
 | A new setting | `store.go` (field and default), its check, the page in `web/`, `docs/API.md` |
 | A new address of the API | Its routes function in `<topic>_api.go`, called from `newMux` in `web.go`; `routes_test.go`; `docs/API.md`; for Home Assistant also `custom_components/afterparty/api.py` |

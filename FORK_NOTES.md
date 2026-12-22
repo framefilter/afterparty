@@ -1850,7 +1850,8 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 - **Linux computers (generic package):** the move covered the Invoke only. On a Linux install from before the
   rename, the web interface refuses the new package as a whole (it contains the new service file, which the old
   version does not accept), so nothing is half installed. To change over: stop and disable the old service, install
-  the new package with `setup.sh`, and copy the settings file and `config` across.
+  the new package with `setup.sh`, and copy the settings file and `config` across. (The generic package was removed
+  later; see *Invoke only*.)
 - **Leak check:** a new rule `name` reports the former name (any case) in any line or file name without an exception.
   The exceptions cover the thanks, upstream links, upstream history and the transition code above. The private
   pattern and exception files moved to `~/.config/afterparty/`.
@@ -1941,3 +1942,28 @@ Before the repository goes public every tracked file was checked and kept, fixed
   former name stays where old installs are moved or recognised (migration, MQTT clean-up, the old signature header).
   The web interface keeps its stored language key `shrippen-lang`, from the original's design kit: renaming it would
   reset everyone's saved language once, for no gain.
+
+## Invoke only
+
+The project supports the Harman Kardon Invoke only; the generic Linux target (`targets/generic/`, `setup.sh`, the
+`generic-<arch>` packages) is gone.
+
+### Rulings (decision, why, cost if wrong)
+
+- **The target abstraction stays.** `registerTarget`, the capabilities and `targets/<id>/` still describe the Invoke;
+  `docs/TARGETS.md` now explains how. Why: removing it would be a large rewrite for no gain, and the extension checks
+  keep Invoke-specific code in one place. Cost if wrong: a little indirection.
+- **Generic-only features in shared code went with it:** afterpartyd's own volume (`softVolume`, the mixer's master
+  value), the hook's ALSA base configuration, `ALSA_OUTPUT`/`ALSA_CARD` for the services, the rewrite of the
+  installation path in `asound-music.conf`, the systemd restart in `apply-update.sh`, `--arch` in the package scripts,
+  the Tidal module and the generic Tidal bundle. The update allowlist no longer accepts the generic package's own files
+  (`setup.sh`, `afterparty.service`, `config.example`, `ARCH`). Why: nothing on the Invoke uses them. Cost if wrong:
+  bringing one back from history.
+- **Nothing changes for installed speakers:** the package is still `invoke`, signatures, channels and the rename
+  migration are untouched. A config with `TARGET="generic"` falls back to the Invoke; without a `target.sh` the hook
+  no longer reports a target name and afterpartyd takes `TARGET` from the config.
+- **Tests keep their checks** with the Invoke or a target defined inside the test (`target_test.go`, `hook_test.sh`,
+  and a test-only package name in the signature and channel tests). Tests that only covered generic behaviour
+  (`generic_e2e.sh`, `module_test.sh`, the soft volume) were removed.
+- **History stays as published:** the original's release notes in `CHANGELOG.md` and on the project page still list
+  the generic packages of 1.0.2.

@@ -1,7 +1,6 @@
 # Afterparty web API
 
-The web interface of a speaker (`afterpartyd`, port 80 or `WEB_PORT`, which the `generic` example configuration sets to
-8080; 443 with `WEB_TLS="on"`) is a JSON API. Everything the
+The web interface of a speaker (`afterpartyd`, port 80 or `WEB_PORT`; 443 with `WEB_TLS="on"`) is a JSON API. Everything the
 interface can do, scripts, Home Assistant (`custom_components/afterparty`, see [HOMEASSISTANT.md](HOMEASSISTANT.md)), other Afterparty speakers
 and Prometheus can do through it as well.
 
@@ -278,14 +277,12 @@ Further helpers for the settings:
 - `POST /api/update/upload`: multipart `file` + `sig`.
 - `POST /api/update/rollback`: back to the previous version.
 
-Packages are per target: `afterparty-<version>-invoke.tar.gz`, `afterparty-<version>-generic-<amd64|arm64|armv7>.tar.gz`;
-the update check picks the one for its own target.
+Packages are per target; the only one is `afterparty-<version>-invoke.tar.gz`, which the update check picks.
 
 ## Local bus
 
 Not part of the web API: the device-internal interface between afterpartyd and its own helper programs (btagent,
-castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$AFTERPARTY_RUN/afterparty-bus.sock` (`/run` on the Invoke,
-`/run/afterparty` on `generic`), mode 600, no authentication beyond file permissions.
+castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$AFTERPARTY_RUN/afterparty-bus.sock` (`/run` on the Invoke), mode 600, no authentication beyond file permissions.
 
 | Request | Body / answer |
 |---|---|
