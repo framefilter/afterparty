@@ -103,6 +103,13 @@ target_init(){
   dns_strict
 }
 
+  mkdir -p $QUIET_DIR || return 1
+  # Frist vor dem Einhängen: was danach scheitert, bleibt nicht ohne Frist eingehängt
+  read -r u _ < "${UPTIME_FILE:-/proc/uptime}" || return 1
+  echo $(( ${u%.*} + $1 )) > $QUIET_DIR/until || return 1
+# Ohne Treffer kein Fehler: nach Stunden Laufzeit hält der logcat-Puffer oft keinen Startklang mehr (unter set -e in
+# apply-update.sh hätte grep sonst den Neustart nach einem Update abgebrochen)
+quiet_sounds(){ logcat -d -v time -s audio-ui 2>/dev/null | grep "MSU, SOUND: S_311" || :; }
 target_tick(){
   setup_home
   ssh_up && adb_off
@@ -116,15 +123,19 @@ target_net(){ dhcp_name; }
 PODIUM_FLAG=$R/afterparty-podium-changed
 
 target_update_note(){
-  if [ "$1" = rollback ]; then echo 1 > $PODIUM_FLAG; return 0; fi
   c=0
   [ -f podium.conf ] && ! cmp -s podium.conf $D/podium.conf 2>/dev/null && c=1
   echo $c > $PODIUM_FLAG
 }
 
 target_update_restart(){
+    # podium startet hörbar (Startklang, Ring): um den Neustart herum leise. Scheitert ein Schritt, geht es weiter
+    # (schlimmstenfalls hörbar): danach startet apply-update.sh Hook und Dienste
+    target_quiet_on 600 || log "Quiet restart failed: the stock software may be heard starting"
+    stop podium || log "Stopping podium failed"
+    sleep 3
+    start podium || log "Starting podium failed"
   if grep -q ' /etc/podium/podium.conf ' /proc/mounts && [ "$(cat $PODIUM_FLAG 2>/dev/null)" = 1 ]; then
-    stop podium; sleep 3; start podium
   fi
   rm -f $PODIUM_FLAG
 }

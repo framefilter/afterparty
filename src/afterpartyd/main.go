@@ -27,16 +27,11 @@ func main() {
 	setPass := flag.Bool("set-password", false, "Passwort der Weboberfläche aus der ersten Zeile von stdin setzen (gehasht) und beenden")
 	wdAlive := flag.String("watchdog", "", "Hardware-Watchdog füttern, solange diese Lebenszeichen-Datei frisch ist (vom Hook)")
 	wdDev := flag.String("watchdog-dev", "/dev/watchdog", "Watchdog-Gerät")
+	updFile := flag.String("update-file", "", "Update aus dieser Paketdatei (Signatur daneben als .sig) wie über die Weboberfläche, dann beenden")
+	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
 	flag.Parse()
-	if *wdAlive != "" {
-		runWatchdog(*wdAlive, *wdDev)
-		return
-	}
-	if *setPass {
-		if err := setPasswordFromStdin(*cfgPath); err != nil {
+	if oneShot(*cfgPath, *setPass, *updFile, *noRollback, *wdAlive, *wdDev) {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
 		return
 	}
 	if demoRequested() {
@@ -136,4 +131,25 @@ func main() {
 		}
 	}()
 	w.Run(*listen)
+}
+
+// oneShot: Aufrufe, die nur eine Aufgabe erledigen und enden (Watchdog, Passwort, Update aus einer Datei).
+func oneShot(cfgPath string, setPass bool, updFile string, noRollback bool, wdAlive, wdDev string) bool {
+	var err error
+	switch {
+	case wdAlive != "":
+		runWatchdog(wdAlive, wdDev)
+		return true
+	case updFile != "":
+		err = updateFromFileMode(cfgPath, updFile, noRollback)
+	case setPass:
+		err = setPasswordFromStdin(cfgPath)
+	default:
+		return false
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, cliText(err))
+		os.Exit(1)
+	}
+	return true
 }

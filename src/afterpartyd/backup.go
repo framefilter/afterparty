@@ -143,6 +143,9 @@ func restoreBackup(r io.Reader) (int, error) {
 		return 0, fmt.Errorf("Sicherung ohne config")
 	}
 	// erst alles prüfen, dann schreiben (je Datei atomar)
+	if err := checkDataReserve(int64(total)); err != nil {
+		return 0, err
+	}
 	for _, f := range files {
 		dst := filepath.Join(dataDir, filepath.FromSlash(f.name))
 		os.MkdirAll(filepath.Dir(dst), 0o700)

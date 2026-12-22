@@ -438,6 +438,9 @@ func (s *soundStore) ReplaceVendor(path string, in []byte) error {
 		bits = 16
 	}
 	out := d.convert(pcmFormat{Rate: v.Format.Rate, Channels: v.Format.Channels, Bits: bits}).wav()
+	if err := checkDataReserve(int64(len(out))); err != nil {
+		return err
+	}
 	name := vendorFile(path)
 	if s.mounted(path) {
 		if err := s.umount(path); err != nil {
@@ -524,9 +527,13 @@ func replaceTone(id string, in []byte) error {
 	if d.seconds() > 60 {
 		return fmt.Errorf("höchstens 60 Sekunden (die Datei hat %.0f s)", d.seconds())
 	}
+	wav := d.convert(pcmFormat{Rate: 48000, Channels: 2, Bits: 16}).wav()
+	if err := checkDataReserve(int64(len(wav))); err != nil {
+		return err
+	}
 	os.MkdirAll(soundDir(), 0o755)
 	dst := filepath.Join(soundDir(), "tone-"+id+".wav")
-	if err := os.WriteFile(dst+".new", d.convert(pcmFormat{Rate: 48000, Channels: 2, Bits: 16}).wav(), 0o644); err != nil {
+	if err := os.WriteFile(dst+".new", wav, 0o644); err != nil {
 		return err
 	}
 	log.Printf("Ton %s ersetzt (%.1f s)", id, d.seconds())

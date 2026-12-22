@@ -23,8 +23,7 @@
 #                        Change it later with scripts/set-web-password.sh.
 #   --tidal / --no-tidal install / skip Tidal Connect (proprietary iFi program, see README)
 #   --prebuilt [TAG]     use the release package from GitHub instead of building (no Docker needed; without Tidal).
-#                        TAG = release tag, default the latest. The package is checked against its .sha256 and,
-#                        when docs/release-key.pub holds a key and Go is installed, against its signature.
+#                        TAG = release tag, default the latest. The package must carry a valid signature for the
 #   --no-reboot          do not reboot at the end
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
@@ -286,7 +285,7 @@ fi
 # ====================================================================== staging (file tree as on the speaker)
 # fetch_prebuilt <Ziel>: Release-Paket laden, prüfen und auspacken
 fetch_prebuilt(){
-  local dst=$1 api tag url sha sig pub
+  local dst=$1 api tag url sha sig pub ver
   command -v curl >/dev/null || die "curl is missing" "curl fehlt"
   if [ "$PREBUILT" = latest ]; then api="$RELEASES/latest"; else api="$RELEASES/tags/$PREBUILT"; fi
   say "Step 7: release package" "Schritt 7: Release-Paket"
@@ -301,14 +300,10 @@ fetch_prebuilt(){
   [ "$(sha256sum "$STAGE/pkg.tar.gz" | awk '{print $1}')" = "$sha" ] || die "checksum does not match" "Prüfsumme stimmt nicht"
   ok "checksum" "Prüfsumme"
   pub=$(grep -v '^#' docs/release-key.pub 2>/dev/null | head -n 1 || true)
+  ver=$(scripts/verify-release.sh "$pub" "$STAGE/pkg.tar.gz" "$STAGE/pkg.tar.gz.sig" invoke) \
+  ok "signature ($ver)" "Signatur ($ver)"
   mkdir -p "$dst"; tar --no-same-owner -xzf "$STAGE/pkg.tar.gz" -C "$dst"
-  if [ -n "$pub" ] && command -v go >/dev/null; then
-    curl -fsSL -o "$STAGE/pkg.tar.gz.sig" "$url.sig" || die "signature missing" "Signatur fehlt"
-    (cd src/relsign && go run . verify "$pub" "$STAGE/pkg.tar.gz") || die "signature does not match" "Signatur stimmt nicht"
-    ok "signature" "Signatur"
-  else
-    warn "signature not checked (no key in docs/release-key.pub or no Go)" "Signatur nicht geprüft (kein Schlüssel in docs/release-key.pub oder kein Go)"
-  fi
+  [ "$(cat "$dst/VERSION" 2>/dev/null)" = "$ver" ] || die "VERSION in the package is not the signed one" "VERSION im Paket ist nicht die signierte"
 }
 
 assemble(){
@@ -330,9 +325,7 @@ assemble(){
   # eigene Firewall-Ports: nur bei der Erstinstallation die (leere) Vorlage, sonst bleibt die Datei des Nutzers
   [ "$MODE" = first ] && cp "$d/ports.local" "$S/ports.local"
   [ "$MODE" = first ] && cp "$KEY" "$S/authorized_keys"
-  # Updates aus der Weboberfläche: öffentlicher Release-Schlüssel, falls einer im Repo steht und die config neu ist
   local pub; pub=$(grep -v '^#' docs/release-key.pub 2>/dev/null | head -n 1 || true)
-  if [ -n "$pub" ] && [ -f "$S/config" ] && ! grep -q '^UPDATE_PUBKEY=' "$S/config"; then
     printf 'UPDATE_PUBKEY="%s"\n' "$pub" >> "$S/config"
   fi
   return 0

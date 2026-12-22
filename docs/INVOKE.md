@@ -196,8 +196,7 @@ speaker; only changed files are transferred, and your settings on the speaker ar
 Build separately with `./build.sh [--no-tidal] [--force]`.
 
 **Without building:** `./install.sh --prebuilt [TAG]` takes the release package from GitHub (latest release or the given
-tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and, when
-`docs/release-key.pub` holds the release key and Go is installed, against its signature. The package does not contain
+tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
 Tidal Connect (proprietary, not ours to hand out); build it yourself if you want it.
 
 After the reboot the services come up within about 90 s.
@@ -283,12 +282,12 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   speaker goes back to the previous version by itself (Settings > Update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
   free (the normal case on the Invoke, where it takes about 40 MB); the button has nothing to restore then.
 - **Update from the web interface:** Settings > Update checks the release page and installs a newer release. It needs the
-  release signing key in `/data/afterparty/config` (`UPDATE_PUBKEY`, set by `install.sh` from `docs/release-key.pub`): only
-  packages signed with that key are accepted. Without internet on the speaker, upload the package and its `.sig` there.
+  package and checksum: the speaker takes only a package for its own device and only a higher version (no downgrade; go
+  back with the rollback button, which needs the browser login). Without internet on the speaker, upload the package and
+  its `.sig` there.
 - **Releases (maintainer):** create a key once with `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`,
   put the printed public key into `docs/release-key.pub`, store the private key as secret `AFTERPARTY_SIGNING_KEY` in the
   GitHub repository for `.github/workflows/release.yml`. A tag `v*` then builds, signs and publishes the
-  package; locally: `./build.sh --no-tidal && tools/make-release.sh --key <file>`.
 - **Tests without a speaker:** `tests/run.sh` (also run by the CI).
 - **Verify:** `scripts/verify-install.sh --ip <ip> --key <pub>` (also checks the audio chain plugins, the source controls and the vendor `audio-ui`).
 - **Device test:** `scripts/smoke.sh --ip <ip> --key <pub> [--token lf_…] [--listen]`. It goes deeper than verify and

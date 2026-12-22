@@ -14,19 +14,53 @@
 # (gleiche Inode), sonst sähe der Mount die neue Datei nicht.
 #
 # Zielgerät (target.sh aus der Stufe, sonst $D/target.sh; optional, wie beim Hook) kann definieren:
-#   target_update_note <apply|rollback>   merkt sich, ob die Hersteller-Software neu starten muss (bei apply: im
-#                                         Verzeichnis der Stufe, vor dem Ersetzen)
+#   target_update_note <apply|rollback>   merkt sich, ob die Hersteller-Software neu starten muss (im Verzeichnis
+#                                         der Stufe bzw. von .prev, vor dem Ersetzen: was dort liegt, kommt gleich)
 #   target_update_restart                 startet die Hersteller-Software neu, wenn nötig (nach dem Neustart der Dienste)
 set -e
 D=${AFTERPARTY_DIR:-/data/afterparty}
 R=${AFTERPARTY_RUN:-/run}
 P=$D/.prev
-log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') update: $*" >> $D/hook.log; echo "$*"; }
+# Protokoll: darf nie scheitern (volles /data), sonst bräche set -e das Update mitten im Neustart ab
+log(){ { echo "$(date '+%Y-%m-%d %H:%M:%S') update: $*" >> $D/hook.log; } 2>/dev/null || true; echo "$*"; }
 
 target_update_note(){ :; }
 target_update_restart(){ :; }
 # shellcheck disable=SC1091
 [ -f $D/target.sh ] && . $D/target.sh
+
+# Abbruch durch einen Fehler (set -e), je nach Abschnitt: beim Ersetzen den vorigen Stand zurücklegen und die Dienste
+# starten; nach dem Beenden von Hook und Diensten diese wieder starten; beim Rückfall die Dienste trotzdem starten.
+# Sonst bliebe der Lautsprecher ohne Dienste, bis der Watchdog ihn neu startet.
+PHASE=
+on_exit(){
+  rc=$?; p=$PHASE; PHASE=
+  [ $rc = 3 ] && [ -z "$p" ] && return 0   # nicht gestartet (Sperre): nichts zurückzunehmen, Sperre gehört anderen
+  case $p in
+    backup) log "update not applied (exit $rc), nothing changed" ;;
+    replacing) set +e; log "applying failed (exit $rc), restoring the previous version"
+               rollback "apply failed"; [ "${RESTART:-1}" = 0 ] || restart_all ;;
+    stopped) set +e; log "restart interrupted (exit $rc), starting the services"; sh $D/boot.sh init ;;
+    rolling) set +e; log "rollback interrupted (exit $rc), starting the services"; restart_all ;;
+  esac
+  unlock
+}
+trap on_exit EXIT
+
+# Sperre: nur ein Update oder Rückfall zur Zeit (Weboberfläche, afterpartyd -update-file, install.sh, Beobachtung im
+# Hook). afterpartyd legt sie vor dem Auspacken an und übergibt sie (AFTERPARTY_UPDATE_LOCK=held). Eine Sperre, deren
+# Prozess nicht mehr lebt, ist verwaist und wird übernommen; /run ist nach einem Neustart ohnehin leer.
+L=$R/afterparty-update.lock
+lock(){
+  if [ "${AFTERPARTY_UPDATE_LOCK:-}" = held ] && [ -d $L ] && [ ! -L $L ]; then echo $$ > $L/pid; return 0; fi
+  if ! mkdir $L 2>/dev/null; then
+    p=$(cat $L/pid 2>/dev/null) || p=""
+    if [ -z "$p" ] || kill -0 "$p" 2>/dev/null; then log "another update or rollback is running (pid ${p:-?}), not started"; exit 3; fi
+    rm -rf $L; mkdir $L 2>/dev/null || { log "update lock taken meanwhile, not started"; exit 3; }
+  fi
+  echo $$ > $L/pid
+}
+unlock(){ [ "$(cat $L/pid 2>/dev/null)" = $$ ] && rm -rf $L; return 0; }
 
 inplace(){ case $1 in ./podium.conf|./ca-certificates.crt) return 0 ;; esac; return 1; }
 
@@ -36,16 +70,16 @@ restart_all(){
     log "Neustart über systemd"; systemctl restart --no-block afterparty.service; return 0
   fi
   # Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), Hook neu starten
-  pid=$(cat $R/afterparty-hook.pid 2>/dev/null); [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  # ab hier laufen Hook und Dienste nicht mehr: boot.sh init muss folgen (on_exit), was davor auch scheitert
+  PHASE=stopped
   sleep 1
   for pf in $R/afterparty-svc-*.pid; do
     [ -f "$pf" ] || continue
     n=${pf#"$R"/afterparty-svc-}; n=${n%.pid}
-    touch "$R/afterparty-svc-$n.expected"
-    kill "$(cat "$pf")" 2>/dev/null || true
   done
-  target_update_restart
-  rm -f $R/afterparty-fw.rules $R/afterparty-svc-*.state
+  # Hersteller-Software neu starten (Zielgerät): ein Fehler darin hält den Neustart der Dienste nicht auf
+  target_update_restart || log "restarting the stock software failed (exit $?), continuing"
+  PHASE=
   sh $D/boot.sh init
 }
 
@@ -62,19 +96,11 @@ removelist(){
   done < .remove
 }
 
-apply(){
-  S=$1
-  [ -d "$S" ] || { echo "Stufe $S fehlt" >&2; exit 1; }
-  cd "$S"
-  # Bringt das Paket eine target.sh, gelten deren Funktionen (die installierte kann älter sein); sie bleiben im
-  # Speicher, auch für restart_all und einen späteren Rückfall
-  # shellcheck disable=SC1091
-  [ -f target.sh ] && . ./target.sh
-  rm -rf "$P"; mkdir -p "$P"; : > "$P/.new-files"
-  # Sicherung der Dateien, die ersetzt oder entfernt werden. Als Hardlink: die neue Datei kommt per mv, die alte
-  # bleibt so ohne zweite Kopie erhalten (/data ist auf dem Invoke nur 123 MB groß). An Ort und Stelle
-  # überschriebene Dateien (inplace) und Dateisysteme ohne Hardlinks: Kopie.
-  RM=; [ -f .remove ] && RM=$(removelist)
+# backup: Sicherung der Dateien, die ersetzt oder entfernt werden, nach .prev. Als Hardlink: die neue Datei kommt per
+# mv, die alte bleibt so ohne zweite Kopie erhalten (/data ist auf dem Invoke nur 123 MB groß). An Ort und Stelle
+# überschriebene Dateien (inplace) und Dateisysteme ohne Hardlinks: Kopie. afterpartyd prüft vorher den Platz dafür.
+backup(){
+  mkdir -p "$P"; : > "$P/.new-files"
   { find . -type f ! -name .remove ! -name VERSION; [ -n "$RM" ] && printf '%s\n' "$RM"; } | while read -r f; do
     if [ -f "$D/$f" ]; then
       mkdir -p "$P/$(dirname "$f")"
@@ -82,42 +108,73 @@ apply(){
     else echo "$f" >> "$P/.new-files"; fi
   done
   cat $D/VERSION > "$P/VERSION" 2>/dev/null || true
-  target_update_note apply
+}
+
+apply(){
+  S=$1
+  [ -d "$S" ] || { echo "Stufe $S fehlt" >&2; exit 1; }
+  cd "$S"
+  PHASE=backup
+  # Bringt das Paket eine target.sh, gelten deren Funktionen (die installierte kann älter sein); sie bleiben im
+  # Speicher, auch für restart_all und einen späteren Rückfall
+  # shellcheck disable=SC1091
+  [ -f target.sh ] && . ./target.sh
+  rm -rf "$P"
+  RM=; [ -f .remove ] && RM=$(removelist)
+    # von Hand (afterpartyd -update-file … -without-rollback): keine Sicherung; die alte ist entfernt (andere Fassung)
+    log "applying without a rollback copy (by hand): no rollback for this update"
+  else backup; fi
+  target_update_note apply || log "noting the stock software's files failed, continuing"
+  # Vermerk vor dem Ersetzen, auf dem Flash: ein Stromausfall mitten darin hinterließe sonst einen Mischstand, den
+  # niemand bemerkt. Der Hook nimmt ihn beim nächsten Start zurück (update_interrupted).
+  echo "$S" > $D/update-applying; sync
+  PHASE=replacing
   find . -type f ! -name .remove | while read -r f; do
     if inplace "$f" && [ -f "$D/$f" ]; then cat "$f" > "$D/$f"; rm -f "$f"; continue; fi
     mkdir -p "$D/$(dirname "$f")"; mv -f "$f" "$D/$f"
   done
   [ -n "$RM" ] && printf '%s\n' "$RM" | while read -r f; do rm -f "$D/$f"; done
-  cd $D; rm -rf "$S"
+  sync; rm -f $D/update-applying; sync
   chmod 600 $D/authorized_keys 2>/dev/null || true
   chmod 755 $D/*.sh $D/bin/* $D/services/*.sh 2>/dev/null || true
-  [ "${WATCH:-1}" = 1 ] && date +%s > $D/update-pending
-  rm -f $D/update-rolledback
+  PHASE=
+  cd $D; rm -rf "$S" || true
+  if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
+  rm -f $D/update-rolledback || true
   log "angewendet ($(cat $D/VERSION 2>/dev/null || echo '?'))"
 }
 
 rollback(){
+  [ -d "$P" ] || { log "no previous version (.prev)"; rm -f $D/update-pending $D/update-applying; exit 1; }
   [ -d "$P" ] || { log "kein voriger Stand (.prev) vorhanden"; rm -f $D/update-pending; exit 1; }
   cd "$P"
+  PHASE=rolling
+  # Version, von der zurückgefallen wird: die nächtliche Installation nimmt sie nicht wieder (update_night.go)
+  cat $D/VERSION > $D/update-heldback 2>/dev/null || true
+  # Vor dem Zurücklegen: nur wenn sich die Dateien der Hersteller-Software dabei ändern, startet sie neu (hörbar)
+  target_update_note rollback || log "noting the stock software's files failed, continuing"
   # Zurücklegen per mv: ersetzt den Verzeichniseintrag, statt in die Datei zu schreiben. Ein laufendes Programm ("Text
   # file busy") hält den Rückfall so nicht auf, und geladene Bibliotheken laufender Prozesse bleiben unberührt.
   # Liste vorher sammeln, damit find nicht durch einen Ordner läuft, aus dem gerade verschoben wird.
   list=$(find . -type f ! -name .new-files ! -name VERSION)
   printf '%s\n' "$list" | while read -r f; do
     [ -n "$f" ] || continue
-    if inplace "$f" && [ -f "$D/$f" ]; then cat "$f" > "$D/$f"; else mkdir -p "$D/$(dirname "$f")"; mv -f "$f" "$D/$f"; fi
+    # eine Datei, die nicht zurückkommt, hält den Rest nicht auf
+    if inplace "$f" && [ -f "$D/$f" ]; then cat "$f" > "$D/$f" || log "not restored: $f"
+    else { mkdir -p "$D/$(dirname "$f")" && mv -f "$f" "$D/$f"; } || log "not restored: $f"; fi
   done
-  [ -f .new-files ] && while read -r f; do [ -n "$f" ] && rm -f "$D/$f"; done < .new-files
+  [ ! -f .new-files ] || while read -r f; do [ -z "$f" ] || rm -f "$D/$f" || true; done < .new-files
   [ -f VERSION ] && cp VERSION $D/VERSION
   cd $D; rm -rf "$P"
   rm -f $D/update-pending
   echo "$(date +%s) ${1:-}" > $D/update-rolledback
-  target_update_note rollback
+  sync; rm -f $D/update-applying
   # Rückfall auf eine Version vor der Umbenennung (Oktober 2026): deren Hook sucht das eigene dropbear unter dem alten
   # Namen - sonst hielte er SSH für tot und schaltete den Original-sshd und adbd ein
   if grep -q "invoke-dropbear.pid" $D/hook.sh 2>/dev/null && [ -f $R/afterparty-dropbear.pid ]; then
     cp $R/afterparty-dropbear.pid $R/invoke-dropbear.pid
   fi
+  PHASE=
   log "zurückgenommen (${1:-ohne Grund}), voriger Stand wiederhergestellt"
 }
 
@@ -125,7 +182,8 @@ case ${1:-} in
   apply)
     WATCH=1; RESTART=1
     for o in "${3:-}" "${4:-}"; do case $o in nowatch) WATCH=0 ;; norestart) RESTART=0 ;; esac; done
+    lock; apply "${2:?staging dir missing}"; [ $RESTART = 0 ] || restart_all ;;
+  rollback) lock; rollback "${2:-}"; restart_all ;;
     apply "${2:?Stufe fehlt}"; [ $RESTART = 0 ] || restart_all ;;
-  rollback) rollback "${2:-}"; restart_all ;;
   *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

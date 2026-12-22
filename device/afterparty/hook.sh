@@ -224,9 +224,24 @@ services(){
   done
 }
 
+# update_busy: läuft gerade ein Update oder Rückfall (Sperre von apply-update.sh mit lebendem Prozess)?
+update_busy(){
+  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+# update_interrupted (beim Start): ein Ersetzen, das ein Stromausfall unterbrach, hinterließ update-applying und einen
+# Mischstand aus alt und neu: den vorigen Stand zurücklegen
+update_interrupted(){
+  [ -f $D/update-applying ] && ! update_busy || return 0
+  log "Update: replacing files was interrupted – restoring the previous version"
+  [ -f $D/apply-update.sh ] && setsid sh $D/apply-update.sh rollback interrupted </dev/null >>$D/hook.log 2>&1 &
+  return 0
+}
+
 # ---- Update beobachten: wiederholt ausfallende Dienste innerhalb von 10 Minuten -> vorigen Stand zurück ----
 update_watch(){
   [ -f $D/update-pending ] || return 0
+  update_busy && return 0
   t=$(head -n 1 $D/update-pending 2>/dev/null); now=$(date +%s)
   case $t in ''|*[!0-9]*) t=$now; echo $t > $D/update-pending ;; esac
   for sf in $R/afterparty-svc-*.state; do
@@ -240,13 +255,10 @@ update_watch(){
     fi
   done
   if [ $((now - t)) -gt 600 ]; then
+    # Die Rücknahme-Kopie (.prev) bleibt: ein Fehler, der erst Tage später auffällt, lässt sich so noch zurücknehmen
+    # (apply-update.sh rollback). Braucht das nächste Update den Platz, entfernt afterpartyd sie beim Auspacken.
     rm -f $D/update-pending; log "Update bestätigt (10 Minuten ohne Ausfall)"
-    # Die Rücknahme-Kopie (.prev) hält die alten Binaries, auf dem Invoke rund 40 MB von 123 MB: bei knappem Platz
-    # nach bestandener Beobachtung verwerfen (dann entfällt nur der manuelle Rückfall)
-    free=$(df -k $D 2>/dev/null | tail -n 1 | awk '{print $(NF-2)}')
-    if [ -d $D/.prev ] && [ "${free:-999999}" -lt 61440 ] 2>/dev/null; then
       rm -rf $D/.prev; log "Rücknahme-Kopie verworfen (wenig Platz: ${free} KB frei)"
-    fi
   fi
 }
 
@@ -334,6 +346,7 @@ out=$(cfg ALSA_OUTPUT)
 # Nur beim Laden als Bibliothek (Tests: HOOK_LIB=1) hier aufhören
 [ -n "${HOOK_LIB:-}" ] && return 0 2>/dev/null
 
+update_interrupted
 asound_dir
 sounds_mount
 target_init

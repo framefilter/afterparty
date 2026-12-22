@@ -172,4 +172,13 @@ printf '# afterparty-dir: /opt/afterparty\npcm_type.bluealsa { lib "/opt/afterpa
 asound_dir; asound_dir
 check "Tonkette: Pfad auf die Installation umgeschrieben" 'grep -q "^# afterparty-dir: $T/d$" $T/d/asound-music.conf && grep -q "lib \"$T/d/bluez/lib/x.so\"" $T/d/asound-music.conf && grep -q "^<$T/d/output.conf>$" $T/d/asound-music.conf && ! grep -q /opt/afterparty $T/d/asound-music.conf'
 
+# Bestätigtes Update: die Rücknahme-Kopie (.prev) bleibt, auch bei knappem Platz (ein Fehler, der Tage später auffällt,
+# lässt sich so noch mit einem Befehl zurücknehmen); Platz für das nächste Update schafft afterpartyd beim Auspacken
+mkdir -p $T/d/.prev/bin; echo alt > $T/d/.prev/bin/x; echo 0 > $T/d/update-pending; echo 5000 > $T/now
+printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted"\necho "/dev/x 125952 100000 20000 80%% /data"\n' > $T/bin/df
+chmod 755 $T/bin/df
+update_watch
+check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ]'
+rm -f $T/bin/df; rm -rf $T/d/.prev
+
 exit $fail

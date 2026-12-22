@@ -1,11 +1,11 @@
 // relsign: Schlüssel erzeugen, Release-Pakete signieren und prüfen (Ed25519).
-// Signiert wird die Zeichenkette "afterparty-release:" + SHA-256 (hex) des Pakets; das prüft afterpartyd vor einem Update
-// aus der Weboberfläche (src/afterpartyd/update.go) und install.sh --prebuilt.
+// Signiert werden Version, Zielgerät und SHA-256 des Pakets gemeinsam (Format: Paket release); das prüft afterpartyd vor
+// einem Update aus der Weboberfläche (src/afterpartyd/update.go) und install.sh --prebuilt.
 //
-//	relsign keygen <geheimer-schlüssel>          Schlüsselpaar erzeugen; gibt den öffentlichen Schlüssel (Base64) aus
-//	relsign pub <geheimer-schlüssel>             öffentlichen Schlüssel ausgeben
-//	relsign sign <geheimer-schlüssel> <paket>    schreibt <paket>.sig (Base64)
-//	relsign verify <öffentlich-base64> <paket> [<sig>]
+//	relsign keygen <geheimer-schlüssel>                       Schlüsselpaar erzeugen; gibt den öffentlichen Schlüssel (Base64) aus
+//	relsign pub <geheimer-schlüssel>                          öffentlichen Schlüssel ausgeben
+//	relsign sign <geheimer-schlüssel> <paket> <version> <ziel> schreibt <paket>.sig
+//	relsign verify <öffentlich-base64> <paket> [<sig>]        prüft und gibt "<version> <ziel>" aus
 //
 // Der geheime Schlüssel (Base64 des 32-Byte-Seeds) darf nie ins Repository; in der CI kommt er aus einem Secret.
 package main
@@ -13,26 +13,21 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"strings"
+
+	"relsign/release"
 )
 
-func digest(path string) ([]byte, error) {
+func digest(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return nil, err
-	}
-	return []byte("afterparty-release:" + hex.EncodeToString(h.Sum(nil))), nil
+	return release.Digest(f)
 }
 
 func readKey(path string) (ed25519.PrivateKey, error) {
@@ -71,18 +66,7 @@ func run(args []string) error {
 		}
 		fmt.Println(base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey)))
 	case "sign":
-		if len(args) < 3 {
-			return fmt.Errorf("relsign sign <schlüssel> <paket>")
-		}
-		k, err := readKey(args[1])
-		if err != nil {
-			return err
-		}
-		d, err := digest(args[2])
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(args[2]+".sig", []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(k, d))+"\n"), 0o644)
+		return sign(args)
 	case "verify":
 		if len(args) < 3 {
 			return fmt.Errorf("relsign verify <öffentlich> <paket> [<sig>]")
@@ -99,22 +83,33 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sb)))
-		if err != nil {
-			return fmt.Errorf("Signatur unlesbar")
-		}
-		d, err := digest(args[2])
 		if err != nil {
 			return err
 		}
-		if !ed25519.Verify(pub, d, sig) {
-			return fmt.Errorf("Signatur passt NICHT")
 		}
-		fmt.Println("Signatur gültig")
 	default:
 		return fmt.Errorf("unbekannter Befehl %q", args[0])
 	}
 	return nil
+}
+
+// sign: relsign sign <schlüssel> <paket> <version> <ziel>
+func sign(args []string) error {
+	if len(args) < 5 {
+	}
+	k, err := readKey(args[1])
+	if err != nil {
+		return err
+	}
+	d, err := digest(args[2])
+	if err != nil {
+		return err
+	}
+	sig, err := release.Sign(k, release.Manifest{Version: args[3], Target: args[4], SHA256: d})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(args[2]+".sig", sig, 0o644)
 }
 
 func main() {

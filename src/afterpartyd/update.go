@@ -16,10 +16,13 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"relsign/release"
 )
 
 // Updates aus der Oberfläche: Die Release-Seite (GitHub) bietet je Version ein Paket afterparty-<Version>-<Paket>.tar.gz (Paket je Zielgerät: invoke, generic-arm64 ...)
@@ -29,7 +32,9 @@ import (
 // apply-update.sh: das sichert den alten Stand, setzt den neuen in Kraft, startet die Dienste neu und nimmt das Update
 // zurück, wenn danach ein Dienst wiederholt ausfällt. Signiert wird mit tools/make-release.sh (src/relsign).
 //
-// Signatur: Ed25519 über die Zeichenkette "afterparty-release:" + SHA-256 (hex) des Pakets, Base64.
+// Signatur (.sig, Format in src/relsign/release): Ed25519 über Version, Zielgerät und SHA-256 des Pakets gemeinsam.
+// Angenommen wird nur ein Paket für dieses Gerät (hw.Package) mit höherer Version als der laufenden: kein Downgrade
+// durch ein älteres, gültig signiertes Paket. Zurück geht es nur über "Zurücknehmen" (Anmeldung im Browser).
 
 type UpdateSettings struct {
 	URL string `json:"url"` // Release-API (GitHub .../releases/latest); leer = Standard
@@ -38,18 +43,13 @@ type UpdateSettings struct {
 const defaultUpdateURL = "https://api.github.com/repos/framefilter/afterparty/releases/latest"
 
 type updateInfo struct {
-	Current    string `json:"current"`
-	Latest     string `json:"latest"`
-	Name       string `json:"name"`
-	Notes      string `json:"notes"`
-	Available  bool   `json:"available"`
-	KeySet     bool   `json:"keySet"`
-	Busy       bool   `json:"busy"`
-	Message    string `json:"message"`
-	Pending    bool   `json:"pending"`    // läuft gerade die Beobachtung nach einem Update
-	RolledBack string `json:"rolledBack"` // Grund des letzten Rückfalls ("" = keiner)
-	asset      string
-	sig        string
+	Current   string `json:"current"`
+	Latest    string `json:"latest"`
+	Name      string `json:"name"`
+	Notes     string `json:"notes"`
+	Available bool   `json:"available"`
+	// KeyMismatch: eine neuere Version ist da, ihre Pakete sind aber nicht mit UPDATE_PUBKEY signiert (z. B. das
+	// Originalprojekt auf einem Gerät mit dem Schlüssel eines Forks); sie wird nicht angeboten.
 }
 
 var upd struct {
@@ -67,28 +67,52 @@ func currentVersion() string {
 	return version
 }
 
-func releaseDigest(sum []byte) []byte {
-	return []byte("afterparty-release:" + hex.EncodeToString(sum))
+// verifyPackage prüft die Signatur (sig: Inhalt der .sig-Datei) mit dem Schlüssel (Base64, 32 Byte), die Prüfsumme des
+// Pakets, das Zielgerät und dass die Version höher ist als current.
+func verifyPackage(pkg io.Reader, sig []byte, pubkey, current, target string) (release.Manifest, error) {
+	m, err := checkSignature(sig, pubkey, current, target)
+	if err != nil {
+		return m, err
+	}
+	sum, err := release.Digest(pkg)
+	if err != nil {
+		return m, err
+	}
+	if sum != m.SHA256 {
+	}
+	return m, nil
 }
 
-// verifyRelease prüft die Signatur eines Pakets (sig: Base64) mit dem Schlüssel (Base64, 32 Byte).
-func verifyRelease(pkg io.Reader, sig, pubkey string) error {
+// checkSignature: alles, was sich ohne das Paket prüfen lässt (Schlüssel, Signatur, Zielgerät, neuere Version); vor
+// dem Download oder Kopieren, damit ein fremdes Paket keinen Platz auf /data belegt.
+func checkSignature(sig []byte, pubkey, current, target string) (release.Manifest, error) {
 	pk, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pubkey))
 	if err != nil || len(pk) != ed25519.PublicKeySize {
-		return fmt.Errorf("UPDATE_PUBKEY ist kein Ed25519-Schlüssel")
+		return release.Manifest{}, uiErrorf("UPDATE_PUBKEY is not an Ed25519 key", "UPDATE_PUBKEY ist kein Ed25519-Schlüssel")
 	}
-	s, err := base64.StdEncoding.DecodeString(strings.TrimSpace(sig))
+	m, err := release.Verify(sig, pk)
 	if err != nil {
-		return fmt.Errorf("Signatur unlesbar")
+		return m, uiErrorf("package not signed with this speaker's update key (UPDATE_PUBKEY), or signature damaged",
+			"Paket nicht mit dem Update-Schlüssel dieses Lautsprechers (UPDATE_PUBKEY) signiert oder Signatur beschädigt")
 	}
-	h := sha256.New()
-	if _, err := io.Copy(h, pkg); err != nil {
-		return err
+	if m.Target != target {
 	}
-	if !ed25519.Verify(pk, releaseDigest(h.Sum(nil)), s) {
-		return fmt.Errorf("Signatur passt nicht: Paket verändert oder falscher Schlüssel")
+	if newer, err := isNewer(m.Version, current); err != nil || !newer {
 	}
-	return nil
+	return m, nil
+}
+
+// isNewer: Version v ist höher als current.
+func isNewer(v, current string) (bool, error) {
+	c, err := release.Compare(v, current)
+	return c > 0, err
+}
+
+func errSuffix(err error) string {
+	if err == nil {
+		return ""
+	}
+	return ": " + err.Error()
 }
 
 // allowedUpdatePath: welche Dateien ein Update ersetzen darf.
@@ -139,8 +163,10 @@ func checkRemoveList(file string) error {
 	return nil
 }
 
-// extractUpdate packt das Paket nach dir aus (nur erlaubte Pfade, nur Dateien und Verzeichnisse).
-func extractUpdate(r io.Reader, dir string) (int, error) {
+// stageChanged packt das Paket aus r nach stage aus, aber nur Dateien, deren Inhalt sich von denen unter installed
+// unterscheidet (VERSION und .remove immer; nur erlaubte Pfade, nur Dateien und Verzeichnisse). Platz wird je Datei
+// geprüft, bevor sie geschrieben wird. Liest r bis zum Ende (die Prüfsumme des Aufrufers deckt so das ganze Paket ab).
+func stageChanged(r io.Reader, stage, installed string) (int, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return 0, err
@@ -155,37 +181,54 @@ func extractUpdate(r io.Reader, dir string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		if h.Typeflag == tar.TypeDir {
-			continue
-		}
-		if h.Typeflag != tar.TypeReg {
+		changed, err := stageEntry(tr, h, stage, installed)
 			return n, fmt.Errorf("unerwarteter Eintrag %s", h.Name)
-		}
-		if !allowedUpdatePath(h.Name) {
 			return n, fmt.Errorf("Paket enthält unzulässige Datei %s", h.Name)
-		}
-		dst := filepath.Join(dir, path.Clean(strings.TrimPrefix(h.Name, "./")))
-		os.MkdirAll(filepath.Dir(dst), 0o755)
-		f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode)&0o755|0o600)
 		if err != nil {
 			return n, err
 		}
-		_, err = io.Copy(f, io.LimitReader(tr, 200<<20))
-		f.Close()
-		if err != nil {
-			return n, err
+		updateEntryRead()
+		if changed {
+			n++
 		}
-		if path.Clean(strings.TrimPrefix(h.Name, "./")) == removeListName {
-			if err := checkRemoveList(dst); err != nil {
-				return n, err
-			}
-		}
-		n++
 	}
-	if _, err := os.Stat(filepath.Join(dir, "VERSION")); err != nil {
+	if _, err := io.Copy(io.Discard, gz); err != nil { // Rest des Archivs und gzip-Prüfsumme
+		return n, err
+	}
+	if _, err := io.Copy(io.Discard, io.LimitReader(r, maxUpdatePkg)); err != nil {
+		return n, err
+	}
+	if _, err := os.Stat(filepath.Join(stage, "VERSION")); err != nil {
 		return n, fmt.Errorf("Paket ohne VERSION")
 	}
 	return n, nil
+}
+
+// stageEntry: einen Eintrag nach stage, wenn er sich vom installierten unterscheidet (true = geschrieben).
+func stageEntry(tr io.Reader, h *tar.Header, stage, installed string) (bool, error) {
+	switch {
+	case h.Typeflag == tar.TypeDir:
+		return false, nil
+	case h.Typeflag != tar.TypeReg:
+		return false, uiErrorf("unexpected entry %s", "unerwarteter Eintrag %s", h.Name)
+	case !allowedUpdatePath(h.Name):
+		return false, uiErrorf("package contains forbidden file %s", "Paket enthält unzulässige Datei %s", h.Name)
+	}
+	name := updateName(h.Name)
+	dst := filepath.Join(stage, name)
+	cmp := filepath.Join(installed, name)
+	if name == "VERSION" || name == removeListName {
+		cmp = ""
+	}
+	changed, err := copyIfDifferent(dst, io.LimitReader(tr, maxUpdatePkg), h.Size, cmp)
+	if err != nil || !changed {
+		return false, err
+	}
+	os.Chmod(dst, os.FileMode(h.Mode)&0o755|0o600)
+	if name == removeListName {
+		return true, checkRemoveList(dst)
+	}
+	return true, nil
 }
 
 func updateURL(a *app) string {
@@ -232,7 +275,42 @@ func (a *app) checkUpdate() (updateInfo, error) {
 			info.sig = as.URL
 		}
 	}
-	info.Available = rel.Tag != "" && rel.Tag != info.Current && info.asset != "" && info.sig != ""
+	newer, _ := isNewer(rel.Tag, info.Current)
+	info.Available = newer && info.asset != "" && info.sig != ""
+	if info.Available && a.otherKey(info.sig) {
+		info.Available, info.KeyMismatch = false, true
+	}
+	return info, nil
+}
+
+// otherKey: die Signatur unter url ist gültig formatiert, aber nicht mit UPDATE_PUBKEY gemacht. Nicht erreichbar oder
+// kein Schlüssel gesetzt: false (die Installation prüft ohnehin).
+func (a *app) otherKey(url string) bool {
+	pk, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.cfg.Get("UPDATE_PUBKEY", "")))
+	if err != nil || len(pk) != ed25519.PublicKeySize {
+		return false
+	}
+	sig, err := fetchSig(url)
+	if err != nil {
+		return false
+	}
+	_, err = release.Verify(sig, pk)
+	return err != nil
+}
+
+// updateAvailable: neueste Version, wenn sie sich hier installieren lässt; sonst der Grund.
+func (a *app) updateAvailable() (updateInfo, error) {
+	info, err := a.checkUpdate()
+	switch {
+	case err != nil:
+		return info, err
+	case info.KeyMismatch:
+		return info, uiErrorf("version %s is published, but its packages are not signed with this speaker's update key (UPDATE_PUBKEY)",
+			"Version %s ist erschienen, ihre Pakete sind aber nicht mit dem Update-Schlüssel dieses Lautsprechers (UPDATE_PUBKEY) signiert",
+			info.Latest)
+	case !info.Available:
+		return info, uiErrorf("no newer version", "keine neuere Version")
+	}
 	return info, nil
 }
 
@@ -267,35 +345,23 @@ func (a *app) startUpdate() error {
 	upd.mu.Lock()
 	if upd.busy {
 		upd.mu.Unlock()
+		return errUpdateRunning()
 		return fmt.Errorf("Update läuft bereits")
 	}
 	upd.busy = true
 	upd.mu.Unlock()
 	go func() {
-		info, err := a.checkUpdate()
-		if err == nil && !info.Available {
+		info, err := a.updateAvailable()
+		var sig []byte
+		if err == nil {
+			sig, err = fetchSig(info.sig)
+		}
+		if err == nil {
+		}
 			err = fmt.Errorf("keine neuere Version")
-		}
-		var pkg string
 		if err == nil {
+			err = a.installURL(info.asset, sig, key)
 			setUpdateMsg(true, "lade "+info.Latest)
-			pkg, err = download(info.asset, filepath.Join(dataDir, ".update.tar.gz"))
-		}
-		var sig string
-		if err == nil {
-			var b string
-			b, err = download(info.sig, filepath.Join(dataDir, ".update.sig"))
-			if err == nil {
-				s, _ := os.ReadFile(b)
-				sig = string(s)
-				os.Remove(b)
-			}
-		}
-		if err == nil {
-			err = a.installPackage(pkg, sig, key)
-		}
-		if pkg != "" {
-			os.Remove(pkg)
 		}
 		if err != nil {
 			logf("Update: %v", err)
@@ -305,56 +371,59 @@ func (a *app) startUpdate() error {
 	return nil
 }
 
-func download(url, dst string) (string, error) {
+// installURL: Paket von url laden und dabei installieren (installPackage), ohne es abzulegen.
+func (a *app) installURL(url string, sig []byte, key string) error {
 	res, err := httpClient.Get(url)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return "", fmt.Errorf("%s: %s", url, res.Status)
+		return fmt.Errorf("%s: %s", url, res.Status)
 	}
-	f, err := os.Create(dst)
-	if err != nil {
-		return "", err
-	}
-	_, err = io.Copy(f, io.LimitReader(res.Body, 300<<20))
-	f.Close()
-	if err != nil {
-		os.Remove(dst)
-		return "", err
-	}
-	return dst, nil
+	return a.installPackage(res.Body, sig, key)
 }
 
-// installPackage prüft, packt aus und übergibt an apply-update.sh (das afterpartyd selbst neu startet).
-func (a *app) installPackage(pkg, sig, key string) error {
+// installPackage liest das Paket genau einmal aus pkg: Die Prüfsumme läuft über alle gelesenen Bytes, ausgepackt
+// werden dabei nur geänderte Dateien. Erst wenn die Prüfsumme der Signatur entspricht, übernimmt apply-update.sh (das
+// afterpartyd selbst neu startet); sonst wird die Stufe verworfen. Ausgepackt ist so genau das Geprüfte, auch wenn
+// die Quelle währenddessen ausgetauscht wird, und Platz braucht nur, was sich ändert.
+func (a *app) installPackage(pkg io.Reader, sig []byte, key string) error {
+	return a.installPackageMode(pkg, sig, key, false)
+}
+
+// installPackageMode: withoutRollback (nur von Hand, -update-file … -without-rollback) installiert auch ohne Platz
+// für die Rücknahme-Kopie; apply-update.sh legt dann keine an.
+func (a *app) installPackageMode(pkg io.Reader, sig []byte, key string, withoutRollback bool) error {
+	m, err := checkSignature(sig, key, currentVersion(), hw.Package)
 	setUpdateMsg(true, "prüfe Signatur")
-	f, err := os.Open(pkg)
 	if err != nil {
 		return err
 	}
-	err = verifyRelease(f, sig, key)
-	f.Close()
-	if err != nil {
+	if err := acquireUpdateLock(); err != nil {
 		return err
 	}
-	st, _ := os.Stat(pkg)
-	var fs syscall.Statfs_t
-	if st != nil && syscall.Statfs(dataDir, &fs) == nil {
-		if free := int64(fs.Bavail) * int64(fs.Bsize); free < st.Size()*4 {
-			return fmt.Errorf("zu wenig Platz auf /data (%d MB frei)", free>>20)
+	handed := false
+	defer func() {
+		if !handed {
+			releaseUpdateLock()
 		}
-	}
+	}()
+			return fmt.Errorf("zu wenig Platz auf /data (%d MB frei)", free>>20)
 	stage := filepath.Join(dataDir, ".stage-web")
 	os.RemoveAll(stage)
+	sum := sha256.New()
+	n, err := stageChanged(io.TeeReader(io.LimitReader(pkg, maxUpdatePkg), sum), stage, dataDir)
+	if err == nil && hex.EncodeToString(sum.Sum(nil)) != m.SHA256 {
+		err = uiErrorf("signature does not match: package modified", "Signatur passt nicht: Paket verändert")
 	setUpdateMsg(true, "packe aus")
-	f, err = os.Open(pkg)
-	if err != nil {
-		return err
 	}
-	n, err := extractUpdate(f, stage)
-	f.Close()
+	if err == nil {
+		err = checkStagedVersion(stage, m.Version)
+	}
+	if err == nil && !withoutRollback {
+		err = checkRollbackSpace(stage)
+	}
 	if err != nil {
 		os.RemoveAll(stage)
 		return err
@@ -368,7 +437,27 @@ func (a *app) installPackage(pkg, sig, key string) error {
 	cmd := exec.Command("sh", script, "apply", stage)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdout, cmd.Stderr = nil, nil
-	return cmd.Start() // beendet am Ende auch dieses afterpartyd; der Hook startet das neue
+	cmd.Env = append(os.Environ(), "AFTERPARTY_UPDATE_LOCK=held")
+	if withoutRollback {
+		logf("Update: installing without a rollback copy (by hand)")
+		cmd.Env = append(cmd.Env, "AFTERPARTY_NO_PREV=1")
+	}
+	if err := cmd.Start(); err != nil { // beendet am Ende auch dieses afterpartyd; der Hook startet das neue
+		return err
+	}
+	// Sperre an apply-update.sh übergeben (es schreibt seine Nummer auch selbst und gibt sie am Ende frei)
+	os.WriteFile(filepath.Join(updateLockDir(), "pid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
+	handed = true
+	go cmd.Wait()
+	return nil
+}
+
+// checkStagedVersion: VERSION im Paket ist die signierte Version.
+func checkStagedVersion(stage, want string) error {
+	b, err := os.ReadFile(filepath.Join(stage, "VERSION"))
+	if err != nil || strings.TrimSpace(string(b)) != want {
+	}
+	return nil
 }
 
 // uploadUpdate: Paket und Signatur von Hand hochgeladen (ohne Internetzugang des Lautsprechers).
@@ -377,6 +466,23 @@ func (a *app) uploadUpdate(r *http.Request) error {
 	if key == "" {
 		return fmt.Errorf("kein UPDATE_PUBKEY gesetzt: Updates nur mit install.sh")
 	}
+	upd.mu.Lock()
+	if upd.busy {
+		upd.mu.Unlock()
+		return errUpdateRunning()
+	}
+	upd.busy, upd.auto = true, false
+	upd.mu.Unlock()
+	if err := a.uploadUpdateLocked(r, key); err != nil {
+		setUpdateMsg(false, "Error: "+english(err), "Fehler: "+err.Error())
+		a.updateOutcome("installing the uploaded package failed: " + english(err))
+		return err
+	}
+	return nil
+}
+
+// uploadUpdateLocked: Paket aus dem Formular prüfen und installieren (upd.busy gehalten).
+func (a *app) uploadUpdateLocked(r *http.Request, key string) error {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return err
 	}
@@ -386,28 +492,23 @@ func (a *app) uploadUpdate(r *http.Request) error {
 		return fmt.Errorf("Paket fehlt")
 	}
 	defer file.Close()
-	dst := filepath.Join(dataDir, ".update.tar.gz")
-	f, err := os.Create(dst)
-	if err != nil {
+	if _, err := checkSignature([]byte(sig), key, currentVersion(), hw.Package); err != nil {
 		return err
 	}
-	_, err = io.Copy(f, io.LimitReader(file, 300<<20))
-	f.Close()
-	if err != nil {
-		return err
-	}
-	defer os.Remove(dst)
-	if err := a.installPackage(dst, sig, key); err != nil {
+	return a.installPackage(file, []byte(sig), key)
 		setUpdateMsg(false, "Fehler: "+err.Error())
-		return err
-	}
-	return nil
 }
 
 // rollbackUpdate nimmt das letzte Update von Hand zurück.
 func rollbackUpdate() error {
 	if _, err := os.Stat(filepath.Join(dataDir, ".prev")); err != nil {
 		return fmt.Errorf("kein voriger Stand vorhanden")
+	}
+	upd.mu.Lock()
+	busy := upd.busy
+	upd.mu.Unlock()
+	if busy || updateLockHolder() != 0 {
+		return errUpdateRunning()
 	}
 	cmd := exec.Command("sh", filepath.Join(dataDir, "apply-update.sh"), "rollback", "von Hand")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

@@ -9,11 +9,17 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
+	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"relsign/release"
 )
 
 func mkTarGz(t *testing.T, files map[string]string) []byte {
@@ -30,23 +36,68 @@ func mkTarGz(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
+// Signatur über Version, Ziel und Prüfsumme; nur neuere Versionen für dieses Gerät.
 func TestReleaseSignature(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	pkg := mkTarGz(t, map[string]string{"VERSION": "v2\n", "bin/afterpartyd": "x"})
-	sum := sha256.Sum256(pkg)
-	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, releaseDigest(sum[:])))
 	key := base64.StdEncoding.EncodeToString(pub)
-	if err := verifyRelease(bytes.NewReader(pkg), sig, key); err != nil {
-		t.Fatal(err)
+	pkg := mkTarGz(t, map[string]string{"VERSION": "v1.1.0\n", "bin/afterpartyd": "x"})
+	sign := func(version, target string, body []byte) []byte {
+		sum := sha256.Sum256(body)
+		sig, err := release.Sign(priv, release.Manifest{Version: version, Target: target, SHA256: hex.EncodeToString(sum[:])})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sig
+	}
+	ok := sign("v1.1.0", "invoke", pkg)
+	if m, err := verifyPackage(bytes.NewReader(pkg), ok, key, "v1.0.4", "invoke"); err != nil || m.Version != "v1.1.0" {
+		t.Fatalf("gültiges Paket: %+v %v", m, err)
 	}
 	bad := append([]byte{}, pkg...)
 	bad[len(bad)/2] ^= 1
-	if verifyRelease(bytes.NewReader(bad), sig, key) == nil {
-		t.Fatal("verändertes Paket angenommen")
-	}
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
-	if verifyRelease(bytes.NewReader(pkg), sig, base64.StdEncoding.EncodeToString(other)) == nil {
-		t.Fatal("falscher Schlüssel angenommen")
+	sum := sha256.Sum256(pkg)
+	oldFormat := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte("afterparty-release:"+hex.EncodeToString(sum[:])))))
+	for _, c := range []struct {
+		name, key, current, target string
+		pkg, sig                   []byte
+	}{
+		{"verändertes Paket", key, "v1.0.4", "invoke", bad, ok},
+		{"falscher Schlüssel", base64.StdEncoding.EncodeToString(other), "v1.0.4", "invoke", pkg, ok},
+		{"anderes Zielgerät", key, "v1.0.4", "generic-arm64", pkg, ok},
+		{"gleiche Version", key, "v1.1.0", "invoke", pkg, ok},
+		{"ältere Version (Downgrade)", key, "v1.2.0", "invoke", pkg, ok},
+		{"aktuelle Version nicht vergleichbar", key, "v1.0.4-dirty", "invoke", pkg, ok},
+		{"altes Format (nur Prüfsumme)", key, "v1.0.4", "invoke", pkg, oldFormat},
+	} {
+		if _, err := verifyPackage(bytes.NewReader(c.pkg), c.sig, c.key, c.current, c.target); err == nil {
+			t.Errorf("%s angenommen", c.name)
+		}
+	}
+}
+
+// Die Release-Seite bietet nur eine neuere Version als verfügbar an.
+func TestUpdateAvailableOnlyNewer(t *testing.T) {
+	old := dataDir
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir = old })
+	os.WriteFile(filepath.Join(dataDir, "VERSION"), []byte("v1.0.4\n"), 0o644)
+	tag := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(rw, `{"tag_name":%q,"assets":[{"name":"afterparty-%s-%s.tar.gz","browser_download_url":"https://x/p"},{"name":"afterparty-%s-%s.tar.gz.sig","browser_download_url":"https://x/s"}]}`, tag, tag, hw.Package, tag, hw.Package)
+	}))
+	defer srv.Close()
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	ta.st.Update(func(s *Settings) { s.Update.URL = srv.URL })
+	for _, c := range []struct {
+		tag  string
+		want bool
+	}{{"v1.0.3", false}, {"v1.0.4", false}, {"v1.0.5", true}, {"nightly", false}} {
+		tag = c.tag
+		info, err := ta.checkUpdate()
+		if err != nil || info.Available != c.want {
+			t.Errorf("%s: verfügbar=%v (%v), erwartet %v", c.tag, info.Available, err, c.want)
+		}
 	}
 }
 
@@ -90,14 +141,14 @@ func TestUpdatePathsAndExtract(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	n, err := extractUpdate(bytes.NewReader(mkTarGz(t, map[string]string{"VERSION": "v2", "bin/afterpartyd": "neu", "services/x.sh": "#!/bin/sh"})), dir)
+	n, err := stageChanged(bytes.NewReader(mkTarGz(t, map[string]string{"VERSION": "v2", "bin/afterpartyd": "neu", "services/x.sh": "#!/bin/sh"})), dir, t.TempDir())
 	if err != nil || n != 3 {
 		t.Fatalf("%d %v", n, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "bin/afterpartyd")); string(b) != "neu" {
 		t.Fatal("Inhalt")
 	}
-	if _, err := extractUpdate(bytes.NewReader(mkTarGz(t, map[string]string{"VERSION": "v2", "config": "X"})), t.TempDir()); err == nil {
+	if _, err := stageChanged(bytes.NewReader(mkTarGz(t, map[string]string{"VERSION": "v2", "config": "X"})), t.TempDir(), t.TempDir()); err == nil {
 		t.Fatal("config im Update angenommen")
 	}
 }
@@ -106,13 +157,13 @@ func TestUpdatePathsAndExtract(t *testing.T) {
 func TestRemoveListChecked(t *testing.T) {
 	for _, bad := range []string{"config", "authorized_keys", "secret.key", "../../etc/x", "/etc/passwd", "bin/../config"} {
 		pkg := mkTarGz(t, map[string]string{"VERSION": "v2", ".remove": "services/volume-sync.sh\n" + bad + "\n"})
-		if _, err := extractUpdate(bytes.NewReader(pkg), t.TempDir()); err == nil {
+		if _, err := stageChanged(bytes.NewReader(pkg), t.TempDir(), t.TempDir()); err == nil {
 			t.Errorf(".remove mit %q angenommen", bad)
 		}
 	}
 	good := "services/volume-sync.sh\nservices/invoked.sh\nbin/invoked\nlib/ladspa/invoke-viz-tap.so\nlib/ladspa/invoke-eq.so\n"
 	pkg := mkTarGz(t, map[string]string{"VERSION": "v2", ".remove": good})
-	if _, err := extractUpdate(bytes.NewReader(pkg), t.TempDir()); err != nil {
+	if _, err := stageChanged(bytes.NewReader(pkg), t.TempDir(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 }

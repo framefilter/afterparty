@@ -6,7 +6,7 @@
 #   tools/make-release.sh [--target invoke|generic] [--arch amd64|arm64|armv7] [--key <geheimer-schlüssel>]
 # Schlüssel auch über AFTERPARTY_SIGNING_KEY (Inhalt, Base64)
 # Schlüssel erzeugen: (cd src/relsign && go run . keygen ~/.config/afterparty/release.key); den ausgegebenen
-# öffentlichen Schlüssel in docs/release-key.pub eintragen.
+# öffentlichen Schlüssel in docs/release-key.pub eintragen. Die Signatur deckt Version, Paket und Prüfsumme ab.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KEY="" TARGET=invoke ARCH=""
@@ -35,7 +35,8 @@ if [ -z "$KEY" ] && [ -n "${AFTERPARTY_SIGNING_KEY:-}" ]; then
   KEY=$stage/key; printf '%s\n' "$AFTERPARTY_SIGNING_KEY" > "$KEY"; chmod 600 "$KEY"
 fi
 if [ -n "$KEY" ]; then
-  (cd src/relsign && go run . sign "$KEY" "$OLDPWD/$pkg")
+  # Die Signatur nennt Version und Zielgerät; Geräte nehmen nur höhere Versionen der Form v1.2.3 an
+  echo "$ver" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+-g[0-9a-f]+)?$' \
   pub=$(grep -v "^#" docs/release-key.pub | head -n 1 || true)
   if [ -n "$pub" ]; then (cd src/relsign && go run . verify "$pub" "$OLDPWD/$pkg"); fi
 else

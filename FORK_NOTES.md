@@ -1,3 +1,53 @@
+## Space on /data during updates
+
+The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. During device testing it dropped to
+8 MB free, because test backups were kept on the device next to the updater's own rollback copy.
+
+### Rulings (decision, why, cost if wrong)
+
+- **The web updater checks space before it writes anything.** Download: the announced size, or without one, at most up
+  to the reserve (then the partial file is removed). Upload: the package size. Unpacking: the exact unpacked size from
+  the signed package, instead of the earlier guess (four times the compressed size, far too low for well-compressing
+  binaries). Each refuses with "not enough space on /data: the update needs N MB plus 8 MB reserve, M MB are free".
+  Why: a full `/data` fails midway and leaves settings unsaveable. `apply-update.sh` needs little more after staging
+  (replaced files stay in `.prev` as hardlinks), and `install.sh` already checks before staging. Cost: an update needs
+  8 MB more than its size.
+- **No test backups on the device in normal operation.** The updater keeps only `.prev`, which the hook drops after a
+  confirmed update when less than 60 MB are free. Backups made for testing belong off the device; nothing in the code
+  creates them.
+
+- *(Superseded in the sixth round, see "Updates read the package once".)* **Every update path verifies and unpacks one private copy.** Download, web upload and `-update-file` first copy the
+  package into a new file under `/data/afterparty` (created exclusively, 0600, never through a symbolic link); the
+  signature check and the unpacking read that same open file. Signatures are read into memory (at most 4 KB). Package
+  and signature given by path must be regular files, not links. Why: verifying by path and then opening the
+  file again for unpacking would let a swap in between install something unverified; one open file closes that gap. Cost: the package takes its size on `/data` once more for the CLI path (checked before copying).
+- **The web updater unpacks only files that differ from the installed ones** (content compared, as `install.sh`
+  does; `VERSION` and `.remove` always). Why: a full Invoke package unpacks to almost 60 MB, while `/data` has about
+  50 MB free, so every update from the web interface would have been refused for lack of space; `apply-update.sh`
+  already handles a partial stage (that is how `install.sh` works). Cost: hashing the installed files once per update
+  (seconds on the speaker).
+- **Updates read the package once and keep only what changes.** Download, web upload and `-update-file` stream the
+  package through one pass: the checksum covers every byte read, and while reading, each file is compared with the
+  installed one; only differing files (plus `VERSION` and `.remove`) are written to the stage, after a space check per
+  file. `apply-update.sh` gets the stage only if the checksum matches the signature; otherwise the stage is removed.
+  The signature, device and version are checked before reading. Why: the private copy of the previous round cost the
+  package size on `/data` (26 MB of about 51 MB free), leaving about 17 MB for changed files; a release that touches
+  afterpartyd and sendspin would have been refused everywhere. The swap-proof guarantee stays: what is staged is
+  exactly what was hashed, whatever happens to the source meanwhile. Cost: a package that turns out to be modified is
+  noticed only at the end of the read (the stage is then discarded).
+- **Restart after an update cannot be stopped by an optional step.** On the speaker a manual install of an
+  update that changed `podium.conf` stopped the hook and all services and then ended: the quiet restart looks
+  for the start sound in logcat, after hours of uptime the buffer no longer held one, `grep` found nothing, and
+  `set -e` in apply-update.sh ended the script before podium, the hook and the services were started again
+  (the watchdog would have restarted the speaker 85 s later). A missing hook pid file had the same effect. As
+  built: the logcat lookup cannot fail; the quiet restart, stopping and starting podium and writing the log
+  only log a failure and go on; the deadline of the quiet overlay is written before anything is mounted. A trap
+  covers the rest by phase: if anything fails after hook and services were stopped, `boot.sh init` still runs;
+  if applying fails after files were replaced, the previous version is put back (recorded as a rollback, the
+  version is held back from night installs) and the services start; a rollback restores every file it can,
+  logs the ones it cannot (`not restored: <file>`) and starts the services. If applying fails while the old
+  files are only being saved, nothing has changed and the log says so. Test `tests/update_restart_test.sh`
+  (all 12 checks failed before).
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
   `/api/settings`; everything else answers 403, so a new route is closed to it by default. Status and settings come
   in a view built from an allow-list (`readview.go`: volume, state, names, times, numbers), so a new field stays
@@ -42,3 +92,24 @@
   `TestLoginFailuresBounded` (failed on both earlier versions), `TestLoginOverflowBrakesOnly`, `TestLoginGuessBrake`,
   `TestLoginSaturatedStrictBrake`, `TestWebServerLimits`,
   `TestWebConnLimitsPerIP`.
+- **No install without a rollback copy.** apply-update.sh saves every replaced file to `.prev` before replacing it;
+  the 10-minute watch rolls back from there. Replaced files are hardlinked (free); `podium.conf`, the CA bundle and,
+  on a file system without hardlinks, every replaced file are copied. After unpacking, afterpartyd now checks that
+  these copies fit with the 8 MB reserve. If not, it refuses before handing over and drops the stage: "not enough
+  space on /data for the rollback copy …", shown as the update status in HA. Web, HA button and night install all
+  refuse. By hand only: `afterpartyd -update-file <package> -without-rollback` (or `rollout.sh --without-rollback`);
+  apply-update.sh then makes no copy, removes an older one and logs it, and the watch cannot roll back.
+- **The rollback copy stays after the watch.** The hook used to drop `.prev` after a confirmed update when less than
+  60 MB were free, which ended the manual rollback. Now it stays, so a bug found days later is still undone with one
+  command (`sh /data/afterparty/apply-update.sh rollback manual`, or Rollback on the web page). The next update
+  removes it while unpacking, and only when that is what makes room: only files whose last link is in `.prev` count
+  (old versions); hardlinked files still installed free nothing, and then the copy stays and the update is refused.
+  The removal happens before the package's checksum is complete (it is read once); a damaged download then costs
+  the old copy, never the installed version. The space on the Invoke is the shipped programs (about 57 MB; logs are
+  capped at about 2 MB). Tests: `TestUpdateRefusedWithoutRollbackSpace`, `TestUpdateWithoutRollbackOverride`,
+  `TestRollbackCopyWithoutHardlinks`, `tests/apply_update_test.sh`, `tests/rollout_test.sh`; for the kept copy
+  `TestUpdateMakesRoomFromOldRollbackCopy`, `TestUpdateKeepsRollbackCopyThatFreesNothing`, `tests/hook_test.sh`.
+- **HA update status within 255 characters.** HA takes at most 255 characters as a sensor state; a longer status
+  (a long error) would not arrive. The HA sensor cuts it at a character boundary; the web page shows it in full.
+  Test: `TestUpdateStatusFitsHA`.
+

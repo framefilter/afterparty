@@ -347,6 +347,7 @@ function bindSettings() {
     const uc = $('#u-check');
     if (uc) uc.onclick = () => act(async () => {
       const r = await api('/api/update');
+      $('#u-st').innerHTML = updHTML() + `<p class="mono small">${r.message ? esc(say(r, 'message')) : r.keyMismatch ? T(`Version ${esc(r.latest)} is published, but its packages are not signed with this speaker's update key (UPDATE_PUBKEY), so it cannot be installed here. Update with ./install.sh, or set a release source whose packages carry this key.`, `Version ${esc(r.latest)} ist erschienen, ihre Pakete sind aber nicht mit dem Update-Schlüssel dieses Lautsprechers (UPDATE_PUBKEY) signiert und lassen sich hier nicht installieren. Mit ./install.sh aktualisieren oder eine Release-Quelle wählen, deren Pakete diesen Schlüssel tragen.`) : r.available ? T('New version', 'Neue Version') + ': <b>' + esc(r.latest) + '</b>' : T('Up to date', 'Aktuell') + (r.latest ? ' (' + esc(r.latest) + ')' : '')}</p>${r.notes ? `<div class="log">${esc(r.notes)}</div>` : ''}`;
       $('#u-st').innerHTML = updHTML() + `<p class="mono small">${r.message ? esc(r.message) : r.available ? T('New version', 'Neue Version') + ': <b>' + esc(r.latest) + '</b>' : T('Up to date', 'Aktuell') + (r.latest ? ' (' + esc(r.latest) + ')' : '')}</p>${r.notes ? `<div class="log">${esc(r.notes)}</div>` : ''}`;
       $('#u-inst').classList.toggle('hidden', !r.available);
     });

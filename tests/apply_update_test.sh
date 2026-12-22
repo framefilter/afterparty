@@ -28,6 +28,7 @@ sh $T/au.sh rollback Test >/dev/null
 check "alter Stand zurück" '[ "$(cat $T/d/bin/a)" = alt ] && [ "$(cat $T/d/VERSION)" = v1 ] && [ "$(cat $T/d/podium.conf)" = pod1 ]'
 check "neue Datei wieder weg, entfernte wieder da" '[ ! -e $T/d/bin/n ] && [ "$(cat $T/d/services/volume-sync.sh)" = weg ]'
 check "Rückfall vermerkt" 'grep -q Test $T/d/update-rolledback && [ ! -e $T/d/update-pending ]'
+check "Version, von der zurückgefallen wurde, gemerkt" '[ "$(cat $T/d/update-heldback)" = v2 ]'
 
 # Rückfall, während das ersetzte Programm läuft (Tidal, Spotify ...): darf nicht an "Text file busy" scheitern
 # (die laufende Datei wird ersetzt, nicht überschrieben). Alt = Kopie von sleep, neu = Kopie von bash (läuft).
@@ -70,7 +71,11 @@ mkdir -p $T/s; echo v4 > $T/s/VERSION; cp $T/d/podium.conf $T/s/podium.conf
 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
 check "Invoke: unveränderte podium.conf nicht vermerkt" '[ "$(cat $T/r/afterparty-podium-changed)" = 0 ]'
 sh $T/au.sh rollback Test3 >/dev/null 2>&1
-check "Invoke: Rückfall vermerkt" '[ "$(cat $T/r/afterparty-podium-changed)" = 1 ]'
+check "Invoke: Rückfall ohne andere podium.conf: kein Neustart (nachts still)" '[ "$(cat $T/r/afterparty-podium-changed)" = 0 ]'
+mkdir -p $T/s; echo v4 > $T/s/VERSION; echo pod4 > $T/s/podium.conf
+sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
+sh $T/au.sh rollback Test4 >/dev/null 2>&1
+check "Invoke: Rückfall mit anderer podium.conf vermerkt" '[ "$(cat $T/r/afterparty-podium-changed)" = 1 ] && [ "$(cat $T/d/podium.conf)" = pod3 ]'
 
 # Update von einem Stand mit alter target.sh (ohne die Funktionen): die neue target.sh aus der Stufe gilt.
 echo 'TARGET_ID=invoke' > $T/d/target.sh; rm -f $T/r/afterparty-podium-changed
@@ -98,4 +103,13 @@ printf '%s\n' ./config .//authorized_keys host_ed25519 host_ecdsa sessions.json 
 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
 check ".remove: Einstellungen und Schlüssel in Umgehungsschreibweise bleiben" '[ $(ls $T/d | grep -c -x -e config -e authorized_keys -e host_ed25519 -e host_ecdsa -e sessions.json -e tokens.json -e afterpartyd.json) = 7 ]'
 check ".remove: übersprungene Zeile nur einmal protokolliert" '[ "$(grep -c "host_ed25519" $T/d/hook.log)" = 1 ]'
+
+# Von Hand ohne Rücknahme-Kopie (afterpartyd -update-file … -without-rollback: AFTERPARTY_NO_PREV=1): keine neue
+# Sicherung, eine alte (andere Fassung) wird entfernt, damit kein Rückfall einen Mischstand herstellt
+rm -rf $T/d $T/s; mkdir -p $T/d/bin $T/d/.prev/bin $T/s/bin
+echo v1 > $T/d/VERSION; : > $T/d/hook.log; echo alt > $T/d/bin/a; echo uralt > $T/d/.prev/bin/a; echo v0 > $T/d/.prev/VERSION
+echo v2 > $T/s/VERSION; echo neu > $T/s/bin/a
+AFTERPARTY_NO_PREV=1 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
+check "ohne Rücknahme-Kopie: ersetzt, keine Sicherung, alte entfernt" '[ "$(cat $T/d/bin/a)" = neu ] && [ ! -e $T/d/.prev ]'
+check "ohne Rücknahme-Kopie: vermerkt" 'grep -q "without a rollback copy" $T/d/hook.log'
 exit $fail
