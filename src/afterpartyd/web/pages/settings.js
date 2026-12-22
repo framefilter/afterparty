@@ -141,7 +141,7 @@ function viewMaint() {
       ${(S.update || {}).checkOff ? '' : updAutoHTML()}
       <p class="small">${T('Without internet on the speaker: upload the package and its .sig file.', 'Ohne Internet am Lautsprecher: Paket und .sig-Datei hochladen.')}</p>
       <div class="row"><input type="file" id="u-pkg" accept=".gz"><input type="file" id="u-sig" accept=".sig"><button class="btn btn-outline btn-sm" id="u-up">${ico('up')}${T('Upload', 'Hochladen')}</button></div>`
-      : `<p>${T('Updates from here need the release signing key (UPDATE_PUBKEY in the config file, see README). Until then update with ' + (can('vendorVolume') ? './install.sh.' : 'setup.sh from a newer package.'), 'Updates von hier brauchen den Signaturschlüssel der Releases (UPDATE_PUBKEY in der Datei config, siehe README). Bis dahin ' + (can('vendorVolume') ? 'mit ./install.sh aktualisieren.' : 'mit setup.sh aus einem neueren Paket aktualisieren.'))}</p>`}
+      : `<p>${T('Updates from here need the release signing key (UPDATE_PUBKEY in the config file, see README). Until then update with ./install.sh.', 'Updates von hier brauchen den Signaturschlüssel der Releases (UPDATE_PUBKEY in der Datei config, siehe README). Bis dahin mit ./install.sh aktualisieren.')}</p>`}
     <div class="row"><button class="btn btn-outline btn-sm" id="u-back">${ico('restart')}${T('Roll back last update', 'Letztes Update zurücknehmen')}</button></div></div></div>`;
 }
 // ---------------------------------------------------------------- Raumkorrektur

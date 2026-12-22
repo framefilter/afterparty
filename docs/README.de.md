@@ -40,18 +40,14 @@ Die Folge wurde für die Durchsicht aus der Arbeitsgeschichte des Forks zusammen
 deshalb nicht einzeln gebaut und getestet, getestet ist der Stand am Ende der Folge. Spätere Änderungen sind einfache
 Commits obendrauf.
 
-Afterparty macht aus jedem kleinen Linux-Rechner mit Lautsprecher einen **Netzwerk- und Smartspeaker**: einen Raspberry Pi
-mit Sound-HAT, einen Mini-PC am HiFi-Verstärker oder einen Smartspeaker, den der Hersteller aufgegeben hat, wie den
-**Harman Kardon Invoke**. Der gemeinsame Teil (Empfänger, Weboberfläche, Wecker, Home Assistant) ist überall gleich; was ein
-Gerät zusätzlich hat (Tasten, einen Leuchtring, einen eigenen Verstärker), kommt von seinem **Zielgerät**.
-[English](../README.md)
+Afterparty macht aus dem **Harman Kardon Invoke**, einem Smartspeaker, den der Hersteller aufgegeben hat, einen
+**Netzwerk- und Smartspeaker**. Dieser Fork unterstützt nur den Invoke. [English](../README.md)
 
 | Zielgerät | Gerät | Anleitung |
 |---|---|---|
-| `generic` | jedes Linux mit systemd und ALSA: Raspberry Pi, Mini-PC, alter Laptop | [INSTALL.de.md](INSTALL.de.md) |
 | `invoke` | Harman Kardon Invoke (der aufgegebene Cortana-Lautsprecher): Drehrad, Tasten, Leuchtring, Mikrofone | [INVOKE.de.md](INVOKE.de.md) |
 
-Ein weiteres Gerät mit eigener Hardware: [TARGETS.md](TARGETS.md) (englisch).
+Wie der Invoke im Code beschrieben ist: [TARGETS.md](TARGETS.md) (englisch).
 
 ## Empfänger
 
@@ -66,7 +62,7 @@ Nach der Installation erscheint das Gerät unter seinem Namen in:
 | **Google Cast** (Audio) | eigene Empfänger-Nachbildung (`src/castrecv`) | nur für Sender ohne Geräteprüfung durch Google: Music Assistant, Home Assistant, VLC, pychromecast. **Nicht** YouTube / Spotify-Cast / Chrome-Tab. Anfangs aus: Jeder im LAN kann ihn ohne Anmeldung steuern |
 | **Snapcast** (optional) | [snapclient](https://github.com/badaix/snapcast) | Multiroom synchron mit anderen Snapcast-Lautsprechern; anfangs aus, braucht deinen snapserver |
 | **Bluetooth-A2DP-Empfänger** | BlueZ + bluez-alsa + eigener Agent (`src/btagent`) | Kopplungsfenster aus der Weboberfläche, aus Home Assistant oder per Taste; merkt sich Kopplungen, Handy-Lautstärke bleibt synchron |
-| **Tidal Connect** (optional, nur ARM) | proprietäres iFi-Programm | **nicht für dein Gerät lizenziert**, kann gesperrt werden – nur auf Wunsch, nie in einem Paket: Invoke siehe [INVOKE.de.md](INVOKE.de.md#risiken), sonst als Modul, siehe [INSTALL.de.md](INSTALL.de.md) |
+| **Tidal Connect** (optional) | proprietäres iFi-Programm | **nicht für dein Gerät lizenziert**, kann gesperrt werden – nur auf Wunsch, nie in einem Paket: siehe [INVOKE.de.md](INVOKE.de.md#risiken) |
 
 Der Ton kann auch an eine andere Soundkarte (HDMI, USB) oder einen **Bluetooth-Lautsprecher** gehen (Einstellungen > Ausgabe).
 
@@ -108,7 +104,7 @@ weiter.
 
 ## Funktionsweise (kurz)
 
-Ein kleiner Überwacher (`hook.sh`, gestartet von systemd oder vom Startvorgang des Geräts) startet und beobachtet die
+Ein kleiner Überwacher (`hook.sh`, gestartet vom Startvorgang des Lautsprechers) startet und beobachtet die
 Empfänger, richtet Firewall und SSH ein, wo das Zielgerät es will, und stellt die Uhr. **afterpartyd** liefert
 Weboberfläche und API und kümmert sich um Wecker, Timer, Briefing, Home Assistant und Lautstärke. Alle Quellen spielen in
 **eine ALSA-Tonkette** mit Reglern je Quelle, dem Klang-Plugin und dem Visualizer-Abgriff, die am Ausgang des Geräts endet.
@@ -116,9 +112,8 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch).
 
 ## Installation
 
-Dieser Abschnitt bringt einen **Harman Kardon Invoke** vom Werkszustand bis zum Lautsprecher in Home Assistant. Für
-jeden anderen Linux-Rechner siehe [Jedes Linux](#jedes-linux) am Ende dieses Abschnitts. Einzelheiten zu jedem Schritt
-stehen in [INVOKE.de.md](INVOKE.de.md).
+Dieser Abschnitt bringt einen **Harman Kardon Invoke** vom Werkszustand bis zum Lautsprecher in Home Assistant.
+Einzelheiten zu jedem Schritt stehen in [INVOKE.de.md](INVOKE.de.md).
 
 > **Noch nicht getestet.** Die Erstinstallation ist noch nicht auf einem Invoke ab Werk gelaufen: Flashen (Schritt 3),
 > `scripts/wifi-setup.sh` und der erste Lauf des Installers über adb (Schritt 4) sind umgesetzt und durchgesehen, aber
@@ -229,10 +224,7 @@ In Home Assistant den Lautsprecher über ESPHome (Schritt 5) oder mit der eigene
 zieht seine alten MQTT-Entitäten zurück und meldet neue an; Automationen, die sie nutzen, also prüfen.
 
 Der Umzug ist von der Testsuite abgedeckt und lief auf einem Lautsprecher mit einem früheren Release von Afterparty,
-aber noch nicht von einer Installation von Leuchtfeuer aus. Auf einem Linux-Rechner gibt es den Umzug nicht:
-`leuchtfeuer.service` stoppen und abschalten, Afterparty wie unten installieren und die Einstellungen mit einer
-Sicherung aus der alten Weboberfläche übernehmen, in der neuen wiederhergestellt. Danach prüfen, dass `UPDATE_PUBKEY`
-in `/opt/afterparty/config` der Schlüssel von Afterparty ist. Auch dieser Weg ist nicht getestet.
+aber noch nicht von einer Installation von Leuchtfeuer aus.
 
 ### Später aktualisieren
 
@@ -245,21 +237,6 @@ auch mit `scripts/rollout.sh --package <paket> --key ~/.ssh/id_ed25519.pub <ip>`
 gehen. Fällt nach einem Update binnen 10 Minuten ein Dienst immer wieder aus, geht der Lautsprecher von selbst auf die
 vorige Fassung zurück. Die Release-Prüfung in der Weboberfläche ist aus, solange die config nicht `UPDATE_CHECK="on"`
 sagt; sie sieht bei den Releases von Afterparty auf GitHub nach, von denen es noch keine gibt.
-
-### Jedes Linux
-
-Raspberry Pi, Mini-PC oder alter Laptop mit systemd und ALSA; alles Weitere steht in [INSTALL.de.md](INSTALL.de.md):
-
-```sh
-git clone https://github.com/framefilter/afterparty.git && cd afterparty
-tools/build-generic.sh arm64 && tools/make-release.sh --target generic --arch arm64
-# auf dem Gerät, mit dem Paket aus dist/:
-mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap && sudo sh ap/setup.sh --name Küche
-sudo apt install alsa-utils librespot shairport-sync gmediarender     # die gewünschten Empfänger
-```
-
-Danach `http://<gerät>:8080/` öffnen. Zum Aktualisieren ein neueres Paket bauen und dessen `setup.sh` noch einmal
-ausführen.
 
 ## Entwicklung
 

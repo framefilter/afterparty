@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # Baut ein Release-Paket für Updates aus der Weboberfläche und install.sh --prebuilt:
 #   dist/afterparty-<Version>-<Paket>.tar.gz (+ .sha256, + .sig wenn ein Signierschlüssel da ist)
-# Paket je Zielgerät: "invoke" (vorher ./build.sh --no-tidal; ohne Tidal, proprietär, nicht weiterzugeben) oder
-# "generic-<arch>" (vorher tools/build-generic.sh <arch> und tools/build-wake-models.sh).
-#   tools/make-release.sh [--target invoke|generic] [--arch amd64|arm64|armv7] [--key <geheimer-schlüssel>]
+# Paket des Zielgeräts "invoke" (vorher ./build.sh --no-tidal; ohne Tidal, proprietär, nicht weiterzugeben).
+#   tools/make-release.sh [--target invoke] [--key <geheimer-schlüssel>]
 # Schlüssel auch über AFTERPARTY_SIGNING_KEY (Inhalt, Base64)
 # Schlüssel erzeugen: (cd src/relsign && go run . keygen ~/.config/afterparty/release.key); den ausgegebenen
 # öffentlichen Schlüssel in docs/release-key.pub eintragen. Die Signatur deckt Version, Paket und Prüfsumme ab.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-KEY="" TARGET=invoke ARCH=""
+KEY="" TARGET=invoke
 while [ $# -gt 0 ]; do
   case $1 in
     --key) KEY=${2:?}; shift 2 ;;
     --target) TARGET=${2:?}; shift 2 ;;
-    --arch) ARCH=${2:?}; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -36,13 +34,8 @@ if [ "$TARGET" = invoke ]; then
   [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${cpp_time:-0}" ] \
     && { echo "$b is older than its versions or patches: run tools/build-sendspin-cpp.sh" >&2; exit 1; }
 fi
-if [ "$TARGET" = generic ]; then
-  scripts/assemble.sh "$stage/data" --target generic ${ARCH:+--arch "$ARCH"}
-  name=generic-$(cat "$stage/data/ARCH")
-else
-  scripts/assemble.sh "$stage/data" --target "$TARGET"
-  name=$TARGET
-fi
+scripts/assemble.sh "$stage/data" --target "$TARGET"
+name=$TARGET
 # Jedes Programm im Paket ist eigenes oder hat Lizenz und Quelle in tools/third-party.list
 python3 tools/third-party.py check-stage "$stage/data"
 mkdir -p dist

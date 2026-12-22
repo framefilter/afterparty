@@ -2,23 +2,22 @@ package main
 
 import (
 	"os"
-	"runtime"
 	"strings"
 )
 
 // Zielgeräte. Afterparty selbst (Wecker, Radio, Quellen, Klang, Briefing, Weboberfläche, Home Assistant ...) kennt
 // kein bestimmtes Gerät; ein Zielgerät liefert nur, was es hat:
 //
-//   - Pflicht: Lautstärke und Stumm (audioCtl). Entweder führt die Hersteller-Software sie (Invoke: audio-ui,
-//     Drehrad) und afterpartyd spiegelt ihren Regler auf "Afterparty Music" (MirrorCtl), oder afterpartyd führt
-//     sie selbst und schreibt "Afterparty Music" direkt (generic).
+//   - Pflicht: Lautstärke und Stumm (audioCtl). Auf dem Invoke führt die Hersteller-Software sie (audio-ui,
+//     Drehrad), und afterpartyd spiegelt ihren Regler auf "Afterparty Music" (MirrorCtl).
 //   - Erweiterung Tasten: Das Gerät meldet Tastendrücke (a.onButton); Tastenbelegung und Mehrfachdruck sind allgemein.
 //   - Erweiterung Leuchtring: Bilder schreiben (Visualizer, Lichtwecker, Timer, Sprachassistent) und
 //     Animationen mit eigenen Namen (alarm, timer, success, bt_open, bt_closed) abspielen.
 //
 // Die Oberfläche, MQTT und die API zeigen nur, was das Gerät kann (Status: device.capabilities).
-// Auswahl: AFTERPARTY_TARGET (setzt der Hook aus targets/<ziel>/target.sh), sonst TARGET in der Shell-Konfiguration. Ein neues Gerät: target_<name>.go mit einem Eintrag in targets
-// (Anleitung: docs/TARGETS.md).
+// Einziges Zielgerät ist der Invoke (target_invoke.go); die Tests melden ein weiteres nur für sich an.
+// Auswahl: AFTERPARTY_TARGET (setzt der Hook aus targets/<ziel>/target.sh), sonst TARGET in der Shell-Konfiguration
+// (Beschreibung: docs/TARGETS.md).
 
 type target struct {
 	ID           string
@@ -63,14 +62,6 @@ func registerTarget(t target) {
 	if t.ID == defaultTarget {
 		hw = t
 	}
-}
-
-// packageArch: Architektur im Paketnamen (generic: generic-amd64, generic-arm64, generic-armv7).
-func packageArch() string {
-	if runtime.GOARCH == "arm" {
-		return "armv7"
-	}
-	return runtime.GOARCH
 }
 
 // hw: das Zielgerät dieses Laufs.

@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,16 @@ func TestTargetsAndCapabilities(t *testing.T) {
 	if c := strings.Join(inv.capabilities(), ","); c != "buttons,ring,vendorSounds,vendorVolume" {
 		t.Fatalf("Invoke kann: %s", c)
 	}
+	// Nur der Invoke ist angemeldet; ein TARGET="generic" aus einer alten config fällt auf ihn zurück.
+	if len(targets) != 1 {
+		t.Fatalf("Zielgeräte: %v", slices.Collect(maps.Keys(targets)))
+	}
+	old := hw
+	t.Cleanup(func() { hw = old })
+	selectTarget("generic")
+	if hw.ID != "invoke" {
+		t.Fatalf("generic gewählt: %q", hw.ID)
+	}
 	withStandIn(t)
 	if c := targets["standin"].capabilities(); len(c) != 0 {
 		t.Fatalf("Stand-in kann: %v", c)
@@ -44,35 +56,6 @@ func TestTargetsAndCapabilities(t *testing.T) {
 	selectTarget("toaster") // unbekannt: bleibt
 	if hw.ID != "standin" {
 		t.Fatal("unbekanntes Ziel übernommen")
-	}
-}
-
-// generic: afterpartyd führt die Lautstärke selbst ("Afterparty Music"), gespeichert über Neustarts.
-func TestGenericSoftVolume(t *testing.T) {
-	ta := newTestApp(t, "2026-10-05 07:00:00")
-	m := &fakeMixer{ctl: map[string]int{"Afterparty Music": 0, "Afterparty Announce": 0}}
-	ta.mix = newMixSync(m)
-	ta.mix.mirror = ""
-	path := filepath.Join(t.TempDir(), "volume.json")
-	v := newSoftVolume(ta.app, path)
-	changed := 0
-	v.OnChange(func() { changed++ })
-	if vol, muted, known := v.Get(); vol != 30 || muted || !known {
-		t.Fatalf("Start: %d %v %v", vol, muted, known)
-	}
-	v.SetVolume(80)
-	ta.mix.sync(true)
-	if m.ctl["Afterparty Music"] != 204 || m.ctl["Afterparty Announce"] != 204 {
-		t.Fatalf("Regler: %v", m.ctl)
-	}
-	v.Adjust(30) // begrenzt auf 100
-	v.ToggleMute()
-	ta.mix.sync(false)
-	if vol, muted, _ := v.Get(); vol != 100 || !muted || m.ctl["Afterparty Music"] != 0 || changed != 3 {
-		t.Fatalf("stumm: %d %v %v %d", vol, muted, m.ctl, changed)
-	}
-	if w := newSoftVolume(ta.app, path); w.Vol != 100 || !w.Muted {
-		t.Fatalf("nicht gespeichert: %+v", w)
 	}
 }
 
@@ -175,5 +158,11 @@ func TestUpdateFilesPerTarget(t *testing.T) {
 	}
 	if !allowedUpdatePath("hook.sh") {
 		t.Fatal("Stand-in: hook.sh nicht erlaubt")
+	}
+	// Dateien des früheren Pakets für beliebiges Linux gehören in kein Paket mehr
+	for _, p := range []string{"setup.sh", "afterparty.service", "config.example", "ARCH"} {
+		if allowedUpdatePath(p) {
+			t.Errorf("%s erlaubt", p)
+		}
 	}
 }

@@ -8,7 +8,7 @@
 # default: on
 # uses: DEVICE_NAME SENDSPIN_SERVER SENDSPIN_CLIENT SENDSPIN_UNPAIRED SENDSPIN_VOLUME SENDSPIN_UID
 # Sendspin-Player für Music Assistant: sendspin-cli (sendspin-cpp, aktuelle Spezifikation). sendspin-go nur mit
-# SENDSPIN_CLIENT="go" in $AFTERPARTY_DIR/config (Rückweg), wenn sendspin-cli fehlt (generic: Paket des Systems) oder
+# SENDSPIN_CLIENT="go" in $AFTERPARTY_DIR/config (Rückweg), wenn sendspin-cli fehlt oder
 # ohne SENDSPIN_SERVER: sendspin-cli ist ohne mDNS gebaut und findet den Server nur über die feste Angabe "host:8927"
 # (mDNS-Suche klappt über manche Router zwischen WLAN und LAN ohnehin nicht). Der Player verbindet sich selbst.
 # Ausgabe über das ALSA-Standardgerät, das asound-music.conf mit AFTERPARTY_SRC=sendspin auf "afterparty_sendspin"

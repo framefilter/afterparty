@@ -40,7 +40,7 @@ type Channel struct {
 	Title      string                    `json:"title"`
 	Notes      string                    `json:"notes"` // Markdown, der Text des Releases
 	ReleaseURL string                    `json:"release_url"`
-	Packages   map[string]ChannelPackage `json:"packages"` // je Zielgerät (invoke, generic-arm64 ...)
+	Packages   map[string]ChannelPackage `json:"packages"` // je Zielgerät (Paketname, z. B. invoke)
 }
 
 type ChannelPackage struct {

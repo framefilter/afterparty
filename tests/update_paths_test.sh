@@ -1,5 +1,5 @@
 #!/bin/sh
-# Jede Datei der Pakete (invoke, generic), wie scripts/assemble.sh sie zusammenstellt, muss ein Update aus der
+# Jede Datei des Pakets (invoke), wie scripts/assemble.sh sie zusammenstellt, muss ein Update aus der
 # Weboberfläche annehmen (allowedUpdatePath in src/afterpartyd/update.go). Programme sind Attrappen.
 #   sh tests/update_paths_test.sh
 set -eu
@@ -14,17 +14,11 @@ touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gm
   build/shairport/shairport-sync build/shairport/alac.commit build/snapclient/snapclient build/wake/SOURCE build/wake/hey_jarvis.json build/wake/hey_jarvis.tflite \
   build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig build/bluez/hcitool \
   build/bluez/lib/libsbc.so.1 build/bluez/libasound_module_pcm_bluealsa.so \
-  build/viztap/afterparty-viz-tap.so build/viztap/afterparty-eq.so \
-  build/generic-amd64/afterpartyd build/generic-amd64/castrecv build/generic-amd64/btagent \
-  build/generic-amd64/afterparty-viz-tap.so build/generic-amd64/afterparty-eq.so
-chmod +x build/generic-amd64/*
+  build/viztap/afterparty-viz-tap.so build/viztap/afterparty-eq.so
 bash scripts/assemble.sh "$T/invoke" --target invoke >/dev/null
-bash scripts/assemble.sh "$T/generic" --target generic --arch amd64 >/dev/null
-: > "$T/list"
-for p in invoke generic; do (cd "$T/$p" && find . -type f) >> "$T/list"; done
-# Jede Zeile der .remove beider Pakete muss die Go-Prüfung und removelist (apply-update.sh) passieren
-: > "$T/remove"
-for p in invoke generic; do cat "$T/$p/.remove" >> "$T/remove"; done
+(cd "$T/invoke" && find . -type f) > "$T/list"
+# Jede Zeile der .remove muss die Go-Prüfung und removelist (apply-update.sh) passieren
+cp "$T/invoke/.remove" "$T/remove"
 sed -n '/^removelist(){/,/^}/p' "$ROOT/device/afterparty/apply-update.sh" > "$T/removelist.sh"
 log(){ echo "$*"; }
 . "$T/removelist.sh"

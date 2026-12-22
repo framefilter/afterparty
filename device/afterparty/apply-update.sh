@@ -92,10 +92,6 @@ busy_keep(){
 }
 
 restart_all(){
-  # generic: Hook und Dienste laufen in der systemd-Unit (dieses Skript auch) - systemd startet alles neu
-  if [ ! -f $D/boot.sh ] && command -v systemctl >/dev/null 2>&1 && systemctl is-active -q afterparty.service 2>/dev/null; then
-    log "Restart via systemd"; systemctl restart --no-block afterparty.service; return 0
-  fi
   # ab hier laufen Hook und Dienste nicht mehr: boot.sh init muss folgen (on_exit), was davor auch scheitert
   PHASE=stopped
   busy_keep

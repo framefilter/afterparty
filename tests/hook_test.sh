@@ -69,7 +69,7 @@ echo 'WEB_TLS=""' > $T/d/config
 check "HTTPS aus: kein HTTPS-Port" '! echo "$(fw_rules)" | grep -q -- "^-p tcp --dport 443 -j RETURN$"'
 : > $T/d/config
 check "Cast ohne Schalter aus (nur auf Wunsch an)" '! svc_on "$ROOT/device/afterparty/services/castrecv.sh"'
-check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example" && grep -q "^SERVICE_CAST=\"off\"" "$ROOT/targets/generic/config.example"'
+check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example"'
 
 : > $T/ipt.log
 firewall
@@ -219,10 +219,15 @@ echo 'FIREWALL="on"' > $T/d/config
 firewall
 check "Stand-in: FIREWALL=on baut die Kette" 'grep -q "^-E AFTERPARTY_NEW AFTERPARTY" $T/ipt.log'
 
-# Tonkette: Installationspfad umschreiben, wenn die Installation woanders liegt (idempotent)
-printf '# afterparty-dir: /opt/afterparty\npcm_type.bluealsa { lib "/opt/afterparty/bluez/lib/x.so" }\n</opt/afterparty/output.conf>\n' > $T/d/asound-music.conf
-asound_dir; asound_dir
-check "Tonkette: Pfad auf die Installation umgeschrieben" 'grep -q "^# afterparty-dir: $T/d$" $T/d/asound-music.conf && grep -q "lib \"$T/d/bluez/lib/x.so\"" $T/d/asound-music.conf && grep -q "^<$T/d/output.conf>$" $T/d/asound-music.conf && ! grep -q /opt/afterparty $T/d/asound-music.conf'
+# Ohne target.sh: kein Zielgerät gemeldet (afterpartyd nimmt dann TARGET aus der config), Firewall aus, keine Tonkette
+# hinter einer Grundkonfiguration der alsa-lib, keine Ausgabe oder Karte aus der config für die Dienste
+rm $T/d/target.sh
+printf 'ALSA_CARD="2"\nALSA_OUTPUT="pulse"\n' > $T/d/config
+unset WIFI_IFACE ALSA_CONFIG_PATH ALSA_CARD AFTERPARTY_OUT
+. "$ROOT/device/afterparty/hook.sh"
+check "ohne target.sh: kein Zielgerät, Firewall aus" '[ -z "$AFTERPARTY_TARGET" ] && [ "$TARGET_FIREWALL" = off ]'
+check "ohne target.sh: nur die eigene Tonkette" '[ -z "${ALSA_CONFIG_PATH:-}" ] && [ -z "${ALSA_CARD:-}" ] && [ -z "${AFTERPARTY_OUT:-}" ]'
+: > $T/d/config
 
 
 # Dauer der Schritte: langsame (ab 5 s) ins Protokoll, schnelle nicht (kein Schreiben je Durchlauf); Laufzeit aus

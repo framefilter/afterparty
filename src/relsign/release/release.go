@@ -38,7 +38,7 @@ var acceptHeaders = []string{headerNew, headerOld}
 // Manifest: was die Signatur bestätigt.
 type Manifest struct {
 	Version string // wie in VERSION, z. B. v1.1.0
-	Target  string // Paket des Zielgeräts: invoke, generic-arm64 ...
+	Target  string // Paket des Zielgeräts, z. B. invoke
 	SHA256  string // des Pakets, hex
 }
 

@@ -98,13 +98,12 @@ for readme, head in (("README.md", "## Install"), ("docs/README.de.md", "## Inst
             for cmd in re.split(r"&&|\|\||[|;]", line):
                 found = paths.findall(cmd)
                 for p in found:
-                    q = "targets/generic/setup.sh" if p.endswith("/setup.sh") and not p.startswith("targets/") else p
-                    q = q.rstrip(".")
+                    q = p.rstrip(".")
                     assert os.path.exists(os.path.join(root, q)), (readme, "fehlt: " + p)
                 scripts = [p for p in found if re.search(r"\.(sh|py)$", p)]
                 if not scripts:
                     continue
-                s = "targets/generic/setup.sh" if scripts[0].endswith("/setup.sh") and not scripts[0].startswith("targets/") else scripts[0]
+                s = scripts[0]
                 src = open(os.path.join(root, s), encoding="utf-8").read()
                 for opt in re.findall(r"(?<![\w-])--[a-z][a-z-]*", cmd.split(scripts[0], 1)[1]):
                     assert opt in src, (readme, s + " kennt " + opt + " nicht")

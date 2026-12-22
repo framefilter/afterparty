@@ -6,8 +6,8 @@ import (
 )
 
 // Verzeichnisse: Daten (Programme, Einstellungen, Protokolle) unter AFTERPARTY_DIR, Laufzeitdateien (PIDs, Zustände,
-// Sockets) unter AFTERPARTY_RUN. Der Hook setzt beide für alle Dienste; Standard ist die Anordnung auf dem Invoke.
-// Auf einem anderen Linux z. B. /opt/afterparty und /run/afterparty (targets/generic).
+// Sockets) unter AFTERPARTY_RUN. Der Hook setzt beide für alle Dienste; Standard ist die Anordnung auf dem Invoke
+// (Tests setzen eigene Verzeichnisse).
 
 func envOr(k, def string) string {
 	if v := os.Getenv(k); v != "" {

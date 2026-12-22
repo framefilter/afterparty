@@ -13,7 +13,7 @@ import (
 
 // Ausgabe: wohin die Tonkette am Ende spielt (asound-music.conf: afterparty_sink).
 //
-//	default      der Ausgang des Zielgeräts (Invoke: DSP, generic: ALSA_CARD)
+//	default      der Ausgang des Zielgeräts (Invoke: DSP)
 //	card:<n>     eine andere Soundkarte der Hardware (dmix, 48 kHz)
 //	bt:<MAC>     ein Bluetooth-Lautsprecher (bluez-alsa als A2DP-Quelle; btagent koppelt und verbindet)
 //

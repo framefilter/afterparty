@@ -3,7 +3,7 @@
 #   checks   Strukturgrenzen, Leak-Check, Workflows und Pins, Shell-Syntax und shellcheck, Klang-Plugin,
 #            Weboberfläche (node), Home-Assistant-Integration, ESPHome-API
 #   go       go vet, gofmt, go test -race je Modul, 32 bit, Demo
-#   scripts  Gerätedienste, Hook, Updates, Installation, Zielgerät generic (Ende zu Ende)
+#   scripts  Gerätedienste, Hook, Updates, Installation
 #   tests/run.sh [checks|go|scripts ...]   ohne Angabe alle Gruppen
 # AFTERPARTY_CI=1 (gesetzt im CI-Image, tools/docker/ci.Dockerfile): eine übersprungene Prüfung ("übersprungen: ...",
 # z. B. ein fehlendes Werkzeug) ist ein Fehler, außer bei den als optional markierten. Ohne die Variable wie bisher.
@@ -38,8 +38,7 @@ optional(){ run_step 1 "$@"; }
 need(){ for c in "$@"; do command -v "$c" >/dev/null || { echo "übersprungen: $c fehlt"; return 1; }; done; }
 shellcheck_device(){ need shellcheck || return 0
   shellcheck -s sh -S warning -e SC3043 device/afterparty/*.sh device/afterparty/services/*.sh targets/*/target.sh \
-    targets/*/boot.sh targets/*/setup.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*; }
-generic_e2e(){ need curl cc || return 0; sh tests/generic_e2e.sh; }
+    targets/*/boot.sh targets/*/services/*.sh; }
 
 group_checks(){
 step "Überschriften in CHANGELOG.md" scripts/release-notes.sh --check
@@ -61,7 +60,7 @@ step "sendspin-cpp: Tests mit den Schaltern des Programms" sh tests/sendspin_cpp
 step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
 step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
-step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/services/*.sh targets/*/*.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*; do sh -n "$f" || exit 1; done; for f in *.sh scripts/*.sh tools/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'
+step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/services/*.sh targets/*/*.sh targets/*/services/*.sh; do sh -n "$f" || exit 1; done; for f in *.sh scripts/*.sh tools/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'
 step "shellcheck (Gerät, POSIX sh)" shellcheck_device
 step "Weboberfläche (Syntax)" sh -c "node --check src/afterpartyd/web/app.js && node --check src/afterpartyd/web/core.js && for f in src/afterpartyd/web/pages/*.js; do node --check \$f || exit 1; done && node --check src/afterpartyd/web/roomeq.js && node --check src/afterpartyd/web/dnsfields.js && node --check src/afterpartyd/web/live.js && node --check src/afterpartyd/web/login.js && node --check src/afterpartyd/web/boot.js"
 step "Raum einmessen (Auswertung)" node tests/roomeq_test.js
@@ -110,7 +109,6 @@ step "Update bis Rückfall (afterpartyd + apply-update.sh)" sh tests/update_roll
 step "Umzug älterer Installationen" sh tests/migrate_test.sh
 step "Umbenennung: Umzug auf dem Gerät" sh tests/rename_migrate_test.sh
 step "Umbenennung: Update auf der alten Anordnung" sh tests/rename_update_test.sh
-step "Module (setup.sh --module)" sh tests/module_test.sh
 step "Paketdateien für Updates erlaubt" sh tests/update_paths_test.sh
 step "Release-Signatur vor der Installation" sh tests/verify_release_test.sh
 step "Release nachträglich signieren" sh tests/sign_release_test.sh
@@ -121,7 +119,6 @@ step "install.sh: Paket, Update-Schlüssel, Einstellungen" sh tests/install_test
 step "Erstinstallation (adb, ssh, curl nachgebildet)" sh tests/first_install_test.sh
 step "rollout.sh: nacheinander, Halt beim ersten Fehler" sh tests/rollout_test.sh
 step "Soak-Auswertung (Kriterien P1-P6)" sh tests/soak_sendspin_test.sh
-step "Zielgerät generic (Ende zu Ende)" generic_e2e
 }
 
 groups=${*:-$GROUPS_ALL}

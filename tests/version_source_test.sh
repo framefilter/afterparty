@@ -10,7 +10,7 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 # Kein Skript fragt git selbst nach der Version
 other=$(cd "$ROOT" && grep -ln 'git[^|;]* describe' tools/*.sh scripts/*.sh build.sh install.sh 2>/dev/null | grep -v '^tools/version.sh$')
 check "git describe nur in tools/version.sh (sonst: $other)" '[ -z "$other" ]'
-for f in tools/build-afterpartyd.sh tools/build-generic.sh tools/make-release.sh tools/make-tidal-module.sh scripts/assemble.sh; do
+for f in tools/build-afterpartyd.sh tools/make-release.sh scripts/assemble.sh; do
   check "$f nimmt tools/version.sh" 'grep -q "tools/version.sh" "$ROOT/$f"'
 done
 # Ein Tag ohne v näher als das letzte v-Tag: die Version kommt trotzdem vom v-Tag

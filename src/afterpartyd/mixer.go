@@ -80,8 +80,7 @@ type mixSync struct {
 	lastAll time.Time
 	ready   map[string]bool
 	step    time.Duration // Pause zwischen den Überblend-Schritten (0 = ohne Überblenden)
-	mirror  string        // Regler der Hersteller-Software, der gespiegelt wird ("" = master gilt)
-	master  int           // eigener Wert für "Afterparty Music" (-1 = noch keiner)
+	mirror  string        // Regler der Hersteller-Software, der gespiegelt wird ("" = keiner: nichts abzugleichen)
 }
 
 const (
@@ -91,7 +90,7 @@ const (
 
 func newMixSync(m mixerCtl) *mixSync {
 	return &mixSync{m: m, kick: make(chan struct{}, 1), muted: map[string]bool{}, trim: map[string]int{}, written: map[string]int{},
-		ready: map[string]bool{}, step: rampStep, mirror: "system", master: -1}
+		ready: map[string]bool{}, step: rampStep, mirror: "system"}
 }
 
 // SetTrims setzt den Pegelausgleich (dB Absenkung je Quelle, 0 ... 20).
@@ -186,22 +185,12 @@ func (x *mixSync) ensure(ctl, pcm string) bool {
 	return true
 }
 
-// SetMaster: Gerät ohne Hersteller-Lautstärke (generic): afterpartyd setzt "Afterparty Music" selbst (0 ... 255).
-func (x *mixSync) SetMaster(v int) {
-	x.mu.Lock()
-	x.master = clamp(v, 0, softvolMax)
-	x.mu.Unlock()
-	x.Kick()
-}
-
-// reference: Wert für "Afterparty Music" - der gespiegelte Regler der Hersteller-Software oder der eigene.
+// reference: Wert für "Afterparty Music": der gespiegelte Regler der Hersteller-Software (ohne ihn: keiner).
 func (x *mixSync) reference() (int, bool) {
-	if x.mirror != "" {
-		return x.m.Get(x.mirror)
+	if x.mirror == "" {
+		return 0, false
 	}
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	return x.master, x.master >= 0
+	return x.m.Get(x.mirror)
 }
 
 func (x *mixSync) sync(full bool) {

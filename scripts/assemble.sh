@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
 # Stellt die Dateien des Installationsverzeichnisses (Invoke: /data/afterparty) aus build/, dem gemeinsamen Teil
 # device/afterparty/ und dem Teil des Zielgeräts targets/<ziel>/ zusammen (ohne Einstellungen und Schlüssel).
-# Genutzt von install.sh, tools/make-release.sh und targets/generic (Paket für beliebiges Linux).
-#   scripts/assemble.sh <Ziel-Verzeichnis> [--target invoke|generic] [--arch amd64|arm64|armv7] [--tidal] [--no-wake]
+# Genutzt von install.sh und tools/make-release.sh. Einziges Zielgerät ist der Invoke (targets/invoke).
+#   scripts/assemble.sh <Ziel-Verzeichnis> [--target invoke] [--tidal] [--no-wake]
 # Ergebnis: <Ziel-Verzeichnis>/ mit hook.sh, target.sh, asound-music.conf, bin/, lib/ladspa/, services/, VERSION und
 # .remove (Dateien früherer Versionen, die entfallen). Gerätespezifisches legt targets/<ziel>/assemble.sh dazu.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 S=${1:?target directory missing}; shift
-TARGET=invoke TIDAL=0 ARCH="" WAKE=1
+TARGET=invoke TIDAL=0 WAKE=1
 while [ $# -gt 0 ]; do
   case $1 in
     --target) TARGET=${2:?}; shift 2 ;;
-    --arch) ARCH=${2:?}; shift 2 ;;
     --tidal) TIDAL=1; shift ;;
     --no-wake) WAKE=0; shift ;;   # ohne Modelle für das Aktivierungswort (Tests ohne Netz)
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -32,8 +31,7 @@ if [ $WAKE = 1 ]; then
   mkdir -p "$S/share/wake" && cp build/wake/* "$d"/share/wake/NOTICE "$S/share/wake/"
 fi
 # Tonkette: Teil des Zielgeräts, dann der gemeinsame; Platzhalter aus target.env
-# (die erste Zeile merkt sich den eingebauten Pfad: der Hook schreibt ihn um, wenn die Installation woanders liegt)
-{ echo "# afterparty-dir: $DIR"; cat "$t/asound-target.conf"; echo; cat "$d/asound-music.conf"; } |
+{ cat "$t/asound-target.conf"; echo; cat "$d/asound-music.conf"; } |
   sed -e "s|@AFTERPARTY_DIR@|$DIR|g" -e "s|@OUT@|$OUT|g" -e "s|@CARD@|$CARD|g" > "$S/asound-music.conf"
 for f in "$d"/services/*.sh "$t"/services/*.sh; do
   [ -f "$f" ] || continue

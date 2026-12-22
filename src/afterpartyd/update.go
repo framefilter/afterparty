@@ -25,7 +25,7 @@ import (
 	"relsign/release"
 )
 
-// Updates aus der Oberfläche: Die Release-Seite (GitHub) bietet je Version ein Paket afterparty-<Version>-<Paket>.tar.gz (Paket je Zielgerät: invoke, generic-arm64 ...)
+// Updates aus der Oberfläche: Die Release-Seite (GitHub) bietet je Version ein Paket afterparty-<Version>-<Paket>.tar.gz (Paket je Zielgerät; einziges ist invoke)
 // (Aufbau wie /data/afterparty) und eine Signatur .sig an. afterpartyd lädt beides, prüft die Ed25519-Signatur gegen den
 // Schlüssel UPDATE_PUBKEY aus der Shell-Konfiguration (ohne Schlüssel kein Update aus der Oberfläche), packt nach
 // /data/afterparty/.stage-web aus (nur Programme, Dienste und Systemdateien, nie Einstellungen oder Schlüssel) und übergibt an
@@ -148,8 +148,7 @@ func allowedUpdatePath(p string) bool {
 	}
 	switch p {
 	case "boot.sh", "hook.sh", "apply-update.sh", "asound-music.conf", "ca-certificates.crt",
-		"dropbearmulti", "VERSION", ".remove", "target.sh", "migrate.sh", "dbus-system.conf",
-		"setup.sh", "afterparty.service", "config.example", "ARCH":
+		"dropbearmulti", "VERSION", ".remove", "target.sh", "migrate.sh", "dbus-system.conf":
 		return true
 	}
 	if slices.Contains(hw.UpdateFiles, p) {

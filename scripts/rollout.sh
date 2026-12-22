@@ -34,9 +34,8 @@ PKG=$(cd "$(dirname "$PKG")" && pwd)/$(basename "$PKG")
 command -v go >/dev/null || die "Go is needed to check the package signature (scripts/verify-release.sh)" \
   "Go ist zum Prüfen der Paketsignatur nötig (scripts/verify-release.sh)"
 base=$(basename "$PKG"); rest=${base#afterparty-}; rest=${rest%.tar.gz}
+# Paketnamen wie make-release.sh: afterparty-<Version>-<Ziel>.tar.gz
 TARGET=${rest##*-}; VER=${rest%-"$TARGET"}
-# Paketnamen wie make-release.sh: afterparty-<Version>-<Ziel>.tar.gz (generic-<arch> enthält selbst einen Bindestrich)
-case $rest in *-generic-*) TARGET=generic-${rest##*-generic-}; VER=${rest%-generic-*} ;; esac
 if [ ! -f "$PKG.sig" ]; then
   [ -n "$SIGNKEY" ] || die "$PKG.sig missing (sign with --sign-key FILE)" "$PKG.sig fehlt (signieren mit --sign-key DATEI)"
   (cd src/relsign && go run . sign "$SIGNKEY" "$PKG" "$VER" "$TARGET") || die "signing failed" "Signieren gescheitert"

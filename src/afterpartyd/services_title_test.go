@@ -13,7 +13,7 @@ import (
 // Fassung, stünde auf der englischen Oberfläche der deutsche Titel.
 func TestServiceTitlesBothLanguages(t *testing.T) {
 	var files []string
-	for _, pat := range []string{"../../device/afterparty/services/*.sh", "../../targets/*/services/*.sh", "../../targets/*/modules/*/services/*.sh"} {
+	for _, pat := range []string{"../../device/afterparty/services/*.sh", "../../targets/*/services/*.sh"} {
 		m, _ := filepath.Glob(pat)
 		files = append(files, m...)
 	}

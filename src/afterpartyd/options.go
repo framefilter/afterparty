@@ -38,7 +38,7 @@ var micPlain = regexp.MustCompile(`^(plughw|hw|dsnoop):\d{1,2}(,\d{1,2})?$`)
 // micAllowed: nur Geräte, die das Gerät selbst nennt, "default" und reine Kartennummern. Keine ALSA-Syntax: mit "file:", "tee:"
 // oder "{...}" schriebe arecord als root in beliebige Dateien oder nähme den Raum in eine Datei auf.
 func micAllowed(dev string) bool {
-	if dev == "default" || micPlain.MatchString(dev) { // default: Standardgerät der alsa-lib (generic-Ziele)
+	if dev == "default" || micPlain.MatchString(dev) { // default: Standardgerät der alsa-lib
 		return true
 	}
 	for _, in := range audioInputs(asoundDir) {

@@ -14,8 +14,7 @@
 #
 # bluez-alsa bleibt bei 3.1.0 (letzte Fassung der 3er-Linie). 4.x/5.x verlangen GLib >= 2.58.2 und sbc >= 1.5;
 # der Invoke hat GLib 2.46.2 fest im System, Xenial liefert sbc 1.3. Ein eigenes GLib mitzubringen wäre groß
-# (GLib samt libffi/PCRE) und widerspräche dem Grundsatz, Bibliotheken des Systems mitzunutzen. Auf dem Zielgerät
-# "generic" kommt bluez-alsa ohnehin aus der Distribution und ist dort aktuell.
+# (GLib samt libffi/PCRE) und widerspräche dem Grundsatz, Bibliotheken des Systems mitzunutzen.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"

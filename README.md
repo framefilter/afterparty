@@ -38,17 +38,14 @@ git diff v1.0.4 main --stat             # all differences from v1.0.4, file by f
 The series was put together for review from the fork's working history, so the commits in between were not built
 and tested one by one; the end of the series is the tested state. Later changes are plain commits on top.
 
-Afterparty makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
-sound HAT, a mini PC on the hi-fi amplifier, or a smart speaker whose vendor gave it up, like the **Harman Kardon Invoke**.
-The shared part (receivers, web interface, alarms, Home Assistant) is the same everywhere; what a device has on top
-(buttons, a light ring, its own amplifier) comes from its **target**. [Deutsch](docs/README.de.md)
+Afterparty makes a **network and smart speaker** out of the **Harman Kardon Invoke**, a smart speaker whose vendor gave
+it up. This fork supports the Invoke only. [Deutsch](docs/README.de.md)
 
 | Target | Device | Guide |
 |---|---|---|
-| `generic` | any Linux with systemd and ALSA: Raspberry Pi, mini PC, old laptop | [docs/INSTALL.md](docs/INSTALL.md) |
 | `invoke` | Harman Kardon Invoke (the abandoned Cortana speaker): volume knob, buttons, light ring, microphones | [docs/INVOKE.md](docs/INVOKE.md) |
 
-Another device with its own hardware: [docs/TARGETS.md](docs/TARGETS.md).
+How the Invoke is described in the code: [docs/TARGETS.md](docs/TARGETS.md).
 
 ## Receivers
 
@@ -63,7 +60,7 @@ After the install the device shows up under its name in:
 | **Google Cast** (audio) | own receiver emulation (`src/castrecv`) | only for senders that do not verify the device with Google: Music Assistant, Home Assistant, VLC, pychromecast. **Not** YouTube / Spotify-Cast / Chrome tab. Off by default: anyone on the LAN can control it without a login |
 | **Snapcast** (optional) | [snapclient](https://github.com/badaix/snapcast) | multiroom in sync with other Snapcast speakers; off by default, needs your snapserver |
 | **Bluetooth A2DP sink** | BlueZ + bluez-alsa + own agent (`src/btagent`) | pairing window from the web interface, Home Assistant or a button; remembers pairings, phone volume stays in sync |
-| **Tidal Connect** (optional, ARM only) | proprietary iFi binary | **not licensed for your device**, can be revoked – opt-in, never in a package: Invoke see [INVOKE.md](docs/INVOKE.md#risks), others as a module, see [INSTALL.md](docs/INSTALL.md) |
+| **Tidal Connect** (optional) | proprietary iFi binary | **not licensed for your device**, can be revoked – opt-in, never in a package: see [INVOKE.md](docs/INVOKE.md#risks) |
 
 The sound can also go to another sound card (HDMI, USB) or a **Bluetooth speaker** (Settings > Output).
 
@@ -103,7 +100,7 @@ API: [docs/API.md](docs/API.md).
 
 ## How it works (short)
 
-A small supervisor (`hook.sh`, started by systemd or by the device's own boot) starts and watches the receivers, sets up
+A small supervisor (`hook.sh`, started by the speaker's own boot) starts and watches the receivers, sets up
 the firewall and SSH where the target wants it, and keeps time. **afterpartyd** serves the web interface and the API and
 runs alarms, timers, the briefing, Home Assistant and the volume. All sources play into **one ALSA chain** with per-source
 controls, the sound plugin and the visualizer tap, which ends at the device's output. Details:
@@ -111,9 +108,8 @@ controls, the sound plugin and the visualizer tap, which ends at the device's ou
 
 ## Install
 
-This section takes a **Harman Kardon Invoke** from the factory state to a speaker in Home Assistant. For any other Linux
-computer, see [Any Linux](#any-linux) at the end of this section. Details for every step are in
-[docs/INVOKE.md](docs/INVOKE.md).
+This section takes a **Harman Kardon Invoke** from the factory state to a speaker in Home Assistant. Details for every
+step are in [docs/INVOKE.md](docs/INVOKE.md).
 
 > **Not tested yet.** The first install on a factory-fresh Invoke has not been run yet:
 > flashing (step 3), `scripts/wifi-setup.sh` and the installer's first run over adb (step 4) are implemented and
@@ -221,9 +217,7 @@ In Home Assistant, add the speaker over ESPHome (step 5) or with Afterparty's ow
 old MQTT entities and announces new ones, so check automations that use them.
 
 The move is covered by the test suite and ran on a speaker with an earlier Afterparty release, but it has not been run
-from a Leuchtfeuer install yet. On a Linux computer the move does not apply: stop and disable `leuchtfeuer.service`,
-install Afterparty as below, and carry the settings over with a backup from the old web interface, restored in the new
-one. Then check that `UPDATE_PUBKEY` in `/opt/afterparty/config` is Afterparty's key. That path is not tested either.
+from a Leuchtfeuer install yet.
 
 ### Updating later
 
@@ -236,20 +230,6 @@ with `scripts/rollout.sh --package <package> --key ~/.ssh/id_ed25519.pub <ip>`. 
 minutes of an update, the speaker goes back to the previous version by itself. The release check in the web interface
 is off unless the config says `UPDATE_CHECK="on"`; it looks at Afterparty's releases on GitHub, of which there are none
 yet.
-
-### Any Linux
-
-Raspberry Pi, mini PC or an old laptop with systemd and ALSA; everything else is in [docs/INSTALL.md](docs/INSTALL.md):
-
-```sh
-git clone https://github.com/framefilter/afterparty.git && cd afterparty
-tools/build-generic.sh arm64 && tools/make-release.sh --target generic --arch arm64
-# on the device, with the package from dist/:
-mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap && sudo sh ap/setup.sh --name Kitchen
-sudo apt install alsa-utils librespot shairport-sync gmediarender     # the receivers you want
-```
-
-Then open `http://<device>:8080/`. To update, build a newer package and run its `setup.sh` again.
 
 ## Development
 

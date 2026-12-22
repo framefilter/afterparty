@@ -1,7 +1,7 @@
 #!/bin/sh
 # Hook von Afterparty: läuft als root, prüft alle 30 s. Gemeinsam für alle Zielgeräte; was nur ein Gerät braucht,
 # steht in $D/target.sh (Quelle: targets/<ziel>/target.sh, siehe docs/TARGETS.md). Gestartet auf dem Invoke von
-# boot.sh (dnsmasq-Haken), auf "generic" von systemd (targets/generic/afterparty.service).
+# boot.sh (dnsmasq-Haken).
 #  - Firewall (Kette AFTERPARTY vor INPUT; FIREWALL="on|off" in config, Vorgabe je Ziel): SSH, mDNS, DHCP-Antworten,
 #    ICMP, bestehende Verbindungen, die Weboberfläche, die Ports der EINGESCHALTETEN Dienste (Kopfzeile "# ports:" der
 #    Dienstskripte), Regeln des Ziels (target_fw_rules), eigene Ports aus $D/ports.local ("tcp 1234" / "udp 5678") und
@@ -13,7 +13,7 @@
 #    eingeschaltet ist (Kopfzeile "# group:", Schalter SERVICE_<GRUPPE>="on|off" in config, Vorgabe "# default:")
 #    und die Programme aus "# requires:" vorhanden sind (sonst Zustand "missing"; $D/bin liegt vorn im PATH; "a|b": eines).
 #    Die Dienste erben AFTERPARTY_DIR, AFTERPARTY_RUN, AFTERPARTY_NAME (Gerätename, solange DEVICE_NAME fehlt),
-#    WIFI_IFACE, ALSA_CONFIG ($D/asound-music.conf), ALSA_CARD und AFTERPARTY_OUT (ALSA_OUTPUT in config, nur generic).
+#    WIFI_IFACE und ALSA_CONFIG ($D/asound-music.conf).
 #    Stirbt ein Dienst kurz nach dem Start immer wieder, wartet der Hook zunehmend länger (30 s ... 30 min) und
 #    meldet ihn als fehlerhaft; Zustand in $R/afterparty-svc-<name>.state ("Fehlschläge nächsterStart gestartet Neustarts").
 #    Ein absichtliches Beenden (afterpartyd: Neustart-Knopf) kündigt $R/afterparty-svc-<name>.expected an und zählt nicht.
@@ -28,9 +28,8 @@
 #    Watchdog ohne 30 Minuten stabile Laufzeit bleibt er aus (zurücksetzen: $D/watchdog-unstable löschen).
 #  - Klänge: von afterpartyd ersetzte Klänge der Hersteller-Software (sounds/vendor.map: "<Original>\t<Datei>") per
 #    Bind-Mount einhängen, beim Start vor target_init (das startet auf dem Invoke die Hersteller-Dienste neu).
-# Zielgerät ($D/target.sh, optional): setzt TARGET_ID, TARGET_NAME, TARGET_FIREWALL, TARGET_IFACE, TARGET_ALSA_BASE
-# (Grundkonfiguration der alsa-lib, wenn keine Hersteller-asound.conf ALSA_CONFIG einbindet), TARGET_DBUS (System-Bus der Dienste,
-# wenn nicht der Standard) und kann definieren:
+# Zielgerät ($D/target.sh, optional): setzt TARGET_ID, TARGET_NAME, TARGET_FIREWALL, TARGET_IFACE, TARGET_DBUS
+# (System-Bus der Dienste, wenn nicht der Standard) und kann definieren:
 #   target_init      einmal beim Start          target_tick   in jedem Durchlauf
 #   target_fw_rules  zusätzliche Firewall-Regeln target_net    Netz bereit? (DHCP-Name melden u. Ä.; alle 6 h)
 #  - Härtung je Lautsprecher, aus, solange die config nichts sagt: Kernel-Einstellungen (HARDEN_SYSCTL="on") und Quellen
@@ -651,17 +650,8 @@ watchdog_stop(){
   rm -f $R/afterparty-watchdog.pid
 }
 
-# Installationsverzeichnis in der Tonkette: assemble.sh baut den Pfad des Ziels ein (Kopfzeile "# afterparty-dir:"); liegt die
-# Installation woanders (setup.sh --dir), schreibt der Hook ihn um, bevor ein Dienst die Datei liest.
-asound_dir(){
-  f=$D/asound-music.conf
-  baked=$(sed -n '1s/^# afterparty-dir: *//p' "$f" 2>/dev/null)
-  [ -n "$baked" ] && [ "$baked" != "$D" ] || return 0
-  sed -e "1s|.*|# afterparty-dir: $D|" -e "2,\$s|$baked/|$D/|g" "$f" > "$f.new" && mv "$f.new" "$f" && log "Audio chain: path $baked -> $D"
-}
-
 # ---- Zielgerät ----
-TARGET_ID=generic TARGET_NAME=Afterparty TARGET_FIREWALL=off TARGET_IFACE='' TARGET_ALSA_BASE='' TARGET_DBUS=''
+TARGET_ID='' TARGET_NAME=Afterparty TARGET_FIREWALL=off TARGET_IFACE='' TARGET_DBUS=''
 target_init(){ :; }
 target_tick(){ :; }
 target_quiet_on(){ :; }
@@ -674,15 +664,9 @@ target_net(){ :; }
 # Umgebung der Dienste (und von afterpartyd)
 iface=$(cfg WIFI_IFACE); [ -n "$iface" ] || iface=$TARGET_IFACE
 [ -n "$iface" ] || iface=$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
-card=$(cfg ALSA_CARD)
 export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPARTY_NAME="$TARGET_NAME" \
   WIFI_IFACE="${iface:-wlan0}" ALSA_CONFIG=$D/asound-music.conf PATH="$D/bin:$PATH"
-[ -n "$card" ] && export ALSA_CARD="$card"
 [ -n "$TARGET_DBUS" ] && export DBUS_SYSTEM_BUS_ADDRESS="$TARGET_DBUS"
-# ohne Hersteller-asound.conf, die ALSA_CONFIG einbindet: die Tonkette hinter die Grundkonfiguration der alsa-lib hängen
-[ -n "$TARGET_ALSA_BASE" ] && [ -f "$TARGET_ALSA_BASE" ] && export ALSA_CONFIG_PATH="$TARGET_ALSA_BASE:$D/asound-music.conf"
-out=$(cfg ALSA_OUTPUT)
-[ -n "$out" ] && export AFTERPARTY_OUT="$out"
 
 [ $MODE = confirm ] && { fw_confirm; exit $?; }
 [ $MODE = firewall ] && { [ -e $D/disable-hook ] || firewall; exit 0; }
@@ -693,7 +677,6 @@ out=$(cfg ALSA_OUTPUT)
 data_guard
 update_interrupted
 quiet_boot
-asound_dir
 sounds_mount
 target_init
 hook_traps
