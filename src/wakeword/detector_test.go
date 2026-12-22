@@ -35,6 +35,10 @@ func TestDetectorHeyJarvis(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: erkannt %v (Höchstwert %.3f), erwartet %v", name, got, peak, want)
 		}
+		// fürs Protokoll: Mittel beim Treffer (über der Schwelle) und die Einstellung
+		if c, w := d.Setting(); want && (d.HitP <= 0.97 || d.HitP > 1 || c != 0.97 || w != 5) {
+			t.Errorf("%s: beim Treffer p=%.3f, Einstellung %.2f/%d", name, d.HitP, c, w)
+		}
 	}
 }
 
@@ -63,6 +67,9 @@ func TestDecisionLikeESPHome(t *testing.T) {
 	}
 	if !feed(248, 1) {
 		t.Fatal("Summe 1236 > 1235 nicht erkannt")
+	}
+	if want := 1236.0 / 5 / 255; d.HitP != want || d.Last != 0 {
+		t.Fatalf("Mittel beim Treffer %v (erwartet %v), danach %v", d.HitP, want, d.Last)
 	}
 	// nach dem Treffer: Fenster leer, Pause zählt nur bei Werten unter der Schwelle
 	if feed(255, 200) {

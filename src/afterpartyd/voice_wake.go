@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -227,13 +228,20 @@ func (v *voiceSat) hearWake(w voiceLink, grp *wakeword.Group, buf []byte, s []in
 	if hit == nil {
 		return
 	}
-	logf("Voice assistant: wake word detected (%s)", hit.Name)
+	logf("Voice assistant: wake word detected (%s)", wakeHitInfo(hit))
 	if v.wakeStops() {
 		return
 	}
 	go v.chime()
 	w.detected(hit.Name)
 	v.listen(w, v.a.wakePhrase(hit.Name))
+}
+
+// wakeHitInfo: Name, Mittel beim Treffer und Einstellung (Schwelle, Fenster), damit sich ein falscher Auslöser im
+// Protokoll beurteilen lässt.
+func wakeHitInfo(d *wakeword.Detector) string {
+	c, w := d.Setting()
+	return fmt.Sprintf("%s, p=%.2f, cutoff %.2f, window %d", d.Name, d.HitP, c, w)
 }
 
 // wakeStops: Das Aktivierungswort beendet einen klingelnden Timer, ohne zuzuhören (wie ESPHome-Sprachgeräte); eine

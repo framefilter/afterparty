@@ -58,12 +58,14 @@ type Detector struct {
 	fe      *Frontend
 	m       *Model
 	cutoffQ uint8
+	cutoff  float64
 	window  int
 	feats   []int8
 	probs   []uint8 // Ring der letzten Wahrscheinlichkeiten
 	last    int     // Index des neuesten Werts
 	ignore  int     // < 0: Pause nach Start oder Treffer
 	Last    float64 // letztes Mittel (0..1), für Messungen
+	HitP    float64 // Mittel (0..1) beim letzten Treffer, fürs Protokoll
 }
 
 // minSlices: Pause in Merkmalsschritten (MIN_SLICES_BEFORE_DETECTION in ESPHome).
@@ -77,10 +79,13 @@ func NewDetector(name string, model []byte, cutoff float64, window int) (*Detect
 	if cutoff <= 0 || cutoff >= 1 || window < 1 || window > 100 {
 		return nil, errors.New("Schwelle oder Fenster ungültig")
 	}
-	d := &Detector{Name: name, fe: NewFrontend(), m: m, cutoffQ: uint8(cutoff * 255), window: window}
+	d := &Detector{Name: name, fe: NewFrontend(), m: m, cutoffQ: uint8(cutoff * 255), cutoff: cutoff, window: window}
 	d.resetProbs()
 	return d, nil
 }
+
+// Setting: Schwelle und Fenster, mit denen der Erkenner entscheidet.
+func (d *Detector) Setting() (cutoff float64, window int) { return d.cutoff, d.window }
 
 // Reset: alles von vorn (Frontend, Zustand des Modells, Fenster, Pause).
 func (d *Detector) Reset() {
@@ -207,6 +212,7 @@ func (d *Detector) decide(p uint8, fresh bool) bool {
 	if d.ignore < 0 || sum <= int(d.cutoffQ)*d.window {
 		return false
 	}
+	d.HitP = d.Last
 	d.resetProbs()
 	return true
 }

@@ -2,15 +2,19 @@ package main
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"afterparty/wakeword"
 )
 
 // testWakeDir: Modellverzeichnis wie auf dem Gerät mit dem Prüfmodell aus afterparty/wakeword (die ausgelieferten
@@ -168,6 +172,34 @@ func TestVoiceLocalWake(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if _, _, ok := v.level(); ok {
 		t.Fatal("Mikrofon läuft trotz Stummschaltung")
+	}
+}
+
+// Ein Treffer kommt mit Wahrscheinlichkeit und Einstellung ins Protokoll, damit sich falsche Auslöser beurteilen
+// lassen.
+func TestWakeHitInfo(t *testing.T) {
+	b, err := os.ReadFile("../wakeword/testdata/hey_jarvis.tflite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := wakeword.NewDetector("hey_jarvis", b, 0.97, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wav, err := os.ReadFile("../wakeword/testdata/hey_jarvis_1.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := make([]int16, 16000+len(wav[44:])/2+8000)
+	for i := range len(wav[44:]) / 2 {
+		s[16000+i] = int16(binary.LittleEndian.Uint16(wav[44+2*i:]))
+	}
+	if hit, _ := d.Feed(s); !hit {
+		t.Fatal("kein Treffer")
+	}
+	got := wakeHitInfo(d)
+	if !regexp.MustCompile(`^hey_jarvis, p=(0\.9[7-9]|1\.00), cutoff 0\.97, window 5$`).MatchString(got) {
+		t.Fatalf("Protokoll: %q", got)
 	}
 }
 
