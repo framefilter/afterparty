@@ -52,6 +52,19 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   50 MB free, so every update from the web interface would have been refused for lack of space; `apply-update.sh`
   already handles a partial stage (that is how `install.sh` works). Cost: hashing the installed files once per update
   (seconds on the speaker).
+## Sixth round: whole-device review follow-ups
+
+A read-only review of the running speaker found issues that matter once more speakers join: every speaker was
+called "HK Invoke", one had a network name with a space, updates from a file could run out of space, and a few
+defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlier rounds.
+
+### Rulings (decision, why, cost if wrong)
+
+- **Network names are checked** (letters, digits, hyphens, at most 63 characters, no hyphen at either end), in the web
+  routers and mDNS mangle or drop it. Cost: existing invalid names stay until changed (nothing is rewritten silently).
+- **`install.sh --require-name`** refuses a settings file without a speaker name of its own (empty or the default
+  "HK Invoke"). Why: with several speakers, Cast, Sendspin, Bluetooth and Home Assistant (whose entity IDs come from the
+  name at adoption) cannot tell identical names apart. Optional, so a single-speaker install keeps the default.
 - **Updates read the package once and keep only what changes.** Download, web upload and `-update-file` stream the
   package through one pass: the checksum covers every byte read, and while reading, each file is compared with the
   installed one; only differing files (plus `VERSION` and `.remove`) are written to the stage, after a space check per
@@ -74,6 +87,7 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
 - **Plain API errors and the signing tool are English** (`http.Error` texts such as "POST required", all `relsign`
   messages). The language scan now also checks `http.Error` and the `relsign` module. Why: these texts reach logs,
   scripts and (for signature errors) the update path, where the rest is English since the fifth round.
+
 ## Soak follow-ups: Sendspin restarts, connection logs
 pressed play again. The same run showed two short drops of the Home Assistant connection that the log could not
 explain, and a log that a browser tab filled within about an hour.

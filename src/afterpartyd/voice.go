@@ -388,7 +388,7 @@ func (v *voiceSat) endInteraction(restartWake bool) {
 func (v *voiceSat) startOutput(rate, width, ch int) {
 	v.stopOutput()
 	cmd := v.aplay(rate, width, ch)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setPgid(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
 		v.setErr(uiErrorf("aplay for the answer does not start", "aplay für die Antwort startet nicht"))
@@ -407,12 +407,33 @@ func (v *voiceSat) stopOutput() {
 	cmd, in := v.out, v.outIn
 	v.out, v.outIn = nil, nil
 	v.mu.Unlock()
-	if in != nil {
+	if cmd != nil {
+		stopRecorder(cmd, in)
+	} else if in != nil {
 		in.Close()
 	}
-	if cmd != nil {
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+}
+
+func setPgid(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+
+// stopRecorder beendet arecord oder aplay samt Prozessgruppe. Erst die Pipe schließen: Ein Recorder, der in die volle
+// Pipe schreibt, bekäme sonst nie mit, dass niemand mehr liest (SIGTERM unterbricht das Schreiben nicht, es läuft
+// danach weiter), und Wait wartete ewig. Endet er nicht binnen 2 s, SIGKILL.
+func stopRecorder(cmd *exec.Cmd, pipe io.Closer) {
+	if pipe != nil {
+		pipe.Close()
+	}
+	syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
 		cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
 	}
 }
 
@@ -504,7 +525,7 @@ func (v *voiceSat) Run() {
 func (v *voiceSat) capture(w *wyConn) {
 	set := v.settings()
 	cmd := v.arecord(set.Mic)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setPgid(cmd)
 	out, err := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr
 	if err == nil {
@@ -520,8 +541,7 @@ func (v *voiceSat) capture(w *wyConn) {
 	v.mu.Unlock()
 	v.a.emit("voice", nil)
 	defer func() {
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		cmd.Wait()
+		stopRecorder(cmd, out)
 		v.mu.Lock()
 		v.micOn = false
 		v.mu.Unlock()

@@ -10,6 +10,7 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 printf '#!/bin/sh\ncp "$2" "%s/out"\n' "$T" > "$T/d/bin/shairport-sync"
 chmod 755 "$T/d/bin/shairport-sync"
+cp "$ROOT/device/afterparty/bin/alsa-quiet" "$T/d/bin/"   # wie in der Installation
 run(){ AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r sh "$ROOT/device/afterparty/services/shairport.sh"; }
 
 printf 'AIRPLAY_PASSWORD="ge\\"h\\\\eim"\n' > "$T/d/config"

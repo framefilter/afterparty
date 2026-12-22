@@ -16,6 +16,6 @@ MAC=$(tr -d : < /sys/class/net/${WIFI_IFACE:-wlan0}/address)
 export ALSA_CONFIG=$D/asound-music.conf
 export GST_REGISTRY=/tmp/gst-registry.bin
 cd /tmp || exit 1
-exec gmediarender -f "$NAME" \
+exec alsa-quiet gmediarender -f "$NAME" \
   -u 4b494e56-4f4b-4500-0000-$MAC --port 49494 \
   --gstout-audiosink=alsasink --gstout-audiodevice=afterparty_upnp

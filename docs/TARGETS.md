@@ -56,6 +56,7 @@ func init() {
 		ring:        &ringSpec{writer: newMyRing, led: newMyLED},
 		SoundDirs:   nil,                       // vendor WAV sounds that can be replaced (vendorSounds)
 		UpdateFiles: nil,                       // vendor config files a web update may also replace
+		ZoneLink:    "",                        // writable link that /etc/localtime points to; "" = the OS manages the zone
 		Link:        "", linkOK: nil,           // vendor software to show as connected in the status
 	})
 }

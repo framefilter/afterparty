@@ -19,7 +19,6 @@ src/afterpartyd/holidays.go	holidayName	ccn=45
 src/afterpartyd/https.go	httpsConfig	ccn=27
 src/afterpartyd/ical.go	eventsOn	ccn=17
 src/afterpartyd/ical.go	parseICS	ccn=34 length=81
-src/afterpartyd/main.go	main	ccn=22 length=136
 src/afterpartyd/mixer.go	sync	ccn=23
 src/afterpartyd/mqtt.go	command	ccn=25
 src/afterpartyd/output.go	Set	ccn=18

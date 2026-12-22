@@ -241,9 +241,13 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   ansteigen, Signaltöne oder einen Webradio-Sender spielen, schlummern und sich nach einer Grenze selbst stoppen. Timer
   nutzen die Timer-Animation des Leuchtrings. Die Mikrofon-Taste ist standardmäßig auf *smart* gelegt (Wecker schlummern /
   Timer beenden / Stumm); der Reiter Tasten protokolliert Name und Wert jeder gemeldeten Taste, damit du sie belegen kannst.
-- **WLAN-Wächter:** Reiter Netzwerk. Er pingt alle 20 s den Router; nach zwei schlechten Messungen in Folge (Standard: 20 % Verlust
-  oder 150 ms) sucht er andere Access Points deines Netzes, wechselt zum besten, der nicht als schlecht markiert ist, und prüft
-  erneut. „Access Points suchen“ listet sie auf und erlaubt den Wechsel von Hand; *Probelauf* protokolliert nur.
+- **WLAN-Wächter:** Netzwerk > WLAN & Netzwerk. Er liest alle 20 s die Funkstrecke (Signal, gescheiterte Sendungen, verpasste Beacons)
+  und prüft per ARP, ob der Router antwortet (Ping dürfen Router ignorieren, ARP nie). Nach drei schlechten Messungen in Folge
+  (Standard: 20 % Sendefehler oder Verlust zum Router, 150 ms oder Signal unter -80 dBm) und frühestens 5 Minuten nach dem
+  letzten Wechsel sucht er und wechselt nur zu einem klar besseren Access Point deines Netzes; sonst bleibt er. Ignoriert der
+  Router die Prüfung bei einwandfreier Funkstrecke, pausiert er die Prüfung, statt zu wechseln. Bei schwachem Signal sucht er
+  ab und zu; dabei wechselt wpa_supplicant oft selbst. „Access Points suchen“ listet sie auf und erlaubt den Wechsel von
+  Hand; *Probelauf* protokolliert nur.
 - **Home Assistant:** Reiter Home Assistant: MQTT-Broker eintragen. Der Lautsprecher meldet sich per MQTT-Erkennung selbst an
   (Gerät mit Lautstärke, Stumm, Webradio, Kopplung, Timern, Wecker-Tasten, Sensoren, Tasten-Ereignissen).
 - **Leuchtring:** kann als Visualizer der Musik aller Empfänger folgen (Einstellungen > Leuchtring: Spektrum, Pegel oder

@@ -21,5 +21,5 @@ MAC=$(tr -d : < /sys/class/net/${WIFI_IFACE:-wlan0}/address)
 F=${AFTERPARTY_RUN:-/run}/snapclient.pcm
 rm -f $F; mkfifo $F
 aplay -q -D afterparty_snapcast -f S16_LE -r 48000 -c 2 -t raw < $F &
-exec snapclient --host "${SNAPCAST_SERVER%:*}" --port "$(case $SNAPCAST_SERVER in *:*) echo "${SNAPCAST_SERVER##*:}" ;; *) echo 1704 ;; esac)" \
+exec alsa-quiet snapclient --host "${SNAPCAST_SERVER%:*}" --port "$(case $SNAPCAST_SERVER in *:*) echo "${SNAPCAST_SERVER##*:}" ;; *) echo 1704 ;; esac)" \
   --hostID "$MAC" --player file:filename=$F --logsink stderr

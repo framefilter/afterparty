@@ -286,3 +286,22 @@ func TestInvokeVolumeCommandsSerializeReadModifyWrite(t *testing.T) {
 		t.Fatalf("stale read caused overshoot: %d", current)
 	}
 }
+
+// Nach dem Booten antwortet der Lautstärke-Dienst des Herstellers erst nach der WAMP-Verbindung: die erste Abfrage
+// scheitert. Ohne Wiederholung bliebe die Lautstärke unbekannt (Home Assistant zeigte 0, Music Assistant 100).
+func TestInvokeVolumeResyncRetriesUntilAnswered(t *testing.T) {
+	old := volumeRetry
+	volumeRetry.n, volumeRetry.wait = 5, time.Millisecond
+	defer func() { volumeRetry = old }()
+	var calls atomic.Int32
+	v := &volumeCtl{h: fakeVolumeRPC{get: func(string, map[string]any, ...any) ([]any, map[string]any, error) {
+		if calls.Add(1) <= 2 {
+			return nil, nil, errors.New("no such procedure")
+		}
+		return nil, musicSnapshot(37), nil
+	}}}
+	v.resync()
+	if n, _, known := v.Get(); n != 37 || !known || calls.Load() != 3 {
+		t.Fatalf("after resync: %d known=%v calls=%d", n, known, calls.Load())
+	}
+}

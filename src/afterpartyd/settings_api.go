@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"regexp"
 	"time"
 )
 
@@ -123,6 +124,10 @@ func (w *webServer) putDevice(r *http.Request) error {
 		kv["SENDSPIN_SERVER"] = *v.SendspinServer
 	}
 	if v.DHCPHostname != "" {
+		if !validHostname(v.DHCPHostname) {
+			return uiErrorf("network name: letters, digits and hyphens only (no spaces), at most 63 characters, not starting or ending with a hyphen, e.g. kitchen-speaker",
+				"Name im Netz: nur Buchstaben, Ziffern und Bindestriche (keine Leerzeichen), höchstens 63 Zeichen, nicht mit Bindestrich am Anfang oder Ende, z. B. kueche-lautsprecher")
+		}
 		kv["DHCP_HOSTNAME"] = v.DHCPHostname
 	}
 	if v.BluetoothPairing == "button" || v.BluetoothPairing == "always" {
@@ -164,6 +169,12 @@ func (w *webServer) putHTTPS(r *http.Request) error {
 	}
 	return nil
 }
+
+// hostLabel: ein Rechnername nach RFC 1123 (ein Teil, ohne Punkte).
+var hostLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+// validHostname: als Name im Netz (DHCP, mDNS, Zertifikat) brauchbar.
+func validHostname(s string) bool { return hostLabel.MatchString(s) }
 
 var putBriefingSettings = section((*BriefingSettings).check, func(s *Settings, v BriefingSettings) { s.Briefing = v })
 

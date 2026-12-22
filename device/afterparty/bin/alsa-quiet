@@ -1,1 +1,12 @@
+#!/bin/sh
+# alsa-quiet BEFEHL [ARGUMENTE]: führt BEFEHL unter derselben PID aus (exec; Hook und Quellenerkennung sehen den
+# Player selbst) und entfernt aus seiner Fehlerausgabe nur die Zeile, die die ALSA-Bibliothek des Invoke bei jedem
+# 101. Mischvorgang eines dmix-Kunden schreibt ("dmix<...>: Mix N at N. ... Difference N. Start-threshold: N"). Sie
+# ist keine Warnung, kommt beim Abspielen etwa zweimal je Sekunde und füllte die Protokolle (Flash). Die Warnung
 [ $# -gt 0 ] || { echo "alsa-quiet: command missing" >&2; exit 2; }
+  while IFS= read -r l || [ -n "$l" ]; do
+    case $l in
+      'dmix<'*'>: Mix '*'. Difference '[0-9]*) ;;
+      *) printf '%s\n' "$l" ;;
+    esac
+  done

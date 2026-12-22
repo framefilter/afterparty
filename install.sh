@@ -24,6 +24,8 @@
 #   --tidal / --no-tidal install / skip Tidal Connect (proprietary iFi program, see README)
 #   --prebuilt [TAG]     use the release package from GitHub instead of building (no Docker needed; without Tidal).
 #                        TAG = release tag, default the latest. The package must carry a valid signature for the
+#   --require-name       refuse a settings file without its own speaker name (DEVICE_NAME empty or "HK Invoke"),
+#                        e.g. when several speakers are installed from per-speaker files
 #   --no-reboot          do not reboot at the end
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
@@ -35,6 +37,7 @@ cd "$(dirname "$0")"
 . scripts/lib.sh
 
 IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
+PACKAGE=""; UPDKEY=docs/release-key.pub; UPDKEY_SET=0; ESPKEY=""; SETTINGS=""; REQUIRE_NAME=0
 RELEASES=${AFTERPARTY_RELEASES:-https://api.github.com/repos/framefilter/afterparty/releases}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -42,12 +45,14 @@ while [ $# -gt 0 ]; do
     --key) KEY=$2; shift 2 ;;
     --config) CONFIG=$2; shift 2 ;;
     --web-password) WEBPASS=$2; shift 2 ;;
+    --require-name) REQUIRE_NAME=1; shift ;;
     --tidal) TIDAL=1; shift ;;
     --no-tidal) TIDAL=0; shift ;;
     --prebuilt) PREBUILT=latest; shift; case ${1:-} in v*|[0-9]*) PREBUILT=$1; shift ;; esac ;;
     --no-reboot) REBOOT=0; shift ;;
     --dry-run) DRY=1; shift ;;
     --non-interactive|--yes|-y) INTERACTIVE=0; shift ;;
+    -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
     -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -202,6 +207,22 @@ jeder in Reichweite kann koppeln."
     CONFIG="$STAGE/config.chosen"
     printf 'DEVICE_NAME="%s"\nSENDSPIN_SERVER="%s"\nDHCP_HOSTNAME="%s"\nBLUETOOTH_PAIRING="%s"\nTIMEZONE="%s"\nAIRPLAY="%s"\n' "$s_name" "$s_srv" "$s_host" "$s_bt" "$s_tz" "$s_air" > "$CONFIG"
   fi
+fi
+
+# ---- settings file: valid network name; with --require-name a speaker name of its own
+if [ -n "$CONFIG" ]; then
+  c_host=$(cfgval DHCP_HOSTNAME "$(cat "$CONFIG")")
+  if [ -n "$c_host" ] && ! valid_hostname "$c_host"; then
+    die "DHCP host name '$c_host': letters, digits and hyphens only (no spaces), at most 63 characters, not starting or ending with a hyphen" \
+        "DHCP-Hostname '$c_host': nur Buchstaben, Ziffern und Bindestriche (keine Leerzeichen), höchstens 63 Zeichen, nicht mit Bindestrich am Anfang oder Ende"
+  fi
+  c_name=$(cfgval DEVICE_NAME "$(cat "$CONFIG")")
+  if [ "$REQUIRE_NAME" = 1 ] && { [ -z "$c_name" ] || [ "$c_name" = "HK Invoke" ]; }; then
+    die "the settings file $CONFIG has no speaker name of its own (DEVICE_NAME, e.g. the room)" \
+        "die Einstellungsdatei $CONFIG hat keinen eigenen Namen für den Lautsprecher (DEVICE_NAME, z. B. der Raum)"
+  fi
+elif [ "$REQUIRE_NAME" = 1 ]; then
+  die "--require-name needs --config FILE" "--require-name braucht --config DATEI"
 fi
 
 # ---- web interface password (stored on the speaker only as a salted hash; set after the files are deployed)

@@ -46,3 +46,4 @@ metadata = {
 alsa = { output_device = "afterparty_airplay"; };
 CFG
 mv -f "$TMP" "$CONF" || exit 1
+exec alsa-quiet shairport-sync -c "$CONF"

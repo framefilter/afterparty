@@ -4,7 +4,7 @@
 function wifiLiveHTML() {
   const w = S.wifi;
   return `<div class="grid kpis" style="margin:0 0 .8rem"><div class="kpi"><b>${esc(w.ssid || '–')}</b><span>SSID</span></div>
-      ${kpi(band(w.freq), 'Band', 'Band')}${kpi((w.rssi || '–') + ' dBm', 'Signal', 'Signal')}${kpi(w.lossPct + ' %', 'Loss', 'Verlust')}${kpi(Math.round(w.rttMs) + ' ms', 'Round trip', 'Laufzeit')}</div>
+      ${kpi(band(w.freq), 'Band', 'Band')}${kpi((w.rssi || '–') + ' dBm', 'Signal', 'Signal')}${kpi(w.txFailPct >= 0 ? w.txFailPct + ' %' : '–', 'Failed sends', 'Sendefehler')}${kpi(w.probe === 'paused' ? tt('paused', 'pausiert') : w.probe ? w.lossPct + ' % · ' + Math.round(w.rttMs) + ' ms' : '–', 'Router check (loss, time)', 'Router-Prüfung (Verlust, Zeit)')}</div>
     <p class="mono small">BSSID ${esc(w.bssid || '–')} · ${T('router', 'Router')} ${esc(w.gateway || '–')} · ${w.good ? T('connection good', 'Verbindung gut') : T('connection poor', 'Verbindung schlecht')}</p>`;
 }
 // Stufen des WLAN-Wächters statt vier Zahlen; die Zahlen stehen unter „Erweitert“
@@ -21,7 +21,7 @@ function viewNetwork() {
     ${sw('w-en', c.enabled, 'Guard enabled', 'Wächter aktiv')}${sw('w-5', c.prefer5GHz, 'Prefer 5 GHz', '5 GHz bevorzugen')}${sw('w-dry', c.dryRun, 'Dry run (log only, do not switch)', 'Probelauf (nur protokollieren, nicht wechseln)')}
     <div class="field"><span class="field-label">${T('How quickly it switches', 'Wie schnell er wechselt')}</span>${seg('w-lvl', WLEVELS.map(([k, en, de]) => [k, en, de]).concat(wLevel(c) === 'custom' ? [['custom', 'Own values', 'Eigene Werte']] : []), wLevel(c))}</div>
     <details class="fold"><summary>${T('Advanced', 'Erweitert')}</summary>
-    <div class="alarm">${fld('w-int', 'Check every (seconds)', 'Prüfen alle (Sekunden)', c.intervalSec, 'type="number" min="10" max="600"')}${fld('w-loss', 'Poor from loss %', 'Schlecht ab Verlust %', c.lossPct, 'type="number" min="1" max="100"', 'loss')}
+    <div class="alarm">${fld('w-int', 'Check every (seconds)', 'Prüfen alle (Sekunden)', c.intervalSec, 'type="number" min="10" max="600"')}${fld('w-loss', 'Poor from loss % (failed sends, router check)', 'Schlecht ab Verlust % (Sendefehler, Router-Prüfung)', c.lossPct, 'type="number" min="1" max="100"', 'loss')}
       ${fld('w-rtt', 'Poor from round trip (ms)', 'Schlecht ab Laufzeit (ms)', c.rttMs, 'type="number" min="20" max="5000"', 'rtt')}${fld('w-pen', 'Avoid a poor AP for (minutes)', 'Schlechten AP meiden (Minuten)', c.penaltyMins, 'type="number" min="1" max="1440"')}</div></details>
     <div class="row"><button class="btn btn-accent btn-sm" id="w-save">${ico('save')}${T('Save', 'Speichern')}</button>
       <button class="btn btn-outline btn-sm" id="w-scan">${ico('test')}${T('Find access points', 'Access Points suchen')}</button></div>

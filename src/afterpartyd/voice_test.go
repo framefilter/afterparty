@@ -294,3 +294,30 @@ func TestMicIndicator(t *testing.T) {
 		t.Fatal("statischer Ring verdrängt")
 	}
 }
+
+// Auf dem Gerät hing die Aufnahme 8 Tage: afterpartyd hörte auf zu lesen, schickte arecord SIGTERM und wartete auf
+// sein Ende. arecord steckte aber im Schreiben in die volle Pipe (Signal mit SA_RESTART: das Schreiben läuft weiter)
+// und endete nie; das Mikrofon blieb belegt und die Aufnahme galt als laufend, auch stummgeschaltet.
+func TestStopRecorderUnblocksFullPipe(t *testing.T) {
+	cmd := exec.Command("sh", "-c", "trap '' TERM; exec cat /dev/zero") // ignoriert TERM, schreibt ohne Ende
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	setPgid(cmd)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // Pipe läuft voll
+	done := make(chan struct{})
+	go func() {
+		stopRecorder(cmd, out)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		cmd.Process.Kill()
+		t.Fatal("stopRecorder hängt, solange der Recorder in die volle Pipe schreibt")
+	}
+}

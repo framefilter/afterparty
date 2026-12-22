@@ -55,6 +55,7 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 | `nextAlarm`, `nextAlarmName` | next alarm (RFC 3339) |
 | `timers` | `[{id, name, remaining, total}]` (seconds) |
 | `sleepSecs` | time left on the sleep timer, 0 = off |
+| `wifi` | `{ssid, bssid, freq, rssi, linkMbps, state, gateway, lossPct, rttMs, probe, txFailPct, beaconLossPct, good, lastCheck, lastAction, lastActionEn, log[], logEn[]}`; `lossPct`/`rttMs` come from the router check (`probe`: `arp`, `ping` only without arping, `paused` while the router ignores the check although the radio link is fine); `txFailPct`/`beaconLossPct` from the radio link (-1 = unknown) |
 | `sys` | `{tempC, uptimeSecs, load1, memTotalMB, memFreeMB, dataFreeMB, dataSizeMB, services[]}`; each service is `{name, title, group, process, ports, requires, running, enabled, missing, fails, restarts, waitSecs, failing}`; `missing`: a program from `requires` is not installed |
 | `bluetooth`, `btMode` | pairing window `{open, until}`; `button` or `always` |
 | `clock` | `{offsetMs, checked, server, lastSync, synced, error, errorEn, noNtpTool}` |
@@ -93,7 +94,7 @@ The metrics, all prefixed `afterparty_`:
 - `memory_total_bytes`, `memory_available_bytes`
 - `data_free_bytes`
 - `cpu_seconds_total{mode}`
-- `wifi_rssi_dbm`, `wifi_loss_percent`, `wifi_rtt_seconds`, `wifi_good`
+- `wifi_rssi_dbm`, `wifi_loss_percent`, `wifi_rtt_seconds`, `wifi_tx_fail_percent`, `wifi_good`
 - `volume_percent`, `muted`
 - `wamp_connected`, `mqtt_connected`
 - `clock_offset_seconds`
@@ -183,10 +184,10 @@ speakers.
 | `viz` | light ring `{mode, color, rgb, brightness, rotate, timerRing}` (only meaningful with capability `ring`) |
 | `briefing` | `{lang "de"\|"en", place, lat, lon, items [{type, on, name, url, days, text, region}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather warnings pollen calendar podcast ha text`. With an API key the `ha` templates and `tts`/`ttsUrl` must stay as they are (only a session changes them, since templates run with the Home Assistant admin token); the rest can change. |
 | `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}`. An empty `pass` keeps the stored one only if `host`, `port`, `user`, `tls` and `insecure` all stay the same. |
-| `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}` |
+| `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}`; `lossPct` applies to failed transmissions and to the router check |
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
 | `holidays` | `{region: ""\|"DE"\|"DE-BY"…}` |
-| `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in) |
+| `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
 | `setup` | `{done: true}`: the setup assistant is finished or skipped |
 | `update` | `{url}` (release page, https) |
 | `https` | `{mode ""\|"on"\|"acme", port 443, domain, email, dns "cloudflare"\|"hetzner"\|"desec"\|"netcup"\|"gandi"\|"porkbun"\|"namecheap"\|"acmedns", alias (CNAME target for the challenge, optional), staging, token?, netcupCustomer, netcupPassword?, user (Namecheap, ACME-DNS), server and subdomain (ACME-DNS), secret? (Porkbun)}`. `GET /api/settings` returns it as `https` (secrets only as `tokenSet`, `netcupPasswordSet`, `secretSet`) together with `dnsProviders` (a list of `{id, name, fields: [{id, secret}]}`: the providers and the extra fields each one requires). Saving restarts the web interface. Session only. |

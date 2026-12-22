@@ -24,6 +24,7 @@ DIR="" OUT="" CARD=""
 . "$t/target.env"
 mkdir -p "$S"/{bin,services,lib/ladspa}
 cp "$d/hook.sh" "$d/migrate.sh" "$d/apply-update.sh" "$t/target.sh" "$S/"
+cp "$d"/bin/* "$S/bin/"   # Hilfsskripte (alsa-quiet)
   [ -f build/wake/SOURCE ] || { echo "wake word models missing: tools/build-wake-models.sh (or --no-wake)" >&2; exit 1; }
 # Tonkette: Teil des Zielgeräts, dann der gemeinsame; Platzhalter aus target.env
 # (die erste Zeile merkt sich den eingebauten Pfad: der Hook schreibt ihn um, wenn die Installation woanders liegt)

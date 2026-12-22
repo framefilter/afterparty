@@ -78,6 +78,8 @@ root anmelden. (Falls du noch keinen hast, kann ich einen erzeugen.)"
 # valid_web_password PW: at least 6 characters. The password is sent over SSH on stdin and stored on the speaker only
 # as a salted PBKDF2 hash (WEB_PASSWORD_HASH), never in clear text.
 valid_web_password(){ [ "${#1}" -ge 6 ]; }
+# Name im Netz (DHCP, mDNS): Buchstaben, Ziffern, Bindestrich; 1-63 Zeichen, kein Bindestrich am Anfang oder Ende
+valid_hostname(){ printf '%s' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' && [ "$(printf '%s' "$1" | wc -l)" = 0 ]; }
 
 # ask_web_password VAR: asks twice without echo -> sets VAR (empty = no change); interactive only
 ask_web_password(){

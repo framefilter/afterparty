@@ -100,6 +100,9 @@ func (w *webServer) writeMetrics(out io.Writer) {
 	m.gauge("afterparty_wifi_rssi_dbm", "WLAN-Signal", float64(s.Wifi.RSSI))
 	m.gauge("afterparty_wifi_loss_percent", "Paketverlust zum Router", float64(s.Wifi.LossPct))
 	m.gauge("afterparty_wifi_rtt_seconds", "Laufzeit zum Router", s.Wifi.RttMs/1000)
+	if s.Wifi.TxFailPct >= 0 {
+		m.gauge("afterparty_wifi_tx_fail_percent", "WLAN-Sendefehler", float64(s.Wifi.TxFailPct))
+	}
 	m.gauge("afterparty_wifi_good", "WLAN-Verbindung gut", b2f(s.Wifi.Good))
 	m.gauge("afterparty_volume_percent", "Lautstärke", float64(s.Volume))
 	m.gauge("afterparty_muted", "Stumm", b2f(s.Muted))

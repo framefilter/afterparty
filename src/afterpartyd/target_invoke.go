@@ -43,6 +43,7 @@ func init() {
 		SoundDirs:   []string{"/usr/share", "/usr/local/share", "/etc", "/opt"},
 		Link:        "audio-ui (WAMP)",
 		UpdateFiles: []string{"podium.conf"},
+		ZoneLink:    "/data/localtime", // /etc/localtime zeigt dorthin
 		ButtonNames: []string{"mic", "bluetooth", "volumeup", "volumedown", "reset", "play", "mute"},
 		newVolume:   func(a *app) audioCtl { return newVolumeCtl(invokeHub()) },
 		start:       startInvoke,
@@ -121,7 +122,7 @@ func newVolumeCtl(h *hub) *volumeCtl {
 			}
 		}
 	})
-	h.OnConnect(func() { v.refresh() })
+	h.OnConnect(v.resync)
 	return v
 }
 
@@ -166,19 +167,38 @@ func (v *volumeCtl) Get() (int, bool, bool) {
 	return v.vol, v.muted, v.known
 }
 
-// refresh liest den aktuellen Zustand (volumeGet liefert ihn als Schlüssel-Wert-Struktur).
-func (v *volumeCtl) refresh() {
+// volumeRetry: nach dem Booten antwortet audio-ui erst Sekunden nach dem WAMP-Router (der Hook startet die
+// Harman-Dienste beim Start neu). Ohne Wiederholung bliebe die Lautstärke bis zur ersten Änderung unbekannt:
+// Home Assistant zeigte 0, Music Assistant 100, und "lauter" dort hätte von diesem falschen Wert aus gerechnet.
+var volumeRetry = struct {
+	n    int
+	wait time.Duration
+}{20, 3 * time.Second}
+
+// resync liest den Zustand nach jeder (Wieder-)Verbindung, bis audio-ui antwortet.
+func (v *volumeCtl) resync() {
+	for i := 0; i < volumeRetry.n; i++ {
+		if v.refresh() {
+			return
+		}
+		time.Sleep(volumeRetry.wait)
+	}
+	logf("Volume: no answer from the speaker's volume service after %d tries", volumeRetry.n)
+}
+
+// refresh liest den aktuellen Zustand (volumeGet liefert ihn als Schlüssel-Wert-Struktur); false: keine Antwort.
+func (v *volumeCtl) refresh() bool {
 	v.mu.Lock()
 	volumeRevision, muteRevision := v.volumeRevision, v.muteRevision
 	v.mu.Unlock()
 	_, kw, err := v.h.CallKw(invokeWAMP.VolumeGet, nil)
 	if err != nil || kw == nil {
-		return
+		return false
 	}
 	if m := toStrMap(kw["music"]); m != nil {
 		volume, ok := m["volume"]
 		if !ok || volume == nil {
-			return
+			return false
 		}
 		mute := toInt(m["mute"]) != 0
 		v.mu.Lock()
@@ -194,7 +214,9 @@ func (v *volumeCtl) refresh() {
 		if cb != nil {
 			cb()
 		}
+		return true
 	}
+	return false
 }
 
 // Adjust ändert die Lautstärke um delta Prozentpunkte (audio-ui begrenzt auf 0..100).

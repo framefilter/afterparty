@@ -360,3 +360,30 @@ func TestPutWipesSecretOnWeakerConnection(t *testing.T) {
 		t.Errorf("ha https -> http: Token %q behalten", tok)
 	}
 }
+
+// Name im Netz: nur Buchstaben, Ziffern und Bindestrich (RFC 1123), sonst klare Ablehnung; nichts wird gespeichert.
+func TestPutDeviceHostname(t *testing.T) {
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	w := &webServer{app: ta.app}
+	put := func(body string) error {
+		return w.putSettings("device", httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)))
+	}
+		if err := put(`{"dhcpHostname":"` + ok + `"}`); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+		err := put(`{"name":"Neu","dhcpHostname":"` + bad + `"}`)
+		if err == nil || !strings.Contains(english(err), "letters, digits and hyphens") {
+			t.Errorf("%q angenommen: %v", bad, englishErr{err})
+		}
+	}
+	if d := w.device(); d.DHCPHostname != strings.Repeat("x", 63) || d.Name == "Neu" {
+		t.Fatalf("trotz Fehler gespeichert: %+v", d)
+	}
+}
+
+func TestValidHostname(t *testing.T) {
+	if !validHostname("invoke-2") || validHostname("") || validHostname("a b") {
+		t.Fatal("validHostname")
+	}
+}

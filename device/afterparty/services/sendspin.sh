@@ -18,5 +18,4 @@ export HOME=$D/sendspin
 mkdir -p "$HOME"
 cd "$HOME" || exit 1
 SERVER=""; [ -n "$SENDSPIN_SERVER" ] && SERVER="--server $SENDSPIN_SERVER"
-exec sendspin-player --daemon --name "$NAME" $SERVER \
   --max-sample-rate 48000 --max-bit-depth 24

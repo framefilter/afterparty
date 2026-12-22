@@ -53,7 +53,9 @@ func main() {
 			logSave("time zone", st.Update(func(s *Settings) { s.Timezone = tz }))
 		}
 	}
+	setProcessZone(st.Snapshot().Timezone)
 	a := newApp(cfg, st)
+	a.applyZone()
 
 	hash := ensurePassword(cfg)
 	// Lautstärke ("Afterparty Music": gespiegelt oder eigen) und Quellen-Regler
@@ -61,11 +63,7 @@ func main() {
 	a.mix = newMixSync(amixer{card: hw.MixerCard})
 	a.mix.mirror = hw.MirrorCtl
 	a.mix.SetTrims(st.Snapshot().Sources.Trims())
-	a.Listen(func(kind string, _ map[string]any) {
-		if kind == "settings" {
-			a.mix.SetTrims(a.st.Snapshot().Sources.Trims())
-		}
-	})
+	a.Listen(a.settingsChanged)
 	go a.mix.Run()
 	// Treiber des Zielgeräts (Invoke: WAMP-Router, Tasten), lokaler Bus für btagent und castrecv
 	if hw.start != nil {

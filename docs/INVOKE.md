@@ -203,6 +203,8 @@ Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_L
 speaker; only changed files are transferred, and your settings on the speaker are kept unless you choose new ones.
 Build separately with `./build.sh [--no-tidal] [--force]`.
 
+come from `--config FILE`; `--require-name` refuses such a file without a speaker name of its own (not empty, not the
+default "HK Invoke"). The DHCP host name may contain letters, digits and hyphens only.
 **Without building:** `./install.sh --prebuilt [TAG]` takes the release package from GitHub (latest release or the given
 tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
 Tidal Connect (proprietary, not ours to hand out); build it yourself if you want it.
@@ -232,9 +234,12 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   beeps or a web radio station, snooze and stop itself after a limit. The timer beeps use the light ring's timer animation.
   The mic button is mapped to *smart* (snooze an alarm / end a timer / mute) by default; see the Buttons tab, which also logs
   the name and value of every button the speaker reports so you can map them.
-- **Wi-Fi guard:** Network tab. It pings the router every 20 s; after two poor measurements in a row (default: 20 % loss or
-  150 ms) it scans for other access points of your network, switches to the best one that is not marked poor and checks again.
-  "Find access points" lists them and lets you switch by hand; *Dry run* only logs.
+- **Wi-Fi guard:** Network > Wi-Fi & network. Every 20 s it reads the radio link (signal, failed transmissions, missed beacons) and checks
+  by ARP that the router answers (routers may ignore ping, never ARP). After three poor measurements in a row (default: 20 %
+  failed sends or router loss, 150 ms, or a signal below -80 dBm), at least 5 minutes on the current access point, it scans
+  and switches only to a clearly better access point of your network; otherwise it stays. If the router ignores the check
+  while the radio link is fine, it pauses the check instead of switching. With a weak signal it scans now and then, which
+  lets wpa_supplicant roam by itself. "Find access points" lists them and lets you switch by hand; *Dry run* only logs.
 - **Home Assistant:** Home Assistant tab: enter your MQTT broker. The speaker registers itself via MQTT discovery (device with
   volume, mute, web radio, pairing, timers, alarm buttons, sensors, button events).
 - **Light ring:** can follow the music of all receivers as a visualizer (Settings > Light ring: spectrum, level or pulse,
