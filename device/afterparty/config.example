@@ -35,6 +35,9 @@ SERVICE_BLUETOOTH="on"
 SERVICE_TIDAL="on"
 SERVICE_SNAPCAST="off"
 
+# AirPlay-Passwort (optional): iPhone, iPad und Mac fragen danach; leer = jeder im LAN kann abspielen.
+AIRPLAY_PASSWORD=""
+
 # Snapcast (Multiroom): Adresse des snapservers, "host" oder "host:1704". Nötig, sobald SERVICE_SNAPCAST="on".
 SNAPCAST_SERVER=""
 

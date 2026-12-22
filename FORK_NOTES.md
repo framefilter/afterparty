@@ -39,6 +39,12 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in
   use. The rest of the vendor stack stays: it is needed (light ring, buttons, audio) or unknown, and memory is ample.
+- **Spotify keeps no audio on flash.** librespot ran with `--cache` and no size limit, so every track it played
+  stayed on /data (126 MB of flash on the Invoke, about 37 MB free with all programs installed). An update stages
+  the changed programs next to the old ones (about 30 MB when all three Go programs change, plus 8 MB reserve), and
+  `--disable-audio-cache` (credentials and volume stay cached) and removes audio cached by earlier versions at start.
+  Cost if wrong: a track played again is fetched again; a speaker that has run low may need its cache cleared once
+  by hand before it can take the update that brings this.
 ## Unchanged programs stay unchanged in an update
 
 - **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs
