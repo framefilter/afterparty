@@ -20,6 +20,26 @@ signiert ([release-key.pub](release-key.pub)): Lautsprecher mit Afterparty nehme
 Lautsprecher mit Leuchtfeuer weiter die von Leuchtfeuer. Probleme mit Afterparty bitte
 [hier](https://github.com/framefilter/afterparty/issues) melden, nicht beim Original.
 
+### Nachprüfen
+
+Die Geschichte dieses Repositorys beginnt mit der Geschichte des Originals, unverändert: dessen Commits bis zum Tag
+`v1.0.4` (Commit `77e4cdb`) behalten ihre ursprünglichen Kennungen und Autoren. Alles, was Afterparty geändert hat,
+kommt nach diesem Tag, als Folge von Commits, die je eine Sache tun und sagen, warum. So prüft man die Basis und liest
+jede Änderung:
+
+```sh
+git remote add upstream https://github.com/shrippen/leuchtfeuer
+git fetch upstream --tags
+git rev-parse v1.0.4^{commit}          # 77e4cdb..., der Release-Tag des Originals
+git merge-base --is-ancestor v1.0.4 main && echo "main baut auf v1.0.4 auf"
+git log --reverse v1.0.4..main          # jede Änderung seitdem, älteste zuerst; mit -p samt Diffs
+git diff v1.0.4 main --stat             # alle Unterschiede zu v1.0.4, Datei für Datei
+```
+
+Die Folge wurde für die Durchsicht aus der Arbeitsgeschichte des Forks zusammengestellt; die Commits dazwischen wurden
+deshalb nicht einzeln gebaut und getestet, getestet ist der Stand am Ende der Folge. Spätere Änderungen sind einfache
+Commits obendrauf.
+
 Afterparty macht aus jedem kleinen Linux-Rechner mit Lautsprecher einen **Netzwerk- und Smartspeaker**: einen Raspberry Pi
 mit Sound-HAT, einen Mini-PC am HiFi-Verstärker oder einen Smartspeaker, den der Hersteller aufgegeben hat, wie den
 **Harman Kardon Invoke**. Der gemeinsame Teil (Empfänger, Weboberfläche, Wecker, Home Assistant) ist überall gleich; was ein
@@ -41,9 +61,9 @@ Nach der Installation erscheint das Gerät unter seinem Namen in:
 |---|---|---|
 | **Spotify Connect** | [librespot](https://github.com/librespot-org/librespot) | braucht ein Spotify-Premium-Konto |
 | **UPnP / DLNA-Renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | z. B. mit Symfonium, BubbleUPnP, foobar2000 |
-| **Sendspin** (Music Assistant) | [sendspin-go](https://github.com/Sendspin/sendspin-go) | „Legacy“-Dialekt (unverschlüsselt) |
+| **Sendspin** (Music Assistant) | [sendspin-cli](https://github.com/Sendspin/sendspin-cpp-cli) (sendspin-cpp) oder [sendspin-go](https://github.com/Sendspin/sendspin-go) | auf dem Invoke mit gesetztem `SENDSPIN_SERVER` sendspin-cli (aktuelles Protokoll, verschlüsselt), sonst sendspin-go („Legacy“-Dialekt, unverschlüsselt) |
 | **AirPlay** (AirPlay 1) | [shairport-sync](https://github.com/mikebrady/shairport-sync) | iPhone, iPad, Mac; AirPlay 2 wird nicht unterstützt (Multiroom: Snapcast oder Sendspin) |
-| **Google Cast** (Audio) | eigene Empfänger-Nachbildung (`src/castrecv`) | nur für Sender ohne Geräteprüfung durch Google: Music Assistant, Home Assistant, VLC, pychromecast. **Nicht** YouTube / Spotify-Cast / Chrome-Tab |
+| **Google Cast** (Audio) | eigene Empfänger-Nachbildung (`src/castrecv`) | nur für Sender ohne Geräteprüfung durch Google: Music Assistant, Home Assistant, VLC, pychromecast. **Nicht** YouTube / Spotify-Cast / Chrome-Tab. Anfangs aus: Jeder im LAN kann ihn ohne Anmeldung steuern |
 | **Snapcast** (optional) | [snapclient](https://github.com/badaix/snapcast) | Multiroom synchron mit anderen Snapcast-Lautsprechern; anfangs aus, braucht deinen snapserver |
 | **Bluetooth-A2DP-Empfänger** | BlueZ + bluez-alsa + eigener Agent (`src/btagent`) | Kopplungsfenster aus der Weboberfläche, aus Home Assistant oder per Taste; merkt sich Kopplungen, Handy-Lautstärke bleibt synchron |
 | **Tidal Connect** (optional, nur ARM) | proprietäres iFi-Programm | **nicht für dein Gerät lizenziert**, kann gesperrt werden – nur auf Wunsch, nie in einem Paket: Invoke siehe [INVOKE.de.md](INVOKE.de.md#risiken), sonst als Modul, siehe [INSTALL.de.md](INSTALL.de.md) |
@@ -66,9 +86,10 @@ aktualisiert. Beim ersten Start fragt eine **Einrichtung** nach Passwort, Anbind
 - eine **Quellen-Regel** (die neueste Quelle spielt, die anderen blenden aus und pausieren), **Lautstärkegrenzen** und ein
   **Pegelausgleich** je Quelle
 - **Durchsagen** über die Musik (Sprachausgabe, Türklingel)
-- **Home Assistant**: MQTT-Erkennung (Lautstärke, Stumm, Webradio, Bluetooth-Kopplung, Timer, Wecker-Tasten, Durchsagen,
-  Läuft gerade, Sensoren), eine [eigene Integration](HOMEASSISTANT.md) mit echtem Mediaplayer und ein **Sprach-Satellit**
-  für Assist (Wyoming, optional, mit Mikrofon)
+- **Home Assistant**: die Anbindung über **ESPHome** (wie andere Sprachgeräte), MQTT-Erkennung (Lautstärke, Stumm,
+  Webradio, Bluetooth-Kopplung, Timer, Wecker-Tasten, Durchsagen, Läuft gerade, Sensoren), eine
+  [eigene Integration](HOMEASSISTANT.md) mit echtem Mediaplayer und ein **Sprach-Satellit** für Assist (Wyoming,
+  optional, mit Mikrofon)
 - der **WLAN-Wächter** (misst die echte Verbindungsqualität und wechselt zu einem besseren Access Point desselben Netzes)
 - **Dienste an/aus**, **Sichern und Wiederherstellen**, ein **Diagnosepaket**, **signierte Updates mit automatischem Rückfall**
 - eine Übersicht **anderer Afterparty** (Einstellungen kopieren, Updates anstoßen)
@@ -243,7 +264,7 @@ ausführen.
 ## Entwicklung
 
 - Tests ohne Gerät: `tests/run.sh` (Go mit Race-Detector, Shell, Klang-Plugin, Weboberfläche, Home-Assistant-Integration;
-  läuft auch in der CI). Auf einem Gerät: `scripts/smoke.sh`.
+  zuerst die Grenzen der Struktur, `tools/structure-check.py`). Auf einem Gerät: `scripts/smoke.sh`.
 - Die CI genau wie auf GitHub, im selben festen Image: `tools/ci-local.sh` (mit `sendspin` dazu der Bau von
   sendspin-cli und seine Tests unter qemu). Wie die Pipeline arbeitet: FORK_NOTES.md, Abschnitt "CI".
 - Demo-Modus für Screenshots (ohne Gerät, Demodaten „Studio Weber“): `demo/start.sh`.
@@ -252,11 +273,13 @@ ausführen.
 
 ## Rechtliches
 
-- Die Empfänger (librespot, gmrender-resurrect, sendspin-go, shairport-sync, snapclient, BlueZ, bluez-alsa, …) behalten
-  ihre eigenen Lizenzen; auf dem Invoke holt `build.sh` die genauen Quellen per Tag oder Commit, sonst kommen sie aus
-  deiner Distribution.
+- Die Empfänger (librespot, gmrender-resurrect, sendspin-cli, sendspin-go, shairport-sync, snapclient, BlueZ,
+  bluez-alsa, …) behalten ihre eigenen Lizenzen; auf dem Invoke holt `build.sh` die genauen Quellen per Tag oder
+  Commit, sonst kommen sie aus deiner Distribution.
 - Der Cast-Empfänger ist eine **eigenständige Nachbildung** des Cast-Protokolls, keine Google-Software.
-- Sendspin verbindet sich derzeit im Legacy-Dialekt (unverschlüsselt); Music Assistant zeigt dazu einen Hinweis.
+- Sendspin: Auf dem Invoke verbindet sich mit gesetztem `SENDSPIN_SERVER` sendspin-cli (sendspin-cpp, aktuelles
+  Protokoll, verschlüsselt); sonst sendspin-go im Legacy-Dialekt (unverschlüsselt), dazu zeigt Music Assistant
+  einen Hinweis.
 - Release-Pakete enthalten keine Hersteller-Firmware und kein Tidal; Updates aus der Weboberfläche werden nur mit gültiger
   Ed25519-Signatur (`UPDATE_PUBKEY`) angenommen, ein fehlerhaftes Update wird zurückgenommen.
 - Invoke: Flashen kann den Lautsprecher unbrauchbar machen, und Tidal Connect ist für ihn nicht lizenziert – siehe

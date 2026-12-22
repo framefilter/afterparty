@@ -8,6 +8,8 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 # Dank an das Original oben im README (vor dem ersten Abschnitt über das Programm), freundlich, ohne Kritik
 check "README: Abschnitt über die Herkunft mit Link, oben" 'awk "/^## /{n++} /^## Where this comes from/{w=n} END{exit !(w==1)}" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
+# Nachprüfbar: beide READMEs zeigen, wie man die Basis (v1.0.4 des Originals) prüft und jede Änderung liest
+check "READMEs: Basis und Änderungen nachprüfbar" 'for f in README.md docs/README.de.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git merge-base --is-ancestor v1.0.4 main" "git log --reverse v1.0.4..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
 check "README.de: Abschnitt über die Herkunft, oben" 'awk "/^## /{n++} /^## Woher das kommt/{w=n} END{exit !(w==1)}" "$ROOT/docs/README.de.md" && grep -q "Wer das Original möchte, nimmt Leuchtfeuer" "$ROOT/docs/README.de.md"'
 # keine Darstellung als Behebung fremder Fehler: Änderungen heißen, was dieser Fork tut
 check "keine Formulierung über Fehler des Originals" '! grep -n -i -E "(upstream|original|leuchtfeuer)(.s)? (bugs?|flaws?|mistakes?|faults?|vulnerabilit)|fix(ed|es)? (the |their |its )?(upstream|original)|security review" "$ROOT/README.md" "$ROOT/docs/README.de.md" "$ROOT/FORK_NOTES.md" "$ROOT/docs/index.html"'
@@ -55,6 +57,13 @@ a = next(i for i, l in enumerate(html) if "<ol class=\"changelog\">" in l) + 1
 b = next(i for i in range(a, len(html)) if "</ol>" in html[i]) + 1
 credit = {"README.md": "started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen",
           "docs/README.de.md": "ist aus [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) von shrippen"}
+# im ersten Abschnitt beider READMEs (Herkunft und Nachprüfen) darf das Original stehen
+first = {}
+for f in credit:
+    lines = open(root + "/" + f, encoding="utf-8").read().split("\n")
+    a1 = next(i for i, l in enumerate(lines) if l.startswith("## ")) + 1
+    b1 = next(i for i in range(a1, len(lines)) if lines[i].startswith("## ")) + 1
+    first[f] = (a1, b1)
 bad = []
 for line in out.splitlines():
     f, n, text = line.split(":", 2)

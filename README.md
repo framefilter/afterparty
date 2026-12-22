@@ -20,6 +20,24 @@ differently and why: [FORK_NOTES.md](FORK_NOTES.md). Its releases are signed wit
 packages, and Leuchtfeuer speakers keep taking Leuchtfeuer's. Please report problems with Afterparty
 [here](https://github.com/framefilter/afterparty/issues), not upstream.
 
+### How to verify
+
+This repository's history starts with the original project's own history, unchanged: its commits up to the tag
+`v1.0.4` (commit `77e4cdb`) keep their original IDs and authors. Everything Afterparty changed comes after that tag,
+as a series of commits that each do one thing and say why. To check the base and read every change:
+
+```sh
+git remote add upstream https://github.com/shrippen/leuchtfeuer
+git fetch upstream --tags
+git rev-parse v1.0.4^{commit}          # 77e4cdb..., the original's release tag
+git merge-base --is-ancestor v1.0.4 main && echo "main is built on v1.0.4"
+git log --reverse v1.0.4..main          # every change since, oldest first; add -p for the diffs
+git diff v1.0.4 main --stat             # all differences from v1.0.4, file by file
+```
+
+The series was put together for review from the fork's working history, so the commits in between were not built
+and tested one by one; the end of the series is the tested state. Later changes are plain commits on top.
+
 Afterparty makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
 sound HAT, a mini PC on the hi-fi amplifier, or a smart speaker whose vendor gave it up, like the **Harman Kardon Invoke**.
 The shared part (receivers, web interface, alarms, Home Assistant) is the same everywhere; what a device has on top
@@ -40,7 +58,7 @@ After the install the device shows up under its name in:
 |---|---|---|
 | **Spotify Connect** | [librespot](https://github.com/librespot-org/librespot) | needs a Spotify Premium account |
 | **UPnP / DLNA renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | works with e.g. Symfonium, BubbleUPnP, foobar2000 |
-| **Sendspin** (Music Assistant) | [sendspin-go](https://github.com/Sendspin/sendspin-go) | "legacy" (unencrypted) protocol dialect |
+| **Sendspin** (Music Assistant) | [sendspin-cli](https://github.com/Sendspin/sendspin-cpp-cli) (sendspin-cpp) when a server is set and it is installed (the Invoke package has it), otherwise [sendspin-go](https://github.com/Sendspin/sendspin-go) | sendspin-cli speaks the current protocol with encryption; sendspin-go only the "legacy" (unencrypted) dialect |
 | **AirPlay** (AirPlay 1) | [shairport-sync](https://github.com/mikebrady/shairport-sync) | iPhone, iPad, Mac; AirPlay 2 is not supported (multiroom: Snapcast or Sendspin) |
 | **Google Cast** (audio) | own receiver emulation (`src/castrecv`) | only for senders that do not verify the device with Google: Music Assistant, Home Assistant, VLC, pychromecast. **Not** YouTube / Spotify-Cast / Chrome tab. Off by default: anyone on the LAN can control it without a login |
 | **Snapcast** (optional) | [snapclient](https://github.com/badaix/snapcast) | multiroom in sync with other Snapcast speakers; off by default, needs your snapserver |
@@ -63,8 +81,10 @@ live updates. On the first start, a **setup card** asks for a password, how Home
 - **Sound** (bass, treble, loudness, night mode, applied at once) and **room correction** measured with your phone
 - **Source rules** (the newest source plays, the others fade out and pause), **volume limits** and a **level trim** per source
 - **Announcements** over the music (text-to-speech, door bell)
-- **Home Assistant**: MQTT discovery (volume, mute, web radio, Bluetooth pairing, timers, alarm buttons, announcements, now
-  playing, sensors), a [custom integration](docs/HOMEASSISTANT.md) with a real media player, and a **voice satellite** for
+- **Home Assistant**: as an **ESPHome device** (Home Assistant's built-in ESPHome integration: media player, voice
+  assistant with the wake word detected on the speaker, timers, updates, light ring, buttons and sensors), or with
+  MQTT discovery (volume, mute, web radio, Bluetooth pairing, timers, alarm buttons, announcements, now playing,
+  sensors), a [custom integration](docs/HOMEASSISTANT.md) with a real media player, and a **voice satellite** for
   Assist (Wyoming, optional, with a microphone)
 - the **Wi-Fi guard** (measures the real link quality and switches to a better access point of the same network)
 - **services on/off**, **backup and restore**, a **diagnostics package**, **signed updates with automatic rollback**
@@ -242,10 +262,11 @@ Then open `http://<device>:8080/`. To update, build a newer package and run its 
 
 ## Legal
 
-- The receivers (librespot, gmrender-resurrect, sendspin-go, shairport-sync, snapclient, BlueZ, bluez-alsa, …) keep their own
+- The receivers (librespot, gmrender-resurrect, sendspin-cli, sendspin-go, shairport-sync, snapclient, BlueZ, bluez-alsa, …) keep their own
   licences; on the Invoke `build.sh` fetches the exact sources by tag or commit, elsewhere they come from your distribution.
 - The Cast receiver is an **independent emulation** of the Cast protocol, no Google software.
-- Sendspin currently connects with the legacy (unencrypted) dialect; Music Assistant shows a notice.
+- Sendspin: sendspin-cli connects with the current, encrypted protocol; sendspin-go (without a server set, or with
+  `SENDSPIN_CLIENT="go"`) uses the legacy unencrypted dialect, for which Music Assistant shows a notice.
 - Release packages contain no vendor firmware and no Tidal; updates from the web interface are accepted only with a valid
   Ed25519 signature (`UPDATE_PUBKEY`), and a failing update is rolled back.
 - Invoke: flashing can brick the speaker, and Tidal Connect is not licensed for it – see [INVOKE.md](docs/INVOKE.md#risks).
@@ -261,6 +282,6 @@ and any vendor firmware keep their own licences and terms.
 
 [coggy9/HKHacking](https://github.com/coggy9/HKHacking) (StockRoot image and flashing procedure for the Invoke),
 [librespot](https://github.com/librespot-org/librespot), [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect),
-[Sendspin](https://github.com/Sendspin/sendspin-go), [shairport-sync](https://github.com/mikebrady/shairport-sync),
+[Sendspin](https://github.com/Sendspin) (sendspin-cpp, sendspin-cli, sendspin-go), [shairport-sync](https://github.com/mikebrady/shairport-sync),
 [Snapcast](https://github.com/badaix/snapcast), [BlueZ](https://www.bluez.org/), [bluez-alsa](https://github.com/arkq/bluez-alsa),
 [dropbear](https://matt.ucc.asn.au/dropbear/dropbear.html), [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker).
