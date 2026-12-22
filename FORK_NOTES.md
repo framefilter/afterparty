@@ -236,6 +236,17 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   and repeated keys are read exactly as at start; a second parser in the shell could disagree). Plain HTTP only when SSH answered and the mode is exactly `off`;
   anything else, including an error or an older daemon, means HTTPS pinned to the certificate fetched over SSH, and
   if that fails the settings are not sent. If HTTPS is requested anywhere in the config or the settings file, HTTP is
+  never used.
+- **With HTTPS on, port 80 serves HTTPS too** (`tls_sniff.go`; only when `WEB_TLS` is on, so nothing changes for
+  speakers without HTTPS). The first byte of a connection decides: a TLS ClientHello gets HTTPS with the speaker's
+  certificate on port 80, anything else a redirect to `https://<host>:80/<path>`; 443 keeps serving HTTPS.
+  `configure.sh --cert` (and so `install.sh`) talks HTTPS to port 80 first and falls back to 443, both pinned.
+  Why: a network that routes between subnets may let only ports 22 and 80 through to the speakers; after the switch
+  to HTTPS the interface was unreachable from there, and the network is not ours to change. Safety: a connection
+  gets 10 seconds to send its first byte; the redirect keeps the Host header only if it is the speaker's own name
+  (also .lan/.local) or the address it was reached at, otherwise it uses that address (no redirect to other
+  still works through the redirect. The redirect is temporary (302): browsers keep a 301 for good, and one that had
+  seen the old redirect to port 443 kept going there after the change (fix in such a browser: open
   `https://<speaker>:80/` once, or clear its cache).
 - **Status, MQTT and ESPHome answer "unknown" while a status source is missing** (`orZero` in `web.go`): the status
   sources (Wi-Fi, system, Bluetooth, clock, MQTT, services) are function fields of the app. `newApp` sets them all

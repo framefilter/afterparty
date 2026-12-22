@@ -10,10 +10,8 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -66,23 +64,4 @@ func ensureCert(dir, host string) (tls.Certificate, error) {
 	os.WriteFile(crt, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 	logf("Web interface: self-signed certificate for %s created", host)
 	return tls.LoadX509KeyPair(crt, key)
-}
-
-// redirectHTTPS leitet HTTP-Anfragen auf denselben Pfad über HTTPS um.
-func redirectHTTPS(tlsPort string) http.Handler {
-	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if tlsPort != "443" {
-			host = net.JoinHostPort(host, tlsPort)
-		}
-		target := "https://" + host + r.URL.RequestURI()
-		if strings.ContainsAny(target, "\r\n") {
-			http.Error(rw, "bad request", http.StatusBadRequest)
-			return
-		}
-		http.Redirect(rw, r, target, http.StatusMovedPermanently)
-	})
 }

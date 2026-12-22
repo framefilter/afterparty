@@ -609,6 +609,7 @@ web_tls_opts(){
   [ "$mode" = acme ] && return 2   # Let's Encrypt: kein eigenes Zertifikat zum Festnageln
   case $port in ''|*[!0-9]*) port=443 ;; esac
   sshd 'cat /data/afterparty/web-tls.crt' > "$STAGE/web-tls.crt" 2>/dev/null && [ -s "$STAGE/web-tls.crt" ] || return 1
+  TLSOPT=(--cert "$STAGE/web-tls.crt" --fallback-port "$port")   # zuerst HTTPS am HTTP-Port 80
   return 0
 }
 if [ -n "$SETTINGS" ]; then

@@ -279,7 +279,8 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   Zurücksetzen oder auf einem anderen Gerät neu eintragen). Das
   *Diagnosepaket* (Status, Einstellungen ohne Geheimnisse, Protokolle) ist für Fehlerberichte.
 - **HTTPS:** System > HTTPS (oder `WEB_TLS` in `/data/afterparty/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
-  dann um. *Eigenes Zertifikat* (`WEB_TLS="on"`) gilt sofort, der Browser warnt einmal. *Let's Encrypt* (`WEB_TLS="acme"`)
+  dann um. Auch der HTTP-Port 80 spricht dann HTTPS (`https://<Lautsprecher>:80/`; einfaches HTTP dort leitet auf genau
+  diese Adresse um), so geht die Oberfläche auch durch Netze, die nur Port 80 zum Lautsprecher durchlassen. *Eigenes Zertifikat* (`WEB_TLS="on"`) gilt sofort, der Browser warnt einmal. *Let's Encrypt* (`WEB_TLS="acme"`)
   holt über die DNS-Challenge ein vertrauenswürdiges Zertifikat für einen Namen in der eigenen Domain (Cloudflare, Hetzner
   Console, deSEC, netcup, Gandi, Porkbun, Namecheap oder ACME-DNS): Der Lautsprecher muss dafür nicht aus dem Internet erreichbar sein, der Name muss aber im
   eigenen Netz auf ihn zeigen (Router, Pi-hole, eigener DNS). Bis das Zertifikat da ist, und beim Aufruf über die

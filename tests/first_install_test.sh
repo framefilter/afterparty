@@ -87,6 +87,7 @@ url="" pin=no out=""
 while [ \$# -gt 0 ]; do case \$1 in
   --pinnedpubkey) pin=\$2; shift ;; -o) out=\$2; shift ;; -w|-c|-b|-H|-X|--data-binary) shift ;; http*) url=\$1 ;; esac; shift; done
 echo "curl \$url pin=\$pin" >> "$T/calls"
+case \$url in https://*:80/*) [ -e "$T/no80" ] && { printf 000; exit 7; } ;; esac
 [ -n "\$out" ] && [ "\$out" != /dev/null ] && echo '{}' > "\$out"
 printf 200
 S
@@ -116,6 +117,10 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T
 pin=$(openssl x509 -in "$T/tls.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
 mkdir -p "$L"; cp "$T/tls.crt" "$L/web-tls.crt"
 inst; rc=$?
+check "HTTPS an: Einstellungen über HTTPS am Port 80, Schlüssel des Geräts festgenagelt" '[ $rc = 0 ] && grep -q "^curl https://192.168.1.50:80/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
+# Port 80 spricht kein HTTPS (älteres afterpartyd): 443 mit demselben Schlüssel
+: > "$T/calls"; touch "$T/no80"; inst; rm -f "$T/no80"
+check "HTTPS am Port 80 nicht da: 443, gleicher Schlüssel" 'grep -q "^curl https://192.168.1.50:443/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl https://192.168.1.50:80/api/login" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
 
 # SSH antwortet bei der Abfrage der HTTPS-Art nicht (HTTPS aus): nicht als "aus" werten, nie HTTP ohne Antwort
 newdev; sed -i 's/^WEB_TLS=.*/WEB_TLS=""/' "$T/config"; touch "$T/ssh-flaky"
@@ -138,6 +143,7 @@ for c in 'WEB_TLS=on' "WEB_TLS='on'" '  WEB_TLS="on"' 'WEB_TLS="on "' 'WEB_TLS="
   if [ "$eff" = off ]; then
     check "config $c (Dienst: aus): kein HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
   else
+    check "config $c (Dienst: $eff): HTTPS festgenagelt" 'grep -q "^curl https://192.168.1.50:80/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
   fi
 done
 # älteres afterpartyd ohne -web-tls (Fehler): nicht als "aus" werten

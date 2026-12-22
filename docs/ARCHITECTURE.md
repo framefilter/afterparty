@@ -303,6 +303,9 @@ Outputs go to `build/` (not in git). `tools/build-generic.sh <arch>` builds the 
 - SSH: public-key only. adb (root shell without login on 5555) is stopped by the hook and filtered.
 - The firewall allows only the service ports; the vendor's WAMP router (9998/9999) is internal only.
 - The vendor cloud endpoints for OTA are blocked in `/etc/hosts` (StockRoot); Cortana/OTA/crash upload are not started.
+- With HTTPS on, the HTTP port also serves HTTPS (`tls_sniff.go`): the first byte of each connection decides (0x16,
+  a TLS ClientHello, gets HTTPS with the same certificate; anything else a redirect to `https://<host>:80/...`, the
+  host only if it is the speaker's own name or the address it was reached at; 10 s to send the first byte).
 - The web interface can use HTTPS: own certificate (`WEB_TLS="on"`, `tls.go`) or Let's Encrypt over the DNS challenge
   (`WEB_TLS="acme"`, `https.go`: certmagic, the certificate core of Caddy, with libdns providers for Cloudflare, deSEC,
   Gandi, Porkbun, Namecheap and ACME-DNS (together about 110 KB); netcup in `dns_netcup.go` (replaces leftover challenge

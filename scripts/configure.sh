@@ -6,6 +6,9 @@
 #
 #   AFTERPARTY_WEB_PASSWORD=secret scripts/configure.sh --ip 192.168.1.50 --settings settings.json
 #   scripts/configure.sh --ip 192.168.1.50 --settings settings.json --password-file FILE
+#   scripts/configure.sh --ip IP --settings FILE --cert web-tls.crt   over HTTPS, only to the speaker whose
+#                                                                     certificate this is (public key pinned): port 80
+#                                                                     (or --port), else 443 (or --fallback-port)
 #
 # settings.json: one entry per section of the web interface, sent as PUT /api/settings/<section>, in file order:
 #   {"haLink": {"link": "esphome"},
@@ -16,6 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
+IP=""; FILE=""; PW=${AFTERPARTY_WEB_PASSWORD:-}; PORT=""; CERT=""; FALLBACK=443
 while [ $# -gt 0 ]; do
   case $1 in
     --ip) IP=$2; shift 2 ;;
@@ -23,6 +27,8 @@ while [ $# -gt 0 ]; do
     --password-file) PW=$(head -n 1 "$2"); shift 2 ;;
     --port) PORT=$2; shift 2 ;;
     --cert) CERT=$2; shift 2 ;;
+    --fallback-port) FALLBACK=$2; shift 2 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -38,6 +44,15 @@ if [ -n "$CERT" ]; then
   pin=$(openssl x509 -in "$CERT" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256 -binary | base64)
   [ -n "$pin" ] && [ "$pin" != "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=" ] || die "cannot read the certificate $CERT" "Zertifikat $CERT nicht lesbar"
   TLS=(-k --pinnedpubkey "sha256//$pin")
+  # HTTPS spricht auch der HTTP-Port (geht durch Netze, die nur Port 80 durchlassen); sonst der HTTPS-Port. Beide nur
+  # mit dem festgenagelten Schlüssel; das Passwort geht erst an den Port, der so geantwortet hat.
+  base=""
+  for p in "${PORT:-80}" "$FALLBACK"; do
+    c=$(curl -s "${TLS[@]}" --max-time 10 -o /dev/null -w '%{http_code}' "https://$IP:$p/login.html" 2>/dev/null) || c=000
+    [ "$c" = 200 ] && { base="https://$IP:$p"; break; }
+  done
+  [ -n "$base" ] || die "no HTTPS with this certificate at $IP (ports ${PORT:-80} and $FALLBACK)" \
+                        "kein HTTPS mit diesem Zertifikat an $IP (Ports ${PORT:-80} und $FALLBACK)"
 else
   base="http://$IP:${PORT:-80}"
   # leitet der Lautsprecher auf HTTPS um, geht das Passwort nicht unverschlüsselt hinaus

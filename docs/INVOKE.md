@@ -279,7 +279,8 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings without
   secrets, logs) is meant for bug reports.
 - **HTTPS:** System > HTTPS (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
-  redirects. *Own certificate* (`WEB_TLS="on"`) works at once, the browser warns once. *Let's Encrypt* (`WEB_TLS="acme"`)
+  redirects. The HTTP port 80 then speaks HTTPS as well (`https://<speaker>:80/`; plain HTTP there redirects to exactly
+  that address), so the interface also works through networks that only let port 80 through to the speaker. *Own certificate* (`WEB_TLS="on"`) works at once, the browser warns once. *Let's Encrypt* (`WEB_TLS="acme"`)
   fetches a trusted certificate for a name in your own domain over the DNS challenge (Cloudflare, Hetzner Console, deSEC,
   netcup, Gandi, Porkbun, Namecheap or ACME-DNS): the speaker does not have to be reachable from the internet, but the name must point to it in your own network
   (router, Pi-hole, local DNS). Until the certificate is there, and when opened by IP address, the own certificate is used;

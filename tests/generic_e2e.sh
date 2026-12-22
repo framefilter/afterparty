@@ -87,9 +87,16 @@ AFTERPARTY_DIR=$D2 AFTERPARTY_RUN=$R2 "$D/bin/afterpartyd" -config "$D2/config" 
 lp=$!
 i=0; while [ $i -lt 60 ] && [ ! -s "$D2/web-tls.crt" ]; do sleep 0.5; i=$((i + 1)); done; sleep 1
 check "HTTPS: Zertifikat erzeugt, Schlüssel nur für root" '[ -s "$D2/web-tls.crt" ] && [ "$(stat -c %a "$D2/web-tls.key")" = 600 ]'
+check "HTTPS: HTTP-Port leitet auf HTTPS am selben Port um" '[ "$(curl -s -o /dev/null -w "%{redirect_url}" "http://127.0.0.1:$P1/login.html")" = "https://127.0.0.1:$P1/login.html" ]'
+check "HTTPS: fremder Host nicht in der Umleitung" '[ "$(curl -s -o /dev/null -w "%{redirect_url}" -H "Host: evil.example" "http://127.0.0.1:$P1/x")" = "https://127.0.0.1:$P1/x" ]'
+check "HTTPS am HTTP-Port, Zertifikat des Geräts" '[ "$(curl -s --cacert "$D2/web-tls.crt" -o /dev/null -w "%{http_code}" "https://127.0.0.1:$P1/login.html")" = 200 ]'
+check "HTTPS-Port bleibt" '[ "$(curl -s --cacert "$D2/web-tls.crt" -o /dev/null -w "%{http_code}" "https://127.0.0.1:$P2/login.html")" = 200 ]'
 check "HTTPS: Anmeldung, Cookie nur über HTTPS" 'curl -sk -D - -o /dev/null -H "Content-Type: application/json" -d "{\"password\":\"geheim123\"}" "https://127.0.0.1:$P2/api/login" | grep -i "^set-cookie" | grep -qi "secure"'
+check "HTTPS: configure.sh mit dem Zertifikat des Geräts (HTTP-Port)" 'AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --cert "$D2/web-tls.crt" --settings "$T/settings.json" >/dev/null'
+check "HTTPS: configure.sh, Ausweichport mit demselben Zertifikat" 'AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port 1 --fallback-port "$P2" --cert "$D2/web-tls.crt" --settings "$T/settings.json" >/dev/null'
 check "HTTPS: configure.sh ohne Zertifikat sendet nichts über HTTP" '! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --settings "$T/settings.json" 2>&1 | grep -v "uses HTTPS" | grep -q . ; ! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --settings "$T/settings.json" >/dev/null 2>&1'
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T/other.key" -out "$T/other.crt" -subj /CN=x -days 1 >/dev/null 2>&1
+check "HTTPS: fremdes Zertifikat abgelehnt" '! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --fallback-port "$P2" --cert "$T/other.crt" --settings "$T/settings.json" >/dev/null 2>&1'
 kill "$lp" 2>/dev/null
 [ "$fail" = 0 ] || { echo "--- hook.log"; cat "$D/hook.log"; echo "--- afterpartyd.log"; tail -n 30 "$D/log/afterpartyd.log"; }
 exit $fail

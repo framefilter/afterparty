@@ -47,7 +47,8 @@ NTP_SERVER="pool.ntp.org"
 # Weboberfläche (Port 80, Anmeldeseite): Das Passwort steht hier nie im Klartext, sondern als gesalzener Hash
 # (WEB_PASSWORD_HASH). Setzen mit install.sh oder scripts/set-web-password.sh, oder in der Oberfläche (Einstellungen).
 # Port optional: WEB_PORT="80"
-# HTTPS (auch in der Oberfläche unter System > HTTPS): HTTP leitet dann auf HTTPS um, Port WEB_TLS_PORT="443".
+# HTTPS (auch in der Oberfläche unter System > HTTPS): HTTPS an Port WEB_TLS_PORT="443" und am HTTP-Port (80): dort
+# bekommen TLS-Verbindungen HTTPS, einfaches HTTP eine Umleitung auf https://<Name>:80/.
 #   WEB_TLS="on"    eigenes, selbst signiertes Zertifikat (der Browser warnt beim ersten Mal)
 #   WEB_TLS="acme"  Zertifikat von Let's Encrypt über die DNS-Challenge; der Lautsprecher muss nicht aus dem Internet
 #                   erreichbar sein, ACME_DOMAIN muss aber im eigenen Netz auf ihn zeigen (Router, Pi-hole, eigener DNS).

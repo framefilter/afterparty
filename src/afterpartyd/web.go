@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -617,12 +618,17 @@ func (w *webServer) Run(addr string) {
 	if w.https != nil {
 		port := w.app.cfg.Get("WEB_TLS_PORT", "443")
 		w.login.secure = true
-		go func() {
-			srv := &http.Server{Addr: addr, Handler: redirectHTTPS(port), ReadHeaderTimeout: 10 * time.Second}
-			log.Print(srv.ListenAndServe())
-		}()
 		w.https.Start(context.Background())
+		go func() {
+			// HTTP-Port: TLS dort direkt, sonst Umleitung auf HTTPS an demselben Port (tls_sniff.go)
+			ln, err := net.Listen("tcp", addr)
+			if err != nil {
+				log.Print(err)
+				return
+			}
+			logf("HTTP on %s: HTTPS on the same port, plain HTTP redirects to it", addr)
 			log.Print(serveSniffed(conns.listen(ln), h, w.https.TLSConfig(), []string{hostName(w.app.cfg), "localhost"}, sniffTimeout))
+		}()
 		srv := newWebHTTPServer(h, conns)
 		srv.TLSConfig, srv.ErrorLog = w.https.TLSConfig(), tlsErrorLog()
 		ln, err := net.Listen("tcp", ":"+port)
