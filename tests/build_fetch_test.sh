@@ -25,7 +25,12 @@ if [ -n "$unchecked" ]; then echo "$unchecked"; echo "FEHLER: Download ohne Prü
 
 if [ -n "$unpinned" ]; then echo "$unpinned"; echo "FEHLER: Basis-Image ohne Digest"; exit 1; fi
 
+# Jeder Patch in tools/patches wird von einem Bauskript angewendet (git apply /patches/<name> oder Zeile in einer
+# .series-Datei, die das Bauskript abarbeitet)
 for p in "$ROOT"/tools/patches/*.patch; do
+  grep -q "git apply /patches/$(basename "$p")" "$ROOT"/tools/build-*.sh ||
+    grep -q "^[a-z-]* *$(basename "$p")$" "$ROOT"/tools/patches/*.series ||
+    { echo "FEHLER: $(basename "$p") wird nirgends angewendet"; exit 1; }
 done
 
 . "$ROOT/tools/docker-run.sh"

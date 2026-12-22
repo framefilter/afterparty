@@ -1,0 +1,94 @@
+diff --git a/src/cli.cpp b/src/cli.cpp
+index f5b1cad..669617d 100644
+--- a/src/cli.cpp
++++ b/src/cli.cpp
+@@ -14,6 +14,8 @@
+ 
+ #include "cli.h"
+ 
++#include <csignal>
++
+ #include "audio_sink.h"
+ #include "audio_source.h"
+ #include "config_file.h"
+@@ -1466,4 +1468,13 @@ std::string default_client_name() {
+     return hostname[0] == '\0' ? FALLBACK_NAME : hostname;
+ }
+ 
++sendspin::SendspinGoodbyeReason goodbye_reason_for_signal(int sig) {
++#ifdef SIGTERM
++    if (sig == SIGTERM) {
++        return sendspin::SendspinGoodbyeReason::RESTART;
++    }
++#endif
++    return sendspin::SendspinGoodbyeReason::SHUTDOWN;
++}
++
+ }  // namespace sendspin_cli
+diff --git a/src/cli.h b/src/cli.h
+index fd74930..5f1b05b 100644
+--- a/src/cli.h
++++ b/src/cli.h
+@@ -243,4 +243,9 @@ bool parse_discovery_spec(const std::string& server, std::string& name);
+ /// This host's name, or "sendspin-cli" if unavailable.
+ std::string default_client_name();
+ 
++/// The client/goodbye reason for the signal that stopped the player: RESTART for SIGTERM, which a
++/// service manager sends on a restart, update or reboot (the player comes back, so the server keeps
++/// it in its group); SHUTDOWN for anything else, such as Ctrl+C.
++sendspin::SendspinGoodbyeReason goodbye_reason_for_signal(int sig);
++
+ }  // namespace sendspin_cli
+diff --git a/src/main.cpp b/src/main.cpp
+index 520a5ce..f736b20 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -79,8 +79,11 @@ constexpr uint32_t KEEP_ALIVE_MIN_BUFFER_MS = 40;
+ constexpr int64_t PAIRING_RECORD_CHECK_MS = 1000;
+ 
+ std::atomic<bool> g_running{true};
++/// The signal that ended the main loop; decides the goodbye reason (goodbye_reason_for_signal()).
++std::atomic<int> g_stop_signal{0};
+ 
+-void handle_signal(int /*sig*/) {
++void handle_signal(int sig) {
++    g_stop_signal.store(sig);
+     g_running.store(false);
+ }
+ 
+@@ -1123,7 +1126,7 @@ int main(int argc, char* argv[]) {
+         pairing_endpoint->stop();
+     }
+     // Returns stopped, having delivered on_stream_end() -- so the stop hook is already queued.
+-    client.stop();
++    client.stop(goodbye_reason_for_signal(g_stop_signal.load()));
+     // The stop hook may be pending behind a hung start hook; run it anyway.
+     hooks.flush();
+     // The lambda references locals destroyed before the listener; drop it first.
+diff --git a/tests/cli_test.cpp b/tests/cli_test.cpp
+index 9df1678..0dd49da 100644
+--- a/tests/cli_test.cpp
++++ b/tests/cli_test.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include <gtest/gtest.h>
+ 
++#include <csignal>
+ #include <cstdio>
+ #include <string>
+ #include <utility>
+@@ -35,6 +36,14 @@ using sendspin::LogLevel;
+ 
+ // Every flag reaches its field
+ 
++// SIGTERM comes from a service manager (restart, update, reboot) and the player comes back, so the
++// server should keep it in its group: goodbye "restart". Anything else is someone quitting.
++TEST(GoodbyeReason, SigtermRestartsOthersShutDown) {
++    EXPECT_EQ(goodbye_reason_for_signal(SIGTERM), sendspin::SendspinGoodbyeReason::RESTART);
++    EXPECT_EQ(goodbye_reason_for_signal(SIGINT), sendspin::SendspinGoodbyeReason::SHUTDOWN);
++    EXPECT_EQ(goodbye_reason_for_signal(0), sendspin::SendspinGoodbyeReason::SHUTDOWN);
++}
++
+ TEST(ParseOptions, EachFlagSetsItsField) {
+     Parse parse({"-o", "null", "-n", "kitchen", "-s", "192.168.12.2", "-z", "-P", "/run/x.pid",
+                  "-d", "debug", "-f", "/var/log/x.log", "--port", "9000"});

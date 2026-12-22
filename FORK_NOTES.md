@@ -1,3 +1,4 @@
+| sendspin-cli (sendspin-cpp-cli) with sendspin-cpp and its libraries, gcc/binutils/cmake for its build | **Not decided.** `tools/sendspin-cpp.versions` holds every tag with its commit and every tool archive with its checksum; see *sendspin-cpp-cli: build and versions* | Option A: stay on the recorded release until someone bumps it | Option A is reproducible and every update is a deliberate step; option B (bump to the newest release before each release) gets fixes sooner but can break the build on a new upstream release, which then stops the build until the patches are updated |
 Two wake words at once, or none (ESPHome link): Home Assistant shows two wake word selects, each with its own
 assistant, and sends the words of both. The speaker keeps the slots in `voice.wakeWords` (at most two), runs one
 detector per word on a shared front end and names the word that fired in the request, so Home Assistant picks that
@@ -302,6 +303,7 @@ explain, and a log that a browser tab filled within about an hour.
 - **Spotify keeps no audio on flash.** librespot ran with `--cache` and no size limit, so every track it played
   stayed on /data (126 MB of flash on the Invoke, about 37 MB free with all programs installed). An update stages
   the changed programs next to the old ones (about 30 MB when all three Go programs change, plus 8 MB reserve), and
+  on the test speaker a single cached track was enough to make the update refuse. The service now passes
   `--disable-audio-cache` (credentials and volume stay cached) and removes audio cached by earlier versions at start.
   Cost if wrong: a track played again is fetched again; a speaker that has run low may need its cache cleared once
   by hand before it can take the update that brings this.
@@ -309,10 +311,16 @@ explain, and a log that a browser tab filled within about an hour.
   several times a minute; each attempt wrote a line, and the 1 MiB log rolled over in about an hour, taking older
   messages with it (and writing to flash). The next line after the hour says how many were left out.
 
+## sendspin-cpp-cli: build and versions
+
+sendspin-go is marked "currently unmaintained" upstream and implements only the legacy protocol. sendspin-cpp-cli
+(the reference C++ player on top of sendspin-cpp, the library ESPHome uses) implements the current spec including
 - **A switch gives a second player in Music Assistant, once (merge by hand):** the client ID of sendspin-cli
   comes from its key, so it differs from the old client's. Music Assistant 2.11 tags every Sendspin protocol with
   the client ID as UUID, and a UUID that differs within one protocol domain rules a match out. The old protocol
   stays stored on the speaker's player while it is away, so the new client matches no player and becomes a second
+  player with the same name (and a second Home Assistant device), also when it connects long after the old one left (seen on the
+  test speaker after a 200 s wait). The upgrade from sendspin-go does the same. One-time fix in Music Assistant, over
   its API (a settings button for the first step does not exist):
   1. `players/unlink_protocol {"protocol_id": "<old Sendspin protocol id>"}`: the old protocol leaves the speaker's
      player and gets a player of its own (unavailable).
@@ -321,8 +329,103 @@ explain, and a log that a browser tab filled within about an hour.
   3. `players/remove {"player_id": "<player from step 1>"}`.
   4. Step 1 resets the player's preferred output to `native`; set it to the new Sendspin protocol again
      (`config/players/save`, `preferred_output_protocol`).
+  On the test speaker afterwards: one player, settings unchanged but the preferred output's protocol ID, Home
   Assistant entities as before. Upstream candidate for Music Assistant: a protocol of the same provider that is
   away is taken over by design (`_get_replaced_protocol_id`), but its stored UUID vetoes the newcomer first.
+
+- **Build:** `tools/build-sendspin-cpp.sh` -> `build/sendspin-cpp/sendspin-cli` (stripped, about 1.6 MB). Sources
+  are cloned on the host and checked out at the commits in `tools/sendspin-cpp.versions`; each tag must point to
+  that commit, and the tags of the libraries must equal the ones sendspin-cpp's own `cmake/host.cmake` asks for
+  (and the sendspin-cpp tag the one sendspin-cli's `CMakeLists.txt` asks for). CMake then runs with
+  `FETCHCONTENT_FULLY_DISCONNECTED=ON` and every `FETCHCONTENT_SOURCE_DIR_*` set, so it downloads nothing. Built
+  without mDNS, TUI, PortAudio, Pulse and PipeWire; the player connects out with `-s`. Two rebuilds gave the same
+  binary (same md5).
+- **Toolchain:** `tools/build-cross-gcc.sh` builds binutils 2.47 and gcc 14.4.0 (C, C++) as an
+  `arm-linux-gnueabihf` cross compiler (ARMv7-A, VFPv3-D16, hard float, Thumb-2) into `build/cross-gcc`, inside the
+  Xenial image plus its host g++ and m4 (`tools/docker/xenial-armhf-gcc.Dockerfile`). The sysroot is Xenial's armhf
+  glibc 2.23 (the device's version) and its ALSA headers; gcc is configured with `--with-glibc-version=2.23`.
+  Archives are fetched on the host and checked against the checksums in the versions file: gcc and binutils were
+  verified with their GPG signatures (GNU keyring), gmp/mpfr/mpc against `contrib/prerequisites.sha512` of the gcc
+  source, CMake 4.5.2 (official x86_64 binary) against Kitware's GPG-signed SHA-256 list. The versions used are
+  written to `build/cross-gcc/VERSIONS` and `build/sendspin-cpp/toolchain.txt`; the script skips the build when
+  the tool lines are unchanged.
+- **No new libstdc++ on the device:** libstdc++ and libgcc are linked statically. The build stops unless the
+  binary needs only glibc symbols up to 2.23 (newest now: GLIBC_2.17), no GLIBCXX/CXXABI symbols, and no libraries
+  besides libc, libm, libpthread, libdl, librt, libasound. All 61 ALSA symbols it uses (ALSA_0.9, ALSA_0.9.0rc4)
+  are exported by the device's own `libasound.so.2.0.0`; `--version` and `--help` run on the speaker.
+  (`SupportedFormats.*`, `PinPreferredFormats.MovesOneEntryToTheFrontAndKeepsTheRest`) fail at upstream's
+  Release `-O3`, also without our patches. The fault follows the test object: the product file
+  `supported_formats.cpp` gives correct results at `-O3`, the test file compiled at `-O3` does not, and at `-O2`
+  Clang 19; UBSan stays silent, `-fno-tree-sra` or `-fno-ipa-modref` hides it. The device's cross gcc 14.4 (armhf)
+  gets it right at -O3 (format tests and the reduced case pass under qemu), so it is fixed by 14.4 or specific to
+  x86_64; -O2 stays regardless. So it looks like a compiler bug,
+  product is not exposed to it. The flags are given once (`REL_CFLAGS`, `REL_LDFLAGS` in `tools/build-sendspin-cpp.sh`) and enforced:
+  every build writes the per-file compiler flags from CMake's `compile_commands.json` (`build/sendspin-cpp/
+  flags.txt`); with `--tests` every product file that a test program also compiles must appear there with exactly
+  the product's flags (sendspin-cli tests), or the same code flags `-O -f -m -g -std` (sendspin-cpp's own tests,
+  which switch on all library features and so have other `-D`), and a product built with -O3/-Ofast is refused
+  (`tools/sendspin-cpp-flags.sh`, test `tests/sendspin_cpp_flags_test.sh`). `tools/test-sendspin-cpp.sh` checks the
+  same before qemu and that the test programs come from the same build as the binary. So the qemu run in CI tests
+  the release flags, and the format tests see a change of them.
+- **Patches** (`tools/patches`, all small and suitable for upstream): `sendspin-cpp-stop-reason.patch` gives
+  `SendspinClient::stop()` an optional goodbye reason (default `shutdown`, valid for that stop only; test
+  `ClientLifecycle.StopSendsTheGivenGoodbyeReason`). `sendspin-cli-goodbye-restart.patch` makes SIGTERM send
+  `restart` and anything else `shutdown`, the same rule as the sendspin-go patch above (test
+  `GoodbyeReason.SigtermRestartsOthersShutDown`). Both tests failed (did not compile) before the change.
+  `sendspin-cli-native-rates.patch` (found in the speaker trial): the ALSA sink advertised every rate the `default`
+  plug PCM accepts, so Music Assistant sent 44.1 kHz material as it is. alsa-lib's converter in the plug steps the
+  ratio of the period sizes, not of the rates: a 235-frame period at 44.1 kHz on dmix's 256-frame period at 48 kHz
+  consumes 44062.5 frames a second, 0.09% slow. The player kept seeing its audio fall behind and cut 5-8 ms out of
+  the stream every few seconds ("Lost sync", always negative; 25 in the first 3.5 minutes). The sink now
+  advertises the rates the device plays with resampling off (`snd_pcm_hw_params_set_rate_resample(..., 0)`), here
+  only 48 kHz, and falls back to the converted rates only for a device with none of them; Music Assistant then
+  resamples. Test `AlsaNativeRates.APlugOverAFixedRateAdvertisesOnlyThatRate` failed before (all eight rates);
+  on the speaker: 0 "Lost sync" in the first five minutes, against 7 to 14 a minute before. A filter for the
+  `snd_pcm_delay()` readings, which also run up to a period late through dmix, was tried first; it made no
+  difference to the drift and was not needed once the rate was right, so it is not part of the build.
+- **Tests run:** sendspin-cpp with the patch: 799 of 799. sendspin-cli with its patches, built at `-O2` and run
+  through ctest as a normal user, as upstream CI does: all 683 pass. (As root the three `StateStore` tests that
+  expect an unwritable directory fail, since root can write there.)
+- **Versions: we follow upstream releases** (like Dropbear above). Every new sendspin-cli release is taken in
+  through a pull request, built with our patches and tested; only then does it go into a release, and a speaker
+  gets it only when its owner installs that release. The process runs on the repository, not on anyone's speaker:
+  - *Check* (weekly, `.github/workflows/sendspin-cpp-update.yml`; by hand `tools/check-sendspin-cpp.sh`, exit 0
+    current, 2 newer release, with a line `newer: <tag>`). It asks only for upstream's tags.
+  - *Bump:* `tools/bump-sendspin-cpp.sh [<cli-tag>]` (default: newest release) first applies every patch of
+    `tools/patches/sendspin-cpp.series`, in build order, to the new sources. If one no longer applies it prints
+    `PATCH DOES NOT APPLY: tools/patches/<patch> against <repo> <tag>` with git's message, leaves the versions file
+    alone and exits 3; the workflow then opens an issue instead of a pull request. Otherwise it rewrites the `src`
+    lines (the sendspin-cli tag, the sendspin-cpp tag that release names, the libraries that sendspin-cpp release
+    names, each with its commit as the checksum) and the `test` lines (googletest as sendspin-cli and sendspin-cpp
+    name it), and the workflow opens a pull request. Run with the current tag it reproduces the file exactly. The
+    `tool` lines (gcc, binutils, gmp, mpfr, mpc, cmake) stay changes by hand: new version and checksum together,
+    after checking the GPG signature or signed checksum list as written at the top of the file.
+    Pull requests opened with the default token start no workflows (GitHub's rule): give the update workflow a token
+    with contents and pull-request write access as secret `SENDSPIN_UPDATE_TOKEN`, or close and reopen the pull
+    request once. Test `tests/sendspin_cpp_bump_test.sh` (fake upstream repositories).
+    `tools/docker` (base images by digest) with the cross compiler built from checksummed sources: the device build
+    (a patch that fails stops it with the same `PATCH DOES NOT APPLY` line); `tools/test-sendspin-cpp.sh`, which
+    builds sendspin-cli's and sendspin-cpp's unit tests for armhf with the same compiler and patches and runs them
+    under `qemu-arm` against the glibc 2.23 sysroot (qemu from the host, else from `tools/docker/qemu-user.Dockerfile`);
+    to belong to another user, and `qemu-arm -L` maps `/` to the sysroot), sendspin-cpp 799 of 799 and 6 of 6.
+  - *Hardware soak before release* (release checklist): `tools/soak-sendspin.sh <ssh-target> [ssh options]` on any
+    Invoke with the candidate installed and a long playlist playing over Sendspin, muted or quiet at the server.
+    Default 4 hours with four forced restarts of sendspin-cli. Pass criteria, fixed before the run and checked by the
+    script (`result.txt`, exit 0 only if all pass): **P1** no "Lost sync" or ALSA underrun outside the 150 s after
+    a forced restart; **P2** after each forced restart the client is back within 60 s and playback within 180 s
+    (the server resumes it); **P3** sendspin-cli never restarts on its own; **P4** the speaker answers SSH at every
+    sample; **P5** playback runs in at least 99% of the samples outside the restart windows; **P6** RSS at the end
+    at most 1 MiB above the value after 30 minutes. Lines with the pairing token or PSK are not copied off the
+    speaker. Test of the evaluation: `tests/soak_sendspin_test.sh`.
+    dist/afterparty-*.tar.gz`, test `tests/sign_release_test.sh`), uploaded (`gh release upload`) and published.
+  - *Speakers update only when their owner chooses.* A speaker takes packages only signed with its `UPDATE_PUBKEY`
+    (set at install with `install.sh --update-key`), and nothing installs by itself: the web interface offers a
+    newer release, the owner starts it (or uses `install.sh` / `scripts/rollout.sh`). To follow this fork's
+    releases, point the speaker's release address at the fork (`PUT /api/settings/update {"url":
+    "https://api.github.com/repos/<owner>/<fork>/releases/latest"}`, e.g. through `scripts/configure.sh`); without
+    it the speaker asks upstream, whose releases its key refuses. `UPDATE_CHECK="off"` stops even the check. A beta
+    channel is not built; a pre-release on GitHub is not returned by `releases/latest`, so it reaches only speakers
+    updated by hand.
 ## Unchanged programs stay unchanged in an update
 
 - **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs
@@ -343,6 +446,7 @@ explain, and a log that a browser tab filled within about an hour.
   again later in the window (as built: a failed measurement is repeated after a minute, and the name lookup has
   its own 10 s limit, because the first lookup after a service restart took about 6 s on the speaker and the
   night was skipped as "clock not synced").
+
 **As built** (the design above, with these differences):
 
 - Code: `src/relsign/release/channel.go` (manifest format, signature over header plus bytes, channel name

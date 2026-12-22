@@ -1,0 +1,146 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d3311cf..2dc3ac2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -529,6 +529,7 @@ if(SENDSPIN_CLI_BUILD_TESTS)
+ 
+     add_executable(sendspin-cli-tests
+         tests/alsa_mixer_test.cpp
++        tests/alsa_native_rate_test.cpp
+         tests/audio_source_test.cpp
+         tests/cli_test.cpp
+         tests/config_file_test.cpp
+diff --git a/src/alsa_sink.cpp b/src/alsa_sink.cpp
+index 34d18e3..6b51fe0 100644
+--- a/src/alsa_sink.cpp
++++ b/src/alsa_sink.cpp
+@@ -163,11 +163,27 @@ ProbeResult probe_capabilities(const char* name, snd_pcm_stream_t stream) {
+             }
+         }
+     }
+-    for (const uint32_t rate : PROBE_RATES) {
+-        if (snd_pcm_hw_params_test_rate(pcm, hw, rate, 0) == 0) {
+-            result.caps.rates.push_back(rate);
++    // Rates the device plays without alsa-lib's resampler first. A plug PCM converts any rate,
++    // but its converter steps the ratio of the two period sizes, not of the rates (a 235-frame
++    // period at 44.1 kHz on a 256-frame one at 48 kHz plays 0.09% slow), so a server that can
++    // resample should. Only a device with no such rate among the probed ones gets converted ones.
++    snd_pcm_hw_params_t* native = nullptr;
++    snd_pcm_hw_params_alloca(&native);
++    snd_pcm_hw_params_copy(native, hw);
++    const bool can_go_native = stream == SND_PCM_STREAM_PLAYBACK &&
++                               snd_pcm_hw_params_set_rate_resample(pcm, native, 0) == 0;
++    std::vector<uint32_t> rates;
++    for (snd_pcm_hw_params_t* params : {native, hw}) {
++        if (!rates.empty() || (params == native && !can_go_native)) {
++            continue;
++        }
++        for (const uint32_t rate : PROBE_RATES) {
++            if (snd_pcm_hw_params_test_rate(pcm, params, rate, 0) == 0) {
++                rates.push_back(rate);
++            }
+         }
+     }
++    result.caps.rates.insert(result.caps.rates.end(), rates.begin(), rates.end());
+     for (size_t i = 0; i < PROBE_BIT_DEPTHS.size(); ++i) {
+         if (snd_pcm_hw_params_test_format(pcm, hw, PROBE_FORMATS[i]) == 0) {
+             result.caps.bit_depths.push_back(PROBE_BIT_DEPTHS[i]);
+diff --git a/tests/alsa_native_rate_test.cpp b/tests/alsa_native_rate_test.cpp
+new file mode 100644
+index 0000000..9a8530c
+--- /dev/null
++++ b/tests/alsa_native_rate_test.cpp
+@@ -0,0 +1,93 @@
++// Copyright 2026 sendspin-cpp-cli Contributors
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++/// The sample rates the ALSA sink advertises: the ones the device plays without alsa-lib's
++/// resampler. Built only with the ALSA backend.
++
++#ifdef SENDSPIN_CLI_HAVE_ALSA
++
++#include "alsa_sink.h"
++#include "scoped_env.h"
++
++#include <gtest/gtest.h>
++
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <memory>
++#include <string>
++#include <unistd.h>
++#include <vector>
++
++namespace sendspin_cli {
++namespace {
++
++/// An ALSA configuration of its own for one test: ALSA_CONFIG_PATH replaces the system's.
++class AlsaConfig {
++public:
++    explicit AlsaConfig(const std::string& text) {
++        char path[] = "/tmp/sendspin-cli-alsa-XXXXXX";
++        const int fd = ::mkstemp(path);
++        if (fd >= 0) {
++            this->path_ = path;
++            const ssize_t n = ::write(fd, text.data(), text.size());
++            (void)n;
++            ::close(fd);
++        }
++        this->env_ = std::make_unique<ScopedEnv>("ALSA_CONFIG_PATH", this->path_.c_str());
++    }
++    ~AlsaConfig() {
++        this->env_.reset();
++        if (!this->path_.empty()) {
++            std::remove(this->path_.c_str());
++        }
++    }
++    AlsaConfig(const AlsaConfig&) = delete;
++    AlsaConfig& operator=(const AlsaConfig&) = delete;
++
++private:
++    std::string path_;
++    std::unique_ptr<ScopedEnv> env_;
++};
++
++std::vector<uint32_t> advertised_rates(const char* device) {
++    const AlsaAudioSink sink(device, 100);
++    return sink.capabilities().rates;
++}
++
++TEST(AlsaNativeRates, APlugOverAFixedRateAdvertisesOnlyThatRate) {
++    // Like a plug over dmix: it converts any rate to 48 kHz, but alsa-lib's converter steps the
++    // ratio of the two period sizes (235 frames at 44.1 kHz against 256 at 48 kHz plays 0.09%
++    // slow), so the server, not alsa-lib, should resample.
++    const AlsaConfig config("pcm.fixed48 { type plug slave { pcm { type null } rate 48000 } }\n");
++    EXPECT_EQ(advertised_rates("fixed48"), (std::vector<uint32_t>{48000}));
++}
++
++TEST(AlsaNativeRates, ADeviceThatTakesEveryRateAdvertisesThemAll) {
++    const AlsaConfig config("pcm.anyrate { type plug slave { pcm { type null } } }\n");
++    const std::vector<uint32_t> rates = advertised_rates("anyrate");
++    EXPECT_EQ(rates, (std::vector<uint32_t>{PROBE_RATES.begin(), PROBE_RATES.end()}));
++}
++
++TEST(AlsaNativeRates, NoNativeRateKeepsTheConvertedOnes) {
++    // A device whose own rate is none the player emits still plays through the converter.
++    const AlsaConfig config("pcm.odd { type plug slave { pcm { type null } rate 12345 } }\n");
++    const std::vector<uint32_t> rates = advertised_rates("odd");
++    EXPECT_EQ(rates, (std::vector<uint32_t>{PROBE_RATES.begin(), PROBE_RATES.end()}));
++}
++
++}  // namespace
++}  // namespace sendspin_cli
++
++#endif  // SENDSPIN_CLI_HAVE_ALSA

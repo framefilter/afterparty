@@ -1,0 +1,22 @@
+name: sendspin-cpp
+on:
+  push:
+    paths:
+      - "tools/sendspin-cpp.versions"
+      - "tools/build-sendspin-cpp.sh"
+      - "tools/build-cross-gcc.sh"
+      - "tools/test-sendspin-cpp.sh"
+      - "tools/sendspin-cpp-flags.sh"
+      - "tools/patches/**"
+      - ".github/workflows/sendspin-cpp.yml"
+permissions:
+  contents: read
+jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test logs
+        if: failure()
+        with:
+          name: sendspin-cpp-test-logs
+          path: build/sendspin-cpp/*.test.log
+          if-no-files-found: ignore

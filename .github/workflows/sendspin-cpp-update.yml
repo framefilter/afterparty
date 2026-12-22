@@ -1,0 +1,94 @@
+# Neues Release von sendspin-cpp-cli upstream? Einmal pro Woche (und von Hand) fragt tools/check-sendspin-cpp.sh die
+# Tags ab. Ist eins da, trägt tools/bump-sendspin-cpp.sh Tag und Commit (die Prüfsumme) in
+# tools/sendspin-cpp.versions ein und dieser Workflow öffnet einen Pull Request; dort prüft sendspin-cpp.yml Bau,
+# Patches und Tests. Passen unsere Patches nicht mehr, öffnet er stattdessen ein Issue mit der Meldung.
+# Ins Release kommt das neue sendspin-cli nur über den Pull Request und die Checkliste für Releases (FORK_NOTES.md,
+# Abschnitt sendspin-cpp-cli); auf einem Lautsprecher ändert sich dadurch nichts.
+#
+# Pull Requests mit dem Standard-Token (GITHUB_TOKEN) starten keine Workflows (Regel von GitHub). Damit die Prüfungen
+# laufen, ein Token mit Schreibrecht auf Inhalte und Pull Requests als Secret SENDSPIN_UPDATE_TOKEN hinterlegen;
+# ohne das Secret den Pull Request einmal schließen und wieder öffnen.
+name: sendspin-cpp update
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+concurrency:
+  group: sendspin-cpp-update
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+        with:
+      - name: Newer upstream release?
+        id: check
+        run: |
+          set +e
+          out=$(tools/check-sendspin-cpp.sh); rc=$?
+          set -e
+          echo "$out"
+          case $rc in
+            0) echo "newer=" >> "$GITHUB_OUTPUT" ;;
+            2) echo "newer=$(echo "$out" | sed -n 's/^newer: //p')" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$rc" ;;
+          esac
+      - name: Already proposed?
+        if: steps.check.outputs.newer != ''
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.newer }}
+        run: |
+          branch="sendspin-cpp/$TAG"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          prs=$(gh pr list --head "$branch" --state all --json number --jq length)
+          issues=$(gh issue list --state open --search "sendspin-cli $TAG in:title" --json number --jq length)
+          if [ "$prs" != 0 ] || [ "$issues" != 0 ]; then echo "done=1" >> "$GITHUB_OUTPUT"; else echo "done=" >> "$GITHUB_OUTPUT"; fi
+      - name: Bump tools/sendspin-cpp.versions
+        if: steps.check.outputs.newer != '' && steps.open.outputs.done == ''
+        id: bump
+        env:
+          TAG: ${{ steps.check.outputs.newer }}
+        run: |
+          set +e
+          tools/bump-sendspin-cpp.sh "$TAG" > "$RUNNER_TEMP/bump.log" 2>&1; rc=$?
+          set -e
+          cat "$RUNNER_TEMP/bump.log"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          case $rc in 0|3) ;; *) exit "$rc" ;; esac
+      - name: Open pull request
+        if: steps.bump.outputs.rc == '0'
+        env:
+          GH_TOKEN: ${{ secrets.SENDSPIN_UPDATE_TOKEN || github.token }}
+          TAG: ${{ steps.check.outputs.newer }}
+          BRANCH: ${{ steps.open.outputs.branch }}
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -qam "sendspin-cli: $TAG"
+          {
+            echo "Upstream released sendspin-cli $TAG. tools/bump-sendspin-cpp.sh entered it (tag and commit) and our patches apply."
+            echo
+            echo '```'; cat "$RUNNER_TEMP/bump.log"; echo '```'
+            echo
+            echo "Before merging: CI green (cross-build, reproducibility, patches, unit tests under qemu-arm, fork suite)."
+            echo "Before releasing: the hardware soak on an Invoke (tools/soak-sendspin.sh, criteria in FORK_NOTES.md)."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --head "$BRANCH" --title "sendspin-cli: $TAG" --body-file "$RUNNER_TEMP/body.md"
+      - name: Open issue (patches do not apply)
+        if: steps.bump.outputs.rc == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.newer }}
+        run: |
+          set -eu
+          {
+            echo "Upstream released sendspin-cli $TAG, but our patches in tools/patches no longer apply to it."
+            echo "Rewrite the patch(es) named below for $TAG, then run tools/bump-sendspin-cpp.sh $TAG and open a pull request."
+            echo
+            echo '```'; cat "$RUNNER_TEMP/bump.log"; echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --title "sendspin-cli $TAG: patches do not apply" --body-file "$RUNNER_TEMP/body.md"

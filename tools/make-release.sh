@@ -41,15 +41,11 @@ mkdir -p dist
 pkg=dist/afterparty-$ver-$name.tar.gz
 tar -C "$stage/data" --owner=0 --group=0 --sort=name -czf "$pkg" .
 (cd dist && sha256sum "$(basename "$pkg")" > "$(basename "$pkg").sha256")
-if [ -z "$KEY" ] && [ -n "${AFTERPARTY_SIGNING_KEY:-}" ]; then
-  KEY=$stage/key; printf '%s\n' "$AFTERPARTY_SIGNING_KEY" > "$KEY"; chmod 600 "$KEY"
-fi
-if [ -n "$KEY" ]; then
+if [ -n "$KEY" ] || [ -n "${AFTERPARTY_SIGNING_KEY:-}" ]; then
   # Die Signatur nennt Version und Zielgerät; Geräte nehmen nur höhere Versionen der Form v1.2.3 an
   echo "$ver" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+-g[0-9a-f]+)?$' \
     || { echo "version $ver cannot be signed: needs a clean tree with a tag like v1.2.3" >&2; exit 1; }
-  pub=$(grep -v "^#" docs/release-key.pub | head -n 1 || true)
-  if [ -n "$pub" ]; then (cd src/relsign && go run . verify "$pub" "$OLDPWD/$pkg"); fi
+  tools/sign-release.sh ${KEY:+--key "$KEY"} "$pkg"
 else
   echo "Note: no signing key, no .sig (updates from the web interface need it)" >&2
 fi

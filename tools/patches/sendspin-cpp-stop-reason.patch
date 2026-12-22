@@ -1,0 +1,122 @@
+diff --git a/include/sendspin/client.h b/include/sendspin/client.h
+index b3fc605..df6ec4d 100644
+--- a/include/sendspin/client.h
++++ b/include/sendspin/client.h
+@@ -405,7 +405,10 @@ public:
+     /// state they observe through the getters is the stopped state; one that calls connect_to()
+     /// or disconnect() is ignored. Main-loop thread only, and never from a listener, role or
+     /// provider callback (docs/integration-guide.md, Thread Safety Summary).
+-    void stop();
++    /// @param reason The goodbye reason sent to every peer: SHUTDOWN (the default) when the player
++    /// goes away, RESTART when it will reconnect (a service manager restarting it), so a server
++    /// keeps it in its group. Applies to this stop only.
++    void stop(SendspinGoodbyeReason reason = SendspinGoodbyeReason::SHUTDOWN);
+ 
+     /// @brief Returns true between a successful start() and stop()
+     ///
+diff --git a/src/client.cpp b/src/client.cpp
+index b1a4988..d02f5b9 100644
+--- a/src/client.cpp
++++ b/src/client.cpp
+@@ -682,7 +682,7 @@ bool SendspinClient::start() {
+     return true;
+ }
+ 
+-void SendspinClient::stop() {
++void SendspinClient::stop(SendspinGoodbyeReason reason) {
+     if (this->lifecycle_.load(std::memory_order_relaxed) != LifecycleState::RUNNING) {
+         return;
+     }
+@@ -695,7 +695,10 @@ void SendspinClient::stop() {
+     //      goodbyes every peer within a bound), then close every transport and stop the server
+     //      (see close_transports()). Nothing reaches a role or the inbox from a transport or the
+     //      protocol task after this.
++    //    The shutdown pass goodbyes with the caller's reason; it holds for this stop only.
++    this->connection_manager_->set_shutdown_goodbye(reason);
+     const PairingUiSnapshot pairing_ui = this->close_transports();
++    this->connection_manager_->set_shutdown_goodbye(SendspinGoodbyeReason::SHUTDOWN);
+ 
+     // 5. Role threads. Each role returns the inbound ring items it held after its own join, and
+     //    with every producer and consumer gone the ring is emptied and released.
+diff --git a/src/connection_manager.cpp b/src/connection_manager.cpp
+index 2f6bfc5..3f8b7f8 100644
+--- a/src/connection_manager.cpp
++++ b/src/connection_manager.cpp
+@@ -411,7 +411,7 @@ void ConnectionManager::refuse_accept(std::shared_ptr<SendspinConnection> conn)
+ }
+ 
+ void ConnectionManager::goodbye_for_shutdown(std::shared_ptr<SendspinConnection> conn) {
+-    conn->disconnect(SendspinGoodbyeReason::SHUTDOWN);
++    conn->disconnect(this->shutdown_goodbye_.load(std::memory_order_acquire));
+     this->closing_.push_back(std::move(conn));
+ }
+ 
+diff --git a/src/connection_manager.h b/src/connection_manager.h
+index a3e2302..70d3620 100644
+--- a/src/connection_manager.h
++++ b/src/connection_manager.h
+@@ -344,6 +344,12 @@ public:
+     /// refused at its push, so its transport closes it without one.
+     void close_admission();
+ 
++    /// @brief The goodbye reason the shutdown pass sends to every peer (SHUTDOWN unless stop() was
++    /// given another). Main loop, before close_admission(); read by the protocol task.
++    void set_shutdown_goodbye(SendspinGoodbyeReason reason) {
++        this->shutdown_goodbye_.store(reason, std::memory_order_release);
++    }
++
+     /// @brief The main-loop half of the shutdown, once the protocol task is joined: closes the
+     /// transport of every connection still parked for reaping (the shutdown pass's disconnect()
+     /// closed the ones it took out of the slots), stops the WebSocket server (joining its
+@@ -1011,6 +1017,7 @@ private:
+     /// Whether the shutdown pass has run since start(). Reset by start() before the protocol task
+     /// runs, then protocol task only.
+     bool shutdown_done_{false};
++    std::atomic<SendspinGoodbyeReason> shutdown_goodbye_{SendspinGoodbyeReason::SHUTDOWN};
+ 
+     /// What is_connected() reports. Written by the protocol task (raised by publish_connected(),
+     /// lowered by refresh_published_state() too), read from any thread.
+diff --git a/tests/test_client_lifecycle.cpp b/tests/test_client_lifecycle.cpp
+index 31d0329..f489b6b 100644
+--- a/tests/test_client_lifecycle.cpp
++++ b/tests/test_client_lifecycle.cpp
+@@ -96,6 +96,7 @@ namespace {
+ // test_encrypted_lifecycle.cpp 18991-19019 and 19041-19046, test_role_deactivation.cpp
+ // 19031-19051.
+ constexpr uint16_t RESTART_TEST_PORT = 19061;
++constexpr uint16_t STOP_REASON_TEST_PORT = 19121;
+ constexpr uint16_t NURSERY_GOODBYE_TEST_PORT = 19062;
+ constexpr uint16_t STREAM_TEST_PORT = 19063;
+ constexpr uint16_t CALLBACK_TEST_PORT = 19064;
+@@ -313,6 +314,31 @@ TEST(ClientLifecycle, RestartYieldsALiveClient) {
+     }
+ }
+ 
++// stop(reason) goodbyes the peer with that reason: a player stopped by its service manager for a
++// restart says "restart", so a server keeps it in its group and lets it rejoin the stream when it
++// reconnects, instead of removing it ("shutdown", still the default).
++TEST(ClientLifecycle, StopSendsTheGivenGoodbyeReason) {
++    PairedClientBundle bundle(make_config(STOP_REASON_TEST_PORT));
++    SendspinClient& client = bundle.client();
++    ASSERT_TRUE(bundle.start());
++    auto server = connect_paired_server(bundle.peer, STOP_REASON_TEST_PORT);
++    pump_until(client, [&] { return client.is_connected(); });
++
++    client.stop(SendspinGoodbyeReason::RESTART);
++
++    EXPECT_FALSE(client.is_started());
++    wait_until([&] { return server->closed(); });
++    EXPECT_EQ(server->goodbye_reason().value_or(""), "restart");
++
++    // The reason holds for that stop only: the next stop without one says "shutdown" again.
++    ASSERT_TRUE(bundle.start());
++    auto second = connect_paired_server(bundle.peer, STOP_REASON_TEST_PORT);
++    pump_until(client, [&] { return client.is_connected(); });
++    client.stop();
++    wait_until([&] { return second->closed(); });
++    EXPECT_EQ(second->goodbye_reason().value_or(""), "shutdown");
++}
++
+ // The identity and record store read the persistence provider once, when start() builds them, so
+ // a provider installed between a stop and the next start must make start() rebuild both: the
+ // ephemeral keypair the provider-less run generated was never persisted, so the restarted client

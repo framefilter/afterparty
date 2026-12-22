@@ -1,0 +1,31 @@
+# Versionen für sendspin-cpp-cli auf dem Invoke und den Compiler, mit dem es gebaut wird: die einzige Stelle dafür.
+# Gelesen von tools/build-cross-gcc.sh und tools/build-sendspin-cpp.sh; erneuert mit tools/bump-sendspin-cpp.sh
+# (wir folgen den Upstream-Releases; Ablauf: FORK_NOTES, Abschnitt sendspin-cpp-cli).
+#
+# tool NAME VERSION SHA256 URL
+#   Prüfsumme der Datei unter URL ({v} = VERSION). Herkunft beim Erneuern prüfen: gcc/binutils mit der GPG-Signatur
+#   (gnu-keyring.gpg), gmp/mpfr/mpc gegen contrib/prerequisites.sha512 der gcc-Quelle, cmake gegen die signierte
+#   cmake-{v}-SHA-256.txt von Kitware.
+tool binutils 2.47   154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff https://ftp.gnu.org/gnu/binutils/binutils-{v}.tar.xz
+tool gcc      14.4.0 752b6f567beac83159c77a7680b1316bdd784738bff9a9d070112c09da90f6d9 https://ftp.gnu.org/gnu/gcc/gcc-{v}/gcc-{v}.tar.xz
+tool gmp      6.2.1  eae9326beb4158c386e39a356818031bd28f3124cf915f8c5b1dc4c7a36b4d7c https://gcc.gnu.org/pub/gcc/infrastructure/gmp-{v}.tar.bz2
+tool mpfr     4.1.0  feced2d430dd5a97805fa289fed3fc8ff2b094c02d05287fd6133e7f1f0ec926 https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-{v}.tar.bz2
+tool mpc      1.2.1  17503d2c395dfcf106b622dc142683c1199431d095367c6aacba6eec30340459 https://gcc.gnu.org/pub/gcc/infrastructure/mpc-{v}.tar.gz
+tool cmake    4.5.2  0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a https://github.com/Kitware/CMake/releases/download/v{v}/cmake-{v}-linux-x86_64.tar.gz
+#
+# src NAME GIT-URL TAG COMMIT
+#   NAME = FetchContent-Name in den CMake-Dateien. Der Commit ist die Prüfsumme; die Tags der Abhängigkeiten müssen
+#   denen entsprechen, die sendspin-cpp bei seinem Tag selbst nennt (der Bau prüft das).
+#
+# test NAME GIT-URL TAG COMMIT
+#   Nur für die Testläufe (tools/test-sendspin-cpp.sh): googletest in der Fassung, die sendspin-cli
+#   (googletest-cli) und die Tests von sendspin-cpp (googletest-lib) bei ihren Tags nennen.
+src sendspin-cli https://github.com/Sendspin/sendspin-cpp-cli.git     v1.0.1  ee76f35f851a468e9eae01f22354a38a98d85129
+src sendspin     https://github.com/Sendspin/sendspin-cpp.git         v0.10.0 a10289a838a0c3e777efdd73b8ad19506b8f2bc9
+src ArduinoJson  https://github.com/bblanchon/ArduinoJson.git         v7.4.1  32520135092970120a5ac165cf45f48e658c421d
+src micro_flac   https://github.com/esphome-libs/micro-flac.git       v0.3.1  d0cadb9ded5779d2de8f957530c77845c42770bd
+src micro_opus   https://github.com/esphome-libs/micro-opus.git       v0.3.5  3e9ce44c56ab8007261d68c511f0162599542aa2
+src IXWebSocket  https://github.com/machinezone/IXWebSocket.git       v12.0.1 64fae7676bd8fe31f7cb4bcde7a6841892dad65e
+src noise_c      https://github.com/esphome-libs/noise-c.git          v0.1.13 a1e08809a1b8f65cd91765ba7d68a6d00648ad61
+test googletest-cli https://github.com/google/googletest.git             v1.17.0 52eb8108c5bdec04579160ae17225d66034bd723
+test googletest-lib https://github.com/google/googletest.git             v1.15.2 b514bdc898e2951020cbdca1304b75f5950d1f59

@@ -3,7 +3,6 @@
 # und Pakete, Prüfsummen und Signaturen anhängen.
 # Nur GitHub: GitHub ist der öffentliche Ausspielweg und hat als einziger Release-Dateien; Gitea prüft nur (Regel
 # „Gitea prüft, GitHub veröffentlicht“). install.sh --prebuilt und das Update aus der Weboberfläche laden von hier.
-# Braucht das Secret AFTERPARTY_SIGNING_KEY (relsign keygen) im GitHub-Repository.
 name: Release
 on:
   push:
@@ -41,8 +40,6 @@ jobs:
       - name: Bauen
         run: ./build.sh --no-tidal
       - name: Paket
-        env:
-          AFTERPARTY_SIGNING_KEY: ${{ secrets.AFTERPARTY_SIGNING_KEY }}
         run: |
           set -eu
           tools/make-release.sh --target invoke
@@ -56,5 +53,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Afterparty $TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"

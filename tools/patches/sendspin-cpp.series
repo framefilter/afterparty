@@ -1,0 +1,11 @@
+# Patches für sendspin-cpp-cli, in dieser Reihenfolge angewendet (tools/build-sendspin-cpp.sh; vorab geprüft von
+# tools/bump-sendspin-cpp.sh). Zeile: QUELLE PATCH, QUELLE = Verzeichnis in build/src-cpp (sendspin = sendspin-cpp).
+#
+# Abschied bei SIGTERM (Neustart durch den Dienstverwalter): "restart" statt "shutdown", sonst nimmt der Server den
+# Player aus der Gruppe und Music Assistant setzt die Wiedergabe nach dem Wiederverbinden nicht fort
+sendspin     sendspin-cpp-stop-reason.patch
+sendspin-cli sendspin-cli-goodbye-restart.patch
+# Nur Abtastraten anbieten, die das Gerät ohne Umrechnung in alsa-lib spielt: plug über dmix rechnet 44,1 kHz im
+# Verhältnis der Periodengrößen um (235 zu 256 Frames), spielt 0,09 % zu langsam, der Player verlor alle paar
+# Sekunden den Takt und warf Audio weg (Probelauf). So rechnet Music Assistant um.
+sendspin-cli sendspin-cli-native-rates.patch

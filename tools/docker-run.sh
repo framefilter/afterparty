@@ -14,6 +14,7 @@ drun() {
       --rm) shift ;;
       -v) mounts+=("$2"); shift 2 ;;
       -e|--user|-w|--platform) opts+=("$1" "$2"); shift 2 ;;
+      --userns=*) opts+=("$1"); shift ;;
       -*) echo "drun: option $1 not supported" >&2; return 2 ;;
       *) break ;;
     esac
