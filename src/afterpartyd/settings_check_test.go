@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -195,6 +196,18 @@ func TestPutHAVoiceHolidays(t *testing.T) {
 				t.Fatalf("%+v", s.Voice)
 			}
 		}},
+		{name: "voice zwei Wörter", section: "voice", body: `{"wakeWords":["user_mein_wort"," alexa ","alexa","okay_nabu"],"wakeOff":false}`, check: func(t *testing.T, s Settings) {
+			// höchstens zwei, ohne doppelte; das Feld älterer Versionen nennt das erste eingebaute
+			if v := s.Voice; !slices.Equal(v.WakeWords, []string{"user_mein_wort", "alexa"}) || v.WakeWord != "alexa" {
+				t.Fatalf("%+v", v)
+			}
+		}},
+		{name: "voice nur eigenes Wort", section: "voice", body: `{"wakeWord":"user_x","wakeWords":["user_x"]}`, check: func(t *testing.T, s Settings) {
+			if v := s.Voice; v.WakeWord != "" || !slices.Equal(v.WakeWords, []string{"user_x"}) {
+				t.Fatalf("ältere Version bekäme ein Wort, das sie nicht kennt: %+v", v)
+			}
+		}},
+		{name: "voice Wort Name", section: "voice", body: `{"wakeWords":["Hey!"]}`, err: "Aktivierungswort: Name eines installierten Modells wie hey_jarvis"},
 		{name: "voice Mikrofon", section: "voice", body: `{"mic":"a b"}`, err: "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0"},
 		{name: "voice Mikrofon Zeichen", section: "voice", body: `{"mic":"a;b"}`, err: "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0"},
 

@@ -1,8 +1,13 @@
+	"slices"
+	"strings"
 //   - Die Antwort kommt als Adresse (TTS_END); afterpartyd lädt und spielt sie auf afterparty_announce. Ist sie zu
 //     Ende (auch abgebrochen oder gescheitert), meldet das Gerät das wie ESPHome mit VoiceAssistantAnnounceFinished;
 //     erst dann verlässt der Satellit in Home Assistant den Zustand "responding".
 //   - Antworten und Durchsagen spielen nacheinander, nie gleichzeitig (announcer.Hold): Eine Durchsage während der
 //     Antwort wartet, deren Ende meldet dann die Durchsage (Home Assistant wartet auf genau eine Meldung).
+//   - Timer, Durchsagen (mit Gong vorweg und auf Wunsch anschließendem Zuhören) und die Wahl der Aktivierungswörter
+//     (Konfiguration von Home Assistant, dort zwei Auswahlen "Aktivierungswort", je mit eigenem Assistenten, oder
+//     "No wake word").
 	tts    bool         // diese Anfrage hat eine Antwort (TTS_START)
 	spoke  bool         // ihre Antwort spielt oder hat gespielt
 	anns   int          // Durchsagen von Home Assistant, deren Ende noch nicht gemeldet ist
@@ -16,6 +21,8 @@ const wakeCooldown = 2200 * time.Millisecond
 		s.voice.mu.Lock()
 		s.voice.anns++ // sofort: eine gerade endende Antwort meldet ihr Ende dann nicht selbst
 		s.voice.mu.Unlock()
+		c.Send(s.configHandshake(m))
+		s.setWakeWords(m.ActiveWakeWords)
 	logf("ESPHome API: Home Assistant connected, voice assistant ready (%s)", l)
 		logf("ESPHome API: voice assistant disconnected")
 		s.voice.mu.Lock()
@@ -94,3 +101,53 @@ func (s *esphomeSvc) responseDone(l *esphomeLink, ok bool) {
 		c.Send(&esphomeapi.VoiceAssistantAnnounceFinished{Success: err == nil})
 	})
 		logErr("ESPHome: conversation", s.a.voice.listen(l, ""))
+// voiceConfig: angebotene Aktivierungswörter (eindeutige Wortformen, dann Angebote aus Home Assistant zum Laden);
+// aktiv sind die eingestellten (bis zu zwei, oder keines).
+	set := s.a.st.Voice()
+	r := &esphomeapi.VoiceAssistantConfigurationResponse{MaxActiveWakeWords: maxWakeWords}
+	taken := map[string]bool{}
+	for _, m := range wakeOffered(wakeModels(set.HiddenWakeWords, s.a.version)) {
+		taken[strings.ToLower(m.Phrase)] = true
+	r.AvailableWakeWords = append(r.AvailableWakeWords, s.offeredDownloads(taken)...)
+	r.ActiveWakeWords = s.a.activeWakeWords(set)
+// setWakeWords: Auswahl aus Home Assistant (die Wörter beider Plätze, ohne Reihenfolge der Plätze); nur angebotene,
+// ohne doppelte, höchstens zwei. Eine leere Liste ("No wake word" auf beiden Plätzen) schaltet die Erkennung aus;
+// nur unbekannte Wörter ändern nichts. Angebote aus Home Assistant werden erst geladen (esphome_wake.go).
+func (s *esphomeSvc) setWakeWords(ids []string) {
+	s.newSelection()
+	set := s.a.st.Voice()
+	offered := wakeOffered(wakeModels(set.HiddenWakeWords, s.a.version))
+	var known []string
+		_, isOffer := s.offer(id)
+		if len(known) < maxWakeWords && !slices.Contains(known, id) && (isOffer || slices.ContainsFunc(offered, byName(id))) {
+			known = append(known, id)
+	if len(ids) > 0 && len(known) == 0 {
+		return
+	}
+	if dl := s.needsDownload(known); len(dl) > 0 {
+		logf("ESPHome API: loading %d wake words from Home Assistant, the selection follows", len(dl))
+		s.startDownloads(known, dl)
+		return
+	}
+	s.applyWakeWords(known)
+
+// applyWakeWords: Plätze setzen (nur, was jetzt verwendbar ist; leer: keines).
+func (s *esphomeSvc) applyWakeWords(ids []string) {
+	set := s.a.st.Voice()
+	models := wakeModels(set.HiddenWakeWords, s.a.version)
+	var use []string
+	for _, id := range ids {
+		if slices.ContainsFunc(models, byName(id)) {
+			use = append(use, id)
+		}
+	}
+	if len(ids) > 0 && len(use) == 0 {
+		return
+	}
+	s.a.setWakeSlots(use)
+	if len(use) == 0 {
+		logf("ESPHome API: no wake word, detection off")
+	} else {
+		logf("ESPHome API: wake word %s", strings.Join(use, ", "))
+	}
+}

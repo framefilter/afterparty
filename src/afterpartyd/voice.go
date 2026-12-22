@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"afterparty/wakeword"
 )
 
 // Sprachassistent: Der Lautsprecher wird ein Wyoming-Satellit für Home Assistant (Assist). Home Assistant verbindet
@@ -37,11 +39,20 @@ type VoiceSettings struct {
 	Enabled bool   `json:"enabled"`
 	Port    int    `json:"port"`   // Standard 10700
 	Mic     string `json:"mic"`    // ALSA-Aufnahmegerät, z. B. "afterparty_mic" (Tonkette des Zielgeräts) oder "plughw:2,0"
-	Mode    string `json:"mode"`   // wake | button
+	Mode    string `json:"mode"`   // wake | button | local (Aktivierungswort auf dem Gerät, voice_wake.go)
 	Area    string `json:"area"`   // Bereich in Home Assistant (optional)
 	DuckDB  int    `json:"duckDB"` // Musik während Zuhören und Antwort absenken
 	Muted   bool   `json:"muted"`  // Mikrofon aus (Privatsphäre)
 	Allow   string `json:"allow"`  // Adresse(n) von Home Assistant, die sich verbinden dürfen
+	// Aktivierungswörter im Modus local: WakeWords sind die Plätze (höchstens 2, wie wake_word und wake_word_2 in
+	// Home Assistant, jeder mit eigenem Assistenten); WakeOff: keines, dann hört der Lautsprecher nur nach einem
+	// Tastendruck zu. WakeWord ist das Feld älterer Versionen und nennt immer ein eingebautes Wort (das erste der
+	// Plätze, sonst das bisherige): fällt der Lautsprecher auf eine ältere Version zurück, hört er darauf statt auf ein
+	// Modell, das sie nicht kennt. HiddenWakeWords: ausgeblendete eingebaute (nirgends angeboten, nie Ersatz).
+	WakeWord        string   `json:"wakeWord,omitempty"`
+	WakeWords       []string `json:"wakeWords,omitempty"`
+	WakeOff         bool     `json:"wakeOff,omitempty"`
+	HiddenWakeWords []string `json:"hiddenWakeWords,omitempty"`
 }
 
 func defaultVoice() VoiceSettings { return VoiceSettings{Port: 10700, Mode: "wake", DuckDB: 20} }
@@ -57,12 +68,15 @@ type voiceStatus struct {
 	Enabled    bool   `json:"enabled"`
 	Connected  bool   `json:"connected"` // Home Assistant verbunden (run-satellite)
 	State      string `json:"state"`     // off | idle | listening | thinking | speaking
-	Streaming  bool   `json:"streaming"` // Mikrofon läuft
+	Streaming  bool   `json:"streaming"` // Mikrofon schickt Ton an Home Assistant
+	Local      bool   `json:"local"`     // Mikrofon hört nur auf dem Gerät auf das Aktivierungswort
 	LastHeard  string `json:"lastHeard"`
 	LastAnswer string `json:"lastAnswer"`
 	Error      string `json:"error"`
 	ErrorEn    string `json:"errorEn"`
 	Muted      bool   `json:"muted"`
+
+	WakeTest *wakeTestStatus `json:"wakeTest,omitempty"` // Probe eines Aktivierungsworts (wake_live.go)
 }
 
 type wyConn struct {
@@ -84,9 +98,12 @@ type voiceSat struct {
 	ln       net.Listener
 	port     int
 	active   *wyConn
-	stream   bool      // Modus wake: dauernd schicken
-	ptt      time.Time // Taste: bis dahin schicken
-	pttRun   bool      // die laufende Pipeline kam von der Taste
+	stream   bool // Modus wake: dauernd schicken
+	local    bool // Modus local: Mikrofon läuft, Ton bleibt auf dem Gerät (keine LED)
+	dets     []*wakeword.Detector
+	test     atomic.Pointer[wakeTest] // Probe eines Aktivierungsworts (eigene Sperre: micWanted hält v.mu)
+	ptt      time.Time                // Taste: bis dahin schicken
+	pttRun   bool                     // die laufende Pipeline kam von der Taste
 	speaking bool
 	state    string
 	until    time.Time // Ende der Unterhaltung spätestens
@@ -207,7 +224,8 @@ func (v *voiceSat) Status() voiceStatus {
 	if !v.ready(set) {
 		st = "off"
 	}
-	return voiceStatus{Enabled: set.Enabled, Connected: v.active != nil, State: st, Streaming: v.micOn,
+	return voiceStatus{Enabled: set.Enabled, Connected: v.active != nil, State: st, Streaming: v.micOn && !v.local, Local: v.local,
+		LastHeard: v.heard, LastAnswer: v.answer, Error: v.errText, ErrorEn: v.errEn, Muted: set.Muted, WakeTest: v.wakeTestStatus()}
 }
 
 func (v *voiceSat) setState(s string) {
@@ -246,10 +264,12 @@ func (v *voiceSat) claim(w *wyConn) bool {
 		}
 		old = v.active // Home Assistant verbindet sich neu, die alte Verbindung ist tot
 	}
+	v.active, v.stream, v.errText, v.errEn = w, set.Mode == "wake", "", ""
 	v.mu.Unlock()
 	if old != nil {
 	}
 	logf("Voice assistant: Home Assistant connected (%s)", w.c.RemoteAddr())
+	if set.Mode == "wake" {
 	}
 	v.setState("idle")
 	v.wake()
@@ -274,7 +294,7 @@ func (v *voiceSat) info() map[string]any {
 	}
 	name := v.a.cfg.Get("DEVICE_NAME", hw.DefaultName)
 	return map[string]any{
-		"asr": []any{}, "tts": []any{}, "handle": []any{}, "intent": []any{}, "wake": []any{}, "mic": []any{}, "snd": []any{},
+		"asr": []any{}, "tts": []any{}, "handle": []any{}, "intent": []any{}, "wake": v.wakeInfo(set), "mic": []any{}, "snd": []any{},
 		"satellite": map[string]any{"name": name, "description": "Afterparty " + name, "attribution": map[string]any{"name": "Afterparty", "url": ""},
 			"installed": true, "version": v.a.version, "area": area},
 	}
@@ -335,6 +355,7 @@ func (v *voiceSat) serve(w *wyConn) {
 		case "transcript":
 			v.mu.Lock()
 			v.heard = wyStr(ev.Data, "text")
+			v.ptt = time.Time{} // Text erkannt: kein Ton mehr an Home Assistant
 			v.mu.Unlock()
 			v.setState("thinking")
 		case "synthesize":
@@ -473,14 +494,17 @@ func (v *voiceSat) PushToTalk() error {
 	}
 	v.mu.Lock()
 	w := v.active
-	if w != nil {
-		v.ptt, v.pttRun = time.Now().Add(20*time.Second), true
-	}
 	v.mu.Unlock()
 	if w == nil {
 		return uiErrorf("Home Assistant is not connected", "Home Assistant ist nicht verbunden")
 	}
+}
+
+// listen: Pipeline ab der Spracherkennung, Ton bis zum erkannten Text (höchstens 20 s); Taste oder Aktivierungswort.
+	v.mu.Lock()
+	v.ptt, v.pttRun = time.Now().Add(20*time.Second), true
 	prev := v.state
+	v.mu.Unlock()
 	// Zustand vor der Anfrage: Home Assistant kann antworten (erkannter Text -> "thinking"), bevor startRun zurückkommt
 	v.setState("listening")
 		v.setState(prev)
@@ -508,7 +532,14 @@ func (v *voiceSat) micWanted() (*wyConn, bool) {
 	if v.active == nil || !v.ready(set) || set.Muted {
 		return v.active, false
 	}
-	return v.active, v.stream || time.Now().Before(v.ptt)
+	return v.active, v.stream || time.Now().Before(v.ptt) || len(v.listenWords(set)) > 0
+}
+
+// sendNow: Ton geht gerade an Home Assistant (wake: immer, sonst nach Taste oder Aktivierungswort).
+func (v *voiceSat) sendNow() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.stream || time.Now().Before(v.ptt)
 }
 
 // Run: Mikrofon nach Bedarf starten/stoppen, Ton an Home Assistant; Unterhaltungen mit Frist beenden.
@@ -539,7 +570,7 @@ func (v *voiceSat) capture(w *wyConn) {
 	cmd := v.arecord(set.Mic)
 	setPgid(cmd)
 	out, err := cmd.StdoutPipe()
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = &alsaTraceFilter{w: os.Stderr}
 	if err == nil {
 		err = cmd.Start()
 	}
@@ -555,12 +586,23 @@ func (v *voiceSat) capture(w *wyConn) {
 	defer func() {
 		stopRecorder(cmd, out)
 		v.mu.Lock()
-		v.micOn = false
+		v.micOn, v.local = false, false
 		v.mu.Unlock()
 		v.a.emit("voice", nil)
 	}()
+	words := v.listenWords(set)
+	var grp *wakeword.Group
+	if len(words) > 0 {
+		dets := v.detectors(words)
+		if len(dets) == 0 {
+			time.Sleep(5 * time.Second)
+			return
+		}
+		grp = wakeword.NewGroup(dets...)
+	}
 	buf := make([]byte, micChunk)
 	zero := make([]byte, micChunk)
+	samples := make([]int16, micChunk/2)
 	start := time.Now()
 	for {
 		if _, err := io.ReadFull(out, buf); err != nil {
@@ -572,8 +614,7 @@ func (v *voiceSat) capture(w *wyConn) {
 		v.mu.Lock()
 		v.lvlRMS, v.lvlPeak, v.lvlAt = rms, peak, time.Now()
 		v.mu.Unlock()
-		cur, want := v.micWanted()
-		if !want || cur != w {
+		if !v.stillWanted(w, words) {
 			return
 		}
 		v.mu.Lock()
@@ -581,6 +622,12 @@ func (v *voiceSat) capture(w *wyConn) {
 		v.mu.Unlock()
 		if over {
 			v.endInteraction(true)
+		}
+		if v.keepLocal(grp) {
+			if !speaking { // die eigene Antwort könnte das Wort enthalten
+				v.hearWake(w, grp, buf, samples)
+			}
+			continue
 		}
 		data := buf
 		if speaking {
@@ -592,6 +639,12 @@ func (v *voiceSat) capture(w *wyConn) {
 			return
 		}
 	}
+}
+
+// stillWanted: die Aufnahme für w, die auf words hört, soll weiterlaufen.
+func (v *voiceSat) stillWanted(w voiceLink, words []string) bool {
+	cur, want := v.micWanted()
+	return want && cur == w && !v.stale(words)
 }
 
 // level: Pegel der laufenden Aufnahme (ok = frisch, höchstens 1 s alt).
@@ -635,9 +688,11 @@ func (a *app) voiceScene(now time.Time, fr *ringFrame) bool {
 	return true
 }
 
+// streaming: das Mikrofon schickt gerade Ton an Home Assistant (nicht: hört nur auf dem Gerät auf das Wort).
 func (v *voiceSat) streaming() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.micOn && !v.local
 }
 
 // micColor: Mikrofon-LED, gedämpftes Cortana-Blau.
@@ -703,8 +758,11 @@ func (v *VoiceSettings) check() error {
 	}
 	v.Port = clamp(v.Port, 1024, 65535)
 	v.DuckDB = clamp(v.DuckDB, 0, 40)
-	if v.Mode != "button" {
+	if v.Mode != "button" && v.Mode != "local" {
 		v.Mode = "wake"
+	}
+	if err := v.checkWake(); err != nil {
+		return err
 	}
 	v.Mic = strings.TrimSpace(v.Mic)
 	if strings.ContainsAny(v.Mic, " \t'\"$`;|&") {

@@ -10,10 +10,8 @@ function viewHA() {
     <p>${T('MQTT (below) keeps working in addition.', 'MQTT (unten) funktioniert weiterhin zusätzlich.')}</p>
     <div class="row"><a class="btn btn-outline btn-sm" href="#/system">${ico('key')}${T('Create API key', 'API-Schlüssel anlegen')}</a></div></div>
   <div class="card" data-tier="cyan"><h3>${T('Voice assistant (Assist)', 'Sprachassistent (Assist)')}${hp('wyoming')}</h3>
-    <p>${T('The speaker becomes a voice satellite for Home Assistant (Wyoming protocol, port 10700). Home Assistant finds it in the Wyoming integration. Wake word, speech recognition and answers come from Home Assistant.', 'Der Lautsprecher wird ein Sprach-Satellit für Home Assistant (Wyoming-Protokoll, Port 10700). Home Assistant findet ihn in der Wyoming-Integration. Aktivierungswort, Spracherkennung und Antworten kommen von Home Assistant.')}</p>
     <div id="vo-st">${voiceHTML(false)}</div>
     ${sw('vo-en', V.enabled, 'Enabled', 'Aktiv')}${sw('vo-mute', V.muted, 'Microphone off', 'Mikrofon aus')}
-    <div class="field"><span class="field-label">${T('Listening', 'Zuhören')}</span>${seg('vo-mode', [['wake', 'Wake word (Home Assistant)', 'Aktivierungswort (Home Assistant)'], ['button', 'Only after a button press', 'Nur nach Tastendruck']], V.mode || 'wake')}</div>
     <div class="alarm">${micFieldHTML(V.mic || '')}
       ${fld('vo-area', 'Area (Home Assistant)', 'Bereich (Home Assistant)', V.area || '', 'list="ha-areas" autocomplete="off"', 'area')}
       ${fld('vo-duck', 'Lower music meanwhile (dB)', 'Musik solange absenken (dB)', V.duckDB ?? 20, 'type="number" min="0" max="40"', 'duck')}
@@ -58,7 +56,6 @@ function startMic() {
 }
 function stopMic() { clearInterval(micPoll); micPoll = null; }
 // Auswahllisten: Aufnahmegeräte des Lautsprechers und (mit Adresse und Token) Sprachausgabe und Bereiche aus Home Assistant
-let audioIns = null, haOpts = null, haOptsErr = '';
 const haOptsHTML = () => !(CFG.settings.homeAssistant || {}).url ? T('Enter address and token below to choose entities and areas from Home Assistant.', 'Adresse und Token eintragen, dann lassen sich Entitäten und Bereiche aus Home Assistant auswählen.')
   : haOptsErr ? T('Could not load the lists from Home Assistant: ', 'Listen aus Home Assistant nicht geladen: ') + esc(haOptsErr)
     : haOpts ? T(`From Home Assistant: ${haOpts.tts.length} text-to-speech entities, ${haOpts.areas.length} areas (type or pick).`, `Aus Home Assistant: ${haOpts.tts.length} Sprachausgabe-Entitäten, ${haOpts.areas.length} Bereiche (tippen oder auswählen).`) : T('Loading lists from Home Assistant …', 'Lade Listen aus Home Assistant …');
@@ -77,6 +74,7 @@ function micFieldHTML(cur) {
 async function loadHAOptions() {
   let ch = false;
   if (!audioIns) { try { audioIns = await api('/api/audio/inputs'); } catch (e) { audioIns = []; } ch = true; }
+  if (!wakeList) { await loadWakeList(); ch = true; }
   if ((CFG.settings.homeAssistant || {}).url && !haOpts && !haOptsErr) {
     try { haOpts = await api('/api/ha/options'); } catch (e) { haOptsErr = e.message; }
     ch = true;
@@ -87,6 +85,7 @@ function bindHA() {
   bindSw($('#view')); bindSeg($('#view'));
   loadHAOptions();
   $('#vo-mic').onchange = () => $('#vo-micf').classList.toggle('hidden', $('#vo-mic').value !== '');
+  $$('#vo-mode button').forEach(b => b.addEventListener('click', () => $('#vo-wwf').classList.toggle('hidden', b.dataset.v !== 'local')));
   $('#mic-chk').onclick = () => { micPoll ? stopMic() : startMic(); $('#mic-chk').innerHTML = ico('mic') + (micPoll ? T('Stop', 'Stopp') : T('Check level', 'Pegel prüfen')); };
   $('#ha-find').onclick = () => discoverInto('ha', $('#ha-found'), f => { $('#ha-url').value = f.url; markDirtyIds(['ha-save']); });
   $('#m-find').onclick = () => discoverInto('mqtt', $('#m-found'), f => { $('#m-host').value = f.host; $('#m-port').value = f.port; markDirtyIds(['m-save']); });
@@ -105,6 +104,8 @@ function bindHA() {
   }, tt('Saved', 'Gespeichert'));
   saver('ha-save', async () => { await api('/api/settings/homeAssistant', 'PUT', { url: $('#ha-url').value.trim(), token: $('#ha-tok').value.trim(), ttsEngine: $('#ha-tts').value.trim() }); $('#ha-tok').value = ''; await loadCfg(); haOpts = null; haOptsErr = ''; dirty = false; loadHAOptions(); }, tt('Saved', 'Gespeichert'));
   saver('vo-save', async () => {
+    const wc = wakeChoice();
+    await api('/api/settings/voice', 'PUT', { enabled: swVal('vo-en'), muted: swVal('vo-mute'), mode: segVal('vo-mode'), wakeWords: wc.wakeWords, wakeOff: wc.wakeOff, mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), area: $('#vo-area').value.trim(), allow: $('#vo-allow').value.trim(), duckDB: +$('#vo-duck').value || 0, port: +$('#vo-port').value || 10700 });
     await loadCfg();
   }, tt('Saved', 'Gespeichert'));
   $('#vo-listen').onclick = () => act(() => api('/api/voice/listen', 'POST', {}));
@@ -115,6 +116,7 @@ function bindHA() {
 function tickHA() {
   patch($('#mq-st'), mqttHTML());
   patch($('#vo-st'), voiceHTML(false));
+  tickWake();
 }
 
 PAGES.ha = { view: viewHA, bind: bindHA, tick: tickHA, leave: stopMic };

@@ -134,7 +134,7 @@ func allowedUpdatePath(p string) bool {
 	if slices.Contains(hw.UpdateFiles, p) {
 		return true
 	}
-	for _, pre := range []string{"bin/", "lib/", "services/", "bluez/bin/", "bluez/lib/", "bluez/libexec/"} {
+	for _, pre := range []string{"bin/", "lib/", "services/", "bluez/bin/", "bluez/lib/", "bluez/libexec/", "share/wake/"} {
 		if strings.HasPrefix(p, pre) {
 			return true
 		}

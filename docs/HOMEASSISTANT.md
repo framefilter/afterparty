@@ -86,4 +86,17 @@ Assist-Pipeline zuweisen. Vorher am Lautsprecher unter *Adresse von Home Assista
 Assistant eintragen: Wyoming kennt keine Anmeldung, deshalb nimmt der Lautsprecher nur von dieser Adresse Verbindungen
 an, und nur eine zur Zeit. Bleibt das Feld leer, gilt die IP-Adresse aus der URL von Home Assistant (Reiter Home Assistant);
 steht dort ein Name, ermittelt der Knopf „Ermitteln“ die Adresse zum Übernehmen (der Lautsprecher
+löst Namen dafür nie selbst auf). Ohne beides bleibt der Port zu. Beides lässt sich nur angemeldet im Browser setzen, nie mit einem API-Schlüssel. Solange das Mikrofon Ton schickt, leuchtet eine LED des
+Rings.
+
+Zuhören, drei Arten:
+
+- **Aktivierungswort auf dem Lautsprecher** (`local`): Der Lautsprecher erkennt das Wort selbst (microWakeWord, „Hey
+  Jarvis“, „Okay Nabu“ oder ein eigenes Modell; bis zu zwei Wörter zugleich). Bis dahin bleibt der Ton auf dem Gerät; nach dem Wort klingt ein kurzer Ton, und nur die
+  folgende Frage geht an Home Assistant (bis der Text erkannt ist, höchstens 20 s). Home Assistant braucht dafür keinen
+  Dienst für Aktivierungswörter: Die Pipeline beginnt bei der Spracherkennung. Rechenlast auf dem Invoke: wenige Prozent
+  eines Kerns.
+- **Aktivierungswort in Home Assistant** (`wake`): Der Lautsprecher schickt dauernd Ton, das Wort erkennt ein Dienst in
+  Home Assistant (z. B. openWakeWord). Ohne diesen Dienst meldet Home Assistant „No wake word engine“.
+- **Nur nach Tastendruck** (`button`). Die Sensoren „Sprachassistent“ und „Zuletzt gehört“ sowie der Mikrofon-Schalter dieser
 Integration zeigen bzw. steuern seinen Zustand.

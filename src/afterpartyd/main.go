@@ -14,10 +14,22 @@ import (
 
 var version = "dev"
 
+// helperCall: Aufrufe, die keinen Dienst starten. Aus librespot (--onevent) und shairport-sync: Ereignis weitergeben
+// und sofort enden (events.go). -wake-check: Prüfung eines fremden Modells für das Aktivierungswort im eigenen Prozess
+// (wake_check.go).
+func helperCall(args []string) bool {
+	switch {
+	case len(args) >= 3 && args[1] == "-source-event":
+		sendSourceEvent(args[2], args[3:])
+		return true
+	case len(args) == 4 && args[1] == "-wake-check":
+		os.Exit(wakeCheckChild(args[2], args[3]))
+	}
+	return false
+}
+
 func main() {
-	// Aufruf aus librespot (--onevent) und shairport-sync: Ereignis weitergeben und sofort enden (events.go)
-	if len(os.Args) >= 3 && os.Args[1] == "-source-event" {
-		sendSourceEvent(os.Args[2], os.Args[3:])
+	if helperCall(os.Args) {
 		return
 	}
 	cfgPath := flag.String("config", filepath.Join(dataDir, "config"), "Shell-Konfiguration")
@@ -144,6 +156,8 @@ func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
 	return p
 }
 
+	sweepWakeCrashes() // vor dem ersten Laden eines eigenen Aktivierungsworts
+	a.startWakeRecheck()
 
 // oneShot: Aufrufe, die nur eine Aufgabe erledigen und enden (Watchdog, Passwort, Update aus einer Datei).
 func oneShot(cfgPath string, setPass bool, updFile string, noRollback bool, wdAlive, wdDev string) bool {

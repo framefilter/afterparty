@@ -1,3 +1,75 @@
+Two wake words at once, or none (ESPHome link): Home Assistant shows two wake word selects, each with its own
+assistant, and sends the words of both. The speaker keeps the slots in `voice.wakeWords` (at most two), runs one
+detector per word on a shared front end and names the word that fired in the request, so Home Assistant picks that
+slot's assistant. "No wake word" on both selects (an empty list) is a state of its own (`voice.wakeOff`): no
+detection, and the microphone opens only after a button press, as in mode *button*; it survives restarts and is
+reported back as no active word. A list of unknown words alone changes nothing. `voice.wakeWord` is the field older
+releases read; it always names a built-in word (the first built-in slot, else the previous one), so a rollback
+listens to a word it has. Known limit: an older release does not know `wakeOff`, so after a rollback a speaker set to
+"No wake word" listens to that built-in word again until the setting is made once more.
+
+Own wake words: microWakeWord v2 models uploaded in the web interface (card *Wake words*, model with its `.json` or
+phrase, cutoff and window), imported by a link to the `.json` (the model is fetched from next to it, optionally with
+its SHA-256), or offered by Home Assistant (below). They live in
+`/data/afterparty/wake-custom/` (`user/`, `ha/`; ids `user_<name>`, `ha_<name>`), which no update writes or
+removes; at most 8 models, 512 KB each, 1 MB together, and the 8 MB update reserve on `/data` stays free. Each model
+is checked before use in a child process (`afterpartyd -wake-check`) with an address-space and a 10 s CPU limit,
+a 15 s deadline and low priority: the description within limits (cutoff 0.01–0.995, window 1–20, phrase 1–40
+printable characters, at most 8 KB), the model within the loader's limits across the whole graph, no detection on
+silence, a speech clip and noise, and at most 3 ms per model step. The result (`<id>.ok`, with SHA-256 and the
+daemon version) is written last, so a half installed model is never used; a changed file or a new daemon version
+means a new check at start. While a model loads, `<id>.loading` stands; if the daemon dies there, the next start sets
+the model aside (`<id>.crashed`) until the owner checks it again or deletes it, so one model cannot drive the speaker
+into the restart brake. Built-in words can be hidden (`voice.hiddenWakeWords`), not deleted (an update would bring
+them back). Equal phrases are offered once (own before Home Assistant before built-in), as in linux-voice-assistant,
+because Home Assistant matches the detected phrase to pick the assistant. A slot whose word is missing, broken or
+hidden is skipped; if no slot is left, the first word that is not hidden listens instead, and the card says why.
+Backups include own models but never their check records; after a restore they are checked again. The card's *Test*
+listens for one word for 20 s and shows its value and hits; a hit only chimes.
+Wake test mode (`POST /api/voice/wake-test {"words": [...], "minutes": N, "chime": false}`, `DELETE` ends it): the
+same for one or two words and 1 to 120 minutes, chime only on request. Hits are counted per word (status
+`wakeTest.perWord`) and logged ("wake word test heard ..."), but never reported to Home Assistant: no detection, no
+pipeline, no audio. For false-wake measurements with speech from the speaker itself (a false wake would otherwise
+reach the assistant, which may switch real devices) and for owners trying their own models. It ends by itself and
+is not stored, so a restart or a forgotten test cannot leave the speaker deaf. Tests
+`TestWakeTestModeCountsWithoutAssistant`, `TestWakeTestModeLimits`, `TestWakeTestModeAPI` (did not compile before).
+
+Wake words from Home Assistant (ESPHome link), as linux-voice-assistant does it: microWakeWord models in Home
+Assistant's `config/custom_wake_words` (a `.json` with the `.tflite` next to it; Home Assistant reads the folder at
+start) come with every configuration request. Usable offers (type micro, size up to 512 KB, a SHA-256, an http(s) URL;
+at most 32 looked at) appear in the wake word selects as "Download from HA - <phrase>". Choosing one downloads the
+description and `<id>.tflite` from next to it, compares size and SHA-256 with the offer before anything parses it,
+runs the check above and installs it as `ha_<id>`; a newer selection cancels a running download, and a changed hash
+means a new download. Because the name then changes, the speaker closes the API connection after a second (not
+during a voice request), Home Assistant reconnects and reads the list; after that handshake once more, so that with
+one active word Home Assistant restores its first select if that name went away. Uploading, deleting or hiding a word
+in the web interface runs the same reconnect. Every handshake reports all active words: Home Assistant keeps a
+select only while its word is both offered and active, and it never restores the second select by itself, so a
+handshake that leaves a word out shows "No wake word" there for good, and the next change in Home Assistant would
+send the word list without it. Before, the last handshake reported only the first word, and after every update the
+first handshake came before the start had checked the own models again (they are not usable until then), so the
+second select fell to "No wake word" while the speaker still listened. Now the configuration waits up to 4 s for the
+check of the words in the two slots (those are checked first; Home Assistant waits 5 s). Left: with two words active,
+a select whose word changes its name (a "Download from HA" entry once it is installed) shows "No wake word" until it
+is chosen again. Tests `TestESPHomeWakeWordsAfterUpdate` (failed before: first handshake after an update
+had only `hey_jarvis`), `TestESPHomeExternalWakeWord`.
+
+- **Detection decision exactly as ESPHome's micro_wake_word:** integer cutoff `int(cutoff*255)`, sum of the window
+  above cutoff × window, window starting from zeros, a 1 s pause after start and after a hit that only runs while the
+  probability is below the cutoff. The third round compared the mean against cutoff/256, which was slightly stricter
+  and missed borderline words.
+- **Wake word models follow the newest version (owner's decision).** `tools/build-wake-models.sh` (run by `build.sh`
+  on every build) fetches the current `models/v2` files over HTTPS from the official collection, without a pinned
+  version or checksum, prints the commit and the checksums, writes them to `share/wake/SOURCE` on the device, and
+  fails the build if a download fails or a model does not load and run (`cmd/wakeword-check`).
+  **Mitigation:** a fetched model is untrusted input. The loader bounds-checks every table,
+  shape and buffer, caps tensor sizes, recovers instead of panicking, and is fuzzed (`FuzzLoad`, `FuzzSplitV`). The
+  build refuses a model that does not load, fires on silence, misses its own sample clips (`src/wakeword/testdata/
+  <word>_*.wav`, at least two of three step phases) or fires on any other clip (other words, plain speech). No model is committed
+  for shipping; `src/wakeword/testdata/hey_jarvis.tflite` stays as a test fixture because the bit-exact tests compare
+  against reference vectors computed from exactly that file. Cost: a new upstream model version that needs an
+  operation the interpreter lacks fails the build until it is added (that happened with SPLIT_V in Okay Nabu, which
+  the third round shipped unloadable; fixed).
 ## Fifth round: log output in English
 
 Everything the daemon, its helpers and the device scripts write to logs is English now: `afterpartyd.log`,

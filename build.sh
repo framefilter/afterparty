@@ -34,6 +34,8 @@ step "btagent"                build/btagent/btagent           tools/build-btagen
 step "BlueZ + bluez-alsa"     build/bluez/bluetoothd          tools/build-bluez.sh
 step "avahi-Shim"             build/shim/avahi-user-shim.so   tools/build-shim.sh
 step "afterpartyd (Web, Wecker, ...)" build/afterpartyd/afterpartyd        tools/build-afterpartyd.sh
+# Modelle für das Aktivierungswort: bei jedem Bau die neueste Fassung (Entscheidung des Besitzers, FORK_NOTES.md)
+say "wake word models ..." "Aktivierungswort-Modelle ..."; tools/build-wake-models.sh
 step "shairport-sync (AirPlay)" build/shairport/shairport-sync tools/build-shairport.sh
 step "snapclient (Snapcast)"   build/snapclient/snapclient     tools/build-snapclient.sh
 step "Tonkette (LADSPA: Abgriff, Klang)" build/viztap/afterparty-eq.so tools/build-viztap.sh

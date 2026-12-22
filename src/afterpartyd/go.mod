@@ -17,6 +17,7 @@ require (
 	github.com/miekg/dns v1.1.73
 	go.uber.org/zap v1.28.0
 	afterparty/mediaurl v0.0.0
+	afterparty/wakeword v0.0.0
 	afterparty/wamp v0.0.0
 	relsign v0.0.0
 )
@@ -44,3 +45,5 @@ replace afterparty/wamp => ../wamp
 replace afterparty/mediaurl => ../mediaurl
 
 replace relsign => ../relsign
+
+replace afterparty/wakeword => ../wakeword

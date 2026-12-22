@@ -29,10 +29,36 @@ import (
 
 // Ohne sessions.json: eine Sicherung brächte sonst alte Anmeldungen zurück (ältere Sicherungen: übergangen).
 var backupFiles = []string{"config", "afterpartyd.json", "authorized_keys", "host_ed25519", "host_ecdsa", "tokens.json"}
+var backupDirs = []string{"bluez/var", "librespot-cache", "sounds", "wake-custom"}
+
+// backupEntry: Name eines Eintrags der Sicherung (bereinigt); skip: übergehen; Fehler: gehört nicht hinein.
+func backupEntry(h *tar.Header) (name string, skip bool, err error) {
+	name = h.Name
+	if n := path.Clean(strings.TrimPrefix(name, "./")); n == "invoked.json" || n == "leuchtfeuerd.json" {
+		name = "afterpartyd.json"
+	}
+	clean := path.Clean(strings.TrimPrefix(name, "./"))
+	if backupSkip(clean) {
+		return "", true, nil
+	}
+	if h.Typeflag != tar.TypeReg || !backupAllowed(name) {
+		return "", false, uiErrorf("unexpected file in the backup: %s", "unerwartete Datei in der Sicherung: %s", h.Name)
+	}
+	return clean, false, nil
+}
+
+// backupSkip: Prüfvermerke und Merker eigener Aktivierungswörter gelten nie aus einer Sicherung (nach dem
+// Wiederherstellen prüft der Start die Modelle neu), halbe Installationen (.tmp-) gehören nicht hinein.
+func backupSkip(rel string) bool {
 	if rel == "sessions.json" {
 		return true
 	}
-var backupDirs = []string{"bluez/var", "librespot-cache", "sounds"}
+	if !strings.HasPrefix(rel, "wake-custom/") {
+		return false
+	}
+	ext := path.Ext(rel)
+	return ext == ".ok" || ext == ".loading" || ext == ".crashed" || strings.Contains(rel, "/.")
+}
 
 func backupAllowed(p string) bool {
 	p = path.Clean(strings.TrimPrefix(p, "./"))
@@ -83,6 +109,9 @@ func writeBackup(w io.Writer) error {
 				return nil
 			}
 			rel, _ := filepath.Rel(dataDir, p)
+			if backupSkip(filepath.ToSlash(rel)) {
+				return nil
+			}
 			if b, err := os.ReadFile(p); err == nil && len(b) < 4<<20 {
 				tarFile(tw, filepath.ToSlash(rel), b, 0o600)
 			}
@@ -119,11 +148,12 @@ func restoreBackup(r io.Reader) (int, error) {
 		if h.Typeflag == tar.TypeDir {
 			continue
 		}
-		name := h.Name
-		if path.Clean(strings.TrimPrefix(name, "./")) == "invoked.json" { // Sicherung von vor der Umbenennung (Oktober 2026)
-			name = "afterpartyd.json"
+		name, skip, err := backupEntry(h)
+		if err != nil {
+			return 0, err
 		}
-		if h.Typeflag != tar.TypeReg || !backupAllowed(name) {
+		if skip {
+			continue
 		}
 		b, err := io.ReadAll(io.LimitReader(tr, 8<<20))
 		if err != nil {
@@ -132,7 +162,7 @@ func restoreBackup(r io.Reader) (int, error) {
 		if total += len(b); total > 40<<20 {
 			return 0, uiErrorf("backup too large", "Sicherung zu groß")
 		}
-		files = append(files, entry{path.Clean(strings.TrimPrefix(name, "./")), b})
+		files = append(files, entry{name, b})
 	}
 	hasCfg := false
 	for _, f := range files {

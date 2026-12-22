@@ -222,7 +222,7 @@ func (w *webServer) newMux() *http.ServeMux {
 	mux.HandleFunc("/metrics", w.metrics)
 	for _, add := range []func(*http.ServeMux){
 		w.playRoutes, w.actionRoutes, w.soundRoutes, w.measureRoutes, w.briefingRoutes, w.optionRoutes,
-		w.peerRoutes, w.accessRoutes, w.deviceRoutes, w.outputRoutes, w.cmdRoutes, w.backupRoutes, w.updateRoutes,
+		w.peerRoutes, w.accessRoutes, w.deviceRoutes, w.outputRoutes, w.cmdRoutes, w.backupRoutes, w.updateRoutes, w.wakeRoutes,
 	} {
 		add(mux)
 	}
@@ -394,6 +394,7 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 	getJ("/api/ha/options", func(r *http.Request) (any, error) { return a.haOptions() })
 	getJ("/api/discover", func(r *http.Request) (any, error) { return discover(r.URL.Query().Get("kind")) })
 	getJ("/api/audio/level", func(r *http.Request) (any, error) { return a.micLevel(r.URL.Query().Get("dev")) })
+	getJ("/api/voice/wake-words", func(r *http.Request) (any, error) { return a.wakeList(), nil })
 	mux.HandleFunc("/api/ha/test", func(rw http.ResponseWriter, r *http.Request) {
 		var v struct{ URL, Token string }
 		if r.Method != http.MethodPost || decode(r, &v) != nil {
@@ -419,6 +420,13 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(rw, map[string]string{"addresses": addrList(ips)})
+	})
+	mux.HandleFunc("/api/voice/wake-test", func(rw http.ResponseWriter, r *http.Request) {
+		if err := a.wakeTestRequest(r); err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(rw, map[string]bool{"ok": true})
 	})
 	post("/api/voice/mute", func(r *http.Request) error {
 		var v struct {

@@ -2,7 +2,7 @@
 # Baut ein Release-Paket für Updates aus der Weboberfläche und install.sh --prebuilt:
 #   dist/afterparty-<Version>-<Paket>.tar.gz (+ .sha256, + .sig wenn ein Signierschlüssel da ist)
 # Paket je Zielgerät: "invoke" (vorher ./build.sh --no-tidal; ohne Tidal, proprietär, nicht weiterzugeben) oder
-# "generic-<arch>" (vorher tools/build-generic.sh <arch>).
+# "generic-<arch>" (vorher tools/build-generic.sh <arch> und tools/build-wake-models.sh).
 #   tools/make-release.sh [--target invoke|generic] [--arch amd64|arm64|armv7] [--key <geheimer-schlüssel>]
 # Schlüssel auch über AFTERPARTY_SIGNING_KEY (Inhalt, Base64)
 # Schlüssel erzeugen: (cd src/relsign && go run . keygen ~/.config/afterparty/release.key); den ausgegebenen

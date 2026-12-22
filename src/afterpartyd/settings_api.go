@@ -90,7 +90,10 @@ func putHA(w *webServer, r *http.Request) error {
 	return nil
 }
 
-var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) { s.Voice = v })
+var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) {
+	v.HiddenWakeWords = s.Voice.HiddenWakeWords // eigener Weg (PUT /api/voice/wake-words/<name>/hidden)
+	s.Voice = v
+})
 
 // putVoice speichert und wendet die Einstellung an (Sprachassistent neu starten).
 func putVoice(w *webServer, r *http.Request) error {

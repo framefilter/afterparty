@@ -70,6 +70,8 @@ type app struct {
 	btFn   func() btState
 	mqttOK func() bool
 
+	wakeChecked readyGate // Wörter der Plätze nach dem Start geprüft (wake_install.go)
+
 	mu       sync.Mutex
 	buttons  []buttonEvent
 	lastRadi int

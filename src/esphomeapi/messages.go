@@ -12,6 +12,13 @@ type HomeAssistantStateResponse struct {
 	State     string `pb:"2"`
 	Attribute string `pb:"3"`
 }
+	ID               string   `pb:"1"`
+	WakeWord         string   `pb:"2"`
+	TrainedLanguages []string `pb:"3"`
+	ModelType        string   `pb:"4"`
+	ModelSize        uint32   `pb:"5"`
+	ModelHash        string   `pb:"6"`
+	URL              string   `pb:"7"`
 func (SubscribeHomeAssistantStateResponse) ID() uint16   { return 39 }
 func (HomeAssistantStateResponse) ID() uint16            { return 40 }
 	40: func() Message { return &HomeAssistantStateResponse{} },

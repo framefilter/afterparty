@@ -12,8 +12,10 @@ fi
 
 # Jeder Download in einem Bauskript wird geprüft: wget/curl höchstens zwei Zeilen vor "sha256sum -c" (oder
 # fetch_verified), jedes "git clone" höchstens drei Zeilen vor dem Vergleich [ "$(git rev-parse HEAD)" = ... ] (Tag
+# auf den erwarteten Commit). Ausnahme nur mit der Markierung "folgt HEAD" (Entscheidungen in FORK_NOTES.md).
 unchecked=$(awk '
   /^[[:space:]]*#/ { next }
+  /(wget|curl) +-/ && !/fetch_verified/ && !/folgt HEAD/ { w[FILENAME ":" FNR] = FNR; wf[FILENAME ":" FNR] = FILENAME }
   /git clone/ && !/folgt HEAD/ { g[FILENAME ":" FNR] = FNR; gf[FILENAME ":" FNR] = FILENAME }
   /sha256sum -c/ { for (k in w) if (wf[k] == FILENAME && FNR - w[k] <= 2) delete w[k] }
   /rev-parse HEAD\)" = / { for (k in g) if (gf[k] == FILENAME && FNR - g[k] <= 3) delete g[k] }

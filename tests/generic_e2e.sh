@@ -18,7 +18,7 @@ cleanup(){
 trap cleanup EXIT
 arch=$(case $(uname -m) in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo armv7 ;; esac)
 "$ROOT/tools/build-generic.sh" "$arch" >/dev/null || { echo "FEHLER Bau"; exit 1; }
-"$ROOT/scripts/assemble.sh" "$D" --target generic --arch "$arch" || { echo "FEHLER assemble"; exit 1; }
+"$ROOT/scripts/assemble.sh" "$D" --target generic --arch "$arch" --no-wake || { echo "FEHLER assemble"; exit 1; }
 mkdir -p "$R"
 sed -e "s|^WEB_PORT=.*|WEB_PORT=\"$PORT\"|" -e 's|^SERVICE_CAST=.*|SERVICE_CAST="off"|' -e 's|^DEVICE_NAME=.*|DEVICE_NAME="Testraum"|' \
   "$D/config.example" > "$D/config"

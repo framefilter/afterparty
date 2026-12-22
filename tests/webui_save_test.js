@@ -4,6 +4,8 @@
 //   mitgeschickte Kopie der übrigen Felder kann veraltet sein (zweiter Browser, verpasste Meldung) und überschriebe
 //   dann z. B. die Sendspin-Adresse.
 // - Jede Speicherung meldet ein Scheitern sichtbar, auch wenn der Lautsprecher im Netzausfall gar nicht antwortet.
+// - Der Sprachbereich (PUT /api/settings/voice) ersetzt alle Felder: die Seite schickt beide Aktivierungswörter und
+//   "keines" mit, sonst löschte jede Speicherung das zweite Wort aus Home Assistant.
 // - Eingetipptes bleibt stehen, bis es gespeichert oder verworfen ist (geänderte Einstellungen von außen, Sprache).
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +22,12 @@ function deviceCopies() {
       ok(!/\.\.\.\s*CFG\.device/.test(m[0]), `${f}: Gerätebereich ohne Kopie von CFG.device gespeichert`);
     }
   }
+}
+
+function voiceWakeFields() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'afterpartyd', 'web', 'pages', 'ha.js'), 'utf8');
+  const put = (src.match(/api\('\/api\/settings\/voice', 'PUT',[^;]*/) || [''])[0];
+  ok(/\bwakeWords:/.test(put) && /\bwakeOff:/.test(put), 'ha.js: Sprachbereich mit beiden Plätzen (wakeWords) und wakeOff gespeichert');
 }
 
 // Erst gelingt ein Bereich (lädt die Einstellungen neu), dann scheitert der zweite; danach ändert sich von außen
@@ -74,6 +82,7 @@ async function langKeepsInput() {
 
 (async () => {
   deviceCopies();
+  voiceWakeFields();
   await keepsAfterPartialFailure();
   await reportsHangingSave();
   await savedStaysSaved();

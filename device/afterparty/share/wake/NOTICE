@@ -1,0 +1,16 @@
+Wake word models for the voice assistant (mode "local").
+
+The models (<name>.tflite with its manifest <name>.json, version 2) are not
+part of the source tree: tools/build-wake-models.sh fetches the newest
+version of each from the ESPHome micro_wake_word model collection,
+https://github.com/esphome/micro-wake-word-models (models/v2), checks that it
+loads and runs, and records the commit and checksums in SOURCE next to them.
+
+The models are Copyright 2024-2026 Open Home Foundation, licensed under the
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). The license
+covers the model weights and their manifests. Wake word names may refer to
+products or characters owned by third parties; they only name what each model
+detects.
+
+Trained with microWakeWord by Kevin Ahrendt
+(https://github.com/kahrendt/microWakeWord).
