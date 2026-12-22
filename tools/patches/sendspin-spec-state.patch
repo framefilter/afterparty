@@ -1,0 +1,667 @@
+diff --git a/main.go b/main.go
+index a2e8195..ff22174 100644
+--- a/main.go
++++ b/main.go
+@@ -42,6 +42,7 @@ var (
+ 	audioDevice    = flag.String("audio-device", "", "Playback device name (see --list-audio-devices). Empty = miniaudio default.")
+ 	listAudio      = flag.Bool("list-audio-devices", false, "List available playback devices and exit.")
+ 	maxSampleRate  = flag.Int("max-sample-rate", 0, "Cap the highest sample rate advertised to the server. 0 = auto-probe the audio device. Set explicitly when the auto-probe is wrong (e.g. Pi3 onboard headphones report 192k but can't actually drain it).")
++	noArtwork      = flag.Bool("no-artwork", false, "Do not offer the artwork role (a player without a screen)")
+ 	maxBitDepth    = flag.Int("max-bit-depth", 0, "Cap the highest bit depth advertised to the server. 0 = auto-probe. Setting either --max-sample-rate or --max-bit-depth disables auto-probe entirely.")
+ )
+ 
+@@ -207,6 +208,7 @@ func main() {
+ 		AudioDevice:    *audioDevice,
+ 		MaxSampleRate:  *maxSampleRate,
+ 		MaxBitDepth:    *maxBitDepth,
++		NoArtwork:      *noArtwork,
+ 		DeviceInfo: sendspin.DeviceInfo{
+ 			ProductName:     deviceProduct,
+ 			Manufacturer:    deviceManufacturer,
+diff --git a/pkg/protocol/client.go b/pkg/protocol/client.go
+index 3ce2502..3eec695 100644
+--- a/pkg/protocol/client.go
++++ b/pkg/protocol/client.go
+@@ -69,6 +69,14 @@ type Config struct {
+ 	// scenarios where advertising player@v1 would incorrectly activate
+ 	// the audio stream.
+ 	SupportedRoles []string
++
++	// PlayerCommands are the commands the server may send (e.g. "volume",
++	// "mute"), reported in every client/state player object.
++	PlayerCommands []string
++
++	// InitialPlayerState is the volume and mute reported in the first
++	// client/state; nil means volume 100, not muted.
++	InitialPlayerState *PlayerState
+ }
+ 
+ type Client struct {
+@@ -319,13 +327,11 @@ func (c *Client) handshake() error {
+ 	log.Printf("Handshake complete with server")
+ 
+ 	// Send initial state per spec (client/state with nested player object)
+-	state := ClientStateMessage{
+-		Player: &PlayerState{
+-			State:  "synchronized",
+-			Volume: 100,
+-			Muted:  false,
+-		},
++	initial := PlayerState{Volume: 100}
++	if c.config.InitialPlayerState != nil {
++		initial = *c.config.InitialPlayerState
+ 	}
++	state := c.stateMessage(initial)
+ 
+ 	stateMsg := Message{
+ 		Type:    "client/state",
+@@ -590,17 +596,32 @@ func derefString(s *string) string {
+ 	return *s
+ }
+ 
+-// SendState sends a client/state message per spec
++// SendState sends a client/state message per spec. state.State only
++// decides availability ("external_source" = not available).
+ func (c *Client) SendState(state PlayerState) error {
+ 	msg := Message{
+-		Type: "client/state",
+-		Payload: ClientStateMessage{
+-			Player: &state,
+-		},
++		Type:    "client/state",
++		Payload: c.stateMessage(state),
+ 	}
+ 	return c.sendJSON(msg)
+ }
+ 
++// stateMessage builds a spec client/state: availability at the top level,
++// and a player object that always carries volume, mute, the timing fields
++// and the supported commands.
++func (c *Client) stateMessage(s PlayerState) ClientStateMessage {
++	available := s.State != "external_source"
++	s.State = ""
++	if s.RequiredLeadTimeMs == 0 {
++		s.RequiredLeadTimeMs = DefaultRequiredLeadTimeMs
++	}
++	if s.MinBufferMs == 0 {
++		s.MinBufferMs = DefaultMinBufferMs
++	}
++	s.SupportedCommands = append([]string{}, c.config.PlayerCommands...)
++	return ClientStateMessage{Available: &available, Player: &s}
++}
++
+ // SendGoodbye sends a client/goodbye message before disconnecting
+ func (c *Client) SendGoodbye(reason string) error {
+ 	msg := Message{
+diff --git a/pkg/protocol/messages.go b/pkg/protocol/messages.go
+index 2819ab7..bc48173 100644
+--- a/pkg/protocol/messages.go
++++ b/pkg/protocol/messages.go
+@@ -39,9 +39,11 @@ type DeviceInfo struct {
+ 
+ // PlayerV1Support describes player@v1 capabilities per spec
+ type PlayerV1Support struct {
+-	SupportedFormats  []AudioFormat `json:"supported_formats"`
+-	BufferCapacity    int           `json:"buffer_capacity"`
+-	SupportedCommands []string      `json:"supported_commands"`
++	SupportedFormats []AudioFormat `json:"supported_formats"`
++	BufferCapacity   int           `json:"buffer_capacity"`
++	// SupportedCommands in the hello predates the spec moving them to
++	// client/state; set Config.PlayerCommands instead.
++	SupportedCommands []string `json:"supported_commands,omitempty"`
+ 
+ 	// Legacy fields for Music Assistant backward compatibility
+ 	// MA uses separate arrays instead of AudioFormat objects
+@@ -86,14 +88,30 @@ type ServerHello struct {
+ 
+ // ClientStateMessage is sent as client/state with role-specific objects
+ type ClientStateMessage struct {
+-	Player *PlayerState `json:"player,omitempty"`
++	// Available is false while the output is in use by an external source.
++	Available *bool        `json:"available,omitempty"`
++	Player    *PlayerState `json:"player,omitempty"`
+ }
+ 
++// Timing values a server assumes when a player reports none; the player
++// reports them in every player object.
++const (
++	DefaultRequiredLeadTimeMs = 250
++	DefaultMinBufferMs        = 1000
++)
++
+ // PlayerState reports the player's current state per spec
+ type PlayerState struct {
+-	State  string `json:"state"`            // "synchronized", "error", or "external_source"
+-	Volume int    `json:"volume,omitempty"` // 0-100, if volume command supported
+-	Muted  bool   `json:"muted,omitempty"`  // if mute command supported
++	// State is the pre-spec player.state ("synchronized", "error",
++	// "external_source"). Parsed from older clients; this client reports
++	// availability at the top level instead and never sends it.
++	State              string   `json:"state,omitempty"`
++	Volume             int      `json:"volume"` // 0-100
++	Muted              bool     `json:"muted"`
++	OutputDelayMs      int      `json:"output_delay_ms"`
++	RequiredLeadTimeMs int      `json:"required_lead_time_ms"`
++	MinBufferMs        int      `json:"min_buffer_ms"`
++	SupportedCommands  []string `json:"supported_commands"`
+ }
+ 
+ // ServerCommandMessage is sent as server/command with role-specific objects
+diff --git a/pkg/protocol/state_compliance_test.go b/pkg/protocol/state_compliance_test.go
+new file mode 100644
+index 0000000..cf1dfd4
+--- /dev/null
++++ b/pkg/protocol/state_compliance_test.go
+@@ -0,0 +1,141 @@
++package protocol
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/gorilla/websocket"
++)
++
++func decode(t *testing.T, v any) map[string]any {
++	t.Helper()
++	b, err := json.Marshal(v)
++	if err != nil {
++		t.Fatalf("marshal: %v", err)
++	}
++	var m map[string]any
++	if err := json.Unmarshal(b, &m); err != nil {
++		t.Fatalf("unmarshal: %v", err)
++	}
++	return m
++}
++
++// Volume 0 and muted=false are real states: leaving them out makes the
++// server keep the previous value (a speaker turned down to 0 or unmuted
++// would still show the old volume or as muted).
++func TestStateMessage_ReportsZeroVolumeAndUnmuted(t *testing.T) {
++	c := &Client{config: Config{PlayerCommands: []string{"volume", "mute"}}}
++	m := decode(t, c.stateMessage(PlayerState{Volume: 0, Muted: false}))
++	if m["available"] != true {
++		t.Errorf("available = %v, want true", m["available"])
++	}
++	p, _ := m["player"].(map[string]any)
++	if p == nil {
++		t.Fatalf("no player object: %v", m)
++	}
++	if v, ok := p["volume"]; !ok || v != float64(0) {
++		t.Errorf("player.volume = %v (present %v), want 0", v, ok)
++	}
++	if v, ok := p["muted"]; !ok || v != false {
++		t.Errorf("player.muted = %v (present %v), want false", v, ok)
++	}
++	if _, ok := p["state"]; ok {
++		t.Errorf("player.state sent (legacy field): %v", p)
++	}
++	for k, want := range map[string]float64{"output_delay_ms": 0, "required_lead_time_ms": 250, "min_buffer_ms": 1000} {
++		if v, ok := p[k]; !ok || v != want {
++			t.Errorf("player.%s = %v (present %v), want %v", k, v, ok, want)
++		}
++	}
++	cmds, _ := p["supported_commands"].([]any)
++	if len(cmds) != 2 || cmds[0] != "volume" || cmds[1] != "mute" {
++		t.Errorf("player.supported_commands = %v, want [volume mute]", p["supported_commands"])
++	}
++}
++
++func TestStateMessage_ExternalSourceIsUnavailable(t *testing.T) {
++	c := &Client{config: Config{}}
++	m := decode(t, c.stateMessage(PlayerState{State: "external_source", Volume: 40}))
++	if m["available"] != false {
++		t.Errorf("available = %v, want false", m["available"])
++	}
++	p, _ := m["player"].(map[string]any)
++	if p["volume"] != float64(40) {
++		t.Errorf("player.volume = %v, want 40", p["volume"])
++	}
++	if cmds, ok := p["supported_commands"].([]any); !ok || len(cmds) != 0 {
++		t.Errorf("supported_commands = %v, want [] (required even when empty)", p["supported_commands"])
++	}
++}
++
++// The hello no longer carries supported_commands (they belong in
++// client/state), and the first client/state reports the volume and mute the
++// player really has, also after a reconnect.
++func TestHandshake_HelloAndInitialStateAreCompliant(t *testing.T) {
++	type seen struct{ hello, state map[string]any }
++	got := make(chan seen, 1)
++	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
++	handler := func(w http.ResponseWriter, r *http.Request) {
++		conn, err := upgrader.Upgrade(w, r, nil)
++		if err != nil {
++			return
++		}
++		defer conn.Close()
++		var s seen
++		var env struct {
++			Payload map[string]any `json:"payload"`
++		}
++		_, data, err := conn.ReadMessage()
++		if err != nil || json.Unmarshal(data, &env) != nil {
++			return
++		}
++		s.hello = env.Payload
++		_ = conn.WriteJSON(Message{Type: "server/hello", Payload: ServerHello{ServerID: "srv", Name: "srv", Version: 1}})
++		_, data, err = conn.ReadMessage()
++		if err != nil || json.Unmarshal(data, &env) != nil {
++			return
++		}
++		s.state = env.Payload
++		got <- s
++		time.Sleep(20 * time.Millisecond)
++	}
++	server := httptest.NewServer(http.HandlerFunc(handler))
++	defer server.Close()
++	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
++	if err != nil {
++		t.Fatalf("dial: %v", err)
++	}
++	client := NewClientFromConn(Config{
++		ClientID: "c", Name: "c", Version: 1,
++		PlayerV1Support:    PlayerV1Support{SupportedFormats: []AudioFormat{{Codec: "pcm", Channels: 2, SampleRate: 48000, BitDepth: 16}}, BufferCapacity: 1},
++		PlayerCommands:     []string{"volume", "mute"},
++		InitialPlayerState: &PlayerState{Volume: 30, Muted: true},
++	}, conn)
++	defer client.Close()
++	if err := client.Start(); err != nil {
++		t.Fatalf("Start: %v", err)
++	}
++	select {
++	case s := <-got:
++		ps, _ := s.hello["player@v1_support"].(map[string]any)
++		if ps == nil {
++			t.Fatalf("hello without player@v1_support: %v", s.hello)
++		}
++		if _, ok := ps["supported_commands"]; ok {
++			t.Errorf("hello player@v1_support has supported_commands: %v", ps)
++		}
++		if s.state["available"] != true {
++			t.Errorf("initial state available = %v, want true", s.state["available"])
++		}
++		p, _ := s.state["player"].(map[string]any)
++		if p["volume"] != float64(30) || p["muted"] != true {
++			t.Errorf("initial player state = %v, want volume 30 muted true", p)
++		}
++	case <-time.After(3 * time.Second):
++		t.Fatal("server saw no hello/state")
++	}
++}
+diff --git a/pkg/sendspin/player.go b/pkg/sendspin/player.go
+index 24e51de..465ce45 100644
+--- a/pkg/sendspin/player.go
++++ b/pkg/sendspin/player.go
+@@ -88,6 +88,9 @@ type PlayerConfig struct {
+ 
+ 	DeviceInfo DeviceInfo
+ 
++	// NoArtwork leaves out the artwork role (a player without a screen).
++	NoArtwork bool
++
+ 	OnMetadata func(Metadata)
+ 
+ 	OnStateChange func(PlayerState)
+@@ -225,22 +228,25 @@ func (p *Player) Connect() error {
+ 
+ func (p *Player) buildReceiver(addr string) (*Receiver, error) {
+ 	p.ensureCapsResolved()
++	initial := p.playerState("synchronized")
+ 	return NewReceiver(ReceiverConfig{
+-		ServerAddr:     addr,
+-		PlayerName:     p.config.PlayerName,
+-		BufferMs:       p.config.BufferMs,
+-		StaticDelayMs:  p.config.StaticDelayMs,
+-		PreferredCodec: p.config.PreferredCodec,
+-		BufferCapacity: p.config.BufferCapacity,
+-		MaxSampleRate:  p.config.MaxSampleRate,
+-		MaxBitDepth:    p.config.MaxBitDepth,
+-		ClientID:       p.config.ClientID,
+-		DeviceInfo:     p.config.DeviceInfo,
+-		DecoderFactory: p.config.DecoderFactory,
+-		OnMetadata:     p.config.OnMetadata,
+-		OnStreamStart:  p.onStreamStart,
+-		OnStreamEnd:    p.onStreamEnd,
+-		OnError:        p.config.OnError,
++		NoArtwork:          p.config.NoArtwork,
++		InitialPlayerState: &initial,
++		ServerAddr:         addr,
++		PlayerName:         p.config.PlayerName,
++		BufferMs:           p.config.BufferMs,
++		StaticDelayMs:      p.config.StaticDelayMs,
++		PreferredCodec:     p.config.PreferredCodec,
++		BufferCapacity:     p.config.BufferCapacity,
++		MaxSampleRate:      p.config.MaxSampleRate,
++		MaxBitDepth:        p.config.MaxBitDepth,
++		ClientID:           p.config.ClientID,
++		DeviceInfo:         p.config.DeviceInfo,
++		DecoderFactory:     p.config.DecoderFactory,
++		OnMetadata:         p.config.OnMetadata,
++		OnStreamStart:      p.onStreamStart,
++		OnStreamEnd:        p.onStreamEnd,
++		OnError:            p.config.OnError,
+ 		OnCommand: func(cmd protocol.PlayerCommand) {
+ 			switch cmd.Command {
+ 			case "volume":
+@@ -696,7 +702,7 @@ func (p *Player) EnterExternalSource() error {
+ 	if r == nil || r.client == nil {
+ 		return fmt.Errorf("not connected")
+ 	}
+-	if err := r.client.SendState(protocol.PlayerState{State: "external_source"}); err != nil {
++	if err := r.client.SendState(p.playerState("external_source")); err != nil {
+ 		return err
+ 	}
+ 	p.stateMu.Lock()
+@@ -732,17 +738,21 @@ func (p *Player) ExitExternalSource() error {
+ func (p *Player) sendState() error {
+ 	p.stateMu.Lock()
+ 	r := p.receiver
+-	s := p.state
+ 	p.stateMu.Unlock()
+ 
+ 	if r == nil || r.client == nil {
+ 		return nil
+ 	}
+-	return r.client.SendState(protocol.PlayerState{
+-		State:  "synchronized",
+-		Volume: s.Volume,
+-		Muted:  s.Muted,
+-	})
++	return r.client.SendState(p.playerState("synchronized"))
++}
++
++// playerState is the protocol state with the player's current volume and
++// mute ("external_source" reports the output as not available).
++func (p *Player) playerState(state string) protocol.PlayerState {
++	p.stateMu.Lock()
++	s := p.state
++	p.stateMu.Unlock()
++	return protocol.PlayerState{State: state, Volume: s.Volume, Muted: s.Muted}
+ }
+ 
+ func (p *Player) notifyStateChange() {
+diff --git a/pkg/sendspin/receiver.go b/pkg/sendspin/receiver.go
+index 07d148f..7176a1e 100644
+--- a/pkg/sendspin/receiver.go
++++ b/pkg/sendspin/receiver.go
+@@ -50,6 +50,11 @@ type ReceiverConfig struct {
+ 	OnStreamEnd    func()
+ 	OnError        func(error)
+ 	OnCommand      func(protocol.PlayerCommand)
++	// NoArtwork leaves out the artwork role (a player without a screen).
++	NoArtwork bool
++	// InitialPlayerState is the volume and mute reported in the first
++	// client/state; nil means volume 100, not muted.
++	InitialPlayerState *protocol.PlayerState
+ }
+ 
+ type ReceiverStats struct {
+@@ -186,15 +191,18 @@ func (r *Receiver) Connect() error {
+ 			SoftwareVersion: r.config.DeviceInfo.SoftwareVersion,
+ 		},
+ 		PlayerV1Support: protocol.PlayerV1Support{
+-			SupportedFormats:  supportedFormats,
+-			BufferCapacity:    r.config.BufferCapacity,
+-			SupportedCommands: []string{"volume", "mute"},
++			SupportedFormats: supportedFormats,
++			BufferCapacity:   r.config.BufferCapacity,
+ 		},
+-		ArtworkV1Support: &protocol.ArtworkV1Support{
++		PlayerCommands:     []string{"volume", "mute"},
++		InitialPlayerState: r.config.InitialPlayerState,
++	}
++	if !r.config.NoArtwork {
++		clientConfig.ArtworkV1Support = &protocol.ArtworkV1Support{
+ 			Channels: []protocol.ArtworkChannel{
+ 				{Source: "album", Format: "jpeg", MediaWidth: 600, MediaHeight: 600},
+ 			},
+-		},
++		}
+ 	}
+ 
+ 	r.client = protocol.NewClient(clientConfig)
+diff --git a/pkg/sendspin/server_dispatch.go b/pkg/sendspin/server_dispatch.go
+index 3f10cbb..16ccdd8 100644
+--- a/pkg/sendspin/server_dispatch.go
++++ b/pkg/sendspin/server_dispatch.go
+@@ -78,6 +78,14 @@ func (s *Server) handleClientState(c *ServerClient, payload interface{}) {
+ 	}
+ 
+ 	if stateMsg.Player != nil {
++		// Spec clients report availability at the top level instead of
++		// the legacy player.state.
++		if stateMsg.Player.State == "" && stateMsg.Available != nil {
++			stateMsg.Player.State = "synchronized"
++			if !*stateMsg.Available {
++				stateMsg.Player.State = "external_source"
++			}
++		}
+ 		c.mu.Lock()
+ 		c.state = stateMsg.Player.State
+ 		c.volume = stateMsg.Player.Volume
+diff --git a/pkg/sendspin/state_compliance_test.go b/pkg/sendspin/state_compliance_test.go
+new file mode 100644
+index 0000000..b3d0809
+--- /dev/null
++++ b/pkg/sendspin/state_compliance_test.go
+@@ -0,0 +1,214 @@
++package sendspin
++
++import (
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/Sendspin/sendspin-go/pkg/protocol"
++	"github.com/gorilla/websocket"
++)
++
++// A spec client reports an external source as available=false at the top
++// level, without the legacy player.state.
++func TestServer_AvailableFalseIsExternalSource(t *testing.T) {
++	server, err := NewServer(ServerConfig{
++		Port:   0,
++		Name:   "External Source Test",
++		Source: NewTestTone(48000, 2),
++	})
++	if err != nil {
++		t.Fatalf("NewServer: %v", err)
++	}
++
++	events, unsubscribe := server.Group().Subscribe()
++	defer unsubscribe()
++
++	errChan := make(chan error, 1)
++	go func() { errChan <- server.Start() }()
++	defer func() {
++		server.Stop()
++		select {
++		case <-errChan:
++		case <-time.After(5 * time.Second):
++			t.Error("server did not stop within timeout")
++		}
++	}()
++
++	port := waitForServerPort(t, server)
++	time.Sleep(200 * time.Millisecond)
++
++	conn, _, err := websocket.DefaultDialer.Dial(fmt.Sprintf("ws://localhost:%d/sendspin", port), nil)
++	if err != nil {
++		t.Fatalf("dial: %v", err)
++	}
++	defer conn.Close()
++
++	hello := protocol.Message{
++		Type: "client/hello",
++		Payload: protocol.ClientHello{
++			ClientID:       "external-source-client",
++			Name:           "External Source Client",
++			Version:        1,
++			SupportedRoles: []string{"player@v1"},
++			PlayerV1Support: &protocol.PlayerV1Support{
++				SupportedFormats: []protocol.AudioFormat{
++					{Codec: "pcm", Channels: 2, SampleRate: 48000, BitDepth: 24},
++				},
++				BufferCapacity: 1048576,
++			},
++		},
++	}
++	if err := conn.WriteJSON(hello); err != nil {
++		t.Fatalf("write hello: %v", err)
++	}
++
++	// Drain the join event first.
++	select {
++	case evt := <-events:
++		if _, ok := evt.(ClientJoinedEvent); !ok {
++			t.Fatalf("first event = %T, want ClientJoinedEvent", evt)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("timed out waiting for ClientJoinedEvent")
++	}
++
++	notAvailable := false
++	stateMsg := protocol.Message{
++		Type: "client/state",
++		Payload: protocol.ClientStateMessage{
++			Available: &notAvailable,
++			Player:    &protocol.PlayerState{Volume: 40},
++		},
++	}
++	if err := conn.WriteJSON(stateMsg); err != nil {
++		t.Fatalf("write client/state: %v", err)
++	}
++
++	// Expect the matching ClientStateChangedEvent (ignoring unrelated events).
++	deadline := time.After(2 * time.Second)
++	for {
++		select {
++		case evt := <-events:
++			if sc, ok := evt.(ClientStateChangedEvent); ok {
++				if sc.State != "external_source" {
++					t.Errorf("ClientStateChangedEvent.State = %q, want %q", sc.State, "external_source")
++				}
++				return
++			}
++		case <-deadline:
++			t.Fatal("timed out waiting for ClientStateChangedEvent(external_source)")
++		}
++	}
++}
++
++// helloServer records the client/hello and the first client/state.
++func helloServer(t *testing.T) (addr string, got <-chan [2]map[string]any, stop func()) {
++	t.Helper()
++	ch := make(chan [2]map[string]any, 1)
++	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
++	mux := http.NewServeMux()
++	mux.HandleFunc("/sendspin", func(w http.ResponseWriter, r *http.Request) {
++		conn, err := upgrader.Upgrade(w, r, nil)
++		if err != nil {
++			return
++		}
++		defer conn.Close()
++		var out [2]map[string]any
++		for i := 0; i < 2; i++ {
++			var env struct {
++				Payload map[string]any `json:"payload"`
++			}
++			_, data, err := conn.ReadMessage()
++			if err != nil || json.Unmarshal(data, &env) != nil {
++				return
++			}
++			out[i] = env.Payload
++			if i == 0 {
++				_ = conn.WriteJSON(protocol.Message{Type: "server/hello", Payload: protocol.ServerHello{ServerID: "srv", Name: "srv", Version: 1}})
++			}
++		}
++		ch <- out
++		time.Sleep(50 * time.Millisecond)
++	})
++	srv := httptest.NewServer(mux)
++	return strings.TrimPrefix(srv.URL, "http://"), ch, srv.Close
++}
++
++func TestReceiverHello_NoArtworkAndCompliantState(t *testing.T) {
++	addr, got, stop := helloServer(t)
++	defer stop()
++	recv, err := NewReceiver(ReceiverConfig{
++		ServerAddr: addr, PlayerName: "Hello", ClientID: "hello",
++		NoArtwork:          true,
++		InitialPlayerState: &protocol.PlayerState{Volume: 25, Muted: true},
++	})
++	if err != nil {
++		t.Fatalf("NewReceiver: %v", err)
++	}
++	defer recv.Close()
++	if err := recv.Connect(); err != nil {
++		t.Fatalf("Connect: %v", err)
++	}
++	var s [2]map[string]any
++	select {
++	case s = <-got:
++	case <-time.After(3 * time.Second):
++		t.Fatal("no hello/state")
++	}
++	hello, state := s[0], s[1]
++	roles := fmt.Sprint(hello["supported_roles"])
++	if strings.Contains(roles, "artwork") {
++		t.Errorf("supported_roles = %s, want no artwork role", roles)
++	}
++	if _, ok := hello["artwork@v1_support"]; ok {
++		t.Errorf("hello has artwork@v1_support")
++	}
++	if ps, _ := hello["player@v1_support"].(map[string]any); ps == nil {
++		t.Errorf("hello without player@v1_support")
++	} else if _, ok := ps["supported_commands"]; ok {
++		t.Errorf("hello player@v1_support has supported_commands")
++	}
++	p, _ := state["player"].(map[string]any)
++	if state["available"] != true || p["volume"] != float64(25) || p["muted"] != true {
++		t.Errorf("initial state = %v, want available, volume 25, muted", state)
++	}
++	if fmt.Sprint(p["supported_commands"]) != "[volume mute]" {
++		t.Errorf("supported_commands = %v, want [volume mute]", p["supported_commands"])
++	}
++}
++
++// After an in-process reconnect the new connection must report the volume
++// and mute the player has, not a fresh 100 / unmuted.
++func TestPlayer_BuildReceiverCarriesCurrentState(t *testing.T) {
++	p, err := NewPlayer(PlayerConfig{ServerAddr: "localhost:1", PlayerName: "P", ClientID: "p", Volume: 30, NoArtwork: true})
++	if err != nil {
++		t.Fatalf("NewPlayer: %v", err)
++	}
++	p.stateMu.Lock()
++	p.state.Muted = true
++	p.stateMu.Unlock()
++	r, err := p.buildReceiver("localhost:1")
++	if err != nil {
++		t.Fatalf("buildReceiver: %v", err)
++	}
++	is := r.config.InitialPlayerState
++	if is == nil || is.Volume != 30 || !is.Muted {
++		t.Errorf("InitialPlayerState = %+v, want volume 30 muted", is)
++	}
++	if !r.config.NoArtwork {
++		t.Errorf("NoArtwork not passed to the receiver")
++	}
++}
++
++func TestPlayer_ExternalSourceStateKeepsVolume(t *testing.T) {
++	p, _ := NewPlayer(PlayerConfig{ServerAddr: "localhost:1", PlayerName: "P", ClientID: "p", Volume: 40})
++	s := p.playerState("external_source")
++	if s.State != "external_source" || s.Volume != 40 || s.Muted {
++		t.Errorf("playerState = %+v, want external_source volume 40 unmuted", s)
++	}
++}

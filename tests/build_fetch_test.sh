@@ -25,6 +25,9 @@ if [ -n "$unchecked" ]; then echo "$unchecked"; echo "FEHLER: Download ohne Prü
 
 if [ -n "$unpinned" ]; then echo "$unpinned"; echo "FEHLER: Basis-Image ohne Digest"; exit 1; fi
 
+for p in "$ROOT"/tools/patches/*.patch; do
+done
+
 . "$ROOT/tools/docker-run.sh"
 echo payload > "$T/src"
 good=$(sha256sum "$T/src" | cut -d' ' -f1)

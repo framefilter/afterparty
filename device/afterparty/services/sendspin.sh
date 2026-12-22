@@ -14,6 +14,8 @@ D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
 . $D/config 2>/dev/null
 NAME=${DEVICE_NAME:-${AFTERPARTY_NAME:-Afterparty}}
 export ALSA_CONFIG=$D/asound-music.conf AFTERPARTY_SRC=sendspin
+# Wechsel des Players: sendspin-cli meldet sich mit einer anderen Kennung (aus dem eigenen Schlüssel). Music Assistant
+# 2.11 macht daraus einen zweiten Player, auch nach Warten; zusammenführen einmal von Hand (FORK_NOTES.md).
 export HOME=$D/sendspin
 mkdir -p "$HOME"
 cd "$HOME" || exit 1

@@ -263,8 +263,33 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   scripts and (for signature errors) the update path, where the rest is English since the fifth round.
 
 ## Soak follow-ups: Sendspin restarts, connection logs
+
+A soak test restarted the Sendspin player four times while Music Assistant played to it. Each time the player was
+back within seconds, but Music Assistant had dropped it from its group and the queue stayed stopped until someone
 pressed play again. The same run showed two short drops of the Home Assistant connection that the log could not
 explain, and a log that a browser tab filled within about an hour.
+
+### Rulings (decision, why, cost if wrong)
+
+- **SIGTERM says goodbye with "restart".** sendspin-go treated SIGTERM like Ctrl+C and sent `client/goodbye`
+  "shutdown". aiosendspin removes such a client at once (no reconnect grace), takes it out of the playing group,
+  and Music Assistant unregisters the player. With "restart" (or no goodbye) the server keeps the client and its
+  group for 180 s and lets it rejoin the running stream. Every SIGTERM on the speaker is a restart (hook restart,
+  update, reboot); switching the service off now also says "restart", so Music Assistant keeps a disconnected
+  player for those 180 s before removing it. SIGINT (someone quitting by hand) still says "shutdown". The client
+- **client/state as the current spec has it.** Availability at the top level instead of the legacy `player.state`;
+  timing fields and supported commands in every state (with the values servers assume when they are missing,
+  so playback timing does not change); supported commands no longer in the hello. Two real bugs went with it:
+  volume 0 and "not muted" were left out of every state (`omitempty`), so the server kept the old value after
+  someone turned the speaker down to 0 or unmuted it; and every new connection reported volume 100, not muted,
+  even after an in-process reconnect. The artwork role can be switched off (`-no-artwork`, or
+  `SENDSPIN_PLAYER_NO_ARTWORK=true`, which the service sets: the speaker has no screen; players without the option
+  ignore the variable). Patch `tools/patches/sendspin-spec-state.patch`.
+- **Not done: encryption.** Music Assistant 2.11.1 still accepts unencrypted clients ("transition mode",
+  a setting that defaults to on); aiosendspin says that tolerance will go. sendspin-go upstream is marked
+  unmaintained, so no release will bring it.
+- The patches carry their own tests (sendspin-go `go test ./...` passes with all four patches applied; run them on
+  a host with the opus development headers, for example in a Debian container).
 - **The ESPHome API logs why a connection ended:** "asked to disconnect" for Home Assistant's own goodbye, otherwise
   the read error (EOF, timeout, reset). A drop used to leave only "voice assistant disconnected".
 - **The speaker pings a quiet Home Assistant.** With that log in place, the next soak showed the cause of such drops:
@@ -283,6 +308,21 @@ explain, and a log that a browser tab filled within about an hour.
 - **TLS handshake errors once per address and hour.** A browser that rejects the self-signed certificate retries
   several times a minute; each attempt wrote a line, and the 1 MiB log rolled over in about an hour, taking older
   messages with it (and writing to flash). The next line after the hour says how many were left out.
+
+- **A switch gives a second player in Music Assistant, once (merge by hand):** the client ID of sendspin-cli
+  comes from its key, so it differs from the old client's. Music Assistant 2.11 tags every Sendspin protocol with
+  the client ID as UUID, and a UUID that differs within one protocol domain rules a match out. The old protocol
+  stays stored on the speaker's player while it is away, so the new client matches no player and becomes a second
+  its API (a settings button for the first step does not exist):
+  1. `players/unlink_protocol {"protocol_id": "<old Sendspin protocol id>"}`: the old protocol leaves the speaker's
+     player and gets a player of its own (unavailable).
+  2. `players/merge {"player_id": "<new Sendspin player>", "target_player": "<speaker's player>"}`: the new protocol
+     joins the speaker's player; its settings and its Home Assistant entity stay. The second entity goes.
+  3. `players/remove {"player_id": "<player from step 1>"}`.
+  4. Step 1 resets the player's preferred output to `native`; set it to the new Sendspin protocol again
+     (`config/players/save`, `preferred_output_protocol`).
+  Assistant entities as before. Upstream candidate for Music Assistant: a protocol of the same provider that is
+  away is taken over by design (`_get_replaced_protocol_id`), but its stored UUID vetoes the newcomer first.
 ## Unchanged programs stay unchanged in an update
 
 - **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs
