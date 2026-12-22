@@ -298,6 +298,36 @@ explain, and a log that a browser tab filled within about an hour.
   installed release's commit instead (same sources, byte-identical to the installed files, so not staged); the
   switch to the stamp-free builds comes with a release that does not also replace sendspin-cli.
 
+## Updates from Home Assistant, modelled on TECHO5
+  speaker; until the clock is confirmed (the daemon's own SNTP measurement within 2 s), the install waits and tries
+  again later in the window (as built: a failed measurement is repeated after a minute, and the name lookup has
+  its own 10 s limit, because the first lookup after a service restart took about 6 s on the speaker and the
+  night was skipped as "clock not synced").
+**As built** (the design above, with these differences):
+
+- Code: `src/relsign/release/channel.go` (manifest format, signature over header plus bytes, channel name
+  inside the signed bytes, so a stable manifest cannot pass as beta), `relsign manifest|sign-manifest|
+  verify-manifest|newer`; `src/afterpartyd/update_channel.go` (fetch and check), `update_auto.go` (schedule,
+  status), `update_night.go` (night window, busy and skip rules), `esphome_update.go` (entities);
+  `tools/make-channel.sh`, `tools/publish-beta.sh`, the release workflow.
+- Settings live in the settings file (`update.channel`, `update.auto`, `update.autoWindow`, default
+  `02:00-05:00`), not in the config: Home Assistant and the web interface change them at run time, like the other
+  settings, and `UPDATE_CHECK="off"` in the config still switches all of it off.
+- Beta versions are `git describe` builds (`v1.0.4-104-g1a2b3c4`), started by hand (workflow_dispatch), not
+  `-beta.N` tags: the version comparison on the speaker already orders those, and no second version grammar is
+  needed. A stable tag moves beta forward to itself unless beta is already ahead.
+- Release address: the default (GitHub API address of the project) becomes the asset URLs above. A custom
+  `https://` address ending in `/` is a mirror with `<channel>/manifest.json` under it; `file:///data/afterparty/
+  updates/` is allowed for a mirror on the speaker itself (used for the forced night test). Other custom addresses
+  keep the old API path.
+- The night offset is random per night, at most 60 minutes and at most the window minus 30 minutes.
+- **Stock software restart**: apply-update.sh restarts the stock software (podium) when `podium.conf` changes,
+  which the stock software does audibly. A night install refuses such an update after staging (status: `<v>
+  changes podium.conf, which restarts the stock software: install it by hand`) and does not retry it at night; a
+  manual install (Home Assistant, web interface) still installs it. A rollback now restarts the stock software only
+  when the restored `podium.conf` differs from the current one (before: always), so a night rollback of an update
+  that left `podium.conf` alone stays as quiet as the install. The version rolled back from is written to
+  `update-heldback`, and the night install skips it.
 - **Restart after an update cannot be stopped by an optional step.** On the speaker a manual install of an
   update that changed `podium.conf` stopped the hook and all services and then ended: the quiet restart looks
   for the start sound in logcat, after hours of uptime the buffer no longer held one, `grep` found nothing, and
@@ -311,6 +341,7 @@ explain, and a log that a browser tab filled within about an hour.
   logs the ones it cannot (`not restored: <file>`) and starts the services. If applying fails while the old
   files are only being saved, nothing has changed and the log says so. Test `tests/update_restart_test.sh`
   (all 12 checks failed before).
+
 ## Code and device review fixes (batch 1)
 
 A whole-code and live-device review found, among others, that the vendor's start script resets `/data` to 0777
@@ -468,6 +499,11 @@ that take network input) could rename those away and put its own in their place.
   Due timers ring as before (after a restart up to 15 min late). An early "finished" while connected rings at once
   (logged as early only when more than 2 s were left). Tests: `TestESPHomeTimersAfterReconnect`,
   `TestESPHomeTimerFinishedEarly`, `TestESPHomeTimerFinishedOnTime`, `TestESPHomeTimers` (cancel).
+- **HA update status with the release check off.** With `UPDATE_CHECK="off"` nothing set the status after a restart
+  (the "installed …" notice shows once per version), so HA showed "unknown". The HA sensor now reads
+  `release check off (<version>)` then; a start notice or check result still comes first. The web page is unchanged
+  (it shows the check-off notice itself). Test: `TestUpdateStatusCheckOff`.
+
 - **No install without a rollback copy.** apply-update.sh saves every replaced file to `.prev` before replacing it;
   the 10-minute watch rolls back from there. Replaced files are hardlinked (free); `podium.conf`, the CA bundle and,
   on a file system without hardlinks, every replaced file are copied. After unpacking, afterpartyd now checks that

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Schlüssel nur für diesen Test, im Temp-Verzeichnis.
+#   sh tests/make_channel_test.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fail=0
+check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
+relsign(){ (cd "$ROOT/src/relsign" && go run . "$@"); }
+m="$ROOT/tools/make-channel.sh" s="$ROOT/tools/sign-release.sh"
+pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
+relsign keygen "$T/k2" >/dev/null
+mkdir -p "$T/a" "$T/b" "$T/c"
+printf 'a' > "$T/a/afterparty-v1.2.0-invoke.tar.gz"; printf 'b' > "$T/a/afterparty-v1.2.0-generic-arm64.tar.gz"
+check "ohne Signatur der Pakete abgelehnt" '! bash "$m" --channel stable --base-url https://x/r --key "$T/k" "$T"/a/*.tar.gz >/dev/null 2>&1'
+bash "$s" --key "$T/k" "$T"/a/*.tar.gz >/dev/null 2>&1
+  [ "$(relsign verify-manifest "$pub" "$T/a/manifest.json" stable)" = "stable v1.2.0" ]'
+check "Adressen der Pakete" 'grep -q "\"url\": \"https://x/r/afterparty-v1.2.0-invoke.tar.gz\"" "$T/a/manifest.json" && grep -q "\"generic-arm64\"" "$T/a/manifest.json"'
+check "anderer Kanal: Signatur passt nicht" '! relsign verify-manifest "$pub" "$T/a/manifest.json" beta >/dev/null 2>&1'
+printf 'c' > "$T/b/afterparty-v1.2.0-4-gabc1234-invoke.tar.gz"; bash "$s" --key "$T/k" "$T"/b/*.tar.gz >/dev/null 2>&1
+check "beta vorwärts (v1.2.0 -> v1.2.0-4-g...)" 'bash "$m" --channel beta --base-url https://x/beta --key "$T/k" --after "$T/c/manifest.json" "$T"/b/*.tar.gz >/dev/null 2>&1'
+check "beta nicht zurück" '! bash "$m" --channel beta --base-url https://x/beta --key "$T/k" --after "$T/b/manifest.json" --out "$T/c" "$T"/a/*.tar.gz >/dev/null 2>&1'
+check "altes Manifest mit anderem Schlüssel: abgelehnt" '! bash "$m" --channel beta --base-url https://x/beta --key "$T/k2" --after "$T/c/manifest.json" --out "$T/b2" "$T"/b/*.tar.gz >/dev/null 2>&1'
+check "ohne Schlüssel abgelehnt" '! bash "$m" --channel stable --base-url https://x/r "$T"/a/*.tar.gz >/dev/null 2>&1'
+exit $fail

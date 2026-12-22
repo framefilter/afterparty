@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"net"
 	"os"
@@ -30,12 +31,30 @@ var clk struct {
 	s  clockStatus
 }
 
-// sntpOffset fragt einen NTP-Server (Version 4, Client) und liefert Serverzeit minus eigene Zeit.
+// lookupNTP: Namensauflösung des NTP-Servers (in Tests ersetzt).
+var lookupNTP = net.DefaultResolver.LookupHost
+
+// sntpOffset fragt einen NTP-Server (Version 4, Client) und liefert Serverzeit minus eigene Zeit. Die Auflösung des
+// Namens hat eine eigene Frist (10 s): auf dem Lautsprecher dauert die erste nach einem Neustart der Dienste bis zu
+// 6 s; die Anfrage selbst höchstens 3 s.
 func sntpOffset(server string) (time.Duration, error) {
 	if !strings.Contains(server, ":") {
 		server += ":123"
 	}
-	c, err := net.DialTimeout("udp", server, 3*time.Second)
+	host, port, err := net.SplitHostPort(server)
+	if err != nil {
+		return 0, err
+	}
+	if net.ParseIP(host) == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		addrs, err := lookupNTP(ctx, host)
+		cancel()
+		if err != nil || len(addrs) == 0 {
+			return 0, uiErrorf("NTP server %s not found: %v", "NTP-Server %s nicht gefunden: %v", host, err)
+		}
+		host = addrs[0]
+	}
+	c, err := net.DialTimeout("udp", net.JoinHostPort(host, port), 3*time.Second)
 	if err != nil {
 		return 0, err
 	}
@@ -77,8 +96,17 @@ func (a *app) watchClock() {
 			clk.s.Synced = off < 2*time.Second && off > -2*time.Second
 		}
 		clk.mu.Unlock()
-		time.Sleep(30 * time.Minute)
+		time.Sleep(clockRecheck(err))
 	}
+}
+
+// clockRecheck: nächste Messung; nach einem Fehler schon nach einer Minute (bis zur ersten gelungenen Messung gilt
+// die Uhr als nicht bestätigt, die nächtliche Installation wartet so lange).
+func clockRecheck(err error) time.Duration {
+	if err != nil {
+		return time.Minute
+	}
+	return 30 * time.Minute
 }
 
 func clockState() clockStatus {

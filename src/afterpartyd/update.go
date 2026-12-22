@@ -37,7 +37,11 @@ import (
 // durch ein älteres, gültig signiertes Paket. Zurück geht es nur über "Zurücknehmen" (Anmeldung im Browser).
 
 type UpdateSettings struct {
-	URL string `json:"url"` // Release-API (GitHub .../releases/latest); leer = Standard
+	URL string `json:"url"` // Release-API (GitHub .../releases/latest) oder Spiegel-Verzeichnis (.../); leer = Standard
+	// Kanal-Manifeste (update_channel.go): stable (leer) oder beta; automatisch installieren nachts (update_auto.go)
+	Channel    string `json:"channel"`
+	Auto       bool   `json:"auto"`
+	AutoWindow string `json:"autoWindow"` // "02:00-05:00" (leer); Ortszeit des Lautsprechers
 }
 
 const defaultUpdateURL = "https://api.github.com/repos/framefilter/afterparty/releases/latest"
@@ -51,6 +55,7 @@ type updateInfo struct {
 	// KeyMismatch: eine neuere Version ist da, ihre Pakete sind aber nicht mit UPDATE_PUBKEY signiert (z. B. das
 	// Originalprojekt auf einem Gerät mit dem Schlüssel eines Forks); sie wird nicht angeboten.
 	KeyMismatch bool `json:"keyMismatch"`
+	// CheckOff: UPDATE_CHECK nicht "on", die Release-Seite wird nicht gefragt (Updates mit install.sh, rollout.sh oder
 	// hochgeladenem Paket)
 	CheckOff   bool   `json:"checkOff"`
 	KeySet     bool   `json:"keySet"`
@@ -59,13 +64,18 @@ type updateInfo struct {
 	MessageEn  string `json:"messageEn"`
 	Pending    bool   `json:"pending"`    // läuft gerade die Beobachtung nach einem Update
 	RolledBack string `json:"rolledBack"` // Grund des letzten Rückfalls ("" = keiner)
+	Channel    string `json:"channel"`    // Kanal des Manifests ("" = alte Release-API)
+	Status     string `json:"status"`     // letztes Ergebnis (update_auto.go), wie update_status in Home Assistant
+	ReleaseURL string `json:"releaseUrl"`
 	asset      string
 	sig        string
+	sha        string // SHA-256 laut Manifest ("" = alte Release-API)
 }
 
 var upd struct {
 	mu   sync.Mutex
 	busy bool
+	auto bool // nächtliche Installation (update_night.go): nichts, was die Hersteller-Software neu startet
 	msg  string
 	en   string // msg auf Englisch
 }
@@ -259,6 +269,18 @@ func (a *app) checkUpdate() (updateInfo, error) {
 	if info.CheckOff {
 		return info, nil
 	}
+	if u, ok := manifestURL(updateURL(a), a.channel()); ok {
+		info, missing, err := a.checkManifest(info, u)
+		// Releases ohne Manifest (ältere): stable fällt auf die Release-API zurück
+		if !missing || a.channel() != "stable" || !strings.HasPrefix(updateURL(a), "https://api.github.com/") {
+			return info, err
+		}
+	}
+	return a.checkReleaseAPI(info)
+}
+
+// checkReleaseAPI: alte Release-API (GitHub-Format) für eigene Release-Adressen und Releases ohne Manifest.
+func (a *app) checkReleaseAPI(info updateInfo) (updateInfo, error) {
 	req, _ := http.NewRequest("GET", updateURL(a), nil)
 	req.Header.Set("Accept", "application/json")
 	c := &http.Client{Timeout: 20 * time.Second}
@@ -314,6 +336,11 @@ func (a *app) otherKey(url string) bool {
 	return err != nil
 }
 
+// updateCheckOff: die Release-Seite wird nur mit UPDATE_CHECK="on" gefragt. Leer (Vorgabe) ist aus, bis Afterparty
+// einen eigenen Release-Kanal hat (FORK_NOTES, "Before going public", B3); sonst fragte jede Installation das Original.
+func updateCheckOff(c *shellConfig) bool { return c.Get("UPDATE_CHECK", "") != "on" }
+
+// errCheckOff: Release-Prüfung abgeschaltet (UPDATE_CHECK nicht "on").
 func errCheckOff() error {
 	return uiErrorf("the release check is off on this speaker (UPDATE_CHECK): update with install.sh or upload a signed package",
 		"die Release-Prüfung ist auf diesem Lautsprecher aus (UPDATE_CHECK): mit install.sh aktualisieren oder ein signiertes Paket hochladen")
@@ -342,6 +369,10 @@ func (a *app) updateStatus() updateInfo {
 	info := updateInfo{Current: currentVersion(), Busy: upd.busy, Message: upd.msg, MessageEn: upd.en}
 	upd.mu.Unlock()
 	info.KeySet = a.cfg.Get("UPDATE_PUBKEY", "") != ""
+	if a.updates != nil {
+		info.Status = a.updates.Status()
+	}
+	info.CheckOff = updateCheckOff(a.cfg)
 	_, err := os.Stat(filepath.Join(dataDir, "update-pending"))
 	info.Pending = err == nil
 	if b, err := os.ReadFile(filepath.Join(dataDir, "update-rolledback")); err == nil {
@@ -360,11 +391,15 @@ func setUpdateMsg(busy bool, en, de string) {
 }
 
 // startUpdate lädt die neueste Version und setzt sie in Kraft (im Hintergrund).
-func (a *app) startUpdate() error {
+func (a *app) startUpdate() error { return a.startUpdateMode(false) }
+
+// startUpdateMode: auto = nächtliche Installation ohne Zutun (update_night.go).
+func (a *app) startUpdateMode(auto bool) error {
 	key := a.cfg.Get("UPDATE_PUBKEY", "")
 	if key == "" {
 		return uiErrorf("no UPDATE_PUBKEY set: updates only with install.sh", "kein UPDATE_PUBKEY gesetzt: Updates nur mit install.sh")
 	}
+	if updateCheckOff(a.cfg) {
 		return errCheckOff()
 	}
 	upd.mu.Lock()
@@ -372,7 +407,7 @@ func (a *app) startUpdate() error {
 		upd.mu.Unlock()
 		return errUpdateRunning()
 	}
-	upd.busy = true
+	upd.busy, upd.auto = true, auto
 	upd.mu.Unlock()
 	go func() {
 		info, err := a.updateAvailable()
@@ -381,14 +416,21 @@ func (a *app) startUpdate() error {
 			sig, err = fetchSig(info.sig)
 		}
 		if err == nil {
+			var m release.Manifest
+			m, err = checkSignature(sig, key, currentVersion(), hw.Package)
+			if err == nil && info.sha != "" && m.SHA256 != info.sha {
+				err = uiErrorf("manifest and package signature disagree", "Manifest und Paket-Signatur passen nicht zusammen")
+			}
 		}
 		if err == nil {
 			setUpdateMsg(true, "downloading "+info.Latest, "lade "+info.Latest)
+			a.updateOutcome("installing " + info.Latest)
 			err = a.installURL(info.asset, sig, key)
 		}
 		if err != nil {
 			logf("Update: %v", err)
 			setUpdateMsg(false, "Error: "+english(err), "Fehler: "+err.Error())
+			a.updateOutcome("installing " + orUnknown(info.Latest) + " failed: " + english(err))
 		}
 	}()
 	return nil
@@ -396,6 +438,14 @@ func (a *app) startUpdate() error {
 
 // installURL: Paket von url laden und dabei installieren (installPackage), ohne es abzulegen.
 func (a *app) installURL(url string, sig []byte, key string) error {
+	if strings.HasPrefix(url, "file://") {
+		f, err := openMirrorFile(url)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return a.installPackage(f, sig, key)
+	}
 	res, err := httpClient.Get(url)
 	if err != nil {
 		return err
@@ -442,6 +492,12 @@ func (a *app) installPackageMode(pkg io.Reader, sig []byte, key string, withoutR
 	}
 	if err == nil {
 		err = checkStagedVersion(stage, m.Version)
+	}
+	upd.mu.Lock()
+	auto := upd.auto
+	upd.mu.Unlock()
+	if err == nil && auto && a.updates != nil {
+		err = a.updates.autoRefuses(stage, m.Version)
 	}
 	if err == nil && !withoutRollback {
 		err = checkRollbackSpace(stage)
@@ -539,7 +595,15 @@ func rollbackUpdate() error {
 
 // check verlangt für die Release-Adresse https:// (Pakete werden über sie geladen).
 func (v *UpdateSettings) check() error {
-	if v.URL != "" && !strings.HasPrefix(v.URL, "https://") {
+	if v.URL != "" && !strings.HasPrefix(v.URL, "https://") && !strings.HasPrefix(v.URL, "file:///data/afterparty/updates/") {
+		return uiErrorf("release address must start with https:// (or be a mirror under file:///data/afterparty/updates/)",
+			"Release-Adresse muss mit https:// beginnen (oder ein Spiegel unter file:///data/afterparty/updates/ sein)")
+	}
+	if v.Channel != "" && !slices.Contains(release.Channels, v.Channel) {
+		return uiErrorf("channel stable or beta", "Kanal stable oder beta")
+	}
+	if _, _, err := parseWindow(v.AutoWindow); err != nil {
+		return err
 	}
 	return nil
 }

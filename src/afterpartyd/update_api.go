@@ -9,7 +9,13 @@ func (w *webServer) updateRoutes(mux *http.ServeMux) {
 	a := w.app
 	post := postRoute(mux)
 	mux.HandleFunc("/api/update", func(rw http.ResponseWriter, r *http.Request) {
-		info, err := a.checkUpdate()
+		var info updateInfo
+		var err error
+		if a.updates != nil {
+			info, err = a.updates.Check() // merkt sich das Angebot auch für Home Assistant
+		} else {
+			info, err = a.checkUpdate()
+		}
 		if err != nil {
 			info.Message, info.MessageEn = err.Error(), english(err)
 		}

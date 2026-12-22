@@ -17,6 +17,24 @@ from aioesphomeapi import (
     VoiceAssistantEventType,
     VoiceAssistantFeature,
 )
+from aioesphomeapi.model import APIVersion, SendspinFeature, SendspinPairingTokenStatus, UpdateCommand, UpdateInfo
+
+
+def check_updates(cli: APIClient, by_id: dict, states: dict, check) -> None:
+    """Update-Entitäten (esphome_update.go): Firmware, Kanal, Automatik (Vorgabe aus), Befehl Prüfen."""
+    fw = by_id.get("firmware")
+    check("Update-Entität Firmware", isinstance(fw, UpdateInfo) and fw.device_class == "firmware", fw)
+    ch = by_id.get("update_channel")
+    check("Update-Kanal", isinstance(ch, SelectInfo) and ch.options == ["stable", "beta"], ch)
+    auto = by_id.get("install_updates_automatically")
+    check("Automatisch installieren", isinstance(auto, SwitchInfo), auto)
+    if not isinstance(fw, UpdateInfo) or auto is None:
+        return
+    st = states.get(fw.key)
+    check("Zustand Firmware", st is not None and st.current_version != "" and st.latest_version == st.current_version
+          and "channel" in st.title, st)
+    cli.update_command(fw.key, UpdateCommand.CHECK)
+    check("Automatik Vorgabe aus", auto.key in states and states[auto.key].state is False, states.get(auto.key))
 
 
 def voice_config_ok(cfg, check):
@@ -63,6 +81,7 @@ async def main(host: str, port: int, key: str, answer_url: str) -> int:
     cli.subscribe_states(lambda s: states.__setitem__(s.key, s))
     await asyncio.sleep(0.3)
     check("Zustand Mediaplayer", player.key in states and states[player.key].state == MediaPlayerState.IDLE, states.get(player.key))
+    check_updates(cli, by_id, states, check)
     cli.media_player_command(player.key, volume=0.42)
 
     voice_config_ok(await cli.get_voice_assistant_configuration(5), check)

@@ -8,7 +8,6 @@ device/src/afterparty-eq.c	run	ccn=18
 src/castrecv/main.go	handle	ccn=26 length=97
 src/afterpartyd/access_test.go	TestSSHKeys	ccn=16
 src/afterpartyd/app.go	Do	ccn=29
-src/afterpartyd/auth.go	anonymous__0	ccn=22
 src/afterpartyd/backup.go	restoreBackup	ccn=17
 src/afterpartyd/briefing_test.go	TestBriefingAlarmFlow	ccn=18
 src/afterpartyd/briefing_test.go	TestBriefingBuild	ccn=26

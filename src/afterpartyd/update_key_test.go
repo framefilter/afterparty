@@ -56,6 +56,7 @@ func TestUpdateCheckKeyMismatch(t *testing.T) {
 	srv := releaseServer(t, privA)
 	ta.st.Update(func(s *Settings) { s.Update.URL = srv.URL + "/latest" })
 
+	ta.cfg.Set(map[string]string{"UPDATE_PUBKEY": base64.StdEncoding.EncodeToString(pubB), "UPDATE_CHECK": "on"})
 	info, err := ta.checkUpdate()
 	if err != nil || info.Available || !info.KeyMismatch {
 		t.Fatalf("fremder Schlüssel: %+v %v", info, err)
@@ -121,7 +122,12 @@ func TestUpdateCheckOff(t *testing.T) {
 	if err := ta.startUpdate(); err == nil || !strings.Contains(english(err), "release check is off") {
 		t.Fatalf("Update gestartet: %v", englishErr{err})
 	}
+	// B3: leer (Vorgabe) ist aus, bis Afterparty einen eigenen Release-Kanal hat; nur "on" fragt die Release-Seite
 	ta.cfg.Set(map[string]string{"UPDATE_CHECK": ""})
+	if info, err := ta.checkUpdate(); err != nil || !info.CheckOff || hits != 0 {
+		t.Fatalf("leer fragt die Release-Seite: %+v %v, %d Anfragen", info, err, hits)
+	}
+	ta.cfg.Set(map[string]string{"UPDATE_CHECK": "on"})
 	if info, err := ta.checkUpdate(); err != nil || info.CheckOff || !info.Available || hits == 0 {
 		t.Fatalf("eingeschaltet: %+v %v", info, err)
 	}

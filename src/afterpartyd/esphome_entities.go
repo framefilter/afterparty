@@ -46,6 +46,7 @@ func (s *esphomeSvc) entities() []espEntity {
 			state: s.sleepState},
 	}
 	out = append(out, s.sensorEntities()...)
+	out = append(out, s.updateEntities()...)
 	if hw.has("ring") {
 		out = append(out, s.lightEntity())
 	}
@@ -199,6 +200,9 @@ func indexOf(list []string, x string) int {
 // ---- Befehle ----
 
 func (s *esphomeSvc) command(m esphomeapi.Message) {
+	if s.updateControl(m) {
+		return
+	}
 	switch m := m.(type) {
 	case *esphomeapi.MediaPlayerCommandRequest:
 		s.mediaCommand(m)

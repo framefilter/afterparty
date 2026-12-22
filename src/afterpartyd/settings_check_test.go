@@ -223,9 +223,14 @@ func TestPutHAVoiceHolidays(t *testing.T) {
 
 func TestPutUpdateSyslogMisc(t *testing.T) {
 	runPutCases(t, []putCase{
-		{name: "update http", section: "update", body: `{"url":"http://x"}`, err: "Release-Adresse muss mit https:// beginnen"},
+		{name: "update http", section: "update", body: `{"url":"http://x"}`, err: "Release-Adresse muss mit https:// beginnen (oder ein Spiegel unter file:///data/afterparty/updates/ sein)"},
 		{name: "update https", section: "update", body: `{"url":"https://x"}`},
 		{name: "update leer", section: "update", body: `{}`},
+		{name: "update Spiegel auf dem Gerät", section: "update", body: `{"url":"file:///data/afterparty/updates/"}`},
+		{name: "update Datei woanders", section: "update", body: `{"url":"file:///etc/"}`, err: "Release-Adresse muss mit https:// beginnen (oder ein Spiegel unter file:///data/afterparty/updates/ sein)"},
+		{name: "update Kanal beta", section: "update", body: `{"channel":"beta","auto":true,"autoWindow":"01:30-04:00"}`},
+		{name: "update Kanal unbekannt", section: "update", body: `{"channel":"nightly"}`, err: "Kanal stable oder beta"},
+		{name: "update Fenster kaputt", section: "update", body: `{"autoWindow":"25:00-04:00"}`, err: "Zeitfenster als HH:MM-HH:MM"},
 
 		{name: "syslog Adresse nötig", section: "syslog", body: `{"enabled":true,"host":"  "}`, err: "Syslog: Adresse nötig"},
 		{name: "syslog Port in Adresse", section: "syslog", body: `{"host":"a:514"}`, err: "Syslog: nur Name oder IP-Adresse, Port extra"},

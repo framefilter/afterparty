@@ -8,6 +8,16 @@ const updHTML = () => {
   const u = S.update || {};
   return `<p class="mono small">${T('Installed', 'Installiert')}: <b class="muted">${esc(u.current || CFG.version)}</b>${u.pending ? ' · ' + T('watching the new version (10 min)', 'neue Version unter Beobachtung (10 Min.)') : ''}</p>
     ${u.rolledBack ? `<div class="callout callout-warn">${T('The last update was rolled back', 'Das letzte Update wurde zurückgenommen')}: ${esc(u.rolledBack)}</div>` : ''}
+    ${u.busy || u.message ? `<p class="mono small">${esc(say(u, 'message'))}</p>` : ''}
+    ${u.status ? `<p class="mono small">${T('Last result', 'Letztes Ergebnis')}: ${esc(u.status)}</p>` : ''}`;
+};
+// Kanal und nächtliche Installation (update_auto.go); auch in Home Assistant schaltbar
+const updAutoHTML = () => {
+  const s = (CFG.settings || {}).update || {};
+  return `<div class="field"><span class="field-label">${T('Channel', 'Kanal')}</span>${seg('u-ch', [['stable', 'Stable', 'Stabil'], ['beta', 'Beta (test builds)', 'Beta (Testfassungen)']], s.channel || 'stable')}</div>
+    <div class="wide">${sw('u-auto', s.auto, 'Install updates automatically at night (quietly; never while something plays; updates that restart the stock software wait for a manual install)', 'Updates nachts automatisch installieren (leise; nie, während etwas spielt; Updates, die die Hersteller-Software neu starten, warten auf die Installation von Hand)')}</div>
+    <div class="field"><label class="field-label" for="u-win">${T('Night window (local time)', 'Nachtfenster (Ortszeit)')}</label><input id="u-win" class="input" value="${esc(s.autoWindow || '02:00-05:00')}" pattern="\\d{2}:\\d{2}-\\d{2}:\\d{2}"></div>
+    <div class="row"><button class="btn btn-outline btn-sm" id="u-save">${T('Save', 'Speichern')}</button></div>`;
 };
 // ---- Ausgabe: Soundkarten und Bluetooth-Lautsprecher (output.go, btagent sink.go) ----
 let outData = null;
@@ -114,6 +124,7 @@ function viewSettings() {
   <div class="card"><h3>${T('Update', 'Update')}</h3>
     <div id="u-st">${updHTML()}</div>
     ${(S.update || {}).keySet ? `${(S.update || {}).checkOff ? `<p class="small">${T('The release check is off on this speaker (UPDATE_CHECK="off"): updates come with ./install.sh or scripts/rollout.sh, or by uploading a signed package here.', 'Die Release-Prüfung ist auf diesem Lautsprecher aus (UPDATE_CHECK="off"): Updates kommen mit ./install.sh oder scripts/rollout.sh oder als hier hochgeladenes, signiertes Paket.')}</p>` : `<div class="row"><button class="btn btn-outline btn-sm" id="u-check">${T('Check', 'Prüfen')}</button><button class="btn btn-accent btn-sm hidden" id="u-inst">${T('Install', 'Installieren')}</button></div>`}
+      ${(S.update || {}).checkOff ? '' : updAutoHTML()}
       <p class="small">${T('Without internet on the speaker: upload the package and its .sig file.', 'Ohne Internet am Lautsprecher: Paket und .sig-Datei hochladen.')}</p>
       <div class="row"><input type="file" id="u-pkg" accept=".gz"><input type="file" id="u-sig" accept=".sig"><button class="btn btn-outline btn-sm" id="u-up">${ico('up')}${T('Upload', 'Hochladen')}</button></div>`
       : `<p>${T('Updates from here need the release signing key (UPDATE_PUBKEY in the config file, see README). Until then update with ' + (can('vendorVolume') ? './install.sh.' : 'setup.sh from a newer package.'), 'Updates von hier brauchen den Signaturschlüssel der Releases (UPDATE_PUBKEY in der Datei config, siehe README). Bis dahin ' + (can('vendorVolume') ? 'mit ./install.sh aktualisieren.' : 'mit setup.sh aus einem neueren Paket aktualisieren.'))}</p>`}
@@ -331,7 +342,7 @@ function bindSettings() {
   }
   if (setSub === 'sounds') bindSounds();
   if (setSub === 'services') {
-    CFG.groups.forEach(g => { const el = $('#g-' + g.group); el.onchange = () => act(async () => { await api('/api/services/group', 'POST', { group: g.group, enabled: swVal('g-' + g.group) }); await loadCfg(); }, swVal('g-' + g.group) ? tt('Switched on, starts within 30 s', 'Eingeschaltet, startet binnen 30 s') : tt('Switched off', 'Ausgeschaltet')); });
+    CFG.groups.forEach(g => { const el = $('#g-' + g.group); el.onchange = () => act(async () => { await api('/api/services/group', 'POST', { group: g.group, enabled: swVal('g-' + g.group) }); await loadCfg(); }, swVal('g-' + g.group) ? tt('Switched on, starts in a few seconds', 'Eingeschaltet, startet in wenigen Sekunden') : tt('Switched off', 'Ausgeschaltet')); });
     bindSvcList();
   }
   if (setSub === 'maint') {
@@ -346,6 +357,9 @@ function bindSettings() {
       $('#u-st').innerHTML = updHTML() + `<p class="mono small">${r.message ? esc(say(r, 'message')) : r.keyMismatch ? T(`Version ${esc(r.latest)} is published, but its packages are not signed with this speaker's update key (UPDATE_PUBKEY), so it cannot be installed here. Update with ./install.sh, or set a release source whose packages carry this key.`, `Version ${esc(r.latest)} ist erschienen, ihre Pakete sind aber nicht mit dem Update-Schlüssel dieses Lautsprechers (UPDATE_PUBKEY) signiert und lassen sich hier nicht installieren. Mit ./install.sh aktualisieren oder eine Release-Quelle wählen, deren Pakete diesen Schlüssel tragen.`) : r.available ? T('New version', 'Neue Version') + ': <b>' + esc(r.latest) + '</b>' : T('Up to date', 'Aktuell') + (r.latest ? ' (' + esc(r.latest) + ')' : '')}</p>${r.notes ? `<div class="log">${esc(r.notes)}</div>` : ''}`;
       $('#u-inst').classList.toggle('hidden', !r.available);
     });
+    if ($('#u-save')) saver('u-save', async () => {
+      const cur = (CFG.settings || {}).update || {};
+      await api('/api/settings/update', 'PUT', { ...cur, channel: segVal('u-ch'), auto: swVal('u-auto'), autoWindow: $('#u-win').value.trim() }); await loadCfg();
     const ui = $('#u-inst');
     if (ui) ui.onclick = () => { if (confirm(tt('Install the update now? All services restart; a failing update is rolled back automatically.', 'Update jetzt installieren? Alle Dienste starten neu; ein fehlerhaftes Update wird von selbst zurückgenommen.'))) act(() => api('/api/update/install', 'POST', {}), tt('Update is being installed', 'Update wird installiert')); };
     const uu = $('#u-up');

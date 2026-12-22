@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -108,6 +109,9 @@ func readSig(path string) ([]byte, error) {
 
 // fetchSig: Signatur von url, höchstens 4 KB.
 func fetchSig(url string) ([]byte, error) {
+	if strings.HasPrefix(url, "file://") {
+		return fetchLimited(url, maxUpdateSig)
+	}
 	c := &http.Client{Timeout: 30 * time.Second}
 	res, err := c.Get(url)
 	if err != nil {

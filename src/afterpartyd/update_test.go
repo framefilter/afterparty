@@ -89,6 +89,7 @@ func TestUpdateAvailableOnlyNewer(t *testing.T) {
 	defer srv.Close()
 	ta := newTestApp(t, "2026-01-05 08:00:00")
 	ta.st.Update(func(s *Settings) { s.Update.URL = srv.URL })
+	ta.cfg.Set(map[string]string{"UPDATE_CHECK": "on"})
 	for _, c := range []struct {
 		tag  string
 		want bool

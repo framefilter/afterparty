@@ -277,7 +277,16 @@ func (s *esphomeSvc) Entities() []esphomeapi.Message {
 	return out
 }
 
+// States: Home Assistant abonniert die Zustände (nach dem Verbinden); dabei auch nach Updates fragen (nur hier: das
+// Melden alle 30 s nimmt stateList).
 func (s *esphomeSvc) States() []esphomeapi.Message {
+	if s.a.updates != nil {
+		s.a.updates.Trigger()
+	}
+	return s.stateList()
+}
+
+func (s *esphomeSvc) stateList() []esphomeapi.Message {
 	var out []esphomeapi.Message
 	for _, e := range s.entities() {
 		if e.state != nil {
@@ -320,6 +329,7 @@ const sensorMaxAge = 5 * time.Minute
 // Entitäten geändert hat. Merkt sich das Gemeldete.
 func (s *esphomeSvc) changedStates() (changed []esphomeapi.Message, relist bool) {
 	sig := s.entitySig()
+	states := s.stateList()
 	now := s.a.clock()
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -260,6 +260,40 @@ type ButtonCommandRequest struct {
 	Key uint32 `pb:"1,fixed"`
 }
 
+// Update-Entität (Firmware): Home Assistant zeigt Versionen und Text, Install und Prüfen kommen als Befehl
+type ListEntitiesUpdateResponse struct {
+	ObjectID          string `pb:"1"`
+	Key               uint32 `pb:"2,fixed"`
+	Name              string `pb:"3"`
+	Icon              string `pb:"5"`
+	DisabledByDefault bool   `pb:"6"`
+	EntityCategory    uint32 `pb:"7"`
+	DeviceClass       string `pb:"8"`
+}
+type UpdateStateResponse struct {
+	Key            uint32  `pb:"1,fixed"`
+	MissingState   bool    `pb:"2"`
+	InProgress     bool    `pb:"3"`
+	HasProgress    bool    `pb:"4"`
+	Progress       float32 `pb:"5"`
+	CurrentVersion string  `pb:"6"`
+	LatestVersion  string  `pb:"7"`
+	Title          string  `pb:"8"`
+	ReleaseSummary string  `pb:"9"`
+	ReleaseURL     string  `pb:"10"`
+}
+type UpdateCommandRequest struct {
+	Key     uint32 `pb:"1,fixed"`
+	Command uint32 `pb:"2"`
+}
+
+// Befehle der Update-Entität
+const (
+	UpdateCommandNone    = 0
+	UpdateCommandInstall = 1
+	UpdateCommandCheck   = 2
+)
+
 // Zustände und Befehle des Medienspielers
 const (
 	MediaStateIdle       = 1
@@ -489,6 +523,9 @@ func (VoiceAssistantRequest) ID() uint16                 { return 90 }
 func (VoiceAssistantResponse) ID() uint16                { return 91 }
 func (VoiceAssistantEventResponse) ID() uint16           { return 92 }
 func (VoiceAssistantAudio) ID() uint16                   { return 106 }
+func (ListEntitiesUpdateResponse) ID() uint16            { return 116 }
+func (UpdateStateResponse) ID() uint16                   { return 117 }
+func (UpdateCommandRequest) ID() uint16                  { return 118 }
 func (VoiceAssistantTimerEventResponse) ID() uint16      { return 115 }
 func (VoiceAssistantAnnounceRequest) ID() uint16         { return 119 }
 func (VoiceAssistantAnnounceFinished) ID() uint16        { return 120 }
@@ -515,6 +552,7 @@ var incoming = map[uint16]func() Message{
 	92:  func() Message { return &VoiceAssistantEventResponse{} },
 	106: func() Message { return &VoiceAssistantAudio{} },
 	115: func() Message { return &VoiceAssistantTimerEventResponse{} },
+	118: func() Message { return &UpdateCommandRequest{} },
 	119: func() Message { return &VoiceAssistantAnnounceRequest{} },
 	121: func() Message { return &VoiceAssistantConfigurationRequest{} },
 	123: func() Message { return &VoiceAssistantSetConfiguration{} },

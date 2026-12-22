@@ -6,6 +6,11 @@
 //	relsign pub <geheimer-schlüssel>                          öffentlichen Schlüssel ausgeben
 //	relsign sign <geheimer-schlüssel> <paket> <version> <ziel> schreibt <paket>.sig
 //	relsign verify <öffentlich-base64> <paket> [<sig>]        prüft und gibt "<version> <ziel>" aus
+//	relsign manifest -channel stable|beta -version v -base-url <adresse> [-title t] [-notes-file f] [-release-url u]
+//	        [-o manifest.json] <paket>...                    Kanal-Manifest (release.ChannelManifest) aus fertigen Paketen
+//	relsign sign-manifest <geheimer-schlüssel> <manifest.json> schreibt <manifest.json>.sig
+//	relsign verify-manifest <öffentlich-base64> <manifest.json> <kanal>  gibt Kanal und Version aus
+//	relsign newer <a> <b>                                     Rückgabe 0, wenn Version a neuer als b ist
 //
 // Der geheime Schlüssel (Base64 des 32-Byte-Seeds) darf nie ins Repository; in der CI kommt er aus einem Secret.
 package main
@@ -48,16 +53,7 @@ func run(args []string) error {
 	}
 	switch args[0] {
 	case "keygen":
-		if _, err := os.Stat(args[1]); err == nil {
-		}
-		pub, priv, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(args[1], []byte(base64.StdEncoding.EncodeToString(priv.Seed())+"\n"), 0o600); err != nil {
-			return err
-		}
-		fmt.Println(base64.StdEncoding.EncodeToString(pub))
+		return keygen(args[1])
 	case "pub":
 		k, err := readKey(args[1])
 		if err != nil {
@@ -66,27 +62,60 @@ func run(args []string) error {
 		fmt.Println(base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey)))
 	case "sign":
 		return sign(args)
+	case "manifest":
+		return buildManifest(args[1:])
+	case "newer":
+		return newer(args[1:])
+	case "sign-manifest", "verify-manifest":
+		return manifestSig(args)
 	case "verify":
-		if len(args) < 3 {
-		}
-		sigPath := args[2] + ".sig"
-		if len(args) > 3 {
-			sigPath = args[3]
-		}
-		pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(args[1]))
-		if err != nil || len(pub) != ed25519.PublicKeySize {
-		}
-		sb, err := os.ReadFile(sigPath)
-		if err != nil {
-			return err
-		}
-		if err != nil {
-			return err
-		}
-		}
+		return verify(args)
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+	return nil
+}
+
+func keygen(path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("%s already exists", path)
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(priv.Seed())+"\n"), 0o600); err != nil {
+		return err
+	}
+	fmt.Println(base64.StdEncoding.EncodeToString(pub))
+	return nil
+}
+
+// verify: relsign verify <öffentlich> <paket> [<sig>]
+func verify(args []string) error {
+	if len(args) < 3 {
+		return fmt.Errorf("usage: relsign verify <public-key> <package> [<sig>]")
+	}
+	sigPath := args[2] + ".sig"
+	if len(args) > 3 {
+		sigPath = args[3]
+	}
+	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(args[1]))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("public key invalid")
+	}
+	sb, err := os.ReadFile(sigPath)
+	if err != nil {
+		return err
+	}
+	m, err := release.Verify(sb, pub)
+	if err != nil {
+		return err
+	}
+	if d, err := digest(args[2]); err != nil || d != m.SHA256 {
+		return fmt.Errorf("signature does NOT match the package")
+	}
+	fmt.Println(m.Version, m.Target)
 	return nil
 }
 

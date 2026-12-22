@@ -59,6 +59,7 @@ type app struct {
 	sounds  *soundStore // Klänge austauschen (sounds.go)
 	voice   *voiceSat   // Sprachassistent (voice.go)
 	esphome *esphomeSvc // ESPHome-API für Home Assistant (esphome.go)
+	updates *updater    // Update-Prüfung nach Plan, nächtliche Installation (update_auto.go)
 	peers   *peerHub    // andere Afterparty (peers.go)
 	logs    *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
 	started time.Time
