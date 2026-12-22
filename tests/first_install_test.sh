@@ -1,0 +1,150 @@
+#!/bin/sh
+# Erstinstallation mit install.sh, ohne Gerät: adb, ssh und curl sind nachgebildet und arbeiten auf einem
+# Verzeichnisbaum als "Lautsprecher". Geprüft wird der ganze Ablauf (adb-Einstieg, SSH-Host-Schlüssel, Dateien,
+# apply-update.sh, Web-Passwort, adb aus) und dass Einstellungen bei HTTPS nie über HTTP gehen.
+# Schlüssel nur für diesen Test, im Temp-Verzeichnis.
+#   sh tests/first_install_test.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fail=0
+check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
+relsign(){ (cd "$ROOT/src/relsign" && go run . "$@"); }
+mkdir -p "$T/bin" "$T/pkg/bin"
+
+# Paket: echtes boot.sh/hook.sh/apply-update.sh, nachgebildetes dropbear und afterpartyd
+cp "$ROOT/targets/invoke/boot.sh" "$ROOT/targets/invoke/target.sh" "$ROOT/device/afterparty/hook.sh" \
+   "$ROOT/device/afterparty/apply-update.sh" "$T/pkg/"
+cat > "$T/pkg/dropbearmulti" <<'S'
+#!/bin/sh
+# dropbearkey -t T -f F legt F an; dropbearkey -y -f F zeigt den öffentlichen Schlüssel
+case "$*" in
+  "dropbearkey -y -f "*) echo "Public key portion is:"; echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey root@x" ;;
+  "dropbearkey -t "*) eval "f=\${$#}"; echo geheim > "$f" ;;
+esac
+S
+# afterpartyd: -web-tls vom echten Programm (derselbe config-Leser wie auf dem Gerät), der Rest nachgebildet
+(cd "$ROOT/src/afterpartyd" && go build -o "$T/lfd-real" .) || { echo "FEHLER Bau"; exit 1; }
+cat > "$T/pkg/bin/afterpartyd" <<S
+#!/bin/sh
+[ "\$1" = -web-tls ] && exec "$T/lfd-real" -web-tls
+[ "\$1" = -set-password ] && { cat > /dev/null; echo set-password >> "\$LF_CALLS"; }
+exit 0
+S
+chmod +x "$T/pkg/dropbearmulti" "$T/pkg/bin/afterpartyd"
+echo v1.1.0 > "$T/pkg/VERSION"
+P=$T/afterparty-v1.1.0-invoke.tar.gz
+tar -C "$T/pkg" --owner=0 --group=0 -czf "$P" .
+pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
+relsign sign "$T/k" "$P" v1.1.0 invoke || { echo "FEHLER sign"; exit 1; }
+printf '%s\n' "$pub" > "$T/upd.pub"
+ssh-keygen -q -t ed25519 -N '' -f "$T/id" >/dev/null
+
+# Lautsprecher: /data, /run, /etc als Verzeichnisse; map übersetzt Pfade in Befehlen
+newdev(){
+  rm -rf "$T/dev"; mkdir -p "$T/dev/data" "$T/dev/run" "$T/dev/etc"
+  printf 'port=0\n' > "$T/dev/data/dnsmasq.conf"
+  echo "Barracuda_rooted_libre-11.1842.0" > "$T/dev/etc/distro_version"
+  : > "$T/calls"
+}
+cat > "$T/bin/map" <<S
+#!/bin/sh
+sed -e "s#\\(^\\|[^A-Za-z0-9_.]\\)/data/#\\1$T/dev/data/#g" -e "s#\\(^\\|[^A-Za-z0-9_.]\\)/run/#\\1$T/dev/run/#g" \\
+    -e "s#/etc/distro_version#$T/dev/etc/distro_version#g" \\
+    -e "s#sh $T/dev/data/afterparty/boot.sh init#echo boot-init >> $T/calls#g" \\
+    -e "s#/bin/reboot#echo reboot >> $T/calls#g"
+S
+cat > "$T/bin/adb" <<S
+#!/bin/sh
+echo "adb \$*" >> "$T/calls"
+[ "\$1" = connect ] && exit 0
+shift 2
+case \$1 in
+  shell) shift; c=\$(printf '%s' "\$*" | "$T/bin/map")
+         case \$c in id) echo "uid=0(root) gid=0(root)" ;; "df "*) echo "/dev/x 400000 100000 300000 25% /data" ;; *) LF_CALLS=$T/calls sh -c "\$c" ;; esac
+         case \$c in *"boot-init"*) touch "$T/dev/ssh-up" ;; esac ;;
+  push) cp "\$2" "\$(printf '%s' "\$3" | "$T/bin/map")" ;;
+esac
+S
+# ssh: erst erreichbar, wenn adb den Hook gestartet hat; mit $T/ssh-flaky scheitert jede Abfrage der HTTPS-Art
+cat > "$T/bin/ssh" <<S
+#!/bin/sh
+for a; do last=\$a; done
+[ -e "$T/dev/ssh-up" ] || exit 255
+case \$last in *-web-tls*) [ -e "$T/ssh-flaky" ] && exit 255 ;; esac
+c=\$(printf '%s' "\$last" | "$T/bin/map")
+echo "ssh \$c" >> "$T/calls"
+case \$c in "sh -s"*) s=\$("$T/bin/map"); exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c" sh-ssh <<EOS
+\$s
+EOS
+;; esac
+exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c"
+S
+# curl: schreibt die Adresse mit und, ob ein Schlüssel festgenagelt ist; antwortet 200
+cat > "$T/bin/curl" <<S
+#!/bin/sh
+url="" pin=no out=""
+while [ \$# -gt 0 ]; do case \$1 in
+  --pinnedpubkey) pin=\$2; shift ;; -o) out=\$2; shift ;; -w|-c|-b|-H|-X|--data-binary) shift ;; http*) url=\$1 ;; esac; shift; done
+echo "curl \$url pin=\$pin" >> "$T/calls"
+[ -n "\$out" ] && [ "\$out" != /dev/null ] && echo '{}' > "\$out"
+printf 200
+S
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/ping"
+for c in stop start; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' $c "$T" > "$T/bin/$c"; done
+chmod +x "$T/bin/"*
+printf 'DEVICE_NAME="Testraum"\nDHCP_HOSTNAME="testraum"\nWEB_TLS="%s"\n' "" > "$T/config"
+printf '{"timezone": {"tz": "Europe/Berlin"}}' > "$T/settings.json"
+inst(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123 AFTERPARTY_KNOWN_HOSTS=$T/known \
+  "$ROOT/install.sh" --non-interactive --no-reboot --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
+  --update-key "$T/upd.pub" --config "$T/config" --settings "$T/settings.json" "$@" > "$T/out" 2>&1; }
+
+newdev; inst; rc=$?
+L=$T/dev/data/afterparty
+check "Erstinstallation läuft durch" '[ $rc = 0 ]'
+check "über adb: Root-Shell, Firmware, Platz geprüft" 'grep -q "shell id" "$T/calls" && grep -q "distro_version" "$T/calls"'
+check "Host-Schlüssel auf dem Gerät erzeugt und gemerkt" '[ -s "$L/host_ed25519" ] && grep -q "^192.168.1.50 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey" "$T/known"'
+check "Autostart-Haken in dnsmasq.conf, Original gesichert" 'grep -q "^dhcp-script=.*/afterparty/boot.sh$" "$T/dev/data/dnsmasq.conf" && [ "$(cat "$L/dnsmasq.conf.orig")" = "port=0" ]'
+check "eigener Schlüssel und Update-Schlüssel installiert" 'cmp -s "$T/id.pub" "$L/authorized_keys" && [ "$(stat -c %a "$L/authorized_keys")" = 600 ] && grep -qx "UPDATE_PUBKEY=\"$pub\"" "$L/config"'
+check "Paket in Kraft, ohne Rückfall-Beobachtung" '[ "$(cat "$L/VERSION")" = v1.1.0 ] && [ -x "$L/bin/afterpartyd" ] && [ ! -e "$L/update-pending" ] && [ ! -e "$L/.stage" ]'
+check "Web-Passwort gesetzt, adb danach aus" 'grep -qx set-password "$T/calls" && [ -e "$L/disable-adb" ]'
+check "HTTPS aus: Einstellungen über HTTP" 'grep -q "^curl http://192.168.1.50:80/api/login pin=no" "$T/calls"'
+
+# HTTPS an: Einstellungen nur mit dem Zertifikat des Geräts
+newdev; sed -i 's/^WEB_TLS=.*/WEB_TLS="on"/' "$T/config"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T/tls.key" -out "$T/tls.crt" -subj /CN=t -days 1 >/dev/null 2>&1
+pin=$(openssl x509 -in "$T/tls.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+mkdir -p "$L"; cp "$T/tls.crt" "$L/web-tls.crt"
+inst; rc=$?
+
+# SSH antwortet bei der Abfrage der HTTPS-Art nicht (HTTPS aus): nicht als "aus" werten, nie HTTP ohne Antwort
+newdev; sed -i 's/^WEB_TLS=.*/WEB_TLS=""/' "$T/config"; touch "$T/ssh-flaky"
+AFTERPARTY_SETTINGS_TRIES=2 inst; rm -f "$T/ssh-flaky"
+check "SSH ohne Antwort: keine Einstellungen über HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
+
+# HTTPS in den Einstellungen gewünscht, auf dem Gerät aus: nie HTTP
+newdev; sed -i 's/^WEB_TLS=.*/WEB_TLS=""/' "$T/config"
+printf '{"https": {"mode": "on", "port": 443}}' > "$T/settings.json"
+inst
+check "HTTPS gewünscht, Gerät ohne: keine Einstellungen über HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
+# Schreibweisen in der config: der Lautsprecher entscheidet (gleicher Leser wie der Dienst), nie HTTP, wenn
+# irgendwo HTTPS steht; der Dienst selbst liest dieselbe Datei
+for c in 'WEB_TLS=on' "WEB_TLS='on'" '  WEB_TLS="on"' 'WEB_TLS="on "' 'WEB_TLS=""\nWEB_TLS="on"' 'WEB_TLS="on"\nWEB_TLS=""'; do
+  newdev; printf '{"timezone": {"tz": "Europe/Berlin"}}' > "$T/settings.json"
+  printf "DEVICE_NAME=\"Testraum\"\nDHCP_HOSTNAME=\"testraum\"\n$c\n" > "$T/config"
+  mkdir -p "$L"; cp "$T/tls.crt" "$L/web-tls.crt"
+  AFTERPARTY_SETTINGS_TRIES=2 inst
+  eff=$("$T/lfd-real" -config "$L/config" -web-tls | cut -d" " -f1); c=$(printf '%s' "$c" | sed 's#\\n# / #g')
+  if [ "$eff" = off ]; then
+    check "config $c (Dienst: aus): kein HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
+  else
+  fi
+done
+# älteres afterpartyd ohne -web-tls (Fehler): nicht als "aus" werten
+newdev; printf 'DEVICE_NAME="Testraum"\nWEB_TLS=""\n' > "$T/config"
+sed -i 's/^\[ "\$1" = -web-tls \].*/[ "$1" = -web-tls ] \&\& exit 2/' "$T/pkg/bin/afterpartyd"
+tar -C "$T/pkg" --owner=0 --group=0 -czf "$P" . && relsign sign "$T/k" "$P" v1.1.0 invoke
+AFTERPARTY_SETTINGS_TRIES=2 inst
+check "-web-tls unbekannt: kein HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
+[ "$fail" = 0 ] || { tail -30 "$T/out"; }
+exit $fail

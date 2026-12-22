@@ -41,7 +41,14 @@ func main() {
 	wdDev := flag.String("watchdog-dev", "/dev/watchdog", "Watchdog-Gerät")
 	updFile := flag.String("update-file", "", "Update aus dieser Paketdatei (Signatur daneben als .sig) wie über die Weboberfläche, dann beenden")
 	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
+	webTLS := flag.Bool("web-tls", false, "HTTPS-Art und -Port der Weboberfläche ausgeben, wie der Dienst sie liest (\"off 443\", \"on 443\"), und beenden")
 	flag.Parse()
+	if *webTLS {
+		if err := printWebTLS(*cfgPath); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if oneShot(*cfgPath, *setPass, *updFile, *noRollback, *wdAlive, *wdDev) {
 		return
 	}

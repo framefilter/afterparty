@@ -50,6 +50,17 @@ type updateInfo struct {
 	Available bool   `json:"available"`
 	// KeyMismatch: eine neuere Version ist da, ihre Pakete sind aber nicht mit UPDATE_PUBKEY signiert (z. B. das
 	// Originalprojekt auf einem Gerät mit dem Schlüssel eines Forks); sie wird nicht angeboten.
+	KeyMismatch bool `json:"keyMismatch"`
+	// hochgeladenem Paket)
+	CheckOff   bool   `json:"checkOff"`
+	KeySet     bool   `json:"keySet"`
+	Busy       bool   `json:"busy"`
+	Message    string `json:"message"`
+	MessageEn  string `json:"messageEn"`
+	Pending    bool   `json:"pending"`    // läuft gerade die Beobachtung nach einem Update
+	RolledBack string `json:"rolledBack"` // Grund des letzten Rückfalls ("" = keiner)
+	asset      string
+	sig        string
 }
 
 var upd struct {
@@ -245,6 +256,9 @@ var httpClient = &http.Client{Timeout: 10 * time.Minute}
 // checkUpdate fragt die Release-Seite nach der neuesten Version.
 func (a *app) checkUpdate() (updateInfo, error) {
 	info := a.updateStatus()
+	if info.CheckOff {
+		return info, nil
+	}
 	req, _ := http.NewRequest("GET", updateURL(a), nil)
 	req.Header.Set("Accept", "application/json")
 	c := &http.Client{Timeout: 20 * time.Second}
@@ -300,12 +314,19 @@ func (a *app) otherKey(url string) bool {
 	return err != nil
 }
 
+func errCheckOff() error {
+	return uiErrorf("the release check is off on this speaker (UPDATE_CHECK): update with install.sh or upload a signed package",
+		"die Release-Prüfung ist auf diesem Lautsprecher aus (UPDATE_CHECK): mit install.sh aktualisieren oder ein signiertes Paket hochladen")
+}
+
 // updateAvailable: neueste Version, wenn sie sich hier installieren lässt; sonst der Grund.
 func (a *app) updateAvailable() (updateInfo, error) {
 	info, err := a.checkUpdate()
 	switch {
 	case err != nil:
 		return info, err
+	case info.CheckOff:
+		return info, errCheckOff()
 	case info.KeyMismatch:
 		return info, uiErrorf("version %s is published, but its packages are not signed with this speaker's update key (UPDATE_PUBKEY)",
 			"Version %s ist erschienen, ihre Pakete sind aber nicht mit dem Update-Schlüssel dieses Lautsprechers (UPDATE_PUBKEY) signiert",
@@ -343,6 +364,8 @@ func (a *app) startUpdate() error {
 	key := a.cfg.Get("UPDATE_PUBKEY", "")
 	if key == "" {
 		return uiErrorf("no UPDATE_PUBKEY set: updates only with install.sh", "kein UPDATE_PUBKEY gesetzt: Updates nur mit install.sh")
+	}
+		return errCheckOff()
 	}
 	upd.mu.Lock()
 	if upd.busy {

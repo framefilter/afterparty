@@ -4,10 +4,15 @@
 # Bringt einen frisch geflashten Invoke ins Heimnetz (zuerst den Rechner mit dem Zugangspunkt "HK Invoke_XXXXXX" verbinden).
 #   scripts/wifi-setup.sh                      interactive
 #   scripts/wifi-setup.sh "<SSID>" "<passphrase>"     (WPA2-PSK, 2.4 GHz)
+#   scripts/wifi-setup.sh "<SSID>" --pass-file FILE   passphrase from the first line of FILE (not in the process list)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
 SSID=${1:-}; PASS=${2:-}
+if [ "$PASS" = --pass-file ]; then
+  [ -f "${3:-}" ] || die "passphrase file ${3:-} not found" "Passphrase-Datei ${3:-} nicht gefunden"
+  PASS=$(head -n 1 "$3")
+fi
 if [ -z "$SSID" ]; then
   note "Make sure this computer is connected to the Wi-Fi 'HK Invoke_XXXXXX' of the speaker (no password)." \
        "Der Rechner muss mit dem WLAN 'HK Invoke_XXXXXX' des Lautsprechers verbunden sein (ohne Passwort)."
@@ -17,8 +22,10 @@ if [ -z "$PASS" ]; then
   [ "$INTERACTIVE" = 1 ] && { read -r -s -p "$(t 'Wi-Fi passphrase (not shown): ' 'WLAN-Passphrase (wird nicht angezeigt): ')" PASS; echo; }
 fi
 [ -n "$SSID" ] && [ -n "$PASS" ] || die "SSID and passphrase are required" "SSID und Passphrase sind nötig"
-r=$(curl -sk -m 20 -X POST https://192.168.43.1/goform/HandleSACConfiguration \
-      --data-urlencode "SSID=$SSID" --data "Security=WPA-PSK" --data-urlencode "Passphrase=$PASS")
+# Passphrase über stdin an curl (nicht in der Prozessliste)
+r=$(printf 'Passphrase=%s' "$(printf '%s' "$PASS" | python3 -I -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""), end="")')" |
+    curl -sk -m 20 -X POST https://192.168.43.1/goform/HandleSACConfiguration \
+      --data-urlencode "SSID=$SSID" --data "Security=WPA-PSK" --data @-)
 info "Answer: $r" "Antwort: $r"
 info "If the answer is \"continue\", the speaker joins your Wi-Fi now. Put this computer back into your home network;
 the speaker's IP address is in your router's device list." \

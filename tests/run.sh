@@ -34,6 +34,9 @@ step "Module (setup.sh --module)" sh tests/module_test.sh
 step "Paketdateien für Updates erlaubt" sh tests/update_paths_test.sh
 step "Release-Signatur vor der Installation" sh tests/verify_release_test.sh
 step "Version aus einer Quelle (nur v-Tags)" sh tests/version_source_test.sh
+step "install.sh: Paket, Update-Schlüssel, Einstellungen" sh tests/install_test.sh
+step "Erstinstallation (adb, ssh, curl nachgebildet)" sh tests/first_install_test.sh
+step "rollout.sh: nacheinander, Halt beim ersten Fehler" sh tests/rollout_test.sh
 step "Build: Quellen vom Host laden und prüfen" bash tests/build_fetch_test.sh
 step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
 if command -v curl >/dev/null && command -v cc >/dev/null; then

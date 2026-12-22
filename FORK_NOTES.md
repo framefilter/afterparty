@@ -149,6 +149,33 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   confirmed update when less than 60 MB are free. Backups made for testing belong off the device; nothing in the code
   creates them.
 
+## Own update key and repeatable installs
+
+The fork installs packages that upstream's web updater must never replace: an upstream release over the fork would
+drop ESPHome mode and the hardening. Further speakers are set up from stock firmware the same way.
+
+### Rulings (decision, why, cost if wrong)
+
+- **The update key is install-time configuration, not a repository value.** `install.sh --update-key FILE` sets
+  `UPDATE_PUBKEY` (and checks `--prebuilt`/`--package` against it); without the option nothing changes from upstream
+  (`docs/release-key.pub`). The fork's own key pair lives outside any repository; only its public half goes to the
+  speakers. Why: the key choice belongs to whoever installs, and upstream keeps its defaults. Cost: an installer who
+  forgets the option gets the repository's key (in this fork: none, so updates only via `install.sh`).
+- **A plain update with `--update-key` also replaces the key on the speaker** (a one-line edit of the config over
+  SSH), so switching an existing speaker needs no new config file.
+- **The web updater checks the release's signature against the speaker's key before offering it.** A newer release
+  whose signature does not verify with `UPDATE_PUBKEY` is shown as "published, but not signed with this speaker's
+  update key" and cannot be installed from that page; the install path refuses it with the same text. When the
+  signature cannot be fetched or no key is set, the check stays as before (the install verifies anyway). Why: offering
+  an update that is then refused is confusing; installing it would be worse. Cost: one more small request per check.
+- **`afterpartyd -update-file PKG` installs a package over SSH with the web updater's checks** (key, device, newer
+  version, space). Why: lets the key switch be verified on the device without a release page.
+- **Per-speaker settings are applied through the speaker's own API** (`scripts/configure.sh`, `install.sh --settings`),
+  not by writing `afterpartyd.json`. Why: the API checks every value (voice allowlist as IP literals, wake-word name)
+  and applies it at once; a partial JSON file would be merged with defaults only in part. Cost: needs the web password
+  at install time (`--web-password-file`).
+- **`install.sh --esphome-key FILE` puts a prepared ESPHome key on the speaker** (0600), one file per speaker kept
+  outside the repository, so Home Assistant can be given the key before the speaker first starts.
 - *(Superseded in the sixth round, see "Updates read the package once".)* **Every update path verifies and unpacks one private copy.** Download, web upload and `-update-file` first copy the
   package into a new file under `/data/afterparty` (created exclusively, 0600, never through a symbolic link); the
   signature check and the unpacking read that same open file. Signatures are read into memory (at most 4 KB). Package
@@ -159,6 +186,9 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   50 MB free, so every update from the web interface would have been refused for lack of space; `apply-update.sh`
   already handles a partial stage (that is how `install.sh` works). Cost: hashing the installed files once per update
   (seconds on the speaker).
+- **Secrets stay off command lines.** The web password and Wi-Fi passphrase can come from files
+  (`--web-password-file`, `wifi-setup.sh --pass-file`); `configure.sh` and `wifi-setup.sh` pass them to curl on stdin.
+
 ## Sixth round: whole-device review follow-ups
 
 A read-only review of the running speaker found issues that matter once more speakers join: every speaker was
@@ -181,16 +211,38 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   afterpartyd and sendspin would have been refused everywhere. The swap-proof guarantee stays: what is staged is
   exactly what was hashed, whatever happens to the source meanwhile. Cost: a package that turns out to be modified is
   noticed only at the end of the read (the stage is then discarded).
+- **The release check can be switched off at install time** (`UPDATE_CHECK="off"` in the config): no request to the
+  release page, the Update card explains how updates come instead, installing from the page is refused; uploading a
+  source (upstream) would show "not signed with this speaker's update key" for every new upstream release. Cost: no
+- **`scripts/rollout.sh` pushes a package to several speakers in turn**, through `-update-file`, and waits for each
+  confirmation (10 minutes without a failing service) before the next; it stops at the first refusal, rollback or
+  missing confirmation. Before copying it checks the package against the speaker's own update key and the room in
+  `/tmp`. Why: one bad release then reaches one speaker, not all. Cost: about 11 minutes per speaker.
+- **`rollout.sh` copies into a fresh private directory per speaker** (`mktemp -d`, 0700, under `/tmp`), checks the
+  returned path, uses only that path, and removes only it. Why: a fixed
+  `/tmp/afterparty-rollout` could be planted beforehand by one of the speaker's non-root vendor users (a directory or a
+  link) and redirect root's writes. The daemon's own checks (no links, signature over what is read) still apply.
 - **The Wi-Fi signal is reported to Home Assistant only on a change of 3 dB or more, or every 5 minutes.** A missing
   value is reported at once. Why: the signal moves by 1-2 dB at almost every 30-second check, and each report is a row
   in Home Assistant's database (up to about 2,900 per speaker and day). Other states were already sent on change only.
   Cost: the graph is coarser.
+  certificate is made on the speaker for its network name and addresses and stays in `/data/afterparty/web-tls.*`:
+  update packages never contain it and `install.sh` never transfers it, so it survives updates. `configure.sh --cert`
+  talks HTTPS only to the speaker whose certificate it was given (public key pinned); `install.sh` fetches it over
+  SSH. Why: with plain HTTP the login password and session cookie cross the network readable. Cost: the browser warns
+  once per speaker; a new IP address is not in the certificate (keep the DHCP reservation).
+  `install.sh` must never read a failed SSH query as "HTTPS off" and then send the web password over plain HTTP.
+  The speaker reports its own effective mode (`afterpartyd -web-tls`, the daemon's config reader, so quotes, spaces
+  and repeated keys are read exactly as at start; a second parser in the shell could disagree). Plain HTTP only when SSH answered and the mode is exactly `off`;
+  anything else, including an error or an older daemon, means HTTPS pinned to the certificate fetched over SSH, and
+  if that fails the settings are not sent. If HTTPS is requested anywhere in the config or the settings file, HTTP is
   `https://<speaker>:80/` once, or clear its cache).
 - **Status, MQTT and ESPHome answer "unknown" while a status source is missing** (`orZero` in `web.go`): the status
   sources (Wi-Fi, system, Bluetooth, clock, MQTT, services) are function fields of the app. `newApp` sets them all
   before the web server starts, so the daemon itself never had a missing one; the test app did, and `GET /api/status`
   crashed there with a nil call (recovered by the HTTP server, visible only when the package failed). A missing
   source now gives empty values; `TestStatusWithoutProviders` covers it. `configure.sh` without `--cert`
+  stops when the speaker redirects to HTTPS. Let's Encrypt speakers are not set up automatically (no pin possible).
 - **The vendor's `serviceport` init service is stopped at boot** (`stop serviceport` in `target_init`;
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in

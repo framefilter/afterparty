@@ -165,6 +165,7 @@ the PC to it, then:
 
 ```sh
 scripts/wifi-setup.sh "<your SSID>" "<your Wi-Fi passphrase>"    # WPA2-PSK, 2.4 GHz
+scripts/wifi-setup.sh "<your SSID>" --pass-file FILE              # passphrase from a file, not on the command line
 ```
 
 The answer `continue` means it joins your network. Put the PC back into your network and look up the
@@ -203,10 +204,19 @@ Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_L
 speaker; only changed files are transferred, and your settings on the speaker are kept unless you choose new ones.
 Build separately with `./build.sh [--no-tidal] [--force]`.
 
+**Several speakers, same settings:** `--web-password-file FILE` reads the web password from a file;
+`--esphome-key FILE` puts a given ESPHome encryption key on the speaker (Base64 of 32 bytes, one file per speaker;
+otherwise the speaker creates its own); `--settings FILE` applies settings of the web interface at the end through
+the speaker's API (`scripts/configure.sh`, a JSON object with one entry per section, e.g. `haLink`, `voice`,
+`timezone`; every value is checked as in the web interface; with `WEB_TLS="on"` over HTTPS, pinned to the speaker's
+own certificate, which `install.sh` fetches over SSH). Shell settings (services, time zone, Sendspin server)
 come from `--config FILE`; `--require-name` refuses such a file without a speaker name of its own (not empty, not the
 default "HK Invoke"). The DHCP host name may contain letters, digits and hyphens only.
+
 **Without building:** `./install.sh --prebuilt [TAG]` takes the release package from GitHub (latest release or the given
 tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
+(`scripts/verify-release.sh`: key from `docs/release-key.pub` or `--update-key FILE`, Go needed); without a key or Go
+the install stops. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
 Tidal Connect (proprietary, not ours to hand out); build it yourself if you want it.
 
 After the reboot the services come up within about 90 s.
@@ -295,6 +305,14 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   speaker goes back to the previous version by itself (Settings > Update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
   free (the normal case on the Invoke, where it takes about 40 MB); the button has nothing to restore then.
 - **Update from the web interface:** Settings > Update checks the release page and installs a newer release. It needs the
+  release signing key in `/data/afterparty/config` (`UPDATE_PUBKEY`, set by `install.sh` from `--update-key FILE`
+  or `docs/release-key.pub` whenever it installs a config, and with `--update-key` also on a plain update): only
+  packages signed with that key are accepted. If the release page offers a newer version signed with another key (for
+  example the original project's on a speaker that runs a fork with its own key), System > Backup & update says so and offers
+  nothing to install. Over SSH, `afterpartyd -update-file <package>` (its `.sig` next to it) installs with the same
+- **Several speakers:** `scripts/rollout.sh --package <package> --key <pub> <ip> <ip> ...` updates them one after
+  another over SSH (with `-update-file`), waits for each speaker to confirm the update and stops at the first one that
+  refuses or rolls back. `--sign-key FILE` signs the package first. The signature covers version, device
   package and checksum: the speaker takes only a package for its own device and only a higher version (no downgrade; go
   back with the rollback button, which needs the browser login). Without internet on the speaker, upload the package and
   its `.sig` there.

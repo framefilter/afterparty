@@ -67,5 +67,29 @@ EOF_PY
   : > "$D/output.conf"
   unset ALSA_CONFIG_PATH
 fi
+# Einstellungen aus einer Datei über die API (scripts/configure.sh, install.sh --settings)
+printf '%s' '{"timezone": {"timezone": "America/New_York"}, "haLink": {"link": "legacy"},
+ "voice": {"enabled": false, "port": 10700, "mic": "default", "mode": "local", "duckDB": 20, "muted": false,
+           "allow": "192.168.1.10", "wakeWord": "hey_jarvis"}}' > "$T/settings.json"
+check "configure.sh übernimmt Einstellungen" 'AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$PORT" --settings "$T/settings.json" >/dev/null'
+check "Einstellungen gespeichert" 'api "$web/api/settings" | python3 -c "import json,sys; d=json.load(sys.stdin)[\"settings\"]; sys.exit(0 if d[\"timezone\"]==\"America/New_York\" and d[\"voice\"][\"allow\"]==\"192.168.1.10\" and d[\"voice\"][\"mode\"]==\"local\" else 1)"'
+printf '%s' '{"voice": {"mode": "local", "allow": "homeassistant.local"}}' > "$T/bad.json"
+check "configure.sh: ungültiger Wert abgelehnt" '! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$PORT" --settings "$T/bad.json" >/dev/null 2>&1'
+check "configure.sh: falsches Passwort abgelehnt" '! AFTERPARTY_WEB_PASSWORD=falsch99 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$PORT" --settings "$T/settings.json" >/dev/null 2>&1'
+# HTTPS (WEB_TLS="on"): eigenes Zertifikat je Gerät, HTTP leitet um, Anmeldung und configure.sh nur mit festgenageltem
+# Schlüssel dieses Zertifikats. Zweite Instanz neben der ersten, eigene Ports.
+D2=$T/lf2 R2=$T/run2 P1=$((PORT + 1)) P2=$((PORT + 2))
+mkdir -p "$D2/log" "$R2"
+sed -e "s|^WEB_TLS=.*|WEB_TLS=\"on\"|" -e "s|^DHCP_HOSTNAME=.*|DHCP_HOSTNAME=\"testraum\"|" "$D/config" > "$D2/config"
+printf 'WEB_TLS_PORT="%s"\n' "$P2" >> "$D2/config"
+AFTERPARTY_DIR=$D2 AFTERPARTY_RUN=$R2 "$D/bin/afterpartyd" -config "$D2/config" -data "$D2/afterpartyd.json" \
+  -sessions "$D2/sessions.json" -listen ":$P1" >"$D2/log/afterpartyd.log" 2>&1 &
+lp=$!
+i=0; while [ $i -lt 60 ] && [ ! -s "$D2/web-tls.crt" ]; do sleep 0.5; i=$((i + 1)); done; sleep 1
+check "HTTPS: Zertifikat erzeugt, Schlüssel nur für root" '[ -s "$D2/web-tls.crt" ] && [ "$(stat -c %a "$D2/web-tls.key")" = 600 ]'
+check "HTTPS: Anmeldung, Cookie nur über HTTPS" 'curl -sk -D - -o /dev/null -H "Content-Type: application/json" -d "{\"password\":\"geheim123\"}" "https://127.0.0.1:$P2/api/login" | grep -i "^set-cookie" | grep -qi "secure"'
+check "HTTPS: configure.sh ohne Zertifikat sendet nichts über HTTP" '! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --settings "$T/settings.json" 2>&1 | grep -v "uses HTTPS" | grep -q . ; ! AFTERPARTY_WEB_PASSWORD=geheim123 "$ROOT/scripts/configure.sh" --ip 127.0.0.1 --port "$P1" --settings "$T/settings.json" >/dev/null 2>&1'
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T/other.key" -out "$T/other.crt" -subj /CN=x -days 1 >/dev/null 2>&1
+kill "$lp" 2>/dev/null
 [ "$fail" = 0 ] || { echo "--- hook.log"; cat "$D/hook.log"; echo "--- afterpartyd.log"; tail -n 30 "$D/log/afterpartyd.log"; }
 exit $fail

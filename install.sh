@@ -21,11 +21,23 @@
 #                        (not visible in the process list). Stored on the speaker only as a salted hash. Without it a
 #                        random one is generated on first install and the existing one is kept on updates.
 #                        Change it later with scripts/set-web-password.sh.
+#   --web-password-file FILE  same, read from the first line of FILE
 #   --tidal / --no-tidal install / skip Tidal Connect (proprietary iFi program, see README)
 #   --prebuilt [TAG]     use the release package from GitHub instead of building (no Docker needed; without Tidal).
 #                        TAG = release tag, default the latest. The package must carry a valid signature for the
+#                        update key (needs Go); without key or Go the install stops.
+#   --package FILE       use this release package (FILE.sig next to it) instead of building or downloading; checked
+#                        like --prebuilt
+#   --update-key FILE    public update key (Base64, one line; '#' comments allowed) that signs the packages this
+#                        speaker accepts (UPDATE_PUBKEY, also checked for --prebuilt/--package). Default:
+#                        docs/release-key.pub. A fork uses its own key here, so the web interface never installs
+#                        packages of another project over it.
+#   --esphome-key FILE   encryption key of the ESPHome API (Base64 of 32 bytes, as Home Assistant expects it) to put
+#                        on the speaker; without it the speaker creates its own on first use
 #   --require-name       refuse a settings file without its own speaker name (DEVICE_NAME empty or "HK Invoke"),
 #                        e.g. when several speakers are installed from per-speaker files
+#   --settings FILE      settings of the web interface (JSON, see scripts/configure.sh) applied at the end through the
+#                        speaker's API; needs the web password (--web-password[-file] or AFTERPARTY_WEB_PASSWORD)
 #   --no-reboot          do not reboot at the end
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
@@ -45,6 +57,11 @@ while [ $# -gt 0 ]; do
     --key) KEY=$2; shift 2 ;;
     --config) CONFIG=$2; shift 2 ;;
     --web-password) WEBPASS=$2; shift 2 ;;
+    --web-password-file) WEBPASS=$(head -n 1 "$2"); shift 2 ;;
+    --package) PACKAGE=$2; PREBUILT=file; shift 2 ;;
+    --update-key) UPDKEY=$2; UPDKEY_SET=1; shift 2 ;;
+    --esphome-key) ESPKEY=$2; shift 2 ;;
+    --settings) SETTINGS=$2; shift 2 ;;
     --require-name) REQUIRE_NAME=1; shift ;;
     --tidal) TIDAL=1; shift ;;
     --no-tidal) TIDAL=0; shift ;;
@@ -53,7 +70,6 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --non-interactive|--yes|-y) INTERACTIVE=0; shift ;;
     -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -61,7 +77,17 @@ run(){ if [ $DRY = 1 ]; then echo "[dry-run] $*"; else "$@"; fi; }
 # value of KEY="value" from a settings text (never executes anything)
 cfgval(){ printf '%s\n' "$2" | sed -n "s/^$1=\"\(.*\)\"\$/\1/p" | head -1; }
 
-STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
+STAGE=$(mktemp -d)
+# AFTERPARTY_KEEP_STAGE=DIR: Stufe zum Ansehen dorthin kopieren (Tests)
+trap '[ -z "${AFTERPARTY_KEEP_STAGE:-}" ] || cp -a "$STAGE"/. "$AFTERPARTY_KEEP_STAGE"; rm -rf "$STAGE"' EXIT
+# öffentlicher Update-Schlüssel (eine Zeile Base64, Kommentare erlaubt); leer = keiner
+pubkey(){ grep -v '^#' "$UPDKEY" 2>/dev/null | grep -v '^[[:space:]]*$' | head -n 1 || true; }
+[ "$UPDKEY" = docs/release-key.pub ] || [ -f "$UPDKEY" ] || die "update key $UPDKEY not found" "Update-Schlüssel $UPDKEY nicht gefunden"
+if [ -n "$ESPKEY" ]; then
+  [ "$(base64 -d < "$ESPKEY" 2>/dev/null | wc -c)" = 32 ] || die "ESPHome key $ESPKEY: Base64 of 32 bytes expected" "ESPHome-Schlüssel $ESPKEY: Base64 von 32 Byte erwartet"
+fi
+[ -z "$SETTINGS" ] || python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) else 1)' "$SETTINGS" \
+  || die "settings file $SETTINGS: JSON object expected" "Einstellungsdatei $SETTINGS: JSON-Objekt erwartet"
 
 # ====================================================================== welcome
 if [ "$INTERACTIVE" = 1 ]; then
@@ -307,21 +333,29 @@ fi
 # fetch_prebuilt <Ziel>: Release-Paket laden, prüfen und auspacken
 fetch_prebuilt(){
   local dst=$1 api tag url sha sig pub ver
-  command -v curl >/dev/null || die "curl is missing" "curl fehlt"
-  if [ "$PREBUILT" = latest ]; then api="$RELEASES/latest"; else api="$RELEASES/tags/$PREBUILT"; fi
   say "Step 7: release package" "Schritt 7: Release-Paket"
-  local js; js=$(curl -fsSL "$api") || die "release not found ($api)" "Release nicht gefunden ($api)"
-  tag=$(printf '%s' "$js" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
-  url=$(printf '%s' "$js" | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith("-invoke.tar.gz")))') \
-    || die "release $tag has no package" "Release $tag hat kein Paket"
-  info "Release $tag" "Release $tag"
-  curl -fsSL -o "$STAGE/pkg.tar.gz" "$url" || die "download failed" "Download fehlgeschlagen"
-  curl -fsSL -o "$STAGE/pkg.sha256" "$url.sha256" || die "checksum missing" "Prüfsumme fehlt"
-  sha=$(awk '{print $1}' "$STAGE/pkg.sha256")
-  [ "$(sha256sum "$STAGE/pkg.tar.gz" | awk '{print $1}')" = "$sha" ] || die "checksum does not match" "Prüfsumme stimmt nicht"
-  ok "checksum" "Prüfsumme"
-  pub=$(grep -v '^#' docs/release-key.pub 2>/dev/null | head -n 1 || true)
+  if [ -n "$PACKAGE" ]; then
+    [ -f "$PACKAGE" ] && [ -f "$PACKAGE.sig" ] || die "$PACKAGE or $PACKAGE.sig missing" "$PACKAGE oder $PACKAGE.sig fehlt"
+    cp "$PACKAGE" "$STAGE/pkg.tar.gz"; cp "$PACKAGE.sig" "$STAGE/pkg.tar.gz.sig"
+    info "Package $PACKAGE" "Paket $PACKAGE"
+  else
+    command -v curl >/dev/null || die "curl is missing" "curl fehlt"
+    if [ "$PREBUILT" = latest ]; then api="$RELEASES/latest"; else api="$RELEASES/tags/$PREBUILT"; fi
+    local js; js=$(curl -fsSL "$api") || die "release not found ($api)" "Release nicht gefunden ($api)"
+    tag=$(printf '%s' "$js" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
+    url=$(printf '%s' "$js" | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith("-invoke.tar.gz")))') \
+      || die "release $tag has no package" "Release $tag hat kein Paket"
+    info "Release $tag" "Release $tag"
+    curl -fsSL -o "$STAGE/pkg.tar.gz" "$url" || die "download failed" "Download fehlgeschlagen"
+    curl -fsSL -o "$STAGE/pkg.sha256" "$url.sha256" || die "checksum missing" "Prüfsumme fehlt"
+    sha=$(awk '{print $1}' "$STAGE/pkg.sha256")
+    [ "$(sha256sum "$STAGE/pkg.tar.gz" | awk '{print $1}')" = "$sha" ] || die "checksum does not match" "Prüfsumme stimmt nicht"
+    ok "checksum" "Prüfsumme"
+    curl -fsSL -o "$STAGE/pkg.tar.gz.sig" "$url.sig" || die "signature missing" "Signatur fehlt"
+  fi
+  pub=$(pubkey)
   ver=$(scripts/verify-release.sh "$pub" "$STAGE/pkg.tar.gz" "$STAGE/pkg.tar.gz.sig" invoke) \
+    || die "signature not valid (key in $UPDKEY, Go needed)" "Signatur ungültig (Schlüssel in $UPDKEY, Go nötig)"
   ok "signature ($ver)" "Signatur ($ver)"
   mkdir -p "$dst"; tar --no-same-owner -xzf "$STAGE/pkg.tar.gz" -C "$dst"
   [ "$(cat "$dst/VERSION" 2>/dev/null)" = "$ver" ] || die "VERSION in the package is not the signed one" "VERSION im Paket ist nicht die signierte"
@@ -346,14 +380,19 @@ assemble(){
   # eigene Firewall-Ports: nur bei der Erstinstallation die (leere) Vorlage, sonst bleibt die Datei des Nutzers
   [ "$MODE" = first ] && cp "$d/ports.local" "$S/ports.local"
   [ "$MODE" = first ] && cp "$KEY" "$S/authorized_keys"
-  local pub; pub=$(grep -v '^#' docs/release-key.pub 2>/dev/null | head -n 1 || true)
-    printf 'UPDATE_PUBKEY="%s"\n' "$pub" >> "$S/config"
-  fi
+  # Updates aus der Weboberfläche: der Lautsprecher vertraut dem Update-Schlüssel (--update-key, sonst
+  # docs/release-key.pub); ist keiner da, ist UPDATE_PUBKEY leer und Updates gehen nur mit install.sh. Ersetzt einen
+  # anderen Schlüssel.
+  if [ -n "$ESPKEY" ]; then cp "$ESPKEY" "$S/esphome.key"; chmod 600 "$S/esphome.key"; fi
   return 0
 }
 assemble
 if [ "$MODE" = first ]; then
   [ -n "$CONFIG" ] || { CONFIG=device/afterparty/config.example; cp "$CONFIG" "$STAGE/data/config"; }
+fi
+if [ -f "$STAGE/data/config" ]; then
+  sed -i '/^UPDATE_PUBKEY=/d' "$STAGE/data/config"
+  printf 'UPDATE_PUBKEY="%s"\n' "$(pubkey)" >> "$STAGE/data/config"
 fi
 
 # ====================================================================== summary and confirmation
@@ -362,14 +401,19 @@ say "Summary" "Zusammenfassung"
 modetxt=$( [ "$MODE" = first ] && t 'first installation over adb' 'Erstinstallation über adb' || t 'update over SSH' 'Update über SSH' )
 tidaltxt=$( [ "$TIDAL" = 1 ] && t yes ja || t no nein )
 cfgtxt=$( [ -n "$CONFIG" ] && echo "$CONFIG" || t 'unchanged (on the speaker)' 'unverändert (auf dem Lautsprecher)' )
+keytxt=$( [ -n "$(pubkey)" ] && echo "$UPDKEY" || t 'none (updates only with install.sh)' 'keiner (Updates nur mit install.sh)' )
 info "Speaker:   $IP ($modetxt)
 SSH key:   $KEY
 Tidal:     $tidaltxt
-Settings:  $cfgtxt" \
+Settings:  $cfgtxt${SETTINGS:+ + $SETTINGS}
+Update key: $keytxt${ESPKEY:+
+ESPHome key: $ESPKEY}" \
 "Lautsprecher: $IP ($modetxt)
 SSH-Schlüssel: $KEY
 Tidal:         $tidaltxt
-Einstellungen: $cfgtxt"
+Einstellungen: $cfgtxt${SETTINGS:+ + $SETTINGS}
+Update-Schlüssel: $keytxt${ESPKEY:+
+ESPHome-Schlüssel: $ESPKEY}"
 if [ "$MODE" = first ]; then
   note "On a first installation I will: set up SSH with a new host key and your key (the vendor sshd and the open adb
 root shell on port 5555 are switched off), add a few lines to /data/dnsmasq.conf (the original is saved as
@@ -511,6 +555,11 @@ REMOTE
       || warn "could not set the web password: use scripts/set-web-password.sh" "Web-Passwort konnte nicht gesetzt werden: scripts/set-web-password.sh nutzen"
   fi
   sshd 'touch /data/afterparty/disable-adb'
+  # Update ohne neue Einstellungsdatei, aber mit --update-key: nur den Schlüssel auf dem Lautsprecher tauschen
+  if [ ! -f "$STAGE/data/config" ] && [ "$UPDKEY_SET" = 1 ]; then
+    printf 'UPDATE_PUBKEY="%s"\n' "$(pubkey)" | sshd 'f=/data/afterparty/config; k=$(cat); grep -v "^UPDATE_PUBKEY=" $f > $f.new; echo "$k" >> $f.new; chmod 600 $f.new; mv $f.new $f'
+    ok "update key set" "Update-Schlüssel gesetzt"
+  fi
 fi
 
 # ====================================================================== reboot and verification
@@ -531,6 +580,60 @@ Das dauert etwa 3 Minuten; die Dienste starten etwa 90 Sekunden nach dem Hochfah
   fi
   say "Step 13: checking" "Schritt 13: Prüfung"
   ./scripts/verify-install.sh --ip "$IP" --key "$KEY" || true
+fi
+
+# ====================================================================== settings of the web interface
+# tls_wanted: HTTPS in der gesendeten config oder in den Einstellungen gewünscht? Dann nie HTTP (TLS_WANTED=1).
+tls_wanted(){
+  TLS_WANTED=0
+  # bewusst weit gefasst (jede Zeile mit WEB_TLS und on/acme): im Zweifel gilt HTTPS als gewünscht
+  [ -f "$STAGE/data/config" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?WEB_TLS=.*(on|acme)' "$STAGE/data/config" && TLS_WANTED=1
+  python3 -I -c 'import json,sys; m=(json.load(open(sys.argv[1])).get("https") or {}).get("mode"); sys.exit(m not in ("on","acme"))' \
+    "$SETTINGS" 2>/dev/null && TLS_WANTED=1
+  return 0
+}
+# web_tls_opts: Verbindung für configure.sh in TLSOPT. Die HTTPS-Art fragt der Lautsprecher selbst ab
+# ("afterpartyd -web-tls": derselbe Leser wie beim Start des Dienstes, keine zweite Auswertung hier).
+# HTTP nur, wenn SSH geantwortet hat, die Art genau "off" ist und HTTPS nirgends gewünscht ist; alles andere (auch
+# ein Fehler) heißt HTTPS mit dem per SSH geholten Zertifikat, öffentlicher Schlüssel festgenagelt.
+# 0: festgelegt; 1: kein Zertifikat oder keine Antwort, später noch einmal; 2: nicht senden.
+web_tls_opts(){
+  local out mode port
+  TLSOPT=()
+  out=$(sshd '/data/afterparty/bin/afterpartyd -web-tls' 2>/dev/null) || out=""
+  read -r mode port <<<"$out" || :
+  if [ "$mode" = off ] && [ "$port" != "" ]; then
+    [ "$TLS_WANTED" = 1 ] && return 2
+    return 0
+  fi
+  [ "$mode" = acme ] && return 2   # Let's Encrypt: kein eigenes Zertifikat zum Festnageln
+  case $port in ''|*[!0-9]*) port=443 ;; esac
+  sshd 'cat /data/afterparty/web-tls.crt' > "$STAGE/web-tls.crt" 2>/dev/null && [ -s "$STAGE/web-tls.crt" ] || return 1
+  return 0
+}
+if [ -n "$SETTINGS" ]; then
+  say "Step 14: settings of the web interface" "Schritt 14: Einstellungen der Weboberfläche"
+  if [ -z "$WEBPASS" ]; then
+    warn "no web password known: settings not applied (later: scripts/configure.sh --ip $IP --settings $SETTINGS)" \
+         "kein Web-Passwort bekannt: Einstellungen nicht übernommen (später: scripts/configure.sh --ip $IP --settings $SETTINGS)"
+  elif [ $DRY = 1 ]; then echo "[dry-run] scripts/configure.sh --ip $IP --settings $SETTINGS"
+  else
+    applied=0
+    tls_wanted
+    for _ in $(seq 1 "${AFTERPARTY_SETTINGS_TRIES:-20}"); do
+      r=0; web_tls_opts || r=$?
+      [ $r = 1 ] && { sleep 6; continue; }
+      if [ $r = 2 ]; then
+        warn "HTTPS is requested (config or settings) but off on the speaker: the password is not sent over plain HTTP" \
+             "HTTPS ist gewünscht (Einstellungen), auf dem Lautsprecher aber aus: das Passwort geht nicht unverschlüsselt"
+        break
+      fi
+      if AFTERPARTY_WEB_PASSWORD=$WEBPASS ./scripts/configure.sh --ip "$IP" --settings "$SETTINGS" "${TLSOPT[@]}"; then applied=1; break; fi
+      sleep 6
+    done
+    [ $applied = 1 ] || warn "settings not applied: scripts/configure.sh --ip $IP --settings $SETTINGS" \
+                             "Einstellungen nicht übernommen: scripts/configure.sh --ip $IP --settings $SETTINGS"
+  fi
 fi
 
 # ====================================================================== done

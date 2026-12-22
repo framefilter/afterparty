@@ -96,3 +96,33 @@ func TestUpdateFromFileChecksKey(t *testing.T) {
 		t.Fatal("trotzdem ausgepackt")
 	}
 }
+
+// UPDATE_CHECK="off": keine Anfrage an die Release-Seite, kein Update von dort; die Seite sagt, warum.
+func TestUpdateCheckOff(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	old := dataDir
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir = old })
+	os.WriteFile(filepath.Join(dataDir, "VERSION"), []byte("v1.0.4\n"), 0o644)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	hits := 0
+	srv := releaseServer(t, priv)
+	counting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, srv.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(counting.Close)
+	ta.st.Update(func(s *Settings) { s.Update.URL = counting.URL + "/latest" })
+	ta.cfg.Set(map[string]string{"UPDATE_PUBKEY": base64.StdEncoding.EncodeToString(pub), "UPDATE_CHECK": "off"})
+	info, err := ta.checkUpdate()
+	if err != nil || !info.CheckOff || info.Available || hits != 0 {
+		t.Fatalf("%+v %v, %d Anfragen", info, err, hits)
+	}
+	if err := ta.startUpdate(); err == nil || !strings.Contains(english(err), "release check is off") {
+		t.Fatalf("Update gestartet: %v", englishErr{err})
+	}
+	ta.cfg.Set(map[string]string{"UPDATE_CHECK": ""})
+	if info, err := ta.checkUpdate(); err != nil || info.CheckOff || !info.Available || hits == 0 {
+		t.Fatalf("eingeschaltet: %+v %v", info, err)
+	}
+}

@@ -41,4 +41,5 @@ FIREWALL_FROM=""
 
 # Updates aus der Weboberfläche: öffentlicher Release-Schlüssel (docs/release-key.pub)
 UPDATE_PUBKEY=""
+UPDATE_CHECK=""
 WATCHDOG="off"
