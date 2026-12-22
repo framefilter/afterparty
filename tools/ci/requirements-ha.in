@@ -1,0 +1,2 @@
+# Home-Assistant-Integration (tests/homeassistant/run.sh): Testpaket von Home Assistant mit seinem Home Assistant
+pytest-homeassistant-custom-component==0.13.316

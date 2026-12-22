@@ -106,7 +106,9 @@ Everything is in **[docs/INVOKE.md](docs/INVOKE.md)**.
 ## Development
 
 - Tests without a device: `tests/run.sh` (Go with the race detector, shell, the sound plugin, the web interface, the Home
-  Assistant integration; also run by the CI; it starts with the structure limits, `tools/structure-check.py`). On a device: `scripts/smoke.sh`.
+  Assistant integration; it starts with the structure limits, `tools/structure-check.py`). On a device: `scripts/smoke.sh`.
+- The CI exactly as GitHub runs it, in the same pinned image: `tools/ci-local.sh` (add `sendspin` for the sendspin-cli
+  build and its tests under qemu). How the pipeline works: FORK_NOTES.md, section "CI".
 - Demo mode for screenshots (no device, demo data "Studio Weber"): `demo/start.sh`.
 - Releases: one package per target, signed (`tools/make-release.sh`, `.github/workflows/release.yml`, on GitHub).
 

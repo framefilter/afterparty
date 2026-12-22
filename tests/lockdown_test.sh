@@ -2,6 +2,7 @@
 # Härtung je Lautsprecher (alles aus, solange die config nichts sagt): Kernel-Einstellungen (HARDEN_SYSCTL), Quellen je
 # Port mit Probezeit (FIREWALL_FROM, hook.sh --confirm-firewall), Bluetooth-Funk aus (SERVICE_BLUETOOTH=off),
 # dnsmasq ohne root (DNSMASQ_USER), kein Hersteller-sshd mehr. /proc/sys, rfkill, iptables, init und mount sind nachgebildet.
+# Mehrzeilige Ausgaben erst einsammeln, dann mit grep -q prüfen (Grund: tests/hook_test.sh, Kopf).
 #   sh tests/lockdown_test.sh
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -89,6 +90,7 @@ check "ungültige Angaben ändern nichts (Port 80 offen)" 'echo "$r" | grep -qx 
 check "Setup-AP-Regeln unverändert, DROP am Ende" 'echo "$r" | grep -qx -- "-i p2p0 -p tcp --dport 443 -j RETURN" && [ "$(echo "$r" | tail -n 1)" = "-j DROP" ]'
 check "Probezeit gemeldet" 'grep -q "on trial" $T/d/hook.log'
 echo 1299 > $T/now
+check "in der Probezeit: gilt" 'echo "$(fw_rules | fw_restrict)" | grep -q -- "-s 192.168.1.10 --dport 6053"'
 echo 1300 > $T/now
 r=$(fw_rules | fw_restrict)
 check "nach 5 Minuten ohne Bestätigung: zurückgenommen" 'echo "$r" | grep -qx -- "-p tcp --dport 22 -j RETURN" && ! echo "$r" | grep -q -- "-s " && grep -q "not confirmed" $T/d/hook.log'
@@ -101,6 +103,7 @@ out=$(HOOK_LIB= sh "$ROOT/device/afterparty/hook.sh" --confirm-firewall)
 check "neue Probe, bestätigt" '[ "$out" = confirmed ] && [ -s $T/d/firewall-from.confirmed ]'
 check "Bestätigen startet keinen Hook" '[ "$(grep -c "hook started" $T/d/hook.log)" = "$n" ]'
 echo 5000 > $T/now
+check "bestätigt: gilt auch nach der Probezeit" 'echo "$(fw_rules | fw_restrict)" | grep -q -- "-s 10.0.0.0/24 --dport 22"'
 echo 'FIREWALL_FROM="22=10.0.0.0/24"' > $T/d/config
 r=$(fw_rules | fw_restrict)
 check "geänderte Angabe: wieder auf Probe" 'echo "$r" | grep -qx -- "-p tcp -s 10.0.0.0/24 --dport 22 -j RETURN" && [ "$(sed 1d $T/r/afterparty/fw-trial)" = "22 10.0.0.0/24" ]'
@@ -112,6 +115,7 @@ r=$(fw_rules | fw_restrict)
 check "Hersteller-Ports gesperrt, vor der ESTABLISHED-Regel" 'echo "$r" | awk "/--dport 7777 -j DROP/{d=NR} /--dport 5555 -j DROP/{a=NR} /ESTABLISHED/{e=NR} END{exit !(d && a && d<e && a<e)}"'
 check "lo zuerst" '[ "$(echo "$r" | head -n 1)" = "-i lo -j RETURN" ]'
 printf 'tcp 7777 hersteller-app\n' > $T/d/ports.local
+check "selbst geöffneter Hersteller-Port bleibt offen" '! echo "$(fw_rules)" | grep -q -- "--dport 7777 -j DROP" && echo "$(fw_rules)" | grep -qx -- "-p tcp --dport 7777 -j RETURN"'
 rm $T/d/ports.local
 # iptables: noch keine Kette (-C und -D scheitern), sonst angenommen
 printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\ncase "$1" in -C|-D) exit 1 ;; esac\n' > $T/bin/iptables

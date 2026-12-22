@@ -4,6 +4,107 @@ Afterparty started from Leuchtfeuer v1.0.4 by shrippen (see "Where this comes fr
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
    mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
    volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
+## CI
+
+Designed December 2026 after CI kept failing on GitHub for reasons the local run never saw (a missing Python module,
+no `aplay`, SIGPIPE ignored, shellcheck present only on the runner) and the sendspin-cli workflow took 43 minutes to
+fail. The cause was the same each time: the environment was assembled differently in each place, and the suite
+skipped whatever was missing.
+
+- **One environment.** `tools/docker/ci.Dockerfile` holds every tool `tests/run.sh` needs at pinned versions (Go from
+  the `golang` image of the `go` pin, Node, distribution packages from a fixed snapshot date, Python venvs from hash-locked
+  files in `tools/ci/`, all Go modules). `tools/ci-image.sh` is the only place that builds and runs it. CI builds the
+  image from the repository when its inputs change and keeps it as a file in the Actions cache (key: hash of the
+  Dockerfile, the locks and every `go.mod`/`go.sum`); it is in no registry (GitHub Packages shares the 500 MB of a free
+  private repository with artifacts) and never built by hand. Cold build: about 1.5 minutes locally, see the run
+  times for GitHub. The cache drops entries not used for 7 days; the weekly maintenance run loads it, so a quiet week
+  costs nothing, and a lost entry only means one rebuild.
+- **Same run locally.** `tools/ci-local.sh` runs exactly the CI jobs in the same image. The sources go into the
+  container as a tar (tracked and new, not ignored files; `--committed` for HEAD only), without bind mounts and
+  without network, as a non-root user: the same under rootful Docker on a runner and rootless podman. Inside the image
+  `AFTERPARTY_CI=1` makes every "übersprungen" (skipped) step a failure; only the browser test (Playwright, about 1 GB
+  of browsers, not in the image) may skip.
+- **Jobs** (`ci.yml`, push to `main` and `ci/**`, pull requests, by hand): `image` (cache lookup, build on a miss),
+  then `suite` in three parallel groups, `checks`, `go`, `scripts` (the groups of `tests/run.sh`; a test keeps the
+  matrix equal to them). A failed step shows as an annotation on the run and in the list at the end of its job, with
+  its name. `sendspin-cpp.yml` runs only when sendspin-cli's inputs change (pushes to `main` and pull requests):
+  `build` and `test` (unit tests under qemu) in parallel, then `reproducible` (both machines built the same file).
+  `release.yml` runs `suite`, `sendspin` and the package build in parallel; the draft waits for all three.
+  Expected: about 5–6 minutes from push to result; about 12 billed minutes per push (each job is rounded up to a
+  minute), plus about 12 when sendspin-cli's inputs change.
+- **Prebuilt cross gcc.** sendspin-cli needs a cross gcc 14 for the Invoke's glibc 2.23; building it takes about
+  25 minutes on a 2-CPU runner, so CI never builds it. `tools/toolchain-publish.sh` builds it once from the pinned,
+  checksummed sources (`tools/build-cross-gcc.sh`), packs it byte for byte reproducibly (sorted, times and owners
+  zeroed, `ar` in deterministic mode; two builds give the same file) and attaches it as `cross-gcc-<key>.tar.zst`
+  (about 80 MB) to the prerelease `toolchain-<key>` of this repository. Never "Latest" (the stable update channel
+  reads `releases/latest`), never replaced. The key is `tools/ci-sendspin.sh toolchain-key` (its tool lines, its
+  build script and its two Dockerfiles). The line `prebuilt cross-gcc <key> <sha256>` in `tools/sendspin-cpp.versions`
+  is the only thing trusted: `tools/ci-sendspin.sh toolchain-fetch` downloads with the run's read-only token and
+  unpacks only on that SHA-256 and a matching stamp. A changed input without a new line fails the `checks` group
+  (`toolchain-check`) with what to do. `tools/toolchain-publish.sh --verify` rebuilds it and compares it with the
+  published file. Locally `tools/ci-local.sh sendspin` fetches it the same way (with `AFTERPARTY_REPO=<owner>/<name>`;
+  `CI_LOCAL_TOOLCHAIN=build` builds it instead).
+- **A release trusts no cache.** Actions cache entries can be written by other runs, so every workflow on the
+  release path gets `fresh: true` (every cache step off) and `setup-go` runs without its cache. The cross gcc is the
+  prebuilt one, checked against the SHA-256 in the repository. The CI image (about 700 MB packed) does not fit the
+  free plan's 500 MB artifact storage and is not worth publishing (it changes with every Go module update; a cache
+  miss costs about 4.5 minutes), so in fresh mode one job builds it and runs all three groups.
+  `tests/workflows_test.sh` fails if a cache step reaches the release path, an artifact comes from another run, a
+  workflow builds the cross gcc, or a job builds sendspin-cli or the packages without fetching it checked.
+  Jobs behind a job that can be skipped carry an explicit `if:` on their predecessors' results, so `reproducible` and
+  the draft cannot be skipped silently (also checked by the test). `fresh` can be started by hand (workflow_dispatch)
+  to rehearse a release run.
+- **Rootful Docker.** Files a build container writes into a mounted directory belong to root on a runner, and the
+  host script could no longer write next to them (`build/sendspin-cpp/tests/flags-cli.txt: Permission denied`,
+  hidden locally because rootless podman maps root to the user). `drun` in `tools/docker-run.sh` hands such files back
+  to the caller after each run (`tests/drun_test.sh`).
+- **Security.** Releases use no cache (above). Every workflow declares `permissions` (read only, except the draft release, the weekly issue and the
+  sendspin-cpp bump), no `pull_request_target` or `workflow_run`, no secret in ordinary CI, every action pinned by
+  commit SHA, every checkout without a stored token, a timeout on every job, and the signing key never in GitHub
+  (RELEASE.md). `tests/workflows_test.sh` checks all of it.
+- **Release cost.** About 37 billed minutes: `suite` in one job (about 13), sendspin `build`/`test`/`reproducible`
+  (about 12), the package build (about 10), the draft (1); about 15 minutes from tag to draft. A new cross gcc
+  (rare, by hand) costs no Actions minutes: about 4 minutes on a desktop machine. Stripping only the compiler's own
+  programs leaves sendspin-cli byte for byte the same (checked against an unstripped build).
+- **Dropped.** The original's `.gitea/` workflows (a PR reviewer for its Gitea, inert on GitHub); push CI on other
+  branches (open a pull request or start CI by hand); the `setup-go`/`setup-node`/`setup-python` steps.
+
+digest) are pinned, each in one place: `tools/pins`, together with the package snapshot date of the CI image.
+`sh tools/pins.sh apply` writes them into every `src/*/go.mod`, every workflow in `.github/workflows` and every
+Dockerfile in `tools/docker`; `tests/workflows_test.sh` runs `sh tools/pins.sh check`, which fails on any place that
+differs, on any action or image without a line in `tools/pins`, on a `FROM` without a digest and when the
+`golang:<version>` image of the CI differs from the `go` line.
+
+**Nobody has to look for updates by hand.** Every Monday `.github/workflows/maintenance.yml` runs
+`tools/pin-check.py`: it compares each line of `tools/pins` (Go, actions, image tags and digests, the snapshot age),
+the cross-gcc tool lines of `tools/sendspin-cpp.versions` and the Python pins in `tools/ci/requirements-*.in` with
+upstream, and keeps one issue, "Pins behind upstream", with a checklist of what is behind (closed again when all
+is current). Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week for the Go modules
+(`go.mod`/`go.sum` are their own source). It is not used for actions, images or Python: it would edit the copies
+instead of `tools/pins`, or bump single packages inside a resolved lock. sendspin-cpp has its own weekly check
+(`sendspin-cpp-update.yml`). Cost: about 2 billed minutes a week (pin check, keeping the image cache warm).
+
+**How a bump flows:** a branch with the change (below), a pull request, CI runs on it (a changed image input
+rebuilds the CI image in that run; a changed cross-gcc input needs a new prebuilt toolchain first, below), merge
+when green; the next weekly run ticks it off the issue. To bump one:
+  give the digest; change the `image` line (a new tag is fine: `apply` finds the image by its name),
+  `sh tools/pins.sh apply`, rebuild the images that use it. For the CI image (`golang`, `node`, `uv`) CI does that
+  itself; locally `tools/ci-local.sh`. The Go version and the `golang:<version>` line change together.
+- **Distribution packages of the CI image**: change the `snapshot apt` line to a newer time stamp
+  (`YYYYMMDDT000000Z`, any day the snapshot archive of the base image's distribution serves; the Dockerfile names it),
+  `sh tools/pins.sh apply`. If that archive is down, the image build stops with a message naming it; nothing falls
+  back to the moving package sources.
+- **Python in the CI image** (Home Assistant test package, aioesphomeapi, lizard): change the version in
+  `tools/ci/requirements-<name>.in`, run `tools/ci/lock.sh <name>` (resolves all dependencies with hashes for the
+  image's Python), commit both files. lizard must match the `dependencies` line of `tools/structure-check.py`.
+  The local venvs of `tests/homeassistant/run.sh` and `tests/esphome/run.sh` install the same lock files.
+- **Cross-gcc tools** (binutils, gcc, gmp, mpfr, mpc, cmake): version and SHA-256 in `tools/sendspin-cpp.versions`
+  (section *sendspin-cpp-cli: build and versions*). For binutils, gcc, gmp, mpfr and mpc (and for changes to
+  `tools/build-cross-gcc.sh` or its Dockerfiles) the prebuilt cross gcc follows: commit the change on the branch,
+  `tools/toolchain-publish.sh --upload` (builds it fresh, about 4 minutes, creates the prerelease `toolchain-<key>`
+  and prints the new `prebuilt cross-gcc` line), put that line into `tools/sendspin-cpp.versions`, commit, push; CI
+  then builds and tests sendspin-cli with it. Until the line is there the `checks` group fails and names the step.
+  Old `toolchain-*` prereleases stay (older commits refer to them); delete one only when nothing needs it any more.
 | sendspin-cli (sendspin-cpp-cli) with sendspin-cpp and its libraries, gcc/binutils/cmake for its build | **Not decided.** `tools/sendspin-cpp.versions` holds every tag with its commit and every tool archive with its checksum; see *sendspin-cpp-cli: build and versions* | Option A: stay on the recorded release until someone bumps it | Option A is reproducible and every update is a deliberate step; option B (bump to the newest release before each release) gets fixes sooner but can break the build on a new upstream release, which then stops the build until the patches are updated |
 Two wake words at once, or none (ESPHome link): Home Assistant shows two wake word selects, each with its own
 assistant, and sends the words of both. The speaker keeps the slots in `voice.wakeWords` (at most two), runs one
@@ -502,10 +603,14 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
     Pull requests opened with the default token start no workflows (GitHub's rule): give the update workflow a token
     with contents and pull-request write access as secret `SENDSPIN_UPDATE_TOKEN`, or close and reopen the pull
     request once. Test `tests/sendspin_cpp_bump_test.sh` (fake upstream repositories).
+  - *CI when sendspin-cli's inputs change* (`.github/workflows/sendspin-cpp.yml`, path filter; on a release tag; by
+    hand; locally `tools/ci-local.sh sendspin`; section "CI"), all inside the build containers of
     `tools/docker` (base images by digest) with the cross compiler built from checksummed sources: the device build
     (a patch that fails stops it with the same `PATCH DOES NOT APPLY` line); `tools/test-sendspin-cpp.sh`, which
     builds sendspin-cli's and sendspin-cpp's unit tests for armhf with the same compiler and patches and runs them
     under `qemu-arm` against the glibc 2.23 sysroot (qemu from the host, else from `tools/docker/qemu-user.Dockerfile`);
+    and a reproducibility check (the builds of two machines must give the same SHA-256). The fork suite and the
+    structure check run in `ci.yml`. Locally: sendspin-cli 681 of 681 (one test excluded: it expects `/`
     to belong to another user, and `qemu-arm -L` maps `/` to the sysroot), sendspin-cpp 799 of 799 and 6 of 6.
   - *Hardware soak before release* (release checklist): `tools/soak-sendspin.sh <ssh-target> [ssh options]` on any
     Invoke with the candidate installed and a long playlist playing over Sendspin, muted or quiet at the server.
@@ -516,6 +621,8 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
     sample; **P5** playback runs in at least 99% of the samples outside the restart windows; **P6** RSS at the end
     at most 1 MiB above the value after 30 minutes. Lines with the pairing token or PSK are not copied off the
     speaker. Test of the evaluation: `tests/soak_sendspin_test.sh`.
+  - *Release* (`.github/workflows/release.yml`, on a `v*` tag): runs `ci.yml` and `sendspin-cpp.yml` (the same jobs
+    as on every push), builds the packages and creates a draft release without `.sig` files. CI never holds the signing key (section
     dist/afterparty-*.tar.gz`, test `tests/sign_release_test.sh`), uploaded (`gh release upload`) and published.
   - *Speakers update only when their owner chooses.* A speaker takes packages only signed with its `UPDATE_PUBKEY`
     (set at install with `install.sh --update-key`), and nothing installs by itself: the web interface offers a
@@ -961,6 +1068,15 @@ that take network input) could rename those away and put its own in their place.
   `leak-patterns-extra` (or `LEAK_PATTERNS_FILE`); without both (CI) the generic rules apply, and with only one the
   check warns and exits 2. Test: `tests/leak_check_test.sh` (an invented value for every rule and category).
 
+- **No signing in CI.** The fork's key stays offline, so CI never signs: the Sign step, every reference to the
+  signing secret and the hand-started beta path are gone from the workflows. A tag builds the packages in a job
+  that may only read (no token kept in the checkout) and uploads them as artifacts; a small job that may write
+  releases, checks nothing out and runs no repository code creates a draft with `.sha256` files. Signing, the stable
+  manifest and the beta channel are done by hand on the offline machine (sign only packages built locally, or whose
+  SHA-256 matches a local build). Actions are pinned by commit SHA (release noted beside it); no checkout keeps a
+  token (the sendspin update job passes it to the one `git push` that needs it). Go: `toolchain go1.26.12` in every
+  `go.mod`, which CI's `setup-go` reads. Test: `tests/workflows_test.sh`.
+
 - **Licences and sources of third-party programs.** `tools/third-party.list` names every program and library of
   another project that a package carries: licence (SPDX), exact source (archive with SHA-256, or Git commit) and the
   package files it ends up in. `tools/third-party.py licenses` fetches those sources, checks them, and writes the
@@ -974,6 +1090,7 @@ that take network input) could rename those away and put its own in their place.
   follows upstream HEAD, so the invoke package records the built commit (`lib/licenses/alac.commit`) and assembling
   refuses without it. bluez-alsa is built without fdk-aac (`BLUEALSA_AAC=1` for a build of one's own). Tests:
   `tests/third_party_test.sh`, `tests/bluez_build_aac_test.sh`.
+
 
 - **Project page without third parties.** `docs/index.html` no longer loads upstream's style kit, script or web
   fonts: its own `docs/site.css` (system fonts, the web interface's colours, light and dark) and `docs/site.js`

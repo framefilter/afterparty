@@ -183,6 +183,7 @@ apply(){
   rm -rf "$P"
   RM=; [ -f .remove ] && RM=$(removelist)
   # Starter des Umzugs: nach dem Umzug (state done) unbenutzt
+  [ "$(cat "$M/state" 2>/dev/null)" = "done" ] && rm -rf "$M"
   if [ "${AFTERPARTY_NO_PREV:-}" = 1 ]; then
     # von Hand (afterpartyd -update-file … -without-rollback): keine Sicherung; die alte ist entfernt (andere Fassung)
     log "applying without a rollback copy (by hand): no rollback for this update"

@@ -26,6 +26,8 @@ echo "release flags: $(cut -f2 "$out/flags.txt" | tr ' ' '\n' | grep -E '^-O' | 
 skip=-PrivateRuntimeDir.ADirectoryOwnedBySomeoneElseIsRefused
 # run <Programm>: unter qemu-arm, höchstens 30 Minuten (die Tests haben einen eigenen Wachhund). Arbeitsverzeichnis
 # ist ein leeres, beschreibbares $t/run: die Tests legen dort ihre Verzeichnisse an.
+# SENDSPIN_QEMU=image: immer das Image, auch wenn der Rechner qemu-arm hat (CI und tools/ci-local.sh: überall dasselbe qemu)
+if [ "${SENDSPIN_QEMU:-auto}" != image ] && command -v qemu-arm >/dev/null 2>&1 && [ "$(id -u)" != 0 ]; then
   run() { rm -rf "$t/run"; mkdir "$t/run"; (cd "$t/run" && timeout 1800 qemu-arm -L "$sysroot" "../$1" --gtest_brief=1 "--gtest_filter=$skip"); }
 else
   docker build -q -t afterparty-qemu-user -f "$here/tools/docker/qemu-user.Dockerfile" "$here/tools/docker" >/dev/null

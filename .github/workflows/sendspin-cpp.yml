@@ -1,22 +1,121 @@
+# sendspin-cli (sendspin-cpp-cli), nur wenn sich etwas daran ändert (Pfade unten: Pushes auf main und Pull Requests),
+# bei einem Release (release.yml) und von Hand. Alles läuft in den Bau-Containern aus tools/docker (Basis-Images per
+# Digest); dieselben Schritte lokal: tools/ci-local.sh sendspin.
+# Der Cross-gcc wird hier nie gebaut: build und test holen den vorgebauten (Asset des Vorab-Release toolchain-<schlüssel>,
+# tools/toolchain-publish.sh) und prüfen ihn gegen den SHA-256 der Zeile "prebuilt cross-gcc" in
+# tools/sendspin-cpp.versions (tools/ci-sendspin.sh toolchain-fetch). Kein Actions-Cache.
+#  - build: Bau für den Invoke; passt ein Patch aus tools/patches nicht, scheitert er mit "PATCH DOES NOT APPLY: <patch>"
+#  - test: Unit-Tests von sendspin-cli (mit unseren aus den Patches) und sendspin-cpp, für armhf gebaut, unter qemu-arm
+#  - reproducible: build und test bauen sendspin-cli auf zwei Rechnern; beide Dateien müssen gleich sein (SHA-256)
+# fresh (release.yml): hier ohne Wirkung, weil nichts aus einem Cache kommt; tests/workflows_test.sh verlangt es auf
+# jedem Weg eines Release.
+# Die Fork-Prüfungen (tests/run.sh) laufen in ci.yml.
 name: sendspin-cpp
 on:
   push:
+    branches: [main]
     paths:
       - "tools/sendspin-cpp.versions"
       - "tools/build-sendspin-cpp.sh"
       - "tools/build-cross-gcc.sh"
       - "tools/test-sendspin-cpp.sh"
       - "tools/sendspin-cpp-flags.sh"
+      - "tools/ci-sendspin.sh"
+      - "tools/docker-run.sh"
+      - "tools/docker/xenial-armhf.Dockerfile"
+      - "tools/docker/xenial-armhf-gcc.Dockerfile"
+      - "tools/docker/qemu-user.Dockerfile"
       - "tools/patches/**"
       - ".github/workflows/sendspin-cpp.yml"
+  pull_request:
+    paths:
+      - "tools/sendspin-cpp.versions"
+      - "tools/build-sendspin-cpp.sh"
+      - "tools/build-cross-gcc.sh"
+      - "tools/test-sendspin-cpp.sh"
+      - "tools/sendspin-cpp-flags.sh"
+      - "tools/ci-sendspin.sh"
+      - "tools/docker-run.sh"
+      - "tools/docker/xenial-armhf.Dockerfile"
+      - "tools/docker/xenial-armhf-gcc.Dockerfile"
+      - "tools/docker/qemu-user.Dockerfile"
+      - "tools/patches/**"
+      - ".github/workflows/sendspin-cpp.yml"
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: "Like a release: no cache, everything built in this run"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      # release.yml: nichts aus dem Actions-Cache (Einträge sind veränderlich); alles in diesem Lauf aus den gepinnten
+      # Quellen gebaut
+      fresh:
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
 jobs:
+  build:
+    name: build (patches must apply)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.build.outputs.sha }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Prebuilt cross gcc (checked against tools/sendspin-cpp.versions)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci-sendspin.sh toolchain-fetch
+      - name: Build sendspin-cli
+        id: build
+        run: tools/ci-sendspin.sh build
+
+  test:
+    name: unit tests (armhf, qemu-arm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.test.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Prebuilt cross gcc (checked against tools/sendspin-cpp.versions)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci-sendspin.sh toolchain-fetch
+      - name: Build the tests, run them under qemu-arm
+        id: test
+        run: tools/ci-sendspin.sh test
       - name: Test logs
         if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sendspin-cpp-test-logs
           path: build/sendspin-cpp/*.test.log
           if-no-files-found: ignore
+          retention-days: 3
+
+  reproducible:
+    name: reproducible build
+    needs: [build, test]
+    # ausdrücklich: nur, wenn beide bestanden haben (und nie still übersprungen)
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Same SHA-256 from both machines
+        env:
+          A: ${{ needs.build.outputs.sha }}
+          B: ${{ needs.test.outputs.sha }}
+        run: tools/ci-sendspin.sh compare "$A" "$B"

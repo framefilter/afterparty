@@ -180,6 +180,7 @@ forward(){
   move_dirs || { log "ERROR: rename: moving the directories failed, retried at the next start"; return 1; }
   conf_forward || { log "ERROR: rename: dnsmasq.conf not updated, retried at the next start"; return 1; }
   cut conf-new
+  put "$M/state" "done" && rm -f "$M/boot.sh" && sync && cut "done"
   log "$LF -> $NEW (also -dns, -sendspin) moved, old names kept as symlinks"
 }
 
@@ -241,6 +242,7 @@ late(){
 # Nur eigene Verweise auf das passende neue Verzeichnis.
 LINKS_MARK=$NEW/.links-drop-next
 drop_links(){
+  { [ "$(state)" = "done" ] || absent "$M"; } && real_dir "$NEW" || return 0
   if grep -q -e "$DR/leuchtfeuer/" -e "$DR/leuchtfeuer-dns/" "$CONF" 2>/dev/null; then rm -f "$LINKS_MARK"; return 0; fi
   n=0
   for p in $PAIRS; do

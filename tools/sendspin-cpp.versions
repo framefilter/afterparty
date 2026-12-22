@@ -6,12 +6,18 @@
 #   Prüfsumme der Datei unter URL ({v} = VERSION). Herkunft beim Erneuern prüfen: gcc/binutils mit der GPG-Signatur
 #   (gnu-keyring.gpg), gmp/mpfr/mpc gegen contrib/prerequisites.sha512 der gcc-Quelle, cmake gegen die signierte
 #   cmake-{v}-SHA-256.txt von Kitware.
+#
+# prebuilt cross-gcc KEY SHA256
+#   Der aus den tool-Zeilen gebaute Cross-gcc, vorgebaut: Asset cross-gcc-KEY.tar.zst am Vorab-Release toolchain-KEY
+#   (tools/toolchain-publish.sh). KEY = tools/ci-sendspin.sh toolchain-key; CI und Releases holen ihn nur mit dieser
+#   SHA-256 (toolchain-fetch). Ändert sich eine Eingabe, schlägt toolchain-check fehl, bis die neue Zeile hier steht.
 tool binutils 2.47   154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff https://ftp.gnu.org/gnu/binutils/binutils-{v}.tar.xz
 tool gcc      14.4.0 752b6f567beac83159c77a7680b1316bdd784738bff9a9d070112c09da90f6d9 https://ftp.gnu.org/gnu/gcc/gcc-{v}/gcc-{v}.tar.xz
 tool gmp      6.2.1  eae9326beb4158c386e39a356818031bd28f3124cf915f8c5b1dc4c7a36b4d7c https://gcc.gnu.org/pub/gcc/infrastructure/gmp-{v}.tar.bz2
 tool mpfr     4.1.0  feced2d430dd5a97805fa289fed3fc8ff2b094c02d05287fd6133e7f1f0ec926 https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-{v}.tar.bz2
 tool mpc      1.2.1  17503d2c395dfcf106b622dc142683c1199431d095367c6aacba6eec30340459 https://gcc.gnu.org/pub/gcc/infrastructure/mpc-{v}.tar.gz
 tool cmake    4.5.2  0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a https://github.com/Kitware/CMake/releases/download/v{v}/cmake-{v}-linux-x86_64.tar.gz
+prebuilt cross-gcc 44962795861cad38 20f36b4edf728041e6ff53e02c21178bea1e78cc618dc9ce896347699ef6048a
 #
 # src NAME GIT-URL TAG COMMIT
 #   NAME = FetchContent-Name in den CMake-Dateien. Der Commit ist die Prüfsumme; die Tags der Abhängigkeiten müssen

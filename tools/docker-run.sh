@@ -7,7 +7,7 @@
 drun() {
   local copy=${DRUN_COPY:-auto}
   [ "$copy" = auto ] && { [ -e /.dockerenv ] && copy=1 || copy=0; }
-  if [ "$copy" = 0 ]; then docker run --rm "$@"; return; fi
+  if [ "$copy" = 0 ]; then local rc=0; docker run --rm "$@" || rc=$?; drun_own "$@"; return $rc; fi
   local opts=() mounts=() image
   while [ $# -gt 0 ]; do
     case $1 in
@@ -36,6 +36,32 @@ drun() {
   fi
   docker rm -f "$cid" >/dev/null 2>&1 || true
   return $rc
+}
+
+# drun_own <Argumente von drun>: Mit Docker als root (GitHub-Runner) gehören Dateien, die der Container in ein
+# beschreibbares -v-Verzeichnis schreibt, root; das Bauskript könnte danach dort nichts mehr anlegen. Liegt unter einem
+# beschreibbaren Mount eine fremde Datei, gibt ein kurzer Lauf desselben Images alles dem Aufrufer zurück. Mit rootless
+# podman (Container-root = Aufrufer) gibt es keine fremden Dateien, dann passiert nichts.
+drun_own() {
+  local mounts=() image="" m host cont mode uid gid
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --rm) shift ;;
+      -v) mounts+=("$2"); shift 2 ;;
+      -e|--user|-w|--platform) shift 2 ;;
+      -*) shift ;;
+      *) image=$1; break ;;
+    esac
+  done
+  [ -n "$image" ] || return 0
+  uid=$(id -u) gid=$(id -g)
+  for m in ${mounts[@]+"${mounts[@]}"}; do
+    IFS=: read -r host cont mode <<<"$m"
+    [ "$mode" = ro ] || [ ! -d "$host" ] && continue
+    [ -n "$(find "$host" ! -user "$uid" -print -quit 2>/dev/null)" ] || continue
+    docker run --rm --user 0:0 -v "$host:/fix" "$image" chown -R "$uid:$gid" /fix ||
+      { echo "drun: could not hand $host back to uid $uid" >&2; return 1; }
+  done
 }
 
 # fetch_verified URL SHA256 ZIEL: lädt auf dem Host (aktuelle CA) und prüft vor dem Entpacken. Für Quellen, deren Zertifikat

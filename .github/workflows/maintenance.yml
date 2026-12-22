@@ -1,0 +1,84 @@
+# Jede Woche (und von Hand), damit niemand von Hand nachsehen muss:
+#  - pins: tools/pin-check.py vergleicht jede Version aus tools/pins, die Werkzeuge des Cross-gcc und die
+#    Python-Pins mit upstream. Ist etwas veraltet, öffnet oder aktualisiert der Job EIN Issue "Pins behind upstream";
+#    ist alles aktuell, schließt er es. Anheben: Pull Request (FORK_NOTES.md, "Version pins"), CI prüft ihn.
+#  - image: lädt das CI-Image einmal aus dem Cache. Der Actions-Cache löscht Einträge nach 7 Tagen ohne Zugriff; so
+#    bleibt es auch in einer ruhigen Woche warm. (Der Cross-gcc kommt nicht aus dem Cache, sondern vorgebaut:
+#    tools/toolchain-publish.sh.)
+# Läuft nur mit dem Code von main (Zeitplan, von Hand): kein fremder Code, kein Secret.
+name: Weekly maintenance
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pins:
+    name: pins behind upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Compare the pins with upstream
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python3 tools/pin-check.py > "$RUNNER_TEMP/pins.md"; rc=$?
+          set -e
+          cat "$RUNNER_TEMP/pins.md"
+          case $rc in 0) echo "behind=" >> "$GITHUB_OUTPUT" ;; 3) echo "behind=1" >> "$GITHUB_OUTPUT" ;; *) exit "$rc" ;; esac
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEHIND: ${{ steps.check.outputs.behind }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          title="Pins behind upstream"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          printf '\n\nChecked by %s.\n' "$RUN_URL" >> "$RUNNER_TEMP/pins.md"
+          if [ -n "$BEHIND" ]; then
+            if [ -n "$n" ]; then gh issue edit "$n" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/pins.md"
+            else gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pins.md"; fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "All pins are current ($RUN_URL)."
+          fi
+
+  image:
+    name: keep the CI image cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Image key
+        id: key
+        run: echo "key=$(tools/ci-image.sh key)" >> "$GITHUB_OUTPUT"
+      - name: Load the image from the cache (refreshes it)
+        id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ci-image.tar.zst
+          key: ci-image-${{ steps.key.outputs.key }}
+      - name: Build the CI image (not in the cache)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/ci-image.sh build && tools/ci-image.sh save "$RUNNER_TEMP/ci-image.tar.zst"
+      - name: Store the image in the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ci-image.tar.zst
+          key: ci-image-${{ steps.key.outputs.key }}

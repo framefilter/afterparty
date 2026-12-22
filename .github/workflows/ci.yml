@@ -1,15 +1,29 @@
-# Prüfungen ohne Lautsprecher bei jedem Push (tests/run.sh): Go vet/gofmt/Tests (mit Race-Detector),
-# Klang-Plugin, Hook, Update-Skript, Zielgerät generic (Ende zu Ende), Shell-Syntax und shellcheck, Weboberfläche.
-#
-# Öffentlicher Spiegel: Gitea pusht jeden Branch und Tag bei jedem Commit hierher. Dieser Workflow prüft und meldet
-# das Ergebnis an den Commit auf Gitea zurück, als Status "github / test"; dort liegen die Pull Requests. Auf GitHub
-# gibt es keine Pull Requests, darum läuft alles auf push.
-#
-# Braucht das Secret GITEA_TOKEN: ein Gitea-Token mit Schreibrecht auf das Repo (Commit-Status).
+# Prüfungen ohne Lautsprecher (tests/run.sh) im CI-Image (tools/docker/ci.Dockerfile), dieselben wie lokal mit
+# tools/ci-local.sh. Drei Gruppen parallel: checks, go, scripts (Inhalt: Kopf von tests/run.sh).
+#  - image: Schlüssel über alles, was ins Image geht (tools/ci-image.sh key). Liegt das Image mit diesem Schlüssel im
+#    Actions-Cache, nur nachsehen; sonst hier bauen und sichern. Nie von Hand gebaut, in keiner Registry.
+#  - fresh (release.yml, oder von Hand): kein Cache; suite-fresh baut das Image einmal und führt alle Gruppen aus.
+#  - suite: lädt das Image aus dem Cache und führt eine Gruppe darin aus (ohne Netz, als Benutzer ci). Jede gescheiterte
+#    Prüfung steht als Annotation am Lauf und in der Liste am Ende des Jobs.
+# sendspin-cli: sendspin-cpp.yml. Kein Secret, nur Lesen.
 name: CI
 on:
   push:
-    branches: ["**"]
+    branches: [main, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: "Like a release: no cache, everything built in this run"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      # release.yml: nichts aus dem Actions-Cache (Einträge sind veränderlich); alles in diesem Lauf aus den gepinnten
+      # Quellen gebaut
+      fresh:
+        type: boolean
+        default: false
 
 # Keine Concurrency-Gruppe: Jeder Commit läuft zu Ende und behält seinen Status, ein neuerer Push bricht einen
 # älteren Lauf nicht ab.
@@ -17,66 +31,78 @@ on:
 permissions:
   contents: read
 
-env:
-  GITEA_STATUS: https://git.arianw.de/api/v1/repos/shrippen/leuchtfeuer/statuses/${{ github.sha }}
-  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
 jobs:
-  test:
+  image:
+    name: CI image
+    if: ${{ !inputs.fresh }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
-      started: ${{ steps.start.outputs.t }}
+      key: ${{ steps.key.outputs.key }}
     steps:
-      # Ein fehlender Status ist kein Grund, die Prüfungen scheitern zu lassen.
-      - id: start
-        name: Report pending to Gitea
-        run: |
-          echo "t=$(date +%s)" >> "$GITHUB_OUTPUT"
-          curl -fsS -X POST "$GITEA_STATUS" \
-            -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
-            -d "{\"state\":\"pending\",\"context\":\"github / test\",\"description\":\"running\",\"target_url\":\"$RUN_URL\"}" \
-            || echo "::warning::Gitea status not reported"
-        env:
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
-      - uses: actions/checkout@v4
-      - name: Überschriften in CHANGELOG.md
-        run: scripts/release-notes.sh --check
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          go-version: "1.24"
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - name: Image key
+        id: key
+        run: echo "key=$(tools/ci-image.sh key)" >> "$GITHUB_OUTPUT"
+      - name: Look up the image in the cache
+        if: ${{ !inputs.fresh }}
+        id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          node-version: "22"
-      - uses: actions/setup-python@v5
+          path: ${{ runner.temp }}/ci-image.tar.zst
+          key: ci-image-${{ steps.key.outputs.key }}
+          lookup-only: true
+      - name: Build the CI image (tools/docker/ci.Dockerfile)
+        if: ${{ !inputs.fresh && steps.cache.outputs.cache-hit != 'true' }}
+        run: tools/ci-image.sh build && tools/ci-image.sh save "$RUNNER_TEMP/ci-image.tar.zst" && ls -l "$RUNNER_TEMP/ci-image.tar.zst"
+      - name: Store the image in the cache
+        if: ${{ !inputs.fresh && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          python-version: "3.13"
-      - name: Werkzeuge
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck build-essential file curl
-      - name: Structure limits
-        run: pipx run tools/structure-check.py
-      - name: tests/run.sh
-        run: tests/run.sh
+          path: ${{ runner.temp }}/ci-image.tar.zst
+          key: ci-image-${{ steps.key.outputs.key }}
 
-  # Läuft auch, wenn test scheiterte oder abgebrochen wurde, damit auf Gitea kein veraltetes "pending" stehen bleibt.
-  report:
-    needs: test
-    if: always()
-    timeout-minutes: 5
+  suite:
+    name: suite (${{ matrix.group }})
+    needs: image
+    if: ${{ !cancelled() && !inputs.fresh && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [checks, go, scripts]
     steps:
-      - name: Report result to Gitea
-        run: |
-          case "$RESULT" in
-            success) state=success ;;
-            failure) state=failure ;;
-            *) state=error ;;
-          esac
-          desc=$RESULT
-          if [ -n "$STARTED" ]; then desc="$RESULT in $(( ($(date +%s) - STARTED) / 60 )) min"; fi
-          curl -fsS -X POST "$GITEA_STATUS" \
-            -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
-            -d "{\"state\":\"$state\",\"context\":\"github / test\",\"description\":\"$desc\",\"target_url\":\"$RUN_URL\"}"
-        env:
-          RESULT: ${{ needs.test.result }}
-          STARTED: ${{ needs.test.outputs.started }}
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: CI image from the cache
+        if: ${{ !inputs.fresh }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/ci-image.tar.zst
+          key: ci-image-${{ needs.image.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Load the CI image
+        if: ${{ !inputs.fresh }}
+        run: tools/ci-image.sh load "$RUNNER_TEMP/ci-image.tar.zst"
+      - name: tests/run.sh ${{ matrix.group }}
+        run: tools/ci-image.sh run ${{ matrix.group }}
+
+  # fresh (Release): kein Cache. Das Image (2,4 GB, als Archiv gut 700 MB) passt nicht in die 500 MB Artefakt-Speicher
+  # des Free-Plans, also entsteht es einmal, und alle Gruppen laufen nacheinander in diesem einen Job
+  suite-fresh:
+    name: suite (all groups, fresh)
+    if: ${{ inputs.fresh }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build the CI image (tools/docker/ci.Dockerfile, no cache)
+        run: tools/ci-image.sh build
+      - name: tests/run.sh checks go scripts
+        run: tools/ci-image.sh run checks go scripts

@@ -50,3 +50,6 @@ id_ed25519*
 *.squashfs
 *.log
 nohup.out
+
+# CI-Image als Datei (tools/ci-image.sh save); die CI legt es außerhalb des Arbeitsbaums ab
+ci-image.tar.zst

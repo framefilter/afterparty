@@ -1,7 +1,9 @@
 #!/bin/sh
 # Prüft die Logik von device/afterparty/hook.sh auf dem Rechner: Dienstschalter, fehlende Programme, Firewall-Regeln,
 # wachsende Pause bei abstürzenden Diensten, Kürzen der Protokolle, Zielgeräte (targets/invoke, targets/generic).
-# iptables, date und setsid sind nachgebildet.
+# iptables, date und setsid sind nachgebildet. Ausgaben mehrzeiliger Funktionen erst ganz einsammeln, dann prüfen
+# ("echo "$(fw_rules)" | grep -q"): grep -q hört beim ersten Treffer auf, und mit ignoriertem SIGPIPE (CI-Runner)
+# meldet jedes weitere echo der Funktion einen Schreibfehler.
 #   sh tests/hook_test.sh
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -52,7 +54,7 @@ check "Invoke: Einrichtungs-Ports am Setup-AP" 'echo "$r" | grep -q -- "-i p2p0 
 check "Dienst ohne Programm: Port bleibt zu" '! echo "$r" | grep -q 57500'
 check "Umgebung der Dienste" '[ -z "${ALSA_CONFIG_PATH:-}" ] && [ "$AFTERPARTY_TARGET" = invoke ] && [ "$AFTERPARTY_NAME" = "HK Invoke" ] && [ "$WIFI_IFACE" = wlan0 ] && [ "$ALSA_CONFIG" = $T/d/asound-music.conf ]'
 echo 'AIRPLAY="off"' > $T/d/config
-check "alter Schalter AIRPLAY=off schließt den Port" '! fw_rules | grep -q 5000'
+check "alter Schalter AIRPLAY=off schließt den Port" '! echo "$(fw_rules)" | grep -q 5000'
 echo 'AIRPLAY="off"
 SERVICE_AIRPLAY="on"
 SERVICE_SNAPCAST="on"
@@ -62,9 +64,9 @@ check "SERVICE_* hat Vorrang, Snapcast an" 'echo "$r" | grep -q 5000 && echo "$r
 check "HTTPS-Port 443" 'echo "$r" | grep -q -- "-p tcp --dport 443 -j RETURN$"'
 echo 'WEB_TLS="acme"
 WEB_TLS_PORT="9443"' > $T/d/config
-check "HTTPS mit Let's Encrypt öffnet den eigenen Port" 'fw_rules | grep -q -- "-p tcp --dport 9443 -j RETURN$"'
+check "HTTPS mit Let's Encrypt öffnet den eigenen Port" 'echo "$(fw_rules)" | grep -q -- "-p tcp --dport 9443 -j RETURN$"'
 echo 'WEB_TLS=""' > $T/d/config
-check "HTTPS aus: kein HTTPS-Port" '! fw_rules | grep -q -- "^-p tcp --dport 443 -j RETURN$"'
+check "HTTPS aus: kein HTTPS-Port" '! echo "$(fw_rules)" | grep -q -- "^-p tcp --dport 443 -j RETURN$"'
 : > $T/d/config
 check "Cast ohne Schalter aus (nur auf Wunsch an)" '! svc_on "$ROOT/device/afterparty/services/castrecv.sh"'
 check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example" && grep -q "^SERVICE_CAST=\"off\"" "$ROOT/targets/generic/config.example"'
@@ -86,7 +88,9 @@ check "Firewall: unverändert -> kein Neuaufbau" '[ "$(grep -c -- "-A AFTERPARTY
 
 # B12: WEB_UI="off" - keine Weboberfläche, ihre Ports bleiben zu (auch HTTPS)
 printf 'WEB_UI="off"\nWEB_TLS="on"\n' > $T/d/config
+check "WEB_UI=off: Ports 80 und 443 nicht offen, SSH bleibt" '! echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" -e "-p tcp --dport 443 -j RETURN" && echo "$(fw_open)" | grep -q -- "--dport 22 "'
 printf 'WEB_TLS="on"\n' > $T/d/config
+check "ohne WEB_UI: Ports 80 und 443 offen" 'echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" && echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 443 -j RETURN"'
 
 # Backoff: shairport endet sofort mit Fehler
 : > $T/d/config
@@ -97,6 +101,7 @@ check "Pause wächst (nächster Start $next, jetzt $(cat $T/now))" '[ "$next" -g
 check "ausgeschalteter Dienst nicht gestartet" '[ "$(cat $T/r/afterparty-svc-snapclient.mode 2>/dev/null)" = off ]'
 check "Dienst ohne Programm nicht gestartet (missing)" '[ "$(cat $T/r/afterparty-svc-librespot.mode 2>/dev/null)" = missing ] && [ ! -e $T/r/afterparty-svc-librespot.pid ] && grep -q "librespot: program missing" $T/d/hook.log'
 # Wahl zwischen Programmen ("a|b"): eines davon genügt (Sendspin: sendspin-cli oder sendspin-player)
+printf '# requires: gibtsnicht-lf|sh cat\n' > $T/alt1.sh   # nur Programme, die jedes System hat (kein aplay: CI)
 printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
 check "requires: eines von a|b genügt" 'svc_ready $T/alt1.sh'
 check "requires: keines von a|b da: fehlt" '! svc_ready $T/alt2.sh'
@@ -201,7 +206,7 @@ cp "$ROOT/targets/generic/target.sh" $T/d/target.sh
 : > $T/d/config
 . "$ROOT/device/afterparty/hook.sh"
 check "generic: Umgebung" '[ "$AFTERPARTY_TARGET" = generic ] && [ "$AFTERPARTY_NAME" = Afterparty ] && { [ ! -f /usr/share/alsa/alsa.conf ] || [ "$ALSA_CONFIG_PATH" = /usr/share/alsa/alsa.conf:$T/d/asound-music.conf ]; }'
-check "generic: keine Setup-AP-Regeln" '! fw_rules | grep -q p2p0'
+check "generic: keine Setup-AP-Regeln" '! echo "$(fw_rules)" | grep -q p2p0'
 : > $T/ipt.log
 firewall
 check "generic: Firewall aus, alte Kette entfernt" 'grep -q "^-X AFTERPARTY" $T/ipt.log && ! grep -q -- "-A AFTERPARTY_NEW" $T/ipt.log && [ ! -e $T/r/afterparty-fw.rules ]'

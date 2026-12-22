@@ -426,6 +426,7 @@ harden(){
     return 0
   fi
   sysctl_want | while read -r k v; do
+    cur=""; [ -r "$SYSCTL/$k" ] || continue; rdv cur "$SYSCTL/$k"
     [ "$cur" = "$v" ] && continue
     grep -q "^$k " $SYSCTL_ORIG 2>/dev/null || echo "$k $cur" >> $SYSCTL_ORIG
     echo "$v" > "$SYSCTL/$k" 2>/dev/null && log "Kernel setting $k: $cur -> $v"

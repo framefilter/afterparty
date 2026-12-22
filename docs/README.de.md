@@ -111,6 +111,8 @@ Schritt). Alles steht in **[INVOKE.de.md](INVOKE.de.md)**.
 
 - Tests ohne Gerät: `tests/run.sh` (Go mit Race-Detector, Shell, Klang-Plugin, Weboberfläche, Home-Assistant-Integration;
   läuft auch in der CI). Auf einem Gerät: `scripts/smoke.sh`.
+- Die CI genau wie auf GitHub, im selben festen Image: `tools/ci-local.sh` (mit `sendspin` dazu der Bau von
+  sendspin-cli und seine Tests unter qemu). Wie die Pipeline arbeitet: FORK_NOTES.md, Abschnitt "CI".
 - Demo-Modus für Screenshots (ohne Gerät, Demodaten „Studio Weber“): `demo/start.sh`.
 - Releases: ein Paket je Zielgerät, signiert (`tools/make-release.sh`, `.github/workflows/release.yml`, auf GitHub).
 

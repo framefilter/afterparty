@@ -1,45 +1,75 @@
-# Release bei einem Tag v*: alle Programme bauen (Docker, ohne Tidal), Pakete je Zielgerät zusammenstellen und
-# signieren (tools/make-release.sh: invoke, generic-amd64, generic-arm64, generic-armv7), Release auf GitHub anlegen
-# und Pakete, Prüfsummen und Signaturen anhängen.
-# Nur GitHub: GitHub ist der öffentliche Ausspielweg und hat als einziger Release-Dateien; Gitea prüft nur (Regel
-# „Gitea prüft, GitHub veröffentlicht“). install.sh --prebuilt und das Update aus der Weboberfläche laden von hier.
+# Release bei einem Tag v*: alle Programme bauen (Docker, ohne Tidal), Pakete je Zielgerät zusammenstellen
+# (tools/make-release.sh: invoke, generic-amd64, generic-arm64, generic-armv7) und als ENTWURF auf GitHub anlegen,
+# mit Prüfsummen (.sha256), ohne Signaturen.
+# Signiert wird nie hier: der Schlüssel des Forks liegt offline beim Maintainer, kein Secret kann ihn in einen Lauf
+# bringen (dafür bräuchte es eine Änderung an diesem Workflow, die im Review auffällt). Danach von Hand: die Pakete
+# lokal bauen oder ihre SHA-256 mit einem lokalen Bau vergleichen, mit tools/sign-release.sh --key <schlüssel>
+# signieren, tools/make-channel.sh --channel stable ... ausführen, .sig-Dateien und manifest.json(.sig) hochladen
+# (gh release upload) und den Entwurf veröffentlichen. Den Kanal beta setzt tools/publish-beta.sh von Hand.
+# Jobs: "suite" und "sendspin" sind ci.yml und sendspin-cpp.yml (dieselben Prüfungen wie bei jedem Push), "build" baut
+# die Pakete, alle drei parallel; "draft" erst, wenn alle bestanden haben. Ein Release vertraut keinem Cache (Einträge
+# des Actions-Cache sind veränderlich, ein anderer Lauf könnte sie schreiben): fresh: true, setup-go ohne Cache. Der
+# Cross-gcc ist der vorgebaute (tools/ci-sendspin.sh toolchain-fetch), geprüft gegen den SHA-256 im Repository.
+# "build" darf nur lesen (kein Token im Checkout) und lädt die Pakete als Artefakte hoch; "draft" darf Releases
+# schreiben, checkt nichts aus und führt keinen Code aus dem Repository aus.
 name: Release
 on:
   push:
     tags: ["v*"]
-permissions:
-  contents: write
+permissions: {}
 jobs:
-  release:
+  suite:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      fresh: true
+  sendspin:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sendspin-cpp.yml
+    with:
+      fresh: true
+  build:
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.24"
+          go-version-file: src/afterpartyd/go.mod
+          cache: false
       # Release-Notizen: der Abschnitt der Version aus CHANGELOG.md ("## [X.Y.Z] — JJJJ-MM-TT", per
-      # scripts/release-notes.sh, Kopie von Kantes tools/release-notes.sh), dahinter die Zeile zu den Paketen.
-      # Fehlt der Abschnitt oder ist er leer, bricht der Lauf ab, bevor gebaut wird.
+      # scripts/release-notes.sh), dahinter die Zeile zu den Paketen. Fehlt der Abschnitt oder ist er leer, bricht der
+      # Lauf ab, bevor gebaut wird.
       - name: Notizen aus CHANGELOG.md
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
-          version="${TAG#v}"
-          scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
-          printf '\n---\n\nPakete für Updates aus der Weboberfläche: invoke (install.sh --prebuilt, ohne Tidal) und generic-<arch> (beliebiges Linux, targets/generic/setup.sh).\n' >> "$RUNNER_TEMP/notes.md"
-      - name: Prüfungen
+          mkdir -p out
+          scripts/release-notes.sh "${TAG#v}" > out/notes.md
+          printf '\n---\n\nPakete für Updates aus der Weboberfläche: invoke (install.sh --prebuilt, ohne Tidal) und generic-<arch> (beliebiges Linux, targets/generic/setup.sh).\n' >> out/notes.md
+          printf '\n\nUnsigned draft: sign the packages locally with the offline key, build the stable manifest, upload the .sig files and manifest.json(.sig), then publish (steps: FORK_NOTES.md, releases).\n' >> out/notes.md
+      # Der vorgebaute Cross-gcc, geprüft gegen den SHA-256 in tools/sendspin-cpp.versions; kein Cache
+      - name: Prebuilt cross gcc
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci-sendspin.sh toolchain-fetch
+      # Für tools/build-generic.sh (C-Teile der generic-Pakete): Cross-Compiler des Runners
+      - name: Werkzeuge
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq shellcheck build-essential file curl gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf
-          tests/run.sh
+          sudo apt-get install -y -qq build-essential file curl gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf
       - name: Bauen
         run: ./build.sh --no-tidal
-      - name: Paket
+      - name: Pakete (ohne Signatur)
         run: |
           set -eu
           tools/make-release.sh --target invoke
@@ -47,10 +77,32 @@ jobs:
             tools/build-generic.sh $a
             tools/make-release.sh --target generic --arch $a
           done
-      - name: Release auf GitHub
+          ! ls dist/*.sig 2>/dev/null
+          cp dist/afterparty-*.tar.gz dist/afterparty-*.tar.gz.sha256 out/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
+  draft:
+    needs: [suite, sendspin, build]
+    # ausdrücklich: nur, wenn alle drei bestanden haben (build hat eine Bedingung und kann übersprungen sein)
+    if: ${{ !cancelled() && needs.suite.result == 'success' && needs.sendspin.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: out
+      - name: Entwurf auf GitHub
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
-            --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" out/afterparty-*.tar.gz out/afterparty-*.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" \
+            --title "Afterparty $TAG" --draft --verify-tag --notes-file out/notes.md

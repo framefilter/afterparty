@@ -23,6 +23,11 @@ unchecked=$(awk '
 ' "$ROOT"/tools/build-*.sh)
 if [ -n "$unchecked" ]; then echo "$unchecked"; echo "FEHLER: Download ohne Prüfung"; exit 1; fi
 
+# Fremde Basis-Images nur mit Digest (eigene invoke-* sind lokal gebaut; "FROM <Stufe>" nennt eine Stufe derselben Datei)
+unpinned=$(for f in "$ROOT"/tools/docker/*.Dockerfile; do
+  grep '^FROM ' "$f" | grep -v 'FROM invoke-' | grep -v '@sha256:[0-9a-f]\{64\}' | while read -r _ img _; do
+    grep -q -i "^FROM .* AS $img\$" "$f" || echo "$f: FROM $img"
+  done; done)
 if [ -n "$unpinned" ]; then echo "$unpinned"; echo "FEHLER: Basis-Image ohne Digest"; exit 1; fi
 
 # Jeder Patch in tools/patches wird von einem Bauskript angewendet (git apply /patches/<name> oder Zeile in einer

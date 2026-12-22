@@ -13,14 +13,22 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+permissions: {}
 concurrency:
   group: sendspin-cpp-update
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Schreiben nur für Zweig, Pull Request und Issue dieses Jobs; geprüft wird nur Code von main (Zeitplan, von Hand)
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
       - name: Newer upstream release?
         id: check
         run: |
@@ -69,6 +77,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git commit -qam "sendspin-cli: $TAG"
+          # Token nur für diesen Befehl (der Checkout speichert keins)
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$BRANCH"
           {
             echo "Upstream released sendspin-cli $TAG. tools/bump-sendspin-cpp.sh entered it (tag and commit) and our patches apply."
             echo

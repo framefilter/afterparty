@@ -1,17 +1,85 @@
 #!/bin/sh
-# Alle Prüfungen, die ohne Lautsprecher laufen (auch in der CI): Strukturgrenzen, Go (vet, gofmt, Tests mit Race-Detector),
-# Klang-Plugin, Hook, Update-Skript, Shell-Syntax (shellcheck, falls vorhanden) und die Weboberfläche (node --check).
-#   tests/run.sh
+# Alle Prüfungen, die ohne Lautsprecher laufen, in drei Gruppen (in der CI je ein paralleler Job, ci.yml):
+#   checks   Strukturgrenzen, Leak-Check, Workflows und Pins, Shell-Syntax und shellcheck, Klang-Plugin,
+#            Weboberfläche (node), Home-Assistant-Integration, ESPHome-API
+#   go       go vet, gofmt, go test -race je Modul, 32 bit, Demo
+#   scripts  Gerätedienste, Hook, Updates, Installation, Zielgerät generic (Ende zu Ende)
+#   tests/run.sh [checks|go|scripts ...]   ohne Angabe alle Gruppen
+# AFTERPARTY_CI=1 (gesetzt im CI-Image, tools/docker/ci.Dockerfile): eine übersprungene Prüfung ("übersprungen: ...",
+# z. B. ein fehlendes Werkzeug) ist ein Fehler, außer bei den als optional markierten. Ohne die Variable wie bisher.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-fail=0
-step(){ printf '\n== %s\n' "$1"; shift; "$@" || { echo "FEHLER: $*"; fail=1; }; }
-step "Strukturgrenzen" pipx run tools/structure-check.py
+GROUPS_ALL="checks go scripts"
+fail=0 failed="" LOGS=$(mktemp -d)
+trap 'rm -rf "$LOGS"' EXIT
+# step <Name> <Befehl...>: Ausgabe wie bisher; ein Fehler wird gemeldet (auf GitHub zusätzlich als Annotation) und am
+# Ende aufgelistet. optional <Name> <Befehl...>: darf auch in der CI übersprungen werden.
+run_step(){ opt=$1 name=$2; shift 2
+  printf '\n== %s\n' "$name"
+  t0=$(date +%s) log=$LOGS/step
+  { "$@"; echo $? > "$log.rc"; } 2>&1 | tee "$log"
+  rc=$(cat "$log.rc") why=""
+  [ "$rc" = 0 ] || why="exit $rc"
+  if [ -z "$why" ] && [ "${AFTERPARTY_CI:-}" = 1 ] && [ "$opt" = 0 ] && grep -q '^übersprungen' "$log"; then
+    why="in CI übersprungen: $(grep -m1 '^übersprungen' "$log")"
+  fi
+  if [ -n "$why" ]; then
+    echo "FEHLER: $name ($why)"
+    [ "${GITHUB_ACTIONS:-}" = true ] && echo "::error title=tests/run.sh $GROUP::$name ($why)"
+    fail=1 failed="$failed
+  $GROUP: $name ($why)"
+  fi
+  echo "   ($(( $(date +%s) - t0 )) s)"
+}
+step(){ run_step 0 "$@"; }
+optional(){ run_step 1 "$@"; }
+# need <Werkzeug...>: übersprungen, wenn eines fehlt (in der CI ein Fehler)
+need(){ for c in "$@"; do command -v "$c" >/dev/null || { echo "übersprungen: $c fehlt"; return 1; }; done; }
+shellcheck_device(){ need shellcheck || return 0
+  shellcheck -s sh -S warning -e SC3043 device/afterparty/*.sh device/afterparty/services/*.sh targets/*/target.sh \
+    targets/*/boot.sh targets/*/setup.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*; }
+generic_e2e(){ need curl cc || return 0; sh tests/generic_e2e.sh; }
+
+group_checks(){
+step "Überschriften in CHANGELOG.md" scripts/release-notes.sh --check
+step "Strukturgrenzen" sh -c 'if [ -n "${STRUCTURE_PY:-}" ]; then "$STRUCTURE_PY" tools/structure-check.py; else pipx run tools/structure-check.py; fi'
 step "Keine Netz- oder Haushaltsangaben" bash tools/leak-check.sh
 step "Prüfung auf Netz- und Haushaltsangaben" sh tests/leak_check_test.sh
+step "GitHub-Workflows: kein Signieren, gepinnt, ohne gespeichertes Token" sh tests/workflows_test.sh
 step "bluez-alsa ohne fdk-aac (Standard)" sh tests/bluez_build_aac_test.sh
 step "Programme anderer Projekte: Lizenzen, Quellen" sh tests/third_party_test.sh
+step "Zweig zum Veröffentlichen" sh tests/publish_branch_test.sh
+step "drun: Dateien aus Containern gehören dem Aufrufer" sh tests/drun_test.sh
+step "Vorgebauter Cross-gcc: nur geprüft geholt" sh tests/toolchain_artifact_test.sh
+step "Vorgebauter Cross-gcc passt zu seinen Eingaben (prebuilt-Zeile)" bash tools/ci-sendspin.sh toolchain-check
+step "Pins mit upstream vergleichen (ohne Netz)" sh tests/pin_check_test.sh
+step "Build: Quellen vom Host laden und prüfen" bash tests/build_fetch_test.sh
+step "sendspin-cpp: neues Release prüfen, anheben, Patches" sh tests/sendspin_cpp_bump_test.sh
+step "sendspin-cpp: Tests mit den Schaltern des Programms" sh tests/sendspin_cpp_flags_test.sh
+step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
+step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
+step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
+step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/services/*.sh targets/*/*.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*; do sh -n "$f" || exit 1; done; for f in *.sh scripts/*.sh tools/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'
+step "shellcheck (Gerät, POSIX sh)" shellcheck_device
+step "Weboberfläche (Syntax)" sh -c "node --check src/afterpartyd/web/app.js && node --check src/afterpartyd/web/core.js && for f in src/afterpartyd/web/pages/*.js; do node --check \$f || exit 1; done && node --check src/afterpartyd/web/roomeq.js && node --check src/afterpartyd/web/dnsfields.js && node --check src/afterpartyd/web/live.js && node --check src/afterpartyd/web/login.js && node --check src/afterpartyd/web/boot.js"
+step "Raum einmessen (Auswertung)" node tests/roomeq_test.js
+step "DNS-Felder der Oberfläche" node tests/dnsfields_test.js
+step "Weboberfläche: nur Geändertes neu zeichnen" node tests/webui_live_test.js
+step "Weboberfläche: Speichern" node tests/webui_save_test.js
+step "Weboberfläche: Netzausfall" node tests/webui_conn_test.js
+step "Weboberfläche: Startseite, Navigation, Rückfragen" node tests/webui_home_test.js
+step "Weboberfläche: englisch ohne deutsche Texte (Demo-Dienst)" node tests/webui_lang_test.js
+step "Weboberfläche: alle Bedienelemente und Hilfetexte noch da (Demo-Dienst)" node tests/webui_inventory_test.js
+step "Weboberfläche: Bereiche, alte Adressen, Anbindungsart, Hinweise (Demo-Dienst)" node tests/webui_sections_test.js
+optional "Weboberfläche in Browser-Engines (übersprungen ohne Playwright)" sh tests/browsers/run.sh
+step "Home-Assistant-Integration" sh tests/homeassistant/run.sh
+step "ESPHome-API mit aioesphomeapi" sh tests/esphome/run.sh
+# HACS liest die Version aus manifest.json: sie muss die neueste Version in CHANGELOG.md sein.
+step "manifest.json-Version = CHANGELOG" sh -c 'm=$(sed -n "s/.*\"version\": *\"\([^\"]*\)\".*/\1/p" custom_components/afterparty/manifest.json); c=$(sed -n "s/^## \[\([0-9][0-9.]*\)\].*/\1/p" CHANGELOG.md | head -n1); [ -n "$m" ] && [ "$m" = "$c" ] || { echo "manifest.json $m, CHANGELOG.md $c"; exit 1; }'
+}
+
+group_go(){
 for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv relsign; do
   [ -d src/$m ] || continue
   step "go vet $m" sh -c "cd src/$m && go vet ./..."
@@ -21,8 +89,9 @@ done
 # int mit 32 bit wie auf dem Gerät (GOARCH=arm): Längen aus Dateien dürfen dort nicht negativ werden
 step "Längen aus Dateien auf 32 bit" sh -c "cd src/afterpartyd && GOARCH=386 go test -count=1 -run 'TestParseWAV' ."
 step "go vet afterpartyd (Demo)" sh -c "cd src/afterpartyd && go vet -tags demo ./..."
-step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
-step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
+}
+
+group_scripts(){
 step "Hook" sh tests/hook_test.sh
 step "Leiser Start nach Neustart durch die Firmware" sh tests/quiet_boot_test.sh
 step "Härtung je Lautsprecher" sh tests/lockdown_test.sh
@@ -48,21 +117,15 @@ step "Beta-Kanal auf GitHub (gh-Attrappe)" sh tests/publish_beta_test.sh
 step "install.sh: Paket, Update-Schlüssel, Einstellungen" sh tests/install_test.sh
 step "Erstinstallation (adb, ssh, curl nachgebildet)" sh tests/first_install_test.sh
 step "rollout.sh: nacheinander, Halt beim ersten Fehler" sh tests/rollout_test.sh
-step "Build: Quellen vom Host laden und prüfen" bash tests/build_fetch_test.sh
 step "Soak-Auswertung (Kriterien P1-P6)" sh tests/soak_sendspin_test.sh
-step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
-if command -v curl >/dev/null && command -v cc >/dev/null; then
-  step "Zielgerät generic (Ende zu Ende)" sh tests/generic_e2e.sh
-fi
-step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/services/*.sh targets/*/*.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*; do sh -n "$f" || exit 1; done; for f in *.sh scripts/*.sh tools/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'
-if command -v shellcheck >/dev/null; then
-  step "shellcheck (Gerät, POSIX sh)" shellcheck -s sh -S warning -e SC3043 device/afterparty/*.sh device/afterparty/services/*.sh targets/*/target.sh targets/*/boot.sh targets/*/setup.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*
-fi
-step "Raum einmessen (Auswertung)" node tests/roomeq_test.js
-step "DNS-Felder der Oberfläche" node tests/dnsfields_test.js
-step "Home-Assistant-Integration" sh tests/homeassistant/run.sh
-# HACS liest die Version aus manifest.json: sie muss die neueste Version in CHANGELOG.md sein.
-step "manifest.json-Version = CHANGELOG" sh -c 'm=$(sed -n "s/.*\"version\": *\"\([^\"]*\)\".*/\1/p" custom_components/afterparty/manifest.json); c=$(sed -n "s/^## \[\([0-9][0-9.]*\)\].*/\1/p" CHANGELOG.md | head -n1); [ -n "$m" ] && [ "$m" = "$c" ] || { echo "manifest.json $m, CHANGELOG.md $c"; exit 1; }'
+step "Zielgerät generic (Ende zu Ende)" generic_e2e
+}
+
+groups=${*:-$GROUPS_ALL}
+for GROUP in $groups; do
+  case " $GROUPS_ALL " in *" $GROUP "*) ;; *) echo "unknown group: $GROUP (one of: $GROUPS_ALL)" >&2; exit 2 ;; esac
+  printf '\n######## %s\n' "$GROUP"; "group_$GROUP"
+done
 echo
-[ $fail = 0 ] && echo "Alles in Ordnung." || echo "Es gibt Fehler."
+if [ $fail = 0 ]; then echo "Alles in Ordnung ($groups)."; else printf 'Es gibt Fehler:%s\n' "$failed"; fi
 exit $fail
