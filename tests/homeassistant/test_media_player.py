@@ -62,7 +62,7 @@ async def _idle_events(self):
 async def setup(hass: HomeAssistant, aioclient_mock, mock_entry):
     aioclient_mock.get(f"{HOST}/api/status", json=STATUS)
     aioclient_mock.get(f"{HOST}/api/settings", json=SETTINGS)
-    for path in ("volume", "mute", "radio/play", "radio/url", "radio/stop", "announce", "action", "briefing/start"):
+    for path in ("volume", "mute", "radio/play", "radio/url", "radio/stop", "announce", "action", "briefing/start", "voice/mute"):
         aioclient_mock.post(f"{HOST}/api/{path}", json={"ok": True})
     mock_entry.add_to_hass(hass)
     with patch(EVENTS, _idle_events):
@@ -221,12 +221,26 @@ async def test_button_and_switch(hass: HomeAssistant, setup, aioclient_mock) -> 
     await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: "button.kuche_listen"}, blocking=True)
     assert _last_post(aioclient_mock) == ("/api/action", {"action": "voice"})
 
-    calls = len(aioclient_mock.mock_calls)
-    # Mikrofon ist an: "an" schickt nichts, "aus" schaltet um
+    # Mikrofon: der gewünschte Zustand wird gesetzt, nicht umgeschaltet (ein veralteter Zustand dreht nichts um)
     await hass.services.async_call(
         "switch", "turn_on", {ATTR_ENTITY_ID: "switch.kuche_voice_microphone"}, blocking=True
     )
-    assert len(aioclient_mock.mock_calls) == calls
+    assert _last_post(aioclient_mock) == ("/api/voice/mute", {"muted": False})
+    await hass.services.async_call(
+        "switch", SERVICE_TURN_OFF, {ATTR_ENTITY_ID: "switch.kuche_voice_microphone"}, blocking=True
+    )
+    assert _last_post(aioclient_mock) == ("/api/voice/mute", {"muted": True})
+
+
+async def test_mic_switch_older_speaker(hass: HomeAssistant, setup, aioclient_mock) -> None:
+    # Lautsprecher ohne /api/voice/mute: umschalten, aber nur, wenn der Zustand abweicht
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{HOST}/api/voice/mute", status=404, json={"error": "nicht gefunden"})
+    aioclient_mock.post(f"{HOST}/api/action", json={"ok": True})
+    await hass.services.async_call(
+        "switch", "turn_on", {ATTR_ENTITY_ID: "switch.kuche_voice_microphone"}, blocking=True
+    )
+    assert _last_post(aioclient_mock)[0] == "/api/voice/mute"
     await hass.services.async_call(
         "switch", SERVICE_TURN_OFF, {ATTR_ENTITY_ID: "switch.kuche_voice_microphone"}, blocking=True
     )

@@ -220,6 +220,13 @@ func TestVoiceAllowList(t *testing.T) {
 // Ein zweiter Client übernimmt nicht, solange Home Assistant verbunden ist, und spielt nichts ab.
 func TestVoiceNoTakeover(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
+	// Home Assistant auf 127.0.0.2, der zweite Client auf 127.0.0.1: beide erlaubt, aber verschiedene Rechner
+	v, addr, played := voiceListen(t, ta, "127.0.0.1, 127.0.0.2")
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP("127.0.0.2")}}
+	c1, err := d.Dial("tcp", addr)
+	if err != nil {
+		t.Skip("127.0.0.2 nicht verfügbar:", err)
+	}
 	defer c1.Close()
 	writeWyoming(c1, "run-satellite", nil, nil)
 	time.Sleep(100 * time.Millisecond)

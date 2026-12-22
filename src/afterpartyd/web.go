@@ -420,6 +420,18 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, map[string]string{"addresses": addrList(ips)})
 	})
+	post("/api/voice/mute", func(r *http.Request) error {
+		var v struct {
+			Muted *bool `json:"muted"`
+		}
+		if err := decode(r, &v); err != nil || v.Muted == nil {
+			return uiErrorf(`"muted": true or false needed`, `"muted": true oder false nötig`)
+		}
+		if a.voice == nil {
+			return uiErrorf("Voice assistant not available", "Sprachassistent nicht verfügbar")
+		}
+		return a.voice.SetMuted(*v.Muted)
+	})
 }
 
 // deviceRoutes: Protokolle, WLAN, LED, Ereignisse, Dienstgruppen.

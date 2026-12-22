@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -254,6 +255,50 @@ func (h *sourceHub) StopAll() {
 	for _, n := range playing {
 		if n != "radio" && n != "bluetooth" && n != "cast" && h.a.mix != nil {
 			h.a.mix.SetMuted(n, true)
+		}
+	}
+}
+
+// Hold hält die spielenden Quellen außer dem Webradio an (Pause und Stopp aus Home Assistant): Bluetooth über das
+// Handy (AVRCP), Cast hält selbst an (claim); die anderen haben keinen Steuerweg und werden stumm, bis Release sie
+// freigibt oder sie neu zu spielen beginnen (wie beim Schlummertimer). Liefert die angehaltenen.
+func (h *sourceHub) Hold() []string {
+	h.mu.Lock()
+	var held []string
+	for n, s := range h.s {
+		if s.State == "playing" && n != "radio" && slices.Contains(sourceNames, n) {
+			held = append(held, n)
+		}
+	}
+	h.claimer, h.releaseAt = "", time.Time{}
+	h.mu.Unlock()
+	for _, n := range held {
+		switch n {
+		case "bluetooth":
+			h.a.bus.Publish("bt-control", map[string]string{"action": "pause"})
+		case "cast":
+			h.a.bus.Publish("claim", map[string]string{"source": "pause"})
+		default:
+			if h.a.mix != nil {
+				logf("Source %s muted (paused from Home Assistant)", n)
+				h.a.mix.SetMuted(n, true)
+			}
+		}
+	}
+	return held
+}
+
+// Release setzt mit Hold angehaltene Quellen fort (Cast nur vom Handy aus).
+func (h *sourceHub) Release(held []string) {
+	for _, n := range held {
+		switch n {
+		case "bluetooth":
+			h.a.bus.Publish("bt-control", map[string]string{"action": "play"})
+		case "cast":
+		default:
+			if h.a.mix != nil {
+				h.a.mix.SetMuted(n, false)
+			}
 		}
 	}
 }

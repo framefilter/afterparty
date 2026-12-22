@@ -44,7 +44,8 @@ type Timer struct {
 	ID    string    `json:"id"`
 	Name  string    `json:"name"`
 	End   time.Time `json:"end"`
-	Total int       `json:"total"` // Sekunden
+	Total int       `json:"total"`           // Sekunden
+	Voice string    `json:"voice,omitempty"` // per Sprache gestellt: Kennung des Timers in Home Assistant
 }
 
 type MQTTSettings struct {

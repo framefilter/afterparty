@@ -53,7 +53,7 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 | `activeSource` | the source in front (`""` = none) |
 | `alarm` | `{active, name, state: ringing\|snoozed\|idle, snoozeUntil}` |
 | `nextAlarm`, `nextAlarmName` | next alarm (RFC 3339) |
-| `timers` | `[{id, name, remaining, total}]` (seconds) |
+| `timers` | `[{id, name, remaining, total}]` (seconds); timers set by voice in Home Assistant appear here too and ring like any timer |
 | `sleepSecs` | time left on the sleep timer, 0 = off |
 | `wifi` | `{ssid, bssid, freq, rssi, linkMbps, state, gateway, lossPct, rttMs, probe, txFailPct, beaconLossPct, good, lastCheck, lastAction, lastActionEn, log[], logEn[]}`; `lossPct`/`rttMs` come from the router check (`probe`: `arp`, `ping` only without arping, `paused` while the router ignores the check although the radio link is fine); `txFailPct`/`beaconLossPct` from the radio link (-1 = unknown) |
 | `sys` | `{tempC, uptimeSecs, load1, memTotalMB, memFreeMB, dataFreeMB, dataSizeMB, services[]}`; each service is `{name, title, group, process, ports, requires, running, enabled, missing, fails, restarts, waitSecs, failing}`; `missing`: a program from `requires` is not installed |
@@ -128,6 +128,7 @@ The metrics, all prefixed `afterparty_`:
 | `POST /api/briefing/start`, `/api/briefing/stop` | `{}` | |
 | `GET /api/briefing/preview` | | the texts and audio addresses of the briefing right now: `[{type, text, audio, error, errorEn}]` |
 | `POST /api/voice/listen` | `{}` | voice assistant: listen now (push-to-talk) |
+| `POST /api/voice/mute` | `{"muted": true}` | voice assistant: microphone off (`true`) or on (`false`); sets the state, unlike the toggle action `voice_mute` |
 | `POST /api/voice/ha-address` | `{}` | browser session only: look up the host of the Home Assistant URL once and return `{addresses}` (usable addresses only) for the user to confirm as `voice.allow`; nothing is saved |
 | `POST /api/measure/start` | `{"seconds": 12}` (3-40) | pink noise for room measurement, sound neutral, other sources paused |
 | `POST /api/measure/stop` | `{}` | |
@@ -149,7 +150,7 @@ The metrics, all prefixed `afterparty_`:
 | `chime` | play the chime |
 | `briefing` | play the briefing |
 | `voice` | voice assistant: listen now |
-| `voice_mute` | voice assistant: microphone on/off |
+| `voice_mute` | voice assistant: toggle the microphone (to set a state, use `POST /api/voice/mute`) |
 
 **Buttons:** a button can also have the press types `double` and `triple`. Once one of them is mapped, a short press
 waits 450 ms for more presses.

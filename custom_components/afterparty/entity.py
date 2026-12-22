@@ -44,3 +44,11 @@ class AfterpartyEntity(CoordinatorEntity[AfterpartyCoordinator]):
         try:
             await aw
         except AfterpartyError as err:
+            raise command_error(err) from err
+
+
+def command_error(err: AfterpartyError) -> HomeAssistantError:
+    """Fehler des Lautsprechers als übersetzbare Meldung für Home Assistant."""
+    return HomeAssistantError(
+        translation_domain=DOMAIN, translation_key="command_failed", translation_placeholders={"error": str(err)}
+    )

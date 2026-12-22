@@ -105,6 +105,8 @@ type voiceSat struct {
 	out      *exec.Cmd
 	outIn    io.WriteCloser
 
+	pausedTimers map[string]string // Timer per Sprache, gerade angehalten: Kennung -> Name (voice_ha.go)
+
 	// austauschbar für Tests
 	arecord func(dev string) *exec.Cmd
 	aplay   func(rate, width, ch int) *exec.Cmd
@@ -113,7 +115,7 @@ type voiceSat struct {
 }
 
 func newVoice(a *app) *voiceSat {
-	v := &voiceSat{a: a, state: "off", kick: make(chan struct{}, 1)}
+	v := &voiceSat{a: a, state: "off", kick: make(chan struct{}, 1), pausedTimers: map[string]string{}}
 	v.arecord = func(dev string) *exec.Cmd {
 		return exec.Command("arecord", "-q", "-D", dev, "-f", "S16_LE", "-r", fmt.Sprint(micRate), "-c", "1", "-t", "raw")
 	}
@@ -238,9 +240,15 @@ func (v *voiceSat) claim(w *wyConn) bool {
 	set := v.settings()
 	v.mu.Lock()
 	if v.active != nil && v.active != w {
+			v.mu.Unlock()
 			logf("Voice assistant: second client %s refused, Home Assistant is connected", w.c.RemoteAddr())
+			return false
+		}
+		old = v.active // Home Assistant verbindet sich neu, die alte Verbindung ist tot
 	}
 	v.mu.Unlock()
+	if old != nil {
+	}
 	logf("Voice assistant: Home Assistant connected (%s)", w.c.RemoteAddr())
 	}
 	v.setState("idle")
@@ -349,6 +357,7 @@ func (v *voiceSat) serve(w *wyConn) {
 			v.endInteraction(true)
 		case "timer-started", "timer-updated", "timer-cancelled", "timer-finished":
 			logf("Voice assistant: %s %v", ev.Type, ev.Data)
+			v.timerEvent(ev.Type, ev.Data)
 		}
 	}
 }
@@ -471,11 +480,14 @@ func (v *voiceSat) PushToTalk() error {
 	if w == nil {
 		return uiErrorf("Home Assistant is not connected", "Home Assistant ist nicht verbunden")
 	}
+	prev := v.state
+	// Zustand vor der Anfrage: Home Assistant kann antworten (erkannter Text -> "thinking"), bevor startRun zurückkommt
+	v.setState("listening")
+		v.setState(prev)
 	if err := v.runPipeline(w, "asr"); err != nil {
 		return err
 	}
 	v.beginInteraction()
-	v.setState("listening")
 	v.wake()
 	return nil
 }

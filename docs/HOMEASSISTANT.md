@@ -72,6 +72,11 @@ Integration braucht keinen Broker und bringt einen echten `media_player`: TTS un
 Medienbrowser, Senderauswahl und die Media-Karte im Dashboard. Wer beides nutzt, bekommt zwei Geräte für denselben
 Lautsprecher.
 
+Antworten und Durchsagen spielen nacheinander, nie gleichzeitig: Eine Durchsage während der Antwort folgt ihr (Gong und
+Text zusammen). Das Ende jeder Ausgabe meldet der Lautsprecher wie ein ESPHome-Gerät, der Satellit geht dann von
+„antwortet“ auf „bereit“. Das Aktivierungswort während einer Durchsage beendet sie und hört zu; während ein Timer
+klingelt, stoppt es nur den Timer.
+
 ## Sprachassistent (Wyoming)
 
 Der Sprach-Satellit ist davon getrennt. Sobald der Sprachassistent am Lautsprecher eingeschaltet ist, meldet er sich per

@@ -19,6 +19,41 @@ reach a log. The web interface keeps both languages; API errors still carry `err
 - **Announcement names are logged on one line,** at most 80 characters (Home Assistant often passes the whole text).
 - **Syslog severity** still treats lines containing "fehler" as errors, so old lines in rotated logs keep their level.
 
+## Voice output: accurate end and no talking over itself
+
+Found in real use: a Home Assistant script announced on the speaker (with chime) about a second into the assistant's
+spoken reply, and both played at once. Home Assistant's satellite also stayed "responding" far past the reply, once
+without ever returning to idle. Causes: the reply played on its own player, outside the announcement queue; and the
+device never sent `VoiceAssistantAnnounceFinished` after a reply. Home Assistant's ESPHome satellite leaves
+"responding" only on that message (ESPHome sends it for replies and announcements alike).
+
+### Rulings (decision, why, cost if wrong)
+
+- **End of every reply is reported** with `VoiceAssistantAnnounceFinished` when its audio has ended, also when it was
+  stopped or failed (`success` false), and at `RUN_END` when Home Assistant announced a reply (`TTS_START`) but sent no
+  audio. Why: that is what ESPHome firmware does and what Home Assistant waits for. Cost: none known.
+- **One voice output at a time.** Replies and announcements share one queue. An announcement arriving during a reply
+  waits for it, chime and text together with nothing in between. Then the device sends one message for both, after the
+  announcement: Home Assistant's announce call waits for the next such message, and a message at the end of the reply
+  would end the announcement early. A reply waits for an announcement that is already playing. Cost: a long
+  announcement delays a reply.
+- **A waiting announcement ends the conversation:** no follow-up listening after the reply (Home Assistant cancelled
+  the pipeline when it announced); `start_conversation` of the announcement still applies.
+- **Announcement during listening or thinking:** the microphone stops first, as on ESPHome devices.
+- **Wake word during an announcement:** stops it and the ones waiting (each reported with `success` false, before the
+  new request starts), then the speaker listens. ESPHome's Voice PE configuration only stops the
+  announcement and needs a second wake word to listen. Why: one wake word does what the person evidently wants. Cost:
+  saying the wake word to silence an announcement also opens a conversation, which ends on silence.
+- **Wake word while a timer rings:** stops the ringing and does not listen (as Voice PE). A ringing timer is an alarm
+  tone on the music path, not a voice output: replies and announcements do not wait for it; it is ducked under speech
+  like music and stops by itself after 60 s. Cost: someone who wanted to ask something must say the wake word again.
+- **Wake word during a reply:** unchanged (not detected, the reply could contain it).
+
+### Device check
+
+Ask a question whose answer is followed by an announcement from Home Assistant: the announcement starts after the
+reply, chime first; the satellite goes `responding` → `idle` once, right after the announcement.
+
 Done on the speaker: a 7-second announcement from Home Assistant took the satellite `idle` → `responding` → `idle` in one
 cycle, idle within milliseconds of the end. A second announcement sent while the first played was refused by Home
 Assistant itself (one announcement per satellite at a time), so it never reached the device. An announcement during a
@@ -274,6 +309,19 @@ that take network input) could rename those away and put its own in their place.
   `TestServeSurvivesAndCapsConnections`.
 - The Go tests for SEC-7, SEC-8 and SEC-9 named new functions and constants, so before the change they did not build
   rather than fail an assertion.
+  for the time the speaker was away and no list on connect. HA does let a device subscribe to entity states, so the
+  speaker subscribes to `timer_list.<device>_timers` and reads the first state per connection. That state is only the
+  number of running timers (no ids, no time left; the entity has no other attributes). HA keeps the list in memory
+  only, so after an HA restart, reload or crash it is empty as well. An empty list therefore cannot tell a cancel from
+  a restart, and a shorter one does not say which timer is missing. Ruling: a missed timer is worse than a cancelled
+  one that still rings, so after a reconnect no timer is dropped; every decision is logged (`Voice timers after
+  reconnect: …`: all still run / n of k, all keep running / none reported, all keep running / n unknown timers set
+  while offline cannot ring here). A timer leaves the speaker only on HA's own cancel or finish event while connected.
+  HA's `timer_list.get_timers` service would give ids, but a device may call it only with the entry option "allow
+  service calls" (off on the test entry; calling it anyway raises a Repairs issue in HA each time), so it is not used.
+  Due timers ring as before (after a restart up to 15 min late). An early "finished" while connected rings at once
+  (logged as early only when more than 2 s were left). Tests: `TestESPHomeTimersAfterReconnect`,
+  `TestESPHomeTimerFinishedEarly`, `TestESPHomeTimerFinishedOnTime`, `TestESPHomeTimers` (cancel).
 - **No install without a rollback copy.** apply-update.sh saves every replaced file to `.prev` before replacing it;
   the 10-minute watch rolls back from there. Replaced files are hardlinked (free); `podium.conf`, the CA bundle and,
   on a file system without hardlinks, every replaced file are copied. After unpacking, afterpartyd now checks that

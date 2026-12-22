@@ -34,6 +34,10 @@ class Forbidden(AfterpartyError):
     """Mit diesem Schlüssel nicht erlaubt (403, z. B. Schlüssel nur zum Lesen)."""
 
 
+class NotFound(AfterpartyError):
+    """Den Aufruf kennt der Lautsprecher nicht (ältere Version)."""
+
+
 class CertMismatch(AfterpartyError):
     """Der Lautsprecher zeigt ein anderes Zertifikat als das angeheftete."""
 
@@ -155,6 +159,8 @@ class AfterpartyClient:
                     raise InvalidAuth(await _error_text(resp, self._german()))
                 if resp.status == 403:
                     raise Forbidden(await _error_text(resp, self._german()))
+                if resp.status == 404:
+                    raise NotFound(f"HTTP 404: {await _error_text(resp, self._german())}")
                 if resp.status >= 400:
                     raise AfterpartyError(f"HTTP {resp.status}: {await _error_text(resp, self._german())}")
                 return await resp.json(content_type=None)
@@ -180,6 +186,10 @@ class AfterpartyClient:
     async def action(self, action: str) -> None:
         """POST /api/action."""
         await self.post("/api/action", {"action": action})
+
+    async def set_voice_muted(self, muted: bool) -> None:
+        """POST /api/voice/mute: Mikrofon gezielt aus (True) oder an (False)."""
+        await self.post("/api/voice/mute", {"muted": muted})
 
     async def set_volume(self, volume: int) -> None:
         """Lautstärke 0-100."""

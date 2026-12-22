@@ -8,8 +8,9 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api import AfterpartyError, NotFound
 from .coordinator import AfterpartyConfigEntry, AfterpartyCoordinator
-from .entity import AfterpartyEntity
+from .entity import AfterpartyEntity, command_error
 
 PARALLEL_UPDATES = 0
 
@@ -24,7 +25,7 @@ async def async_setup_entry(
 
 
 class AfterpartyMicSwitch(AfterpartyEntity, SwitchEntity):
-    """An = Mikrofon offen (voice.muted false); umschalten über die Aktion voice_mute."""
+    """An = Mikrofon offen (voice.muted false); setzt den Zustand über /api/voice/mute."""
 
     _attr_translation_key = "voice_microphone"
 
@@ -37,10 +38,16 @@ class AfterpartyMicSwitch(AfterpartyEntity, SwitchEntity):
         return None if voice is None else not voice.get("muted", False)
 
     async def _set(self, on: bool) -> None:
-        # voice_mute schaltet um: nur senden, wenn der Zustand abweicht
-        current = self.is_on
-        if current is not None and current != on:
-            await self._call(self.coordinator.client.action("voice_mute"))
+        # Zustand setzen statt umschalten: ein veralteter Zustand in Home Assistant dreht den Schalter nicht um.
+        # Ältere Lautsprecher kennen nur das Umschalten (Aktion voice_mute): dann nur senden, wenn er abweicht.
+        try:
+            await self.coordinator.client.set_voice_muted(not on)
+        except NotFound:
+            current = self.is_on
+            if current is not None and current != on:
+                await self._call(self.coordinator.client.action("voice_mute"))
+        except AfterpartyError as err:
+            raise command_error(err) from err
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
