@@ -662,7 +662,8 @@ info "What now:
   - Music Assistant: $mahint
   - Log in:  ssh -i ${KEY%.pub} root@$IP
   - Settings: /data/afterparty/config on the speaker; logs: /data/afterparty/log/
-  - Emergency brake: ssh root@$IP 'touch /data/afterparty/disable-hook' and reboot = original behaviour.
+  - Never switch it off with /data/afterparty/disable-hook: after a reboot the speaker has no SSH, no adb and
+    no web interface, and that cannot be undone over the network.
   - Remove again: ./uninstall.sh" \
 "Wie weiter:
   - Weboberfläche: http://$IP/  (Anmeldeseite, $WEBPW):
@@ -676,5 +677,6 @@ info "What now:
   - Music Assistant: $mahint
   - Anmelden: ssh -i ${KEY%.pub} root@$IP
   - Einstellungen: /data/afterparty/config auf dem Lautsprecher; Logs: /data/afterparty/log/
-  - Notbremse: ssh root@$IP 'touch /data/afterparty/disable-hook' und neu starten = Originalverhalten.
+  - Nie mit /data/afterparty/disable-hook abschalten: Nach einem Neustart hat der Lautsprecher kein SSH, kein adb
+    und keine Weboberfläche, und das lässt sich übers Netz nicht rückgängig machen.
   - Wieder entfernen: ./uninstall.sh"

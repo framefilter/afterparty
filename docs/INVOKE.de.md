@@ -363,7 +363,10 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 - **`mcu-interface` nicht beenden** (Hersteller-Dienst für Ring und Verstärker): Der Hersteller-Überwacher startet dann seinen
   Stapel im Wiederherstellungsmodus neu, `audio-ui` verliert die Verbindung zum Router und der Verstärker bleibt stumm.
   Ein Neustart des Lautsprechers behebt das.
-- **Notbremse:** `ssh root@<ip> 'touch /data/afterparty/disable-hook'`, neu starten → Originalverhalten.
+- **Afterparty nicht mit `disable-hook` abschalten.** Nach einem Neustart mit `/data/afterparty/disable-hook` tut der
+  Hook nichts, aber der Start hält adb und den SSH-Server des Herstellers trotzdem an: **Der Lautsprecher hat dann
+  kein SSH, kein adb und keine Weboberfläche, und übers Netz lässt sich das nicht rückgängig machen.** Zum Abschalten
+  `./uninstall.sh` nehmen.
 - **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (entfernt den Autostart-Haken, stellt
   `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/afterparty`).
 - **Werkszustand:** Die Hersteller-Firmware lässt sich mit dem Hersteller-Werkzeug erneut flashen (`l2nand -m 83` mit

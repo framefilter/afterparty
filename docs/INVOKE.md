@@ -345,7 +345,9 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   closes it cleanly.
 - **Do not kill `mcu-interface`** (vendor ring/amplifier controller): the vendor supervisor then restarts its stack in recovery
   mode, `audio-ui` drops off the router and the amplifier stays muted. A reboot of the speaker fixes it.
-- **Emergency brake:** `ssh root@<ip> 'touch /data/afterparty/disable-hook'`, reboot → original behaviour.
+- **Do not use `disable-hook` to switch Afterparty off.** After a reboot with `/data/afterparty/disable-hook` the
+  hook does nothing, but the boot step still stops adb and the vendor SSH server: **the speaker then has no SSH, no
+  adb and no web interface, and nothing over the network can undo it.** To switch Afterparty off, use `./uninstall.sh`.
 - **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores
   `dnsmasq.conf`, reboots; `--purge` also deletes `/data/afterparty`).
 - **Factory state:** the vendor firmware can be flashed again with the vendor tool (`l2nand -m 83` with the vendor

@@ -117,6 +117,7 @@ in the commit that does it.
 - [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
   stays and is tested (release 6; section "Renamed to Afterparty").
 - [ ] **B17** `config.example`: `SERVICE_TIDAL` off.
+- [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH): firmware fix pending.
 - [ ] **C11 (code half)** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them.
 
 ## Backlog (noted, not scheduled)
