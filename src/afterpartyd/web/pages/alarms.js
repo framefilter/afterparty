@@ -81,9 +81,8 @@ function bindAlarms() {
 }
 
 function tickAlarms() {
-  const l = $('#t-list'), sig = JSON.stringify(S.timers);
-  if (l && l.dataset.sig !== sig) {
-    l.dataset.sig = sig; l.innerHTML = timersHTML();
+  const l = $('#t-list');
+  if (patch(l, timersHTML())) {
     $$('[data-tcancel]', l).forEach(b => b.onclick = () => act(() => api('/api/timers/cancel', 'POST', { id: b.dataset.tcancel })));
   }
   const t = $('#spk-time'); if (t) t.textContent = fmtTime(S.now);

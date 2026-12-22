@@ -34,12 +34,10 @@ src/afterpartyd/sounds_test.go	TestWAVRoundtripAndConvert	ccn=16
 src/afterpartyd/sources.go	Update	ccn=20
 src/afterpartyd/update_test.go	TestEqEffectiveAndEncode	ccn=23
 src/afterpartyd/viz.go	step	ccn=16
-src/afterpartyd/voice.go	serve	ccn=22 length=83
+src/afterpartyd/voice.go	serve	ccn=21
 src/afterpartyd/voice_test.go	TestVoiceSatellite	ccn=25 length=117
 src/afterpartyd/web/pages/alarms.js	alarmCard	ccn=17
 src/afterpartyd/web/pages/briefing.js	briefItemHTML	ccn=26
 src/afterpartyd/web/pages/ha.js	viewHA	ccn=18
-src/afterpartyd/web/pages/overview.js	fillOverview	ccn=40
 src/afterpartyd/web/pages/settings.js	outputBody	ccn=22
 src/afterpartyd/web/pages/system.js	viewSystem	ccn=27
-src/relsign/main.go	run	ccn=21

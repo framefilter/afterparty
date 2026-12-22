@@ -356,12 +356,12 @@ func (a *app) sunriseScene(now time.Time, fr *ringFrame) bool {
 
 // timerScene: Restzeit des nächsten Timers als Füllstand (im Uhrzeigersinn ab der Start-LED), sanft gedimmt.
 func (a *app) timerScene(now time.Time, fr *ringFrame) bool {
-	set := a.st.Snapshot()
-	if !set.Viz.TimerRing || len(set.Timers) == 0 {
+	viz, timers := a.st.VizTimers()
+	if !viz.TimerRing || len(timers) == 0 {
 		return false
 	}
-	t := set.Timers[0]
-	for _, x := range set.Timers {
+	t := timers[0]
+	for _, x := range timers {
 		if x.End.Before(t.End) {
 			t = x
 		}
@@ -371,11 +371,11 @@ func (a *app) timerScene(now time.Time, fr *ringFrame) bool {
 		return false
 	}
 	frac := clamp01(rem / float64(t.Total))
-	scale := float64(clamp(set.Viz.Brightness, vizMinBright, vizMaxBright)) / 100 * 0.5
+	scale := float64(clamp(viz.Brightness, vizMinBright, vizMaxBright)) / 100 * 0.5
 	lit := frac * vizLEDs
 	for i := 0; i < vizLEDs; i++ {
 		x := clamp01(lit - float64(i))
-		p := ((i+set.Viz.Rotate)%vizLEDs + vizLEDs) % vizLEDs
+		p := ((i+viz.Rotate)%vizLEDs + vizLEDs) % vizLEDs
 		col := [3]float64{.16, .7, 1}
 		if frac < 0.1 {
 			col = [3]float64{1, .45, .05} // letzte 10 %: orange

@@ -318,10 +318,10 @@ func (m *mqttBridge) publishState() {
 	m.publish("artist", sartist, true)
 	m.publish("sleep_minutes", strconv.Itoa((a.sch.SleepRemaining()+59)/60), true)
 	m.publish("ring", m.ringState(), true)
-	ws := a.wifiFn()
+	ws := orZero(a.wifiFn)
 	m.publish("wifi_rssi", strconv.Itoa(ws.RSSI), true)
 	m.publish("wifi_loss", strconv.Itoa(ws.LossPct), true)
-	sys := a.sysFn()
+	sys := orZero(a.sysFn)
 	m.publish("temperature", strconv.FormatFloat(sys.TempC, 'f', 0, 64), true)
 	m.publish("uptime", strconv.Itoa(sys.UptimeSecs), true)
 	if t, _ := a.sch.NextAlarm(); !t.IsZero() {
@@ -330,7 +330,7 @@ func (m *mqttBridge) publishState() {
 		m.publish("next_alarm", "unknown", true)
 	}
 	m.publish("alarm_state", a.sch.State().State, true)
-	m.publish("pairing", onOff(a.btFn().Open), true)
+	m.publish("pairing", onOff(orZero(a.btFn).Open), true)
 	m.publish("timers", strconv.Itoa(len(a.st.Snapshot().Timers)), true)
 }
 

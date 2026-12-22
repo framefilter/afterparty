@@ -73,7 +73,7 @@ function bindButtons() {
 }
 
 function tickButtons() {
-  const e = $('#ev-list'); if (e) e.innerHTML = evListHTML();
+  patch($('#ev-list'), evListHTML());
   learnTick();
 }
 

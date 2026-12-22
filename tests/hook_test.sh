@@ -82,6 +82,10 @@ S
 firewall
 check "Firewall: unverändert -> kein Neuaufbau" '[ "$(grep -c -- "-A AFTERPARTY_NEW" $T/ipt.log)" -lt "$n" ] && ! tail -n 1 $T/ipt.log | grep -q AFTERPARTY_NEW'
 
+# B12: WEB_UI="off" - keine Weboberfläche, ihre Ports bleiben zu (auch HTTPS)
+printf 'WEB_UI="off"\nWEB_TLS="on"\n' > $T/d/config
+printf 'WEB_TLS="on"\n' > $T/d/config
+
 # Backoff: shairport endet sofort mit Fehler
 : > $T/d/config
 for i in 1 2 3 4 5; do services; echo $(( $(cat $T/now) + 31 )) > $T/now; done

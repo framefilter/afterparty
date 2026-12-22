@@ -1,11 +1,11 @@
 'use strict';
 // Seite „radio“ der Weboberfläche: Aufbau, Bedienung und laufende Aktualisierung; trägt sich unten in PAGES ein.
 
-let playSig = '';  // Stand des Players beim Öffnen: ändert er sich, zeichnet die Seite neu
+// Zustand des laufenden Senders in der Liste (nur das zeigt die Seite vom Player)
+const radioStateHTML = name => (S.player.kind === 'radio' && S.player.name === name ? `<span class="pill" data-state="applied">${stateLabel(S.player.state)}</span>` : '');
 
 function viewRadio() {
   const R = draft.radio || (draft.radio = JSON.parse(JSON.stringify(CFG.settings.radio)));
-  const cur = S.player.kind === 'radio' ? S.player.name : '';
   return `<div class="grid">
   <div class="card" data-tier="yellow">
     <h3>${T('Web radio', 'Webradio')}</h3>
@@ -14,7 +14,7 @@ function viewRadio() {
     <div class="list" id="r-list">${R.map((p, i) => `<div class="item" data-i="${i}" data-di="${i}">
       <div class="stack"><div class="field"><label for="r-name-${i}">${grip()}${i < 5 ? `<span class="pill" data-state="applied">${i + 1}</span> ` : ''}${T('Name', 'Name')}</label><input class="input r-name" id="r-name-${i}" value="${esc(p.name)}"></div>
       <div class="field"><label for="r-url-${i}">${T('Stream address', 'Stream-Adresse')}</label><input class="input r-url" id="r-url-${i}" value="${esc(p.url)}" placeholder="https://"></div>
-      ${cur === p.name ? `<span class="pill" data-state="applied">${stateLabel(S.player.state)}</span>` : ''}</div>
+      <span data-rst="${i}" style="display:contents">${radioStateHTML(p.name)}</span></div>
       <div class="stack"><button class="btn btn-outline btn-sm" data-play="${i}">${ico('play')}${T('Play', 'Abspielen')}</button>
       <div class="row"><button class="btn btn-outline btn-sm" data-mv="${i}" data-d="-1" aria-label="${tt('Up', 'Nach oben')}" ${i ? '' : 'disabled'}>${ico('arrowUp')}</button>
       <button class="btn btn-outline btn-sm" data-mv="${i}" data-d="1" aria-label="${tt('Down', 'Nach unten')}" ${i < R.length - 1 ? '' : 'disabled'}>${ico('arrowDown')}</button>
@@ -80,10 +80,7 @@ function bindRadio() {
 }
 
 function tickRadio() {
-  const sig = JSON.stringify(S.player);
-  if (sig === playSig) return;
-  playSig = sig;
-  if (!dirty && !inFormFocus()) { draft = {}; render(); }
+  $$('[data-rst]').forEach(e => { const r = (draft.radio || [])[+e.dataset.rst]; patch(e, r ? radioStateHTML(r.name) : ''); });
 }
 
-PAGES.radio = { view: viewRadio, bind: bindRadio, tick: tickRadio, enter: () => { playSig = JSON.stringify(S.player); } };
+PAGES.radio = { view: viewRadio, bind: bindRadio, tick: tickRadio };

@@ -277,6 +277,22 @@ func TestPutDevice(t *testing.T) {
 	if got := w.device().BluetoothPairing; got != "always" {
 		t.Fatalf("Kopplung %q", got)
 	}
+
+	// was eine Speicherung nicht schickt, bleibt (eine Seite schickt nur ihre eigenen Felder)
+	if err := put(`{"name":"Bad"}`); err != nil {
+		t.Fatal(err)
+	}
+	if d := w.device(); d.SendspinServer != "s" || d.DHCPHostname != "k" {
+		t.Fatalf("fremde Felder verändert: %+v", d)
+	}
+
+	// leer geschickt = automatisch finden
+	if err := put(`{"sendspinServer":""}`); err != nil {
+		t.Fatal(err)
+	}
+	if d := w.device(); d.SendspinServer != "" || d.Name != "Bad" {
+		t.Fatalf("%+v", d)
+	}
 }
 
 // Neue Adresse ohne neues Geheimnis: das alte Token / Passwort gilt nicht für die neue Gegenstelle.

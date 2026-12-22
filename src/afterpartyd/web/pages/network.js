@@ -54,13 +54,13 @@ function bindNetwork() {
   };
   saver('d-save', async () => {
     const ss = $('#d-ss').value.trim(), old = CFG.device.sendspinServer || '';
-    await api('/api/settings/device', 'PUT', { ...CFG.device, dhcpHostname: $('#d-host').value, sendspinServer: ss }); await loadCfg();
+    await api('/api/settings/device', 'PUT', { dhcpHostname: $('#d-host').value, sendspinServer: ss }); await loadCfg();
     if (ss !== old) needsRestart(['SENDSPIN_SERVER']);
   }, tt('Saved', 'Gespeichert'));
 }
 
 function tickNetwork() {
-  const e = $('#w-live'); if (e) e.innerHTML = wifiLiveHTML();
+  patch($('#w-live'), wifiLiveHTML());
   const l = $('#w-log'); if (l) l.textContent = (S.wifi.log || []).join('\n') || tt('Nothing to report.', 'Nichts zu melden.');
 }
 

@@ -126,7 +126,6 @@ func newVoice(a *app) *voiceSat {
 	return v
 }
 
-func (v *voiceSat) settings() VoiceSettings { return v.a.st.Snapshot().Voice }
 
 // Apply startet oder stoppt den Satelliten nach den Einstellungen (beim Start und nach jeder Änderung).
 func (v *voiceSat) Apply() {

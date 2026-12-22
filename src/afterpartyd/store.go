@@ -202,6 +202,23 @@ func (st *store) Viz() VizSettings {
 	return st.S.Viz
 }
 
+// Voice: Einstellungen des Sprachassistenten (nur Werte, die Kopie ist vollständig; für häufige Abfragen).
+func (st *store) Voice() VoiceSettings {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.S.Voice
+}
+
+// VizTimers: Ring-Einstellungen und Timer (für die Timer-Anzeige des Rings, 25-mal je Sekunde).
+func (st *store) VizTimers() (VizSettings, []Timer) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.S.Timers) == 0 {
+		return st.S.Viz, nil
+	}
+	return st.S.Viz, append([]Timer(nil), st.S.Timers...)
+}
+
 // Redacted liefert eine Kopie ohne Geheimnisse (für die Oberfläche und das Diagnosepaket).
 // Leere Geheimnisse bedeuten beim Speichern "unverändert".
 func (st *store) Redacted() Settings {

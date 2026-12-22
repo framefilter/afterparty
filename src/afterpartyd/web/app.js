@@ -24,7 +24,6 @@ function render() {
 function tick() {
   if (!S) return;
   const link = S.device ? S.device.link : 'audio-ui';
-  $('#conn').innerHTML = !link ? esc(S.device.model || '') : S.wamp ? T('connected', 'verbunden') : T(`${link} not reachable`, `${link} nicht erreichbar`);
   $$('#tabs [data-r="buttons"]').forEach(b => b.classList.toggle('hidden', !can('buttons')));
   if (route === 'buttons' && !can('buttons')) location.hash = '#/';
   $('#brand').textContent = S.name;
@@ -39,7 +38,6 @@ async function loadCfg() { CFG = await api('/api/settings'); cfgSig = cfgSigOf(C
 async function pollCfg() {
   const c = await api('/api/settings'), sig = cfgSigOf(c);
   if (sig === cfgSig) return;
-  if (route !== 'overview' && (dirty || inFormFocus())) return; // später erneut versuchen
   cfgSig = sig; CFG = c;
   if (route !== 'overview') { draft = {}; render(); }
 }
@@ -48,27 +46,46 @@ $('#view').addEventListener('change', e => { if (e.target.id !== 'vol' && e.targ
 $('#view').addEventListener('click', e => { const t = e.target.closest('.switch, .seg button, .a-day, .chip[data-set], [data-del], [data-adel], [data-bdel], #r-add, #a-add, #b-add, [data-bdel2], [data-bmv], #bi-add, [data-mv], #rq-add, [data-rbdel], [data-rsadd], [data-geo], .ring-pick [data-led]'); if (t) markDirty(t); }, true);
 $('#sb-save').onclick = saveAll;
 $('#sb-discard').onclick = discardAll;
-async function refresh() { S = await api('/api/status'); tick(); }
+async function refresh(waitMs) { S = await api('/api/status', 'GET', undefined, waitMs); tick(); }
 // Live-Zustand über Server-Sent Events (/api/events): Status bei jeder Änderung und alle 10 s, "settings" bei geänderten
-// Einstellungen. Timer und Schlummertimer zählt die Seite selbst herunter. Fällt der Strom aus, fragt sie alle 5 s ab
-// und versucht es später erneut.
-let es = null, pollTimer = null;
+// Einstellungen. Timer und Schlummertimer zählt die Seite selbst herunter.
+// Reißt der Strom ab oder bleibt er stumm (WLAN-Ausfall: dann meldet der Browser oft gar keinen Fehler), zeigt die
+// Kopfzeile „verbindet neu“, die Seite fragt alle 5 s ab und baut den Strom nach 8 s neu auf. Ansicht, Eingaben und
+// Entwürfe bleiben stehen; verpasste Einstellungen holt sie nach, sobald der Strom wieder da ist.
+//   Strom ──Fehler/stumm──> lost(): Kopfzeile, Abfrage, ein Neuversuch ──> connectEvents() ──erster Status──> online()
+const POLL_MS = 5000, RETRY_MS = 8000, QUIET_MS = 25000, NET_WAIT_MS = 8000;
+let es = null, pollTimer = null, retryTimer = null, lastEvent = 0, offline = false, loginWarned = false;
+const poll = () => refresh(NET_WAIT_MS).catch(() => {});
 function connectEvents() {
-  if (!window.EventSource) { pollTimer = pollTimer || setInterval(() => refresh().catch(() => {}), 5000); return; }
-  es = new EventSource('/api/events');
-  es.addEventListener('status', ev => {
-    S = JSON.parse(ev.data); tick();
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  });
-  es.addEventListener('settings', () => pollCfg().catch(() => {}));
-  es.onerror = () => {
-    $('#conn').textContent = '…';
-    es.close(); es = null;
-    fetch('/api/status').then(r => { if (r.status === 401) location.reload(); }).catch(() => {});
-    if (!pollTimer) pollTimer = setInterval(() => refresh().catch(() => {}), 5000);
-    setTimeout(connectEvents, 8000);
-  };
+  retryTimer = null;
+  if (!window.EventSource) { pollTimer = pollTimer || setInterval(poll, POLL_MS); return; }
+  const src = es = new EventSource('/api/events');
+  lastEvent = Date.now();
+  src.addEventListener('status', ev => { lastEvent = Date.now(); S = JSON.parse(ev.data); online(); tick(); });
+  src.addEventListener('settings', () => { lastEvent = Date.now(); pollCfg().catch(() => {}); });
+  src.onerror = () => lost(src);
 }
+// Strom verloren; ein schon ersetzter Strom zählt nicht mehr (mehrere Fehlermeldungen hintereinander)
+function lost(src) {
+  if (src !== es) return;
+  src.close(); es = null; offline = true; tick();
+  checkSession();
+  if (!pollTimer) pollTimer = setInterval(poll, POLL_MS);
+  if (!retryTimer) retryTimer = setTimeout(connectEvents, RETRY_MS);
+}
+function online() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (!offline) return;
+  offline = false; loginWarned = false;
+  pollCfg().catch(() => {}); // "settings"-Meldungen während des Ausfalls
+}
+// Lag es an der Sitzung? Mit Ungespeichertem einmal ein Hinweis statt Neuladen (signedOut in core.js)
+function checkSession() {
+  api('/api/status', 'GET', undefined, NET_WAIT_MS).catch(e => {
+    if (e.signedOut && !loginWarned) { loginWarned = true; toast(e.message, 'error', { label: tt('Sign in', 'Anmelden'), fn: () => location.reload() }); }
+  });
+}
+setInterval(() => { if (es && Date.now() - lastEvent > QUIET_MS) lost(es); }, POLL_MS);
 setInterval(() => {
   if (!S) return;
   let ch = false;
@@ -108,7 +125,7 @@ function renderBottomNav() {
 // offene Hilfen schließen, wenn woanders geklickt wird
 document.addEventListener('click', e => $$('details.help[open], #bnav details[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); }));
 window.addEventListener('hashchange', onHash);
-new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+// Sprache gewechselt: neu zeichnen, aber nicht über ungespeicherte Eingaben hinweg (Texte folgen nach dem Speichern)
 // Kachel-Seiten: jede Kachel in die jeweils kürzeste Spalte. CSS-Spalten balancieren nur die Höhen und lassen eine Spalte
 // leer, sobald eine Kachel so hoch ist wie die übrigen zusammen (Briefing, Einstellungen). Spaltenzahl nach Breite (je 300 px).
 let laying = false, laidWidth = 0;
@@ -140,7 +157,7 @@ function layoutGrids() {
   });
   laying = false;
 }
-const gridObs = new MutationObserver(() => { if (laying) return; layoutGrids(); gridObs.takeRecords(); });
+const gridObs = new MutationObserver(recs => { if (laying || !layoutNeeded(recs, $('#view'))) return; layoutGrids(); gridObs.takeRecords(); });
 if ($('#view')) {
   gridObs.observe($('#view'), { childList: true, subtree: true });
   new ResizeObserver(() => { if ($('#view').clientWidth !== laidWidth) requestAnimationFrame(layoutGrids); }).observe($('#view'));

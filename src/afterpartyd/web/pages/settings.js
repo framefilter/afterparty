@@ -318,7 +318,6 @@ function bindSettings() {
     bindOutput();
     saver('s-save', async () => {
       const name = $('#s-name').value, old = CFG.device.name;
-      await api('/api/settings/device', 'PUT', { ...CFG.device, name, bluetoothPairing: segVal('s-bt') }); await loadCfg();
       if (name !== old) needsRestart(['DEVICE_NAME']);
     }, tt('Saved', 'Gespeichert'));
   }
@@ -366,11 +365,6 @@ function bindSettings() {
 }
 
 function tickSettings() {
-  const v = $('#v-st'); if (v) v.innerHTML = vizHTML();
-  const sl = $('#svc-list'), sig = JSON.stringify(S.sys.services);
-  if (sl && sl.dataset.sig !== sig) { sl.dataset.sig = sig; sl.innerHTML = svcListHTML(); bindSvcList(); }
-  const u = $('#u-st'), us = JSON.stringify(S.update);
-  if (u && u.dataset.sig !== us && !$('#u-inst:not(.hidden)')) { u.dataset.sig = us; u.innerHTML = updHTML(); }
 }
 
 PAGES.settings = {

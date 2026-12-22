@@ -49,12 +49,25 @@ let dragging = false;
 let dirty = false;   // ungespeicherte Eingaben in der aktuellen Ansicht: dann nichts von außen überschreiben
 let cfgSig = '';
 
-async function api(path, method = 'GET', body) {
-  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/api/login') { location.reload(); throw new Error('login'); }
+  const ctl = waitMs ? new AbortController() : null;
+  const t = ctl && setTimeout(() => ctl.abort(), waitMs);
+  try {
+    const j = await r.json().catch(() => ({}));
+    if (sessionGone(r, j) && path !== '/api/login') { throw signedOut(); }
+    if (!r.ok) throw new Error(tt(j.errorEn || j.error, j.error) || r.statusText);
+    return j;
+  } finally { clearTimeout(t); }
+}
+// Sitzung abgelaufen: das sagt nur der Lautsprecher selbst (401 mit {"error":"login"}). Ein 401 von anderswo (Proxy,
+// WLAN-Portal während eines Ausfalls) beendet nichts.
+const sessionGone = (r, j) => r.status === 401 && j.error === 'login';
+function signedOut() {
+  if (!editing()) location.reload();
+  const e = new Error(tt('Signed out: your changes are not saved. Sign in again in another tab, then save here.',
+    'Abgemeldet: Deine Änderungen sind nicht gespeichert. In einem anderen Tab neu anmelden, dann hier speichern.'));
+  e.signedOut = true;
+  return e;
   if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
 }
 // toast(text, art, {label, fn}): mit Aktion (z. B. Rückgängig) bleibt er länger stehen
 function toast(msg, kind, action) {
@@ -180,10 +193,19 @@ const fmtTime = iso => iso ? new Date(iso).toLocaleString([], { weekday: 'short'
 // geändert wurde, steht in dirtySavers (bleibt beim Neuzeichnen erhalten), bis gespeichert oder verworfen ist.
 let SAVERS = [];
 const dirtySavers = new Set();
+const SAVE_WAIT_MS = 20000;
+function inTime(p) {
+  let t;
+  const late = new Promise((_, rej) => {
+    t = setTimeout(() => rej(new Error(tt('The speaker did not answer in time; the change may not be saved. Check the connection and save again.',
+      'Der Lautsprecher hat nicht rechtzeitig geantwortet; die Änderung ist womöglich nicht gespeichert. Verbindung prüfen und erneut speichern.'))), SAVE_WAIT_MS);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
+}
 function saver(id, fn, okMsg) {
   const b = $('#' + id); if (!b) return;
   b.classList.add('card-save');
-  b.onclick = () => act(async () => { await fn(); dirtySavers.delete(id); showSavebar(); }, okMsg);
+  b.onclick = () => act(async () => { await inTime(fn()); dirtySavers.delete(id); showSavebar(); }, okMsg);
   SAVERS.push({ id, b, fn });
 }
 const scopesOf = b => b.dataset.scope ? $$(b.dataset.scope) : [b.closest('.card') || $('#view')];
@@ -204,16 +226,18 @@ async function saveAll() {
   try {
     for (const id of [...dirtySavers]) {
       const s = SAVERS.find(x => x.id === id);
-      if (s) await s.fn();
+      if (s) await inTime(s.fn());
       dirtySavers.delete(id);
     }
     toast(tt('Saved', 'Gespeichert'), 'ok');
-    dirty = false; draft = {}; await refresh(); render();
   } catch (e) { toast(friendly(e.message), 'error'); }
   btn.classList.remove('is-busy'); showSavebar();
 }
 function discardAll() { dirtySavers.clear(); dirty = false; draft = {}; render(); }
 const unsaved = () => [...dirtySavers].some(id => SAVERS.some(s => s.id === id));
+// Eingaben in der Ansicht, die noch nicht gespeichert sind: dann nichts von außen neu zeichnen. dirty allein reicht nicht,
+// jede gelungene Speicherung setzt es zurück, auch wenn ein weiterer Bereich danach scheitert.
+const editing = () => dirty || unsaved();
 window.addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
 const SRC = { spotify: 'Spotify', upnp: 'UPnP/DLNA', cast: 'Cast', airplay: 'AirPlay', bluetooth: 'Bluetooth', sendspin: 'Sendspin', tidal: 'Tidal', snapcast: 'Snapcast', radio: ['Web radio', 'Webradio'], alarm: ['Alarm', 'Wecker'], announce: ['Announcement', 'Durchsage'], briefing: 'Briefing', measure: ['Room measurement', 'Raummessung'] };

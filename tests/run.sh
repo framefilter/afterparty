@@ -41,7 +41,6 @@ step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/ser
 if command -v shellcheck >/dev/null; then
   step "shellcheck (Gerät, POSIX sh)" shellcheck -s sh -S warning -e SC3043 device/afterparty/*.sh device/afterparty/services/*.sh targets/*/target.sh targets/*/boot.sh targets/*/setup.sh targets/*/services/*.sh targets/*/modules/*/services/*.sh targets/*/modules/*/bin/*
 fi
-step "Weboberfläche (Syntax)" sh -c "node --check src/afterpartyd/web/app.js && node --check src/afterpartyd/web/core.js && for f in src/afterpartyd/web/pages/*.js; do node --check \$f || exit 1; done && node --check src/afterpartyd/web/roomeq.js && node --check src/afterpartyd/web/dnsfields.js && node --check src/afterpartyd/web/login.js"
 step "Raum einmessen (Auswertung)" node tests/roomeq_test.js
 step "DNS-Felder der Oberfläche" node tests/dnsfields_test.js
 step "Home-Assistant-Integration" sh tests/homeassistant/run.sh

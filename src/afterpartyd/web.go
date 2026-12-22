@@ -95,6 +95,15 @@ type timerView struct {
 	Total     int    `json:"total"`
 }
 
+// orZero: Wert der Abfrage f, ohne Abfrage (Teil noch nicht eingerichtet) der leere Wert = unbekannt
+func orZero[T any](f func() T) T {
+	if f == nil {
+		var z T
+		return z
+	}
+	return f()
+}
+
 func (w *webServer) status() statusResp {
 	a := w.app
 	vol, muted, known := a.vol.Get()
@@ -103,14 +112,14 @@ func (w *webServer) status() statusResp {
 	s := statusResp{
 		Name: a.cfg.Get("DEVICE_NAME", hw.DefaultName), Version: a.version, Volume: vol, Muted: muted, VolKnown: known,
 		WampOK: hw.linkOK == nil || hw.linkOK(a), Device: deviceStatus{ID: hw.ID, Model: hw.Model, Capabilities: hw.capabilities(), Link: hw.Link, LinkOK: hw.linkOK == nil || hw.linkOK(a)}, Player: map[string]any{"kind": kind, "name": name, "state": state, "title": title},
+		Alarm: a.sch.State(), Wifi: orZero(a.wifiFn), Sys: orZero(a.sysFn), Bluetooth: orZero(a.btFn),
+		BTMode: a.cfg.Get("BLUETOOTH_PAIRING", "button"), MQTT: orZero(a.mqttOK), Buttons: a.Buttons(),
 		Now: a.sch.Now().Format(time.RFC3339), Timezone: set.Timezone, Demo: demoMode, WebDefault: generatedPasswordActive(a.cfg),
-		Alarm: a.sch.State(), Wifi: a.wifiFn(), Sys: a.sysFn(), Bluetooth: a.btFn(),
-		BTMode: a.cfg.Get("BLUETOOTH_PAIRING", "button"), MQTT: a.mqttOK(), Buttons: a.Buttons(),
 		Viz:     map[string]bool{"tap": demoMode, "active": false},
-		Sources: a.src.List(), Active: a.src.Active(), SleepSecs: a.sch.SleepRemaining(), Clock: a.clkFn(),
+		Sources: a.src.List(), Active: a.src.Active(), SleepSecs: a.sch.SleepRemaining(), Clock: orZero(a.clkFn),
 		Update: a.updateStatus(), Holiday: holidayName(set.Holidays, a.sch.Now()), Output: a.out.Status(),
 	}
-	s.Sys.Services = a.svcFn()
+	s.Sys.Services = orZero(a.svcFn)
 	s.HTTPS = w.https.Status()
 	if a.voice != nil {
 		s.Voice = a.voice.Status()

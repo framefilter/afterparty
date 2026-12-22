@@ -105,19 +105,22 @@ func main() {
 	a.brief = newBriefing(a)
 	go a.brief.Run()
 	a.peers = newPeerHub(a)
-	webPort, _ := strconv.Atoi(strings.TrimPrefix(*listen, ":"))
-	https, err := newHTTPS(cfg, dataDir)
-	if err != nil {
+	var https *httpsMgr
+	if !webUIOff(cfg) {
+		var err error
+		if https, err = newHTTPS(cfg, dataDir); err != nil {
+			logf("HTTPS: %v - continuing with HTTP only", err)
+		}
 		log.Printf("HTTPS: %v - weiter nur mit HTTP", err)
 	}
-	tlsOn := https != nil
-	if tlsOn {
-		webPort, _ = strconv.Atoi(cfg.Get("WEB_TLS_PORT", "443"))
-	}
-	if webPort > 0 {
-		go a.peers.Announce(webPort, tlsOn)
+	if p := announcePort(cfg, *listen, https != nil); p > 0 {
+		go a.peers.Announce(p, https != nil)
 	}
 	go a.peers.Browse()
+	if webUIOff(cfg) {
+		logf("Web interface off (WEB_UI=\"off\"): no web port")
+		select {}
+	}
 	a.voice = newVoice(a)
 	a.voice.zc = a.peers.WyomingZeroconf
 	a.voice.Apply()
@@ -132,6 +135,22 @@ func main() {
 	}()
 	w.Run(*listen)
 }
+// webUIOff: WEB_UI="off" - afterpartyd ohne Weboberfläche: kein Port, keine Ankündigung, kein HTTPS; die Firewall
+// lässt ihre Ports zu (hook.sh). Alles andere (Wecker, Timer, ESPHome, Sprachassistent, Dienste) läuft weiter.
+func webUIOff(cfg *shellConfig) bool { return cfg.Get("WEB_UI", "") == "off" }
+
+// announcePort: Port der Weboberfläche für die Geräte-Übersicht (mDNS), 0 = keiner
+func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
+	if webUIOff(cfg) {
+		return 0
+	}
+	p, _ := strconv.Atoi(strings.TrimPrefix(listen, ":"))
+	if tlsOn {
+		p, _ = strconv.Atoi(cfg.Get("WEB_TLS_PORT", "443"))
+	}
+	return p
+}
+
 
 // oneShot: Aufrufe, die nur eine Aufgabe erledigen und enden (Watchdog, Passwort, Update aus einer Datei).
 func oneShot(cfgPath string, setPass bool, updFile string, noRollback bool, wdAlive, wdDev string) bool {

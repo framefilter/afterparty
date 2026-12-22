@@ -112,7 +112,7 @@ function bindSystem() {
   $$('[data-tkdel]').forEach(b => b.onclick = () => { if (confirm(tt('Delete this key? Programs using it lose access.', 'Diesen Schlüssel löschen? Programme damit verlieren den Zugang.'))) act(async () => { await api('/api/tokens/delete', 'POST', { id: b.dataset.tkdel }); newToken = ''; await loadSystem(); }); });
   $('#ssh-add').onclick = () => act(async () => { await api('/api/ssh-keys', 'POST', { key: $('#ssh-new').value }); $('#ssh-new').value = ''; await loadSystem(); }, tt('Key added, active within 30 s', 'Schlüssel eingetragen, gilt binnen 30 s'));
   $$('[data-sshdel]').forEach(b => b.onclick = () => { if (confirm(tt('Remove this SSH key?', 'Diesen SSH-Schlüssel entfernen?'))) act(async () => { await api('/api/ssh-keys/delete', 'POST', { fingerprint: b.dataset.sshdel }); await loadSystem(); }); });
-  $('#pw-save').onclick = () => act(async () => { await api('/api/settings/device', 'PUT', { ...CFG.device, webPassword: $('#pw').value }); $('#pw').value = ''; }, tt('Password changed - sign in again', 'Passwort geändert - bitte neu anmelden'));
+  $('#pw-save').onclick = () => act(async () => { await api('/api/settings/device', 'PUT', { webPassword: $('#pw').value }); $('#pw').value = ''; }, tt('Password changed - sign in again', 'Passwort geändert - bitte neu anmelden'));
   $('#hs-mode').addEventListener('change', () => { const m = segVal('hs-mode'); $('#hs-on').classList.toggle('hidden', !m); $('#hs-acme').classList.toggle('hidden', m !== 'acme'); });
   $('#hs-dns').onchange = () => {
     const p = $('#hs-dns').value, ids = DNSFields.fieldsOf(CFG.dnsProviders, p).map(f => f.id); $('#hs-dns-hint').innerHTML = dnsHint(p);
@@ -139,7 +139,7 @@ function bindSystem() {
 }
 
 function tickSystem() {
-  const h = $('#hs-st'); if (h) { const x = httpsStatusHTML(); if (h.innerHTML !== x) h.innerHTML = x; }
+  patch($('#hs-st'), httpsStatusHTML());
 }
 
 // Protokoll-Strom und frisch erzeugtes Token gelten nur, solange die Seite offen ist

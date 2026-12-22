@@ -113,8 +113,8 @@ function bindHA() {
 }
 
 function tickHA() {
-  const m = $('#mq-st'); if (m) m.innerHTML = mqttHTML();
-  const v = $('#vo-st'); if (v) v.innerHTML = voiceHTML(false);
+  patch($('#mq-st'), mqttHTML());
+  patch($('#vo-st'), voiceHTML(false));
 }
 
 PAGES.ha = { view: viewHA, bind: bindHA, tick: tickHA, leave: stopMic };

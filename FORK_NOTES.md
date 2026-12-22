@@ -35,6 +35,12 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   afterpartyd and sendspin would have been refused everywhere. The swap-proof guarantee stays: what is staged is
   exactly what was hashed, whatever happens to the source meanwhile. Cost: a package that turns out to be modified is
   noticed only at the end of the read (the stage is then discarded).
+  `https://<speaker>:80/` once, or clear its cache).
+- **Status, MQTT and ESPHome answer "unknown" while a status source is missing** (`orZero` in `web.go`): the status
+  sources (Wi-Fi, system, Bluetooth, clock, MQTT, services) are function fields of the app. `newApp` sets them all
+  before the web server starts, so the daemon itself never had a missing one; the test app did, and `GET /api/status`
+  crashed there with a nil call (recovered by the HTTP server, visible only when the package failed). A missing
+  source now gives empty values; `TestStatusWithoutProviders` covers it. `configure.sh` without `--cert`
 - **The vendor's `serviceport` init service is stopped at boot** (`stop serviceport` in `target_init`;
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in

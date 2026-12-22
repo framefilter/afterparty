@@ -30,8 +30,8 @@ function viewDevices() {
 }
 async function loadPeers(force) {
   if (!force && peersData && Date.now() - peersAt < 15000) return;
+  const before = JSON.stringify(peersData);
   try { peersData = await api('/api/peers'); peersAt = Date.now(); } catch (e) { toast(e.message, 'error'); peersData = { peers: [], found: [] }; }
-  if (route === 'devices' && !inFormFocus()) render();
 }
 function bindDevices() {
   if (!peersData) loadPeers(true);

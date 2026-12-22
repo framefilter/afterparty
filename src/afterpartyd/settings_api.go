@@ -104,9 +104,16 @@ func putVoice(w *webServer, r *http.Request) error {
 	return nil
 }
 
+// deviceReq: Was eine Seite nicht schickt, bleibt unverändert. Leere Namen gelten als nicht geschickt; die
+// Sendspin-Adresse darf leer sein (= automatisch finden), deshalb zählt bei ihr, ob sie überhaupt dabei ist.
+type deviceReq struct {
+	deviceSettings
+	SendspinServer *string `json:"sendspinServer"`
+}
+
 func (w *webServer) putDevice(r *http.Request) error {
 	a := w.app
-	var v deviceSettings
+	var v deviceReq
 	if err := decode(r, &v); err != nil {
 		return err
 	}
@@ -114,7 +121,9 @@ func (w *webServer) putDevice(r *http.Request) error {
 	if v.Name != "" {
 		kv["DEVICE_NAME"] = v.Name
 	}
-	kv["SENDSPIN_SERVER"] = v.SendspinServer
+	if v.SendspinServer != nil {
+		kv["SENDSPIN_SERVER"] = *v.SendspinServer
+	}
 	if v.DHCPHostname != "" {
 		kv["DHCP_HOSTNAME"] = v.DHCPHostname
 	}
