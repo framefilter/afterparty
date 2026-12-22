@@ -1,12 +1,10 @@
 #!/bin/sh
-# Release notes from CHANGELOG.md, shared by all projects (rule: shrippen.github.io/overview/PROJECTS.md,
-# "Changelog on every landing page"). Source: tools/release-notes.sh in Kante, tested by
-# tools/release-notes.test.sh. Projects carry an unchanged copy as scripts/release-notes.sh, made by
-# Kante's tools/sync-release-notes.sh: change it only in Kante, then sync, never in a copy.
+# Release notes from CHANGELOG.md (taken over from the original project; tests/run.sh runs --check,
+# .github/workflows/release.yml prints a tag's section).
 #
 #   release-notes.sh 1.2.0 [CHANGELOG.md]   print the section of 1.2.0 (the release notes);
 #                                            exit 1 if it is missing or empty
-#   release-notes.sh --check [CHANGELOG.md]  check every heading; run it in CI on every push, so a
+#   release-notes.sh --check [CHANGELOG.md]  check every heading; tests/run.sh runs it, so a
 #                                            wrong heading shows up before the tag, not after it
 #
 # Format: one section per release, newest first, `## [1.2.0] — 2026-10-29` (an em dash), optionally

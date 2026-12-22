@@ -5,8 +5,7 @@
 # ///
 """Checks the structure limits of a repository: function size and file size.
 
-Synced from the rules repository (`shrippen/regeln`, `tools/`) with `tools/sync-rules.sh`.
-Do not edit this copy; change the source and sync.
+Taken over from the original project; tests/run.sh runs it (step "Strukturgrenzen").
 
     pipx run tools/structure-check.py            check, exit 1 on a violation
     pipx run tools/structure-check.py --update   rewrite structure.baseline from the code
