@@ -218,10 +218,10 @@ LAN (many routers do not forward multicast). If you use Music Assistant, enter i
     note "The host name your router lists for the speaker (e.g. 'invoke' makes it reachable as invoke.lan)." \
          "Der Hostname, unter dem der Router den Lautsprecher einträgt (z. B. 'invoke' ergibt invoke.lan)."
     ask s_host "DHCP host name" "DHCP-Hostname" "$d_host"
-    note "Bluetooth pairing: 'button' = the speaker is only visible and ready to pair for 2 minutes after a short press
+    note "Bluetooth pairing: 'button' = the speaker is only visible and ready to pair for 5 minutes after a short press
 on its Bluetooth button (already paired phones always reconnect by themselves). 'always' = permanently visible,
 anyone in range can pair." \
-         "Bluetooth-Kopplung: 'button' = der Lautsprecher ist nur 2 Minuten nach einem kurzen Druck auf den Bluetooth-Knopf
+         "Bluetooth-Kopplung: 'button' = der Lautsprecher ist nur 5 Minuten nach einem kurzen Druck auf den Bluetooth-Knopf
 sichtbar und koppelbereit (schon gekoppelte Handys verbinden sich immer von selbst). 'always' = dauerhaft sichtbar,
 jeder in Reichweite kann koppeln."
     ask s_bt "Bluetooth pairing (button/always)" "Bluetooth-Kopplung (button/always)" "$d_bt"
@@ -258,10 +258,10 @@ fi
 if [ -z "$WEBPASS" ] && [ "$INTERACTIVE" = 1 ]; then
   note "The web interface (http://$IP/) is protected by a login page. The speaker stores only a salted hash of the
 password. If you set none, a random one is generated on the first install and shown at the end; on an update the
-existing one is kept. You can change it later in the web interface (Settings) or with scripts/set-web-password.sh." \
+existing one is kept. You can change it later in the web interface (System > Access & logs) or with scripts/set-web-password.sh." \
        "Die Weboberfläche (http://$IP/) ist durch eine Anmeldeseite geschützt. Der Lautsprecher speichert nur einen gesalzenen
 Hash des Passworts. Ohne Eingabe wird bei der Erstinstallation ein zufälliges erzeugt und am Ende angezeigt; bei einem
-Update bleibt das vorhandene. Du kannst es später in der Weboberfläche (Einstellungen) oder mit
+Update bleibt das vorhandene. Du kannst es später in der Weboberfläche (System > Zugang & Protokolle) oder mit
 scripts/set-web-password.sh ändern."
   ask_web_password WEBPASS
 fi
@@ -648,15 +648,15 @@ CFGSRV=${d_srv:-}; [ -n "$CONFIG" ] && CFGSRV=$(cfgval SENDSPIN_SERVER "$(cat "$
 if [ -n "$CFGSRV" ]; then mahint=$(t "Sendspin connects to $CFGSRV." "Sendspin verbindet sich mit $CFGSRV.")
 else mahint=$(t "if it is not found automatically, set SENDSPIN_SERVER on the speaker (see settings)." "falls er nicht automatisch gefunden wird, SENDSPIN_SERVER auf dem Lautsprecher setzen (siehe Einstellungen).")
 fi
-if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (shown only now; change it in Settings)" "Passwort $WEBPASS (wird nur jetzt angezeigt; in den Einstellungen änderbar)")
+if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (shown only now; change it under System > Access & logs)" "Passwort $WEBPASS (wird nur jetzt angezeigt; änderbar unter System > Zugang & Protokolle)")
 else WEBPW=$(t "the password you set, or the existing one (reset: scripts/set-web-password.sh)" "das von dir gesetzte oder vorhandene Passwort (zurücksetzen: scripts/set-web-password.sh)"); fi
 info "What now:
   - Web interface: http://$IP/  (login page, $WEBPW):
     status and now playing, web radio, alarms (sunrise light, holidays), timers, sleep timer, sound (bass, treble,
     loudness, night mode), source rules and volume limits, button mapping, Wi-Fi guard, Home Assistant, light ring,
     services on/off, backup and restore, updates.
-  - Light ring visualizer: off by default; switch it on in Settings > Light ring (needs the restart of the speaker).
-  - Bluetooth: press the speaker's Bluetooth button briefly, then pair it on your phone within 2 minutes (no PIN).
+  - Light ring visualizer: off by default; switch it on in Speaker > Light ring (needs the restart of the speaker).
+  - Bluetooth: press the speaker's Bluetooth button briefly, then pair it on your phone within 5 minutes (no PIN).
     It stays paired and reconnects by itself.
   - Spotify / UPnP / Cast / AirPlay / Tidal: pick the speaker by its name in the app (same Wi-Fi).
   - Music Assistant: $mahint
@@ -669,8 +669,8 @@ info "What now:
     Status und „Läuft gerade“, Webradio, Wecker (Lichtwecker, Feiertage), Timer, Schlummertimer, Klang (Bass, Höhen,
     Loudness, Nachtmodus), Quellen-Regel und Lautstärkegrenzen, Tastenbelegung, WLAN-Wächter, Home Assistant, Leuchtring,
     Dienste an/aus, Sichern und Wiederherstellen, Updates.
-  - Leuchtring-Visualizer: anfangs aus; einschalten unter Einstellungen > Leuchtring (braucht den Neustart des Lautsprechers).
-  - Bluetooth: den Bluetooth-Knopf am Lautsprecher kurz drücken und ihn innerhalb von 2 Minuten am Handy koppeln
+  - Leuchtring-Visualizer: anfangs aus; einschalten unter Lautsprecher > Leuchtring (braucht den Neustart des Lautsprechers).
+  - Bluetooth: den Bluetooth-Knopf am Lautsprecher kurz drücken und ihn innerhalb von 5 Minuten am Handy koppeln
     (ohne PIN). Er bleibt gekoppelt und verbindet sich selbst wieder.
   - Spotify / UPnP / Cast / AirPlay / Tidal: den Lautsprecher in der App über seinen Namen wählen (gleiches WLAN).
   - Music Assistant: $mahint

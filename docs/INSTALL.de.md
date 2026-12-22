@@ -12,7 +12,7 @@ Für den **Harman Kardon Invoke** gibt es eine eigene Anleitung, weil er vorher 
 - **Das Gerät:** Linux mit systemd und ALSA (Raspberry Pi OS, Debian, Ubuntu, Fedora, Arch, …) auf `amd64`, `arm64` oder
   `armv7`, mit Lautsprecher oder Verstärker an einer Soundkarte (3,5 mm, HDMI, USB-DAC, I²S-HAT). Netzwerk, am besten per
   Kabel oder gutem WLAN.
-- **Zum Bauen des Pakets:** `git`, Go ≥ 1.22 und ein C-Compiler für das Gerät (`cc` auf dem Gerät selbst oder ein
+- **Zum Bauen des Pakets:** `git`, `curl`, `python3`, Go ≥ 1.26 und ein C-Compiler für das Gerät (`cc` auf dem Gerät selbst oder ein
   Cross-Compiler: `aarch64-linux-gnu-gcc` für `arm64`, `arm-linux-gnueabihf-gcc` für `armv7`). Fertige Release-Pakete gibt
   es noch nicht.
 - **Empfänger** kommen aus deiner Distribution (siehe Schritt 3); Afterparty bringt seine Weboberfläche, den Cast-Empfänger
@@ -25,6 +25,7 @@ Auf deinem Rechner oder direkt auf dem Gerät (das Repository ist vorerst privat
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
 tools/build-generic.sh arm64                         # amd64, arm64 oder armv7; ohne Angabe: Architektur dieses Rechners
+tools/build-wake-models.sh                           # Modelle für das Aktivierungswort (aus der Modellsammlung von ESPHome)
 tools/make-release.sh --target generic --arch arm64  # -> dist/afterparty-<Version>-generic-arm64.tar.gz
 ```
 
@@ -39,7 +40,8 @@ sudo sh ap/setup.sh --name Küche --password 'dein Web-Passwort'
 
 `setup.sh` installiert nach `/opt/afterparty` (`--dir` ändert das), schreibt die Einstellungsdatei `config`
 (Weboberfläche auf Port 8080, `--port` ändert das; Zeitzone vom System) und aktiviert `afterparty.service`. Ohne
-`--password` erzeugt es ein Passwort und schreibt es nach `/opt/afterparty/log/afterpartyd.log`.
+`--password` erzeugt es ein Passwort und legt es in `/opt/afterparty/initial-password` ab (nur für root lesbar), bis du ein
+eigenes setzt.
 
 ## 3. Empfänger
 
@@ -56,9 +58,9 @@ sudo apt install alsa-utils librespot shairport-sync gmediarender snapclient
 | AirPlay 1 | `shairport-sync` | |
 | UPnP / DLNA | `gmediarender` (gmrender-resurrect) | |
 | Snapcast | `snapclient` | anfangs aus; `SNAPCAST_SERVER` setzen |
-| Sendspin (Music Assistant) | `sendspin-player` aus [sendspin-go](https://github.com/Sendspin/sendspin-go/releases) | nach `/opt/afterparty/bin/` legen |
-| Cast (für Music Assistant, Home Assistant, VLC) | `castrecv`, im Paket enthalten | |
-| Bluetooth A2DP | `bluetoothd` und bluez-alsa des Systems (`sudo apt install bluez bluez-alsa-utils`) | unter Einstellungen > Dienste einschalten; Afterparty ergänzt seinen Agenten |
+| Sendspin (Music Assistant) | `sendspin-player` aus [sendspin-go](https://github.com/Sendspin/sendspin-go/releases) oder `sendspin-cli` (sendspin-cpp) | nach `/opt/afterparty/bin/` legen; `sendspin-cli` nur, wenn `SENDSPIN_SERVER` gesetzt ist |
+| Cast (für Music Assistant, Home Assistant, VLC) | `castrecv`, im Paket enthalten | anfangs aus (ohne Anmeldung: jeder im LAN kann ihn steuern); System > Dienste |
+| Bluetooth A2DP | `bluetoothd` und bluez-alsa des Systems (`sudo apt install bluez bluez-alsa-utils`) | unter System > Dienste einschalten; Afterparty ergänzt seinen Agenten |
 
 ### Tidal Connect (optionales Modul, nur ARM)
 
@@ -101,9 +103,9 @@ Weboberfläche gebraucht wird:
 |---|---|
 | `ALSA_CARD` | Soundkarte für Ausgabe und Lautstärke (Nummer oder Name aus `aplay -l`) |
 | `ALSA_OUTPUT` | `"pipewire"` oder `"pulse"`, wenn ein Sound-Server die Karte belegt (Desktop-Systeme) |
-| `WEB_PORT`, `WEB_TLS` | Port der Weboberfläche; HTTPS: `on` (eigenes Zertifikat) oder `acme` (Let's Encrypt, `ACME_*`, siehe `config.example`; auch System > HTTPS) |
+| `WEB_PORT`, `WEB_TLS` | Port der Weboberfläche; HTTPS: `on` (eigenes Zertifikat) oder `acme` (Let's Encrypt, `ACME_*`, siehe `config.example`; auch System > Zugang & Protokolle) |
 | `WIFI_IFACE` | Netzwerk-Schnittstelle (leer = die der Standardroute) |
-| `SERVICE_<NAME>` | welche Empfänger laufen (auch unter Einstellungen > Dienste) |
+| `SERVICE_<NAME>` | welche Empfänger laufen (auch unter System > Dienste) |
 | `SNAPCAST_SERVER`, `SENDSPIN_SERVER` | Server, wenn sie nicht von selbst gefunden werden |
 | `FIREWALL` | `on` baut eine iptables-Kette für die eingeschalteten Dienste (anfangs aus) |
 | `UPDATE_PUBKEY` | Signaturschlüssel der Releases für Updates aus der Weboberfläche |
@@ -116,7 +118,7 @@ Home-Assistant-Integration in [HOMEASSISTANT.md](HOMEASSISTANT.md).
 ## Aktualisieren und entfernen
 
 - **Aktualisieren:** ein neueres Paket bauen und dessen `setup.sh` erneut ausführen; Einstellungen, Schlüssel und
-  Kopplungen bleiben. Mit einem Signaturschlüssel (`UPDATE_PUBKEY`) installiert Einstellungen > Sichern & Update signierte
+  Kopplungen bleiben. Mit einem Signaturschlüssel (`UPDATE_PUBKEY`) installiert System > Sicherung & Update signierte
   Pakete und nimmt ein fehlerhaftes Update von selbst zurück.
 - **Entfernen:** `sudo sh /opt/afterparty/setup.sh --uninstall` (Einstellungen bleiben), `--purge` löscht auch die.
 
@@ -127,7 +129,7 @@ Home-Assistant-Integration in [HOMEASSISTANT.md](HOMEASSISTANT.md).
 | Weboberfläche geht nicht auf | `systemctl status afterparty`; ist der Port (`WEB_PORT`) belegt oder von einer Firewall gesperrt? |
 | Ein Empfänger ist „nicht installiert“ | sein Programm fehlt (Tabelle in Schritt 3); installieren, er startet binnen 30 s |
 | Kein Ton | `aplay -l` zeigt die Karte; steht `ALSA_CARD` darauf? Belegt ein Sound-Server die Karte: `ALSA_OUTPUT="pipewire"` |
-| Protokolle | `/opt/afterparty/log/` und `/opt/afterparty/hook.log`, oder Einstellungen > Dienste > Protokoll, oder `journalctl -u afterparty` |
+| Protokolle | `/opt/afterparty/log/` und `/opt/afterparty/hook.log`, oder System > Dienste (Protokoll), oder `journalctl -u afterparty` |
 | In Apps nicht zu finden | mDNS zwischen WLAN und LAN (siehe [INVOKE.de.md](INVOKE.de.md#erkennung-zwischen-wlan--lan), gilt für jedes Gerät) |
 
 ## Ein Gerät mit eigener Hardware

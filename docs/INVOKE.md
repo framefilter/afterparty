@@ -11,9 +11,9 @@ After the install the speaker shows up as **"HK Invoke"** (change it in the web 
 own DSP and amplifier. On top of what every Afterparty device has, the Invoke target uses the hardware of the speaker:
 
 - the **volume knob** controls all sources and stays in sync with the phone volume over Bluetooth in both directions;
-- the **Bluetooth button** opens a 2-minute pairing window (the light ring reacts); otherwise the speaker is invisible,
+- the **Bluetooth button** opens a 5-minute pairing window (the light ring reacts); otherwise the speaker is invisible,
   and it pairs without a prompt;
-- the **mic button** and the other buttons can be mapped to actions (Buttons tab);
+- the **mic button** and the other buttons can be mapped to actions (Speaker > Buttons);
 - the **light ring** works as a music visualizer, a lamp, a sunrise light for alarms and a timer display, and as a light in
   Home Assistant;
 - the speaker's own **start, error and pairing sounds** can be replaced in the web interface;
@@ -102,7 +102,7 @@ software part (4) is automated by `build.sh` and `install.sh`.
 
 ## 0. Preparation (PC)
 
-Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `python3`, `socat`, `telnet`, `gh`
+Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
 (GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below).
 
 ```sh
@@ -188,7 +188,8 @@ The installer is **interactive**: it explains each step and asks for what it nee
 2. asks for the speaker's IP address (find it in your router) and checks it answers,
 3. lets you pick (or create) an SSH key; the **public** key is copied to the speaker, the private key stays with you,
 4. finds out whether this is a first installation (over adb) or an update (over SSH),
-5. asks for the settings: speaker name, address of your Music Assistant for Sendspin, DHCP host name,
+5. asks for the settings: speaker name, address of your Music Assistant for Sendspin, DHCP host name, Bluetooth
+   pairing, time zone, AirPlay on or off,
 6. asks whether to install **Tidal Connect** (default: no, because it is not licensed for this speaker),
 7. builds the programs if they are missing (`./build.sh`: Docker + Go, 20-60 minutes the first time, results in `build/`;
    includes the two LADSPA plugins of the audio chain: visualizer tap and sound), or with `--prebuilt` downloads the
@@ -229,14 +230,14 @@ After the reboot the services come up within about 90 s.
 
 | Source | How |
 |---|---|
-| Bluetooth | press the speaker's **Bluetooth button briefly** (the light ring reacts; pressing again closes the window), then pair "HK Invoke" on the phone within 2 minutes (no PIN). It stays paired and reconnects by itself, also while the speaker is not visible. Setting `BLUETOOTH_PAIRING="always"` keeps it permanently visible |
+| Bluetooth | press the speaker's **Bluetooth button briefly** (the light ring reacts; pressing again closes the window), then pair "HK Invoke" on the phone within 5 minutes (no PIN). It stays paired and reconnects by itself, also while the speaker is not visible. Setting `BLUETOOTH_PAIRING="always"` keeps it permanently visible |
 | Spotify | "HK Invoke" appears in the Spotify app's device list (same Wi-Fi; Premium) |
 | UPnP/DLNA | pick "HK Invoke" as renderer in your UPnP app; https:// streams work (current CA bundle) |
 | Music Assistant | the player appears via Sendspin (set `SENDSPIN_SERVER`) and, if the Cast provider finds it, as a Chromecast; add it by IP in the Google Cast provider's known hosts if mDNS does not cross your Wi-Fi/LAN |
 | AirPlay | "HK Invoke" appears in the AirPlay menu of iPhone, iPad and Mac (AirPlay 1, audio only) |
-| Web interface | `http://<speaker-ip>/` (port 80): login page, password set by `install.sh` (or a random one shown once at the end of a first install). The speaker stores only a salted PBKDF2 hash. Change it in Settings, or later with `scripts/set-web-password.sh` |
+| Web interface | `http://<speaker-ip>/` (port 80): login page, password set by `install.sh` (or a random one shown once at the end of a first install). The speaker stores only a salted PBKDF2 hash. Change it under System > Access & logs, or later with `scripts/set-web-password.sh` |
 | Tidal | "HK Invoke" appears in the Tidal app's Tidal Connect list |
-| Snapcast | off by default. Settings > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
+| Snapcast | off by default. System > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
 
 The volume knob sets all sources; the volume slider in Spotify, AirPlay, Cast and Bluetooth moves the same volume (UPnP
 keeps its own software volume on top). Logs are in `/data/afterparty/log/` on the speaker
@@ -244,9 +245,9 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
 
 ### Web interface, alarms, Home Assistant
 
-- **Alarms/timers:** set the time zone first (Alarms & timers tab). An alarm can fade in over N seconds to a target volume, play
+- **Alarms/timers:** set the time zone first (Listen > Alarms & timers). An alarm can fade in over N seconds to a target volume, play
   beeps or a web radio station, snooze and stop itself after a limit. The timer beeps use the light ring's timer animation.
-  The mic button is mapped to *smart* (snooze an alarm / end a timer / mute) by default; see the Buttons tab, which also logs
+  The mic button is mapped to *smart* (snooze an alarm / end a timer / mute) by default; see Speaker > Buttons, which also logs
   the name and value of every button the speaker reports so you can map them.
 - **Wi-Fi guard:** Network > Wi-Fi & network. Every 20 s it reads the radio link (signal, failed transmissions, missed beacons) and checks
   by ARP that the router answers (routers may ignore ping, never ARP). After three poor measurements in a row (default: 20 %
@@ -254,35 +255,36 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   and switches only to a clearly better access point of your network; otherwise it stays. If the router ignores the check
   while the radio link is fine, it pauses the check instead of switching. With a weak signal it scans now and then, which
   lets wpa_supplicant roam by itself. "Find access points" lists them and lets you switch by hand; *Dry run* only logs.
-- **Home Assistant:** Home Assistant tab: enter your MQTT broker. The speaker registers itself via MQTT discovery (device with
+- **Home Assistant:** Home Assistant section: connect through ESPHome or the Afterparty integration, or enter your MQTT
+  broker (with ESPHome under "Other ways to connect"). Over MQTT the speaker registers itself via MQTT discovery (device with
   volume, mute, web radio, pairing, timers, alarm buttons, sensors, button events).
-- **Light ring:** can follow the music of all receivers as a visualizer (Settings > Light ring: spectrum, level or pulse,
+- **Light ring:** can follow the music of all receivers as a visualizer (Speaker > Light ring: spectrum, level or pulse,
   colour, brightness, start LED; off by default) or glow as a lamp in any colour. A running timer shows its remaining time
   as a filling ring. Volume knob, mute, alarm, timer and buttons keep their own animations. In Home Assistant the ring is a
   light with colour, brightness and effects.
 - **Alarms, more:** *sunrise light* (the ring brightens from deep red to warm white over N minutes before the alarm),
   *not on public holidays* (pick the German state under Alarms & timers), *skip next* (one time), *fade out when stopped*,
   and any stream or file address as sound (e.g. a file on your music server).
-- **Sleep timer:** Overview, 15-90 minutes: the music fades out over 30 s and every source stops.
+- **Sleep timer:** Home, 15-90 minutes: the music fades out over 30 s and every source stops.
 - **Now playing:** title and artist of Spotify, AirPlay, Bluetooth, Cast and web radio; UPnP, Sendspin, Tidal and
   Snapcast show as playing while they use the speaker. Bluetooth can be paused and skipped from the web interface.
-- **Sources and volume** (Settings): when a second source starts, the newest plays and the others pause (Bluetooth and
+- **Sources and volume** (Speaker > Sound): when a second source starts, the newest plays and the others pause (Bluetooth and
   Cast really pause, web radio stops, the rest are muted until they start again, and come back 5 s after the newest one
   ends). *All play together* restores the old behaviour. A highest volume overall and per source, and a start volume per
   source (e.g. Bluetooth always starts at 25 %).
-- **Sound** (Settings): bass and treble (±12 dB), *loudness* (more bass and treble the quieter it plays) and *night mode*
+- **Sound** (Speaker > Sound): bass and treble (±12 dB), *loudness* (more bass and treble the quieter it plays) and *night mode*
   (evens out loud and quiet passages). Works for every source, changes apply at once.
 - **Announcements:** Home Assistant sends an audio address (text-to-speech, door bell) or `chime` / `bell` / `beep` to the
-  *Announcement* text entity; the music is lowered meanwhile (Settings > Sources: by how many dB). The Overview has test
-  buttons, a button can be mapped to the chime.
-- **Services** (Settings): switch Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal and Snapcast on or off. A
+  *Announcement* text entity; the music is lowered meanwhile (Speaker > Sound, *Sources and volume*: by how many dB).
+  Listen > Radio has test buttons, a button can be mapped to the chime.
+- **Services** (System > Services): switch Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal and Snapcast on or off. A
   switched-off service is not started and its ports stay closed. A service that keeps crashing is restarted with growing
   pauses (30 s ... 30 min) and marked as failing.
-- **Back up and restore** (Settings): one file with settings, pairings, Spotify login and SSH keys (contains secrets);
+- **Back up and restore** (System > Backup & update): one file with settings, pairings, Spotify login and SSH keys (contains secrets);
   restoring it brings everything back, e.g. after a factory reset, except the access data for Let's Encrypt (stored
   encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings without
   secrets, logs) is meant for bug reports.
-- **HTTPS:** System > HTTPS (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
+- **HTTPS:** System > Access & logs (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
   redirects. The HTTP port 80 then speaks HTTPS as well (`https://<speaker>:80/`; plain HTTP there redirects to exactly
   that address), so the interface also works through networks that only let port 80 through to the speaker. *Own certificate* (`WEB_TLS="on"`) works at once, the browser warns once. *Let's Encrypt* (`WEB_TLS="acme"`)
   fetches a trusted certificate for a name in your own domain over the DNS challenge (Cloudflare, Hetzner Console, deSEC,
@@ -293,8 +295,8 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   again) and is never shown or put into the diagnostics package. Against someone with root on the speaker this does not
   help, so give the token the smallest rights the provider offers (only DNS, only this zone). With a *challenge domain*
   (`ACME_DNS_ALIAS`) `_acme-challenge.<name>` points by CNAME to a name in another zone (e.g. a free deSEC zone), and the
-  speaker only needs a token for that zone; recommended with netcup, whose API key may change every zone of the account. MQTT can use TLS too (Home Assistant tab).
-- **Clock:** the speaker sets its clock by NTP after start and every 6 h (`NTP_SERVER`); the Overview warns if it is off by
+  speaker only needs a token for that zone; recommended with netcup, whose API key may change every zone of the account. MQTT can use TLS too (Home Assistant section).
+- **Clock:** the speaker sets its clock by NTP after start and every 6 h (`NTP_SERVER`); the Home page warns if it is off by
   more than 2 s.
 
 ### Discovery across Wi-Fi ↔ LAN
@@ -307,9 +309,9 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 
 - **Update:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (or `./install.sh --prebuilt`). Before new files
   are put in place the old ones are saved to `/data/afterparty/.prev`; if a service then keeps failing within 10 minutes, the
-  speaker goes back to the previous version by itself (Settings > Update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
+  speaker goes back to the previous version by itself (System > Backup & update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
   free (the normal case on the Invoke, where it takes about 40 MB); the button has nothing to restore then.
-- **Update from the web interface:** Settings > Update checks the release page and installs a newer release. It needs the
+- **Update from the web interface:** System > Backup & update checks the release page and installs a newer release. It needs the
   release signing key in `/data/afterparty/config` (`UPDATE_PUBKEY`, set by `install.sh` from `--update-key FILE`
   or `docs/release-key.pub` whenever it installs a config, and with `--update-key` also on a plain update): only
   packages signed with that key are accepted. If the release page offers a newer version signed with another key (for
@@ -360,9 +362,9 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 | No SSH at all after an install | adb stays off for good once installed, even if the own dropbear fails (the hook retries every pass). The web interface still works: a signed update (System > Backup & update) can replace a broken dropbear, and System > Access & logs manages the SSH keys. Otherwise only the flashing path of part 2 is left (`tools/usb-ramboot.sh backup` only reads) |
 | Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
 | Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
-| Music Assistant says "legacy mode" for Sendspin | Expected: sendspin-go 1.8.x speaks the unencrypted dialect; accepted while "Allow legacy clients" is on |
+| Music Assistant says "legacy mode" for Sendspin | Expected only with sendspin-go, which speaks the unencrypted dialect: it runs when `SENDSPIN_SERVER` is empty or `SENDSPIN_CLIENT="go"`, and is accepted while "Allow legacy clients" is on. With `SENDSPIN_SERVER="host:8927"` the speaker uses sendspin-cli (current protocol) |
 | No sound, "audio-ui not reachable" | `scripts/verify-install.sh` (plugins, `audio-ui`, source controls); a reboot of the speaker usually fixes it. If `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` or `afterparty-eq.so` is missing, run `install.sh` again (the audio chain needs both) |
-| One source is silent | Settings > Sources: is it marked *paused (other source)*? It comes back 5 s after the other source stops, or switch to *All play together*. `amixer -c 0 sget "Quelle spotify"` should be 255 |
-| A service keeps failing | Overview shows it; Settings > Services > Log. After an update the speaker rolls back by itself; otherwise switch the service off |
-| Alarm at the wrong time | Overview warns if the clock is off; check `NTP_SERVER` and that the speaker reaches it (`/data/afterparty/hook.log`) |
+| One source is silent | Home: is it marked *paused (other source)*? It comes back 5 s after the other source stops, or switch to *All play together* (Speaker > Sound). `amixer -c 0 sget "Quelle spotify"` should be 255 |
+| A service keeps failing | Home shows it under *Problems*; System > Services, Log. After an update the speaker rolls back by itself; otherwise switch the service off |
+| Alarm at the wrong time | The Home page warns if the clock is off; check `NTP_SERVER` and that the speaker reaches it (`/data/afterparty/hook.log`) |
 | Tidal login fails | iFi certificate may have been revoked; not fixable here |

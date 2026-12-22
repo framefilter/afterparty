@@ -9,9 +9,9 @@ the briefing, Home Assistant, the voice satellite and updates, is shared and wor
 | `invoke` | Harman Kardon Invoke (Marvell BG2CD, vendor software "podium"); guide: [INVOKE.md](INVOKE.md) | buttons, ring, vendorSounds, vendorVolume |
 | `generic` | any Linux with systemd and ALSA (Raspberry Pi, mini PC, old laptop) | none |
 
-The web interface, MQTT discovery and the API follow `device.capabilities` from `GET /api/status`: a device without a
-ring has no ring card, no sunrise light and no ring entity in Home Assistant; a device without buttons has no
-"Buttons" tab.
+The web interface, the Home Assistant entities (ESPHome and MQTT discovery) and the API follow `device.capabilities`
+from `GET /api/status`: a device without a ring has no ring card, no sunrise light and no ring entity in Home Assistant;
+a device without buttons has no "Buttons" part (Speaker > Buttons).
 
 ## Installing on any Linux (`generic`)
 
@@ -19,6 +19,7 @@ Step by step for users: [INSTALL.md](INSTALL.md). In short:
 
 ```sh
 tools/build-generic.sh arm64                       # or amd64, armv7; needs Go and a C (cross) compiler
+tools/build-wake-models.sh                         # wake word models, needed by make-release.sh
 tools/make-release.sh --target generic --arch arm64
 # on the device:
 mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap
@@ -73,7 +74,7 @@ Add a case to `TestTargetsAndCapabilities` in `target_test.go`.
 
 ### 2. Hook: `targets/<id>/target.sh`
 
-Loaded by the shared `device/afterparty/hook.sh`. Sets defaults and may define six functions:
+Loaded by the shared `device/afterparty/hook.sh`. Sets defaults and may define eight functions:
 
 ```sh
 TARGET_ID=mybox
@@ -92,6 +93,8 @@ target_fw_rules(){ :; }        # extra iptables rules, one per line, e.g. "-i p2
 target_net(){ :; }             # network ready? Called until it succeeds, then every 6 h; the clock is set after it
 target_update_note(){ :; }     # apply-update.sh: "apply" (in the stage directory, before replacing) or "rollback"; note whether the vendor software must restart
 target_update_restart(){ :; }  # apply-update.sh: restart the vendor software if noted (after the services are restarted)
+target_quiet_on(){ :; }        # <seconds> [boot]: silence the vendor start sound and animation for that long (quiet start after a watchdog restart)
+target_quiet_off(){ :; }       # end the quiet start
 ```
 
 Who starts the hook is up to the device: the Invoke uses a dnsmasq hook (`targets/invoke/boot.sh`), `generic` a systemd

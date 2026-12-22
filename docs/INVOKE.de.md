@@ -13,9 +13,9 @@ den eigenen DSP und Verstärker. Zusätzlich zu dem, was Afterparty auf jedem Ge
 Lautsprechers:
 
 - das **Drehrad** regelt alle Quellen und bleibt über Bluetooth in beide Richtungen mit der Handy-Lautstärke synchron;
-- der **Bluetooth-Knopf** öffnet ein Kopplungsfenster für 2 Minuten (der Leuchtring reagiert); sonst ist der Lautsprecher
+- der **Bluetooth-Knopf** öffnet ein Kopplungsfenster für 5 Minuten (der Leuchtring reagiert); sonst ist der Lautsprecher
   unsichtbar, und er koppelt ohne Abfrage;
-- der **Mikrofon-Knopf** und die anderen Tasten lassen sich mit Aktionen belegen (Reiter Tasten);
+- der **Mikrofon-Knopf** und die anderen Tasten lassen sich mit Aktionen belegen (Lautsprecher > Tasten);
 - der **Leuchtring** dient als Musik-Visualizer, Lampe, Lichtwecker und Timer-Anzeige und erscheint in Home Assistant als
   Licht;
 - die eigenen **Start-, Fehler- und Kopplungstöne** des Lautsprechers lassen sich in der Weboberfläche ersetzen;
@@ -24,7 +24,8 @@ Lautsprechers:
 Außerdem wird der Lautsprecher abgesichert: SSH nur mit Schlüssel (eigenes dropbear), die offene Root-Shell auf Port 5555
 (adb) ist zu, eine Firewall lässt nur die nötigen Ports herein, und die Harman-Clouddienste (Cortana, OTA-Updates,
 Absturzberichte, das tote Harman-Spotify) sowie der Bluetooth-Stack des Herstellers (ersetzt durch BlueZ) sind
-abgeschaltet. **Kein Ziel:** Cortana wiederherzustellen.
+abgeschaltet, ebenso eine Schleife des Herstellers, die einmal pro Sekunde einen Service-Port der Fertigung abfragt
+(`SERVICEPORT="on"` in der config lässt sie an). **Kein Ziel:** Cortana wiederherzustellen.
 
 **Funktionsweise (kurz).** Der Invoke läuft mit Linux 3.8 (Yocto + Android-Teile) auf einem Marvell BG2CD. Die
 beschreibbare Partition `/data` übersteht Neustarts, deshalb wird nach dem ersten Flashen nichts mehr am
@@ -109,7 +110,7 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 
 ## 0. Vorbereitung (PC)
 
-Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `python3`, `socat`, `telnet`, `gh`
+Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
 (GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten).
 
 ```sh
@@ -197,6 +198,7 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
    private bleibt bei dir,
 4. stellt fest, ob es eine Erstinstallation (über adb) oder ein Update (über SSH) ist,
 5. fragt die Einstellungen ab: Name des Lautsprechers, Adresse deines Music Assistant für Sendspin, DHCP-Hostname,
+   Bluetooth-Kopplung, Zeitzone, AirPlay an oder aus,
 6. fragt, ob **Tidal Connect** installiert werden soll (Standard: nein, weil für diesen Lautsprecher nicht lizenziert),
 7. baut die Programme, falls sie fehlen (`./build.sh`: Docker + Go, beim ersten Mal 20-60 Minuten, Ergebnis in `build/`;
    dazu die beiden LADSPA-Plugins der Tonkette: Visualizer-Abgriff und Klang), oder lädt mit `--prebuilt` stattdessen das
@@ -215,6 +217,16 @@ Fragen: `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--d
 aktualisiert den Lautsprecher; nur geänderte Dateien werden übertragen, und deine Einstellungen auf dem Lautsprecher
 bleiben, außer du wählst neue. Separat bauen: `./build.sh [--no-tidal] [--force]`.
 
+**Mehrere Lautsprecher, gleiche Einstellungen:** `--web-password-file DATEI` liest das Web-Passwort aus einer Datei;
+`--esphome-key DATEI` legt einen vorgegebenen ESPHome-Verschlüsselungsschlüssel auf den Lautsprecher (Base64 von 32 Byte,
+eine Datei je Lautsprecher; sonst erzeugt der Lautsprecher seinen eigenen); `--settings DATEI` übernimmt am Ende
+Einstellungen der Weboberfläche über die API des Lautsprechers (`scripts/configure.sh`, ein JSON-Objekt mit einem Eintrag
+je Bereich, z. B. `haLink`, `voice`, `timezone`; jeder Wert wird wie in der Weboberfläche geprüft; mit `WEB_TLS="on"` über
+HTTPS, festgelegt auf das eigene Zertifikat des Lautsprechers, das `install.sh` per SSH holt). Shell-Einstellungen
+(Dienste, Zeitzone, Sendspin-Server) kommen aus `--config DATEI`; `--require-name` lehnt eine solche Datei ohne eigenen
+Lautsprechernamen ab (nicht leer, nicht der Standard „HK Invoke“). Der DHCP-Hostname darf nur Buchstaben, Ziffern und
+Bindestriche enthalten.
+
 **Ohne Bauen:** `./install.sh --prebuilt [TAG]` nimmt das Release-Paket von GitHub (neuestes Release oder der angegebene Tag),
 statt zu bauen: kein Docker, wenige Minuten. Es wird gegen seine `.sha256` und seine Signatur geprüft
 (`scripts/verify-release.sh`: Schlüssel aus `docs/release-key.pub` oder `--update-key DATEI`, Go nötig); ohne Schlüssel
@@ -229,14 +241,14 @@ Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 
 | Quelle | Wie |
 |---|---|
-| Bluetooth | am Lautsprecher den **Bluetooth-Knopf kurz drücken** (der Leuchtring reagiert; erneutes Drücken schließt das Fenster), dann „HK Invoke“ innerhalb von 2 Minuten am Handy koppeln (ohne PIN). Es bleibt gekoppelt und verbindet sich selbst wieder, auch wenn der Lautsprecher nicht sichtbar ist. Mit `BLUETOOTH_PAIRING="always"` bleibt er dauerhaft sichtbar |
+| Bluetooth | am Lautsprecher den **Bluetooth-Knopf kurz drücken** (der Leuchtring reagiert; erneutes Drücken schließt das Fenster), dann „HK Invoke“ innerhalb von 5 Minuten am Handy koppeln (ohne PIN). Es bleibt gekoppelt und verbindet sich selbst wieder, auch wenn der Lautsprecher nicht sichtbar ist. Mit `BLUETOOTH_PAIRING="always"` bleibt er dauerhaft sichtbar |
 | Spotify | „HK Invoke“ erscheint in der Geräteliste der Spotify-App (gleiches WLAN; Premium) |
 | UPnP/DLNA | „HK Invoke“ in der UPnP-App als Renderer wählen; https://-Streams gehen (aktueller CA-Bestand) |
 | Music Assistant | Der Player erscheint über Sendspin (`SENDSPIN_SERVER` setzen) und, wenn der Cast-Anbieter ihn findet, als Chromecast; sonst im Google-Cast-Anbieter unter „known hosts“ per IP eintragen, wenn mDNS nicht zwischen WLAN und LAN durchkommt |
 | AirPlay | „HK Invoke“ erscheint im AirPlay-Menü von iPhone, iPad und Mac (AirPlay 1, nur Audio) |
-| Weboberfläche | `http://<ip-des-lautsprechers>/` (Port 80): Anmeldeseite, Passwort von `install.sh` gesetzt (oder bei der Erstinstallation ein zufälliges, das am Ende einmal angezeigt wird). Der Lautsprecher speichert nur einen gesalzenen PBKDF2-Hash. Änderbar in den Einstellungen oder später mit `scripts/set-web-password.sh` |
+| Weboberfläche | `http://<ip-des-lautsprechers>/` (Port 80): Anmeldeseite, Passwort von `install.sh` gesetzt (oder bei der Erstinstallation ein zufälliges, das am Ende einmal angezeigt wird). Der Lautsprecher speichert nur einen gesalzenen PBKDF2-Hash. Änderbar unter System > Zugang & Protokolle oder später mit `scripts/set-web-password.sh` |
 | Tidal | „HK Invoke“ erscheint in der Tidal-Connect-Liste der Tidal-App |
-| Snapcast | anfangs aus. Einstellungen > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
+| Snapcast | anfangs aus. System > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
 
 Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast und Bluetooth bewegt dieselbe Lautstärke
 (UPnP behält zusätzlich seine eigene Software-Lautstärke). Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
@@ -244,10 +256,10 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
 
 ### Weboberfläche, Wecker, Home Assistant
 
-- **Wecker/Timer:** zuerst die Zeitzone einstellen (Reiter Wecker & Timer). Ein Wecker kann über N Sekunden auf eine Ziellautstärke
+- **Wecker/Timer:** zuerst die Zeitzone einstellen (Hören > Wecker & Timer). Ein Wecker kann über N Sekunden auf eine Ziellautstärke
   ansteigen, Signaltöne oder einen Webradio-Sender spielen, schlummern und sich nach einer Grenze selbst stoppen. Timer
   nutzen die Timer-Animation des Leuchtrings. Die Mikrofon-Taste ist standardmäßig auf *smart* gelegt (Wecker schlummern /
-  Timer beenden / Stumm); der Reiter Tasten protokolliert Name und Wert jeder gemeldeten Taste, damit du sie belegen kannst.
+  Timer beenden / Stumm); Lautsprecher > Tasten protokolliert Name und Wert jeder gemeldeten Taste, damit du sie belegen kannst.
 - **WLAN-Wächter:** Netzwerk > WLAN & Netzwerk. Er liest alle 20 s die Funkstrecke (Signal, gescheiterte Sendungen, verpasste Beacons)
   und prüft per ARP, ob der Router antwortet (Ping dürfen Router ignorieren, ARP nie). Nach drei schlechten Messungen in Folge
   (Standard: 20 % Sendefehler oder Verlust zum Router, 150 ms oder Signal unter -80 dBm) und frühestens 5 Minuten nach dem
@@ -255,37 +267,38 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   Router die Prüfung bei einwandfreier Funkstrecke, pausiert er die Prüfung, statt zu wechseln. Bei schwachem Signal sucht er
   ab und zu; dabei wechselt wpa_supplicant oft selbst. „Access Points suchen“ listet sie auf und erlaubt den Wechsel von
   Hand; *Probelauf* protokolliert nur.
-- **Home Assistant:** Reiter Home Assistant: MQTT-Broker eintragen. Der Lautsprecher meldet sich per MQTT-Erkennung selbst an
+- **Home Assistant:** Bereich Home Assistant: über ESPHome oder die Afterparty-Integration anbinden oder den MQTT-Broker
+  eintragen (bei ESPHome unter „Andere Wege der Anbindung“). Über MQTT meldet sich der Lautsprecher per MQTT-Erkennung selbst an
   (Gerät mit Lautstärke, Stumm, Webradio, Kopplung, Timern, Wecker-Tasten, Sensoren, Tasten-Ereignissen).
-- **Leuchtring:** kann als Visualizer der Musik aller Empfänger folgen (Einstellungen > Leuchtring: Spektrum, Pegel oder
+- **Leuchtring:** kann als Visualizer der Musik aller Empfänger folgen (Lautsprecher > Leuchtring: Spektrum, Pegel oder
   Puls, Farbe, Helligkeit, Start-LED; anfangs aus) oder als Lampe in jeder Farbe leuchten. Ein laufender Timer zeigt seine
   Restzeit als Füllstand. Drehrad, Stumm, Wecker, Timer und Tasten zeigen weiter ihre eigenen Animationen. In Home Assistant
   ist der Ring ein Licht mit Farbe, Helligkeit und Effekten.
 - **Wecker, mehr:** *Lichtwecker* (der Ring wird N Minuten vor der Weckzeit von tiefrot bis warmweiß heller), *nicht an
   Feiertagen* (Bundesland unter Wecker & Timer wählen), *nächstes Mal aussetzen* (einmalig), *beim Stoppen ausblenden*, und
   jede Stream- oder Datei-Adresse als Ton (z. B. eine Datei auf dem Musikserver).
-- **Schlummertimer:** Übersicht, 15-90 Minuten: die Musik wird über 30 s leiser und alle Quellen halten an.
+- **Schlummertimer:** Start, 15-90 Minuten: die Musik wird über 30 s leiser und alle Quellen halten an.
 - **Läuft gerade:** Titel und Interpret von Spotify, AirPlay, Bluetooth, Cast und Webradio; UPnP, Sendspin, Tidal und
   Snapcast erscheinen als spielend, solange sie den Lautsprecher nutzen. Bluetooth lässt sich in der Weboberfläche anhalten
   und weiterschalten.
-- **Quellen und Lautstärke** (Einstellungen): Beginnt eine zweite Quelle, spielt die neueste, die anderen pausieren
+- **Quellen und Lautstärke** (Lautsprecher > Klang): Beginnt eine zweite Quelle, spielt die neueste, die anderen pausieren
   (Bluetooth und Cast halten wirklich an, das Webradio stoppt, die übrigen sind stumm, bis sie wieder beginnen, und kommen
   5 s nach dem Ende der neuesten zurück). *Alle spielen zusammen* stellt das alte Verhalten her. Höchste Lautstärke gesamt und
   je Quelle, Startlautstärke je Quelle (z. B. Bluetooth beginnt immer mit 25 %).
-- **Klang** (Einstellungen): Bass und Höhen (±12 dB), *Loudness* (mehr Bass und Höhen, je leiser er spielt) und
+- **Klang** (Lautsprecher > Klang): Bass und Höhen (±12 dB), *Loudness* (mehr Bass und Höhen, je leiser er spielt) und
   *Nachtmodus* (gleicht laute und leise Stellen an). Gilt für alle Quellen, wirkt sofort.
 - **Durchsagen:** Home Assistant schickt eine Audio-Adresse (Sprachausgabe, Türklingel) oder `chime` / `bell` / `beep` an die
-  Text-Entität *Durchsage*; die Musik wird solange leiser (Einstellungen > Quellen: um wie viel dB). Die Übersicht hat
-  Probe-Knöpfe, eine Taste lässt sich auf den Gong legen.
-- **Dienste** (Einstellungen): Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal und Snapcast ein- oder ausschalten.
+  Text-Entität *Durchsage*; die Musik wird solange leiser (Lautsprecher > Klang, *Quellen und Lautstärke*: um wie viel dB).
+  Hören > Radio hat Probe-Knöpfe, eine Taste lässt sich auf den Gong legen.
+- **Dienste** (System > Dienste): Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal und Snapcast ein- oder ausschalten.
   Ein ausgeschalteter Dienst startet nicht, seine Ports bleiben zu. Ein Dienst, der immer wieder abstürzt, wird mit
   wachsenden Pausen (30 s ... 30 Min.) neu gestartet und als fehlerhaft angezeigt.
-- **Sichern und wiederherstellen** (Einstellungen): eine Datei mit Einstellungen, Kopplungen, Spotify-Anmeldung und
+- **Sichern und wiederherstellen** (System > Sicherung & Update): eine Datei mit Einstellungen, Kopplungen, Spotify-Anmeldung und
   SSH-Schlüsseln (enthält Geheimnisse); zurückgespielt ist alles wieder da, z. B. nach einem Zurücksetzen, außer den
   Zugangsdaten für Let's Encrypt (verschlüsselt mit einem Geräteschlüssel, der auf dem Lautsprecher bleibt; nach einem
   Zurücksetzen oder auf einem anderen Gerät neu eintragen). Das
   *Diagnosepaket* (Status, Einstellungen ohne Geheimnisse, Protokolle) ist für Fehlerberichte.
-- **HTTPS:** System > HTTPS (oder `WEB_TLS` in `/data/afterparty/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
+- **HTTPS:** System > Zugang & Protokolle (oder `WEB_TLS` in `/data/afterparty/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
   dann um. Auch der HTTP-Port 80 spricht dann HTTPS (`https://<Lautsprecher>:80/`; einfaches HTTP dort leitet auf genau
   diese Adresse um), so geht die Oberfläche auch durch Netze, die nur Port 80 zum Lautsprecher durchlassen. *Eigenes Zertifikat* (`WEB_TLS="on"`) gilt sofort, der Browser warnt einmal. *Let's Encrypt* (`WEB_TLS="acme"`)
   holt über die DNS-Challenge ein vertrauenswürdiges Zertifikat für einen Namen in der eigenen Domain (Cloudflare, Hetzner
@@ -298,9 +311,9 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   geben, die der Anbieter erlaubt (nur DNS, nur diese Zone). Mit einer *Challenge-Domain* (`ACME_DNS_ALIAS`) zeigt
   `_acme-challenge.<name>` per CNAME auf einen Namen in einer anderen Zone (z. B. eine kostenlose deSEC-Zone), und der
   Lautsprecher braucht nur ein Token für diese Zone; empfohlen bei netcup, dessen API-Schlüssel alle Zonen des Kontos
-  ändern darf. Auch MQTT kann TLS nutzen (Reiter
+  ändern darf. Auch MQTT kann TLS nutzen (Bereich
   Home Assistant).
-- **Uhr:** Der Lautsprecher stellt seine Uhr nach dem Start und alle 6 h per NTP (`NTP_SERVER`); die Übersicht warnt, wenn
+- **Uhr:** Der Lautsprecher stellt seine Uhr nach dem Start und alle 6 h per NTP (`NTP_SERVER`); die Startseite warnt, wenn
   sie mehr als 2 s falsch geht.
 
 ### Erkennung zwischen WLAN ↔ LAN
@@ -313,15 +326,24 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 
 - **Aktualisieren:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (oder `./install.sh --prebuilt`). Bevor
   neue Dateien an ihren Platz kommen, werden die alten nach `/data/afterparty/.prev` gesichert; fällt danach binnen 10 Minuten
-  ein Dienst wiederholt aus, kehrt der Lautsprecher von selbst zur vorigen Version zurück (Einstellungen > Update zeigt das
-  und hat einen Knopf zum Zurücknehmen von Hand). Nach bestandener Beobachtung wird die Sicherung verworfen, wenn weniger
+  ein Dienst wiederholt aus, kehrt der Lautsprecher von selbst zur vorigen Version zurück (System > Sicherung & Update zeigt
+  das und hat einen Knopf zum Zurücknehmen von Hand). Nach bestandener Beobachtung wird die Sicherung verworfen, wenn weniger
   als 60 MB frei sind (beim Invoke der Normalfall, sie belegt rund 40 MB); der Knopf entfällt dann.
-- **Update aus der Weboberfläche:** Einstellungen > Update prüft die Release-Seite und installiert ein neueres Release. Dafür
-  braucht es den Signaturschlüssel der Releases in `/data/afterparty/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
+- **Update aus der Weboberfläche:** System > Sicherung & Update prüft die Release-Seite und installiert ein neueres Release.
+  Dafür braucht es den Signaturschlüssel der Releases in `/data/afterparty/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
   `--update-key DATEI` oder `docs/release-key.pub`, sobald es eine config installiert, und mit `--update-key` auch bei
+  einem einfachen Update): nur damit signierte Pakete werden angenommen. Bietet die Release-Seite eine neuere Version an,
+  die mit einem anderen Schlüssel signiert ist (etwa die des Originalprojekts auf einem Lautsprecher mit einem Fork und
+  eigenem Schlüssel), sagt System > Sicherung & Update das und bietet nichts zum Installieren an. Per SSH installiert
   `afterpartyd -update-file <paket>` (seine `.sig` daneben) mit denselben Prüfungen. Die Release-Prüfung ist aus, solange die config nicht
   `UPDATE_CHECK="on"` sagt (bis Afterparty einen eigenen Release-Kanal hat): keine Anfragen an die Release-Seite, die
   Seite sagt dann, wie man aktualisiert.
+- **Mehrere Lautsprecher:** `scripts/rollout.sh --package <paket> --key <pub> <ip> <ip> ...` aktualisiert sie nacheinander
+  per SSH (mit `-update-file`), wartet, bis jeder Lautsprecher das Update bestätigt, und hält beim ersten an, der es
+  ablehnt oder zurücknimmt. `--sign-key DATEI` signiert das Paket vorher. Die Signatur deckt Version, Gerätepaket und
+  Prüfsumme ab: Der Lautsprecher nimmt nur ein Paket für sein Gerät und nur eine höhere Version (kein Downgrade; zurück
+  geht es mit dem Knopf zum Zurücknehmen, der die Anmeldung im Browser braucht). Ohne Internet am Lautsprecher dort Paket
+  und `.sig` hochladen.
 - **Releases (Betreuer):** einmal einen Schlüssel erzeugen mit `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`
   und den ausgegebenen öffentlichen Schlüssel in `docs/release-key.pub` eintragen. Der geheime bleibt offline, nie in CI.
   Bauen und signieren von Hand: `./build.sh --no-tidal && tools/make-release.sh --key <datei>` (braucht einen sauberen
@@ -360,9 +382,9 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 | Nach einer Installation gar kein SSH | adb bleibt nach der Installation endgültig aus, auch wenn das eigene dropbear ausfällt (der Hook versucht es in jedem Durchlauf neu). Die Weboberfläche geht weiter: Ein signiertes Update (System > Sicherung & Update) kann ein kaputtes dropbear ersetzen, System > Zugang & Protokolle verwaltet die SSH-Schlüssel. Sonst bleibt nur der Weg über das Flashen aus Teil 2 (`tools/usb-ramboot.sh backup` liest nur) |
 | Dienst fehlt | `ssh root@<ip> 'ps; tail /data/afterparty/log/<dienst>.log'`; der Haken startet tote Dienste alle 30 s neu |
 | Bluetooth nicht sichtbar | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` muss `UP RUNNING PSCAN ISCAN` zeigen |
-| Music Assistant meldet „Legacy-Modus“ bei Sendspin | Erwartet: sendspin-go 1.8.x spricht den unverschlüsselten Dialekt; wird akzeptiert, solange „Allow legacy clients“ an ist |
+| Music Assistant meldet „Legacy-Modus“ bei Sendspin | Nur mit sendspin-go erwartet, das den unverschlüsselten Dialekt spricht: Es läuft, wenn `SENDSPIN_SERVER` leer ist oder `SENDSPIN_CLIENT="go"` gesetzt ist, und wird akzeptiert, solange „Allow legacy clients“ an ist. Mit `SENDSPIN_SERVER="host:8927"` nutzt der Lautsprecher sendspin-cli (aktuelles Protokoll) |
 | Kein Ton, „audio-ui nicht erreichbar“ | `scripts/verify-install.sh` (Plugins, `audio-ui`, Quellen-Regler); meist hilft ein Neustart des Lautsprechers. Fehlt `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` oder `afterparty-eq.so`, erneut `install.sh` ausführen (die Tonkette braucht beide) |
-| Eine Quelle ist stumm | Einstellungen > Quellen: steht sie auf *pausiert (andere Quelle)*? Sie kommt 5 s nach dem Ende der anderen zurück, oder *Alle spielen zusammen* wählen. `amixer -c 0 sget "Quelle spotify"` sollte 255 sein |
-| Ein Dienst fällt wiederholt aus | Die Übersicht zeigt es; Einstellungen > Dienste > Protokoll. Nach einem Update geht der Lautsprecher von selbst zurück; sonst den Dienst ausschalten |
-| Wecker zur falschen Zeit | Die Übersicht warnt, wenn die Uhr falsch geht; `NTP_SERVER` prüfen und ob der Lautsprecher ihn erreicht (`/data/afterparty/hook.log`) |
+| Eine Quelle ist stumm | Start: steht sie auf *pausiert (andere Quelle)*? Sie kommt 5 s nach dem Ende der anderen zurück, oder *Alle spielen zusammen* wählen (Lautsprecher > Klang). `amixer -c 0 sget "Quelle spotify"` sollte 255 sein |
+| Ein Dienst fällt wiederholt aus | Die Startseite zeigt es unter *Probleme*; System > Dienste, Protokoll. Nach einem Update geht der Lautsprecher von selbst zurück; sonst den Dienst ausschalten |
+| Wecker zur falschen Zeit | Die Startseite warnt, wenn die Uhr falsch geht; `NTP_SERVER` prüfen und ob der Lautsprecher ihn erreicht (`/data/afterparty/hook.log`) |
 | Tidal-Anmeldung scheitert | Das iFi-Zertifikat wurde evtl. gesperrt; hier nicht behebbar |
