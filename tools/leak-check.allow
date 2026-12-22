@@ -71,6 +71,7 @@ email device/afterparty/licenses/sbc-packaging.txt 00697766c2cb
 
 # name: der frühere Projektname (Dezember 2026 umbenannt), jede Zeile mit Grund
 # Dank und Herkunft: README, FORK_NOTES, Lizenzhinweis (der frühere Name gehört dazu)
+name FORK_NOTES.md e46b9e0e7e1c
 name docs/RESEARCH-NOTES.md 462a57676e28
 name docs/RESEARCH-NOTES.md 9d9bd0cdc6da
 name docs/RESEARCH-NOTES.md e70357f7ebb6

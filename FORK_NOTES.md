@@ -91,6 +91,8 @@ in the commit that does it.
   under its own heading, absolute `og:image`.
 - [x] **B3** Release check off by default until the fork's channel exists, then pointed at it. *Off by default since
   release 8 (only `UPDATE_CHECK="on"` asks); it points at the fork's releases since B1.*
+- [x] **B4** A file-by-file sweep before publishing: every tracked file got a verdict; the original's agent rules,
+  review guide and audit, its shared demo data and stale notes went (section "Sweep before publishing").
 - [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, re-check just before
   applying. Automatic installs stay off until then.
 - [ ] **B6** Update: roll back when the new hook never reaches its loop (`restart_all` waits for a fresh heartbeat
@@ -872,6 +874,7 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   firewall are untouched. The quiet start stays on top: while its overlay is in place a change is only written down
   and mounted once the overlay is gone. The default is set once on the first start with this version (marker
   `sounds/start.chosen`) unless an own sound is already in place; after that every choice stays, "original"
+  included. The fork replaces the warning by default. Cost if wrong:
   one sound at power-on. Tests `TestStartSoundDefaultChime`, `TestStartSoundChoices`, `TestStartSoundOwn`,
   `TestStartSoundWaitsForQuietStart`, `TestStartSoundWebAndESPHome`, `TestStartSoundChimeExcerpt` (new; did not
   compile before).
@@ -1905,4 +1908,22 @@ and option it names exists, and that it says the first install on a factory-fres
 
 ## Sweep before publishing
 
+Before the repository goes public every tracked file was checked and kept, fixed or removed:
 
+- **Removed:** the original's instructions for its AI agents and its own process: `CLAUDE.md`, `RULES.md` (rules for
+  all of the original author's repositories: their Gitea, PR reviews, the Kante design kit), `REVIEW.md` (the guide for
+  its automated PR reviewer), `AUDIT.md` (its code audit) and `.gitattributes`, which only kept those files out of
+  source archives. `.gitea/` had already gone with CI. `demo/shots.json` (configuration of a screenshot tool that is
+  not part of this repository).
+- **Trimmed:** `demo/world.json` was the demo world shared by all of the original author's projects; the speaker demo
+  reads only its speaker part, which stays.
+- **Fixed:** documentation that no longer matched the code, references to the removed files, headers that told the
+  reader to sync a file from the original's rules repository or design kit, notes about particular speakers and
+  working sessions, and references to commits of the unpublished working history. Two rename tests that passed but
+  never ran are now part of `tests/run.sh`; `.gitignore` lost its duplicates.
+- **Kept on purpose:** `structure.baseline` and `tools/structure-check.py` (`tests/run.sh` runs the check),
+  `docs/RESEARCH-NOTES.md` (the original author's research on the Invoke, with paths adapted), the original's release
+  history in `CHANGELOG.md` and on the project page, and German texts from the original that are still correct. The
+  former name stays where old installs are moved or recognised (migration, MQTT clean-up, the old signature header).
+  The web interface keeps its stored language key `shrippen-lang`, from the original's design kit: renaming it would
+  reset everyone's saved language once, for no gain.
