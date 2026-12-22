@@ -72,3 +72,24 @@ func TestSettingsPrevFollowsSaves(t *testing.T) {
 		t.Fatal("Kopie nach 10 Minuten nicht nachgezogen")
 	}
 }
+
+// Umbenennung (Dezember 2026): fehlen die Einstellungen unter dem neuen Namen, übernimmt afterpartyd die von
+// leuchtfeuerd (samt Sicherung); vorhandene neue bleiben unberührt
+func TestAdoptLegacySettings(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "afterpartyd.json")
+	os.WriteFile(filepath.Join(d, "leuchtfeuerd.json"), []byte(`{"a":1}`), 0o600)
+	os.WriteFile(filepath.Join(d, "leuchtfeuerd.json.prev"), []byte(`{"a":0}`), 0o600)
+	adoptLegacySettings(p)
+	if b, _ := os.ReadFile(p); string(b) != `{"a":1}` {
+		t.Fatalf("nicht übernommen: %q", b)
+	}
+	if b, _ := os.ReadFile(p + ".prev"); string(b) != `{"a":0}` {
+		t.Fatalf("Sicherung nicht übernommen: %q", b)
+	}
+	os.WriteFile(filepath.Join(d, "leuchtfeuerd.json"), []byte(`{"a":2}`), 0o600)
+	adoptLegacySettings(p)
+	if b, _ := os.ReadFile(p); string(b) != `{"a":1}` {
+		t.Fatalf("neue überschrieben: %q", b)
+	}
+}

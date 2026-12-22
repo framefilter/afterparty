@@ -493,8 +493,10 @@ wackeliges WLAN ist daher kein Problem, und nach einer Unterbrechung kann man de
 if [ $DRY = 1 ]; then
   (cd "$STAGE/data" && find . -type f | sort | head -70); echo "[dry-run] ... transfer via tar over SSH"
 else
-  # ältere Installationen (/data/invoke, invoked): erst umziehen, dann vergleichen
-  sshd 'sh -s' < device/afterparty/migrate.sh || true
+  # ältere Installationen (/data/invoke, /data/leuchtfeuer): erst umziehen, dann vergleichen. Als Datei in einem neuen
+  # Verzeichnis nur für root: der Umzug legt eine Kopie davon als Starter ab (migrate.sh)
+  sshd 'umask 077; d=$(mktemp -d /tmp/afterparty-migrate.XXXXXX) && cat > "$d/migrate.sh" && sh "$d/migrate.sh"; rm -rf "$d"' \
+    < device/afterparty/migrate.sh || true
   (cd "$STAGE/data" && find . -type f | sort | while read -r f; do sha256sum "$f"; done) > "$STAGE/local.sha"
   sshd 'cd /data/afterparty 2>/dev/null && find . -type f ! -path "./log/*" ! -path "./librespot-cache/*" ! -path "./sendspin/*" ! -path "./bluez/var/*" ! -path "./.stage/*" ! -path "./.prev/*" ! -name sessions.json ! -name afterpartyd.json ! -name "web-tls.*" ! -name update-pending ! -name update-rolledback | sort | while read -r f; do sha256sum "$f"; done' > "$STAGE/remote.sha" 2>/dev/null || : > "$STAGE/remote.sha"
   awk 'NR==FNR{r[$2]=$1; next} !($2 in r) || r[$2]!=$1 {print $2}' "$STAGE/remote.sha" "$STAGE/local.sha" > "$STAGE/changed.txt"

@@ -77,4 +77,9 @@ check "ohne Option: mit Rücknahme-Kopie" 'grep -q -- "-update-file" "$T/cmds" &
 speaker 10.0.0.3 "$pub" confirm; : > "$T/cmds"
 ro --without-rollback 10.0.0.3 >/dev/null 2>&1
 check "--without-rollback an afterpartyd weitergegeben" 'grep -Eq -- "-update-file [^;]*invoke.tar.gz -without-rollback" "$T/cmds"'
+# Lautsprecher mit der Anordnung von vor der Umbenennung (Dezember 2026): abgelehnt, erst das Release davor
+speaker 10.0.0.5 "$pub" confirm
+mv "$T/10.0.0.5/data/afterparty" "$T/10.0.0.5/data/leucht""feuer"
+out=$(ro 10.0.0.5 2>&1)
+check "alte Anordnung: abgelehnt, nichts installiert" 'printf "%s" "$out" | grep -q "installed before the rename" && [ ! -f "$T/10.0.0.5/installed" ]'
 exit $fail

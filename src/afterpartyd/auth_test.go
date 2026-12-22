@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPasswordHash(t *testing.T) {
@@ -63,5 +64,30 @@ func TestStoreAndLogin(t *testing.T) {
 		if r2, _ := c.Do(req); r2.StatusCode != 401 {
 			t.Fatalf("Sitzung blieb gültig: %d", r2.StatusCode)
 		}
+	}
+}
+
+// Sitzungen von vor der Umbenennung (Dezember 2026, eine Version lang): das alte Cookie gilt weiter, die Abmeldung
+// löscht beide
+func TestLegacySessionCookie(t *testing.T) {
+	l := newLoginState(hashPassword("geheim!"))
+	tok := "abc123"
+	l.sessions[tokenKey(tok)] = time.Now().Add(time.Hour)
+	r := httptest.NewRequest("GET", "/api/status", nil)
+	r.AddCookie(&http.Cookie{Name: legacySessionName, Value: tok})
+	if !l.valid(r) {
+		t.Fatal("altes Cookie abgelehnt")
+	}
+	rw := httptest.NewRecorder()
+	l.logout(rw, r)
+	if l.valid(r) {
+		t.Fatal("Sitzung nach Abmeldung gültig")
+	}
+	cleared := map[string]bool{}
+	for _, c := range rw.Result().Cookies() {
+		cleared[c.Name] = c.MaxAge < 0
+	}
+	if !cleared[sessionName] || !cleared[legacySessionName] {
+		t.Fatalf("Cookies nicht gelöscht: %v", cleared)
 	}
 }

@@ -4,6 +4,19 @@
 
 _Macht aus einem kleinen Rechner mit Lautsprecher einen Smartspeaker_
 
+## Woher das kommt
+Afterparty ist aus [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) von shrippen entstanden. Erst deren Arbeit
+am Zurückverfolgen und an der Firmware hat diese Lautsprecher überhaupt nutzbar gemacht, und alles hier baut darauf
+auf. Danke dafür.
+
+Dieser Fork geht in eine andere Richtung: zuerst ein Sprachsatellit für Home Assistant, dazu Härtung. Er ist kein
+Ersatz für das Original und keine Kritik daran. Wer das Original möchte, nimmt Leuchtfeuer. Was von hier zum Original
+passt, darf gern dorthin zurückfließen, und Verbesserungen aus Leuchtfeuer sind hier ebenso willkommen.
+
+Afterparty beruht auf Leuchtfeuer v1.0.4 und ist nicht mit dessen Autor verbunden und nicht von ihm unterstützt. Was
+dieser Fork anders macht und warum: [FORK_NOTES.md](../FORK_NOTES.md). Seine Releases sind mit dem eigenen Schlüssel
+signiert ([release-key.pub](release-key.pub)): Lautsprecher mit Afterparty nehmen nur Pakete von Afterparty an,
+
 Afterparty macht aus jedem kleinen Linux-Rechner mit Lautsprecher einen **Netzwerk- und Smartspeaker**: einen Raspberry Pi
 mit Sound-HAT, einen Mini-PC am HiFi-Verstärker oder einen Smartspeaker, den der Hersteller aufgegeben hat, wie den
 **Harman Kardon Invoke**. Der gemeinsame Teil (Empfänger, Weboberfläche, Wecker, Home Assistant) ist überall gleich; was ein

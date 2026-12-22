@@ -4,6 +4,19 @@
 
 _Turns a small computer with a speaker into a smart speaker_
 
+## Where this comes from
+Afterparty started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen. Their reverse-engineering
+and firmware work is what made these speakers usable at all, and everything here builds on it. Thank you.
+
+This fork goes in a different direction: a Home Assistant voice satellite first, plus hardening. It isn't a
+replacement for the original, and it isn't a criticism of it. If you want the original, use Leuchtfeuer. Where
+something here fits the original, it is welcome to flow back upstream, and improvements from Leuchtfeuer are welcome
+here too.
+
+Afterparty is based on Leuchtfeuer v1.0.4 and is not affiliated with or endorsed by its author. What this fork does
+differently and why: [FORK_NOTES.md](FORK_NOTES.md). Its releases are signed with its own key
+([docs/release-key.pub](docs/release-key.pub)), so speakers installed from Afterparty accept only Afterparty's
+
 Afterparty makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
 sound HAT, a mini PC on the hi-fi amplifier, or a smart speaker whose vendor gave it up, like the **Harman Kardon Invoke**.
 The shared part (receivers, web interface, alarms, Home Assistant) is the same everywhere; what a device has on top
@@ -109,6 +122,7 @@ Everything is in **[docs/INVOKE.md](docs/INVOKE.md)**.
 
 ## License
 
+licence).
 MIT, see [LICENSE](LICENSE). This covers the code and documentation of this repository; the programs it builds and installs
 and any vendor firmware keep their own licences and terms.
 

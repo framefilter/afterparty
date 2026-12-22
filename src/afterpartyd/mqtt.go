@@ -109,7 +109,7 @@ func (m *mqttBridge) connect(s MQTTSettings) {
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
 		logf("MQTT connected (%s:%d)", s.Host, s.Port)
 		m.subscribe(c)
-		c.Publish("invoke/"+m.id+"/status", 0, true, "") // alte Verfügbarkeit (vor der Umbenennung) löschen
+		clearTopics(c, legacyStatusTopics(m.id)) // alte Verfügbarkeit (vor den Umbenennungen) löschen
 		m.discover(s.Discovery)
 		m.publish("status", "online", true)
 		m.publishState()
@@ -333,6 +333,33 @@ func (m *mqttBridge) publishState() {
 	m.publish("timers", strconv.Itoa(len(a.st.Snapshot().Timers)), true)
 }
 
+// legacyPrefixes: frühere Namen der Themen und Entitäten ("invoke" bis Oktober 2026, danach bis Dezember 2026 der
+// Name vor Afterparty). Ihre Einträge werden geleert, damit Home Assistant keine verwaisten Entitäten behält.
+var legacyPrefixes = []string{"invoke", "leuchtfeuer"}
+
+func legacyDiscoveryTopics(prefix, comp, id, obj string) []string {
+	var r []string
+	for _, p := range legacyPrefixes {
+		r = append(r, fmt.Sprintf("%s/%s/%s_%s/%s/config", prefix, comp, p, id, obj))
+	}
+	return r
+}
+
+// clearTopics: gespeicherte (retained) Nachrichten leeren.
+func clearTopics(c mqtt.Client, topics []string) {
+	for _, t := range topics {
+		c.Publish(t, 0, true, "")
+	}
+}
+
+func legacyStatusTopics(id string) []string {
+	var r []string
+	for _, p := range legacyPrefixes {
+		r = append(r, p+"/"+id+"/status")
+	}
+	return r
+}
+
 func (m *mqttBridge) discover(prefix string) {
 	a := m.app
 	dev := map[string]any{
@@ -353,8 +380,7 @@ func (m *mqttBridge) discover(prefix string) {
 		m.mu.Unlock()
 		if c != nil {
 			c.Publish(fmt.Sprintf("%s/%s/afterparty_%s/%s/config", prefix, comp, m.id, obj), 0, true, b)
-			// bis Oktober 2026 hießen Themen und Entitäten "invoke": alte Einträge in Home Assistant entfernen
-			c.Publish(fmt.Sprintf("%s/%s/invoke_%s/%s/config", prefix, comp, m.id, obj), 0, true, "")
+			clearTopics(c, legacyDiscoveryTopics(prefix, comp, m.id, obj))
 		}
 	}
 	T := func(s string) string { return m.base + "/" + s }
@@ -395,6 +421,7 @@ func (m *mqttBridge) discover(prefix string) {
 		m.mu.Unlock()
 		if c != nil {
 			c.Publish(fmt.Sprintf("%s/%s/afterparty_%s/%s/config", prefix, comp, m.id, obj), 0, true, "")
+			clearTopics(c, legacyDiscoveryTopics(prefix, comp, m.id, obj))
 		}
 	}
 	if hw.ring != nil {

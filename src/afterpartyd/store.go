@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,23 @@ const prevEvery = 10 * time.Minute
 // (das kostete alle Wecker): sie bleibt als <path>.bad erhalten, die letzte gute Kopie <path>.prev springt ein, und
 // beides steht im Protokoll. Ein einzelnes Feld mit falschem Typ (etwa nach einem Rückfall auf eine ältere Version)
 // kostet nur dieses Feld.
+// adoptLegacySettings: bis zur Umbenennung (Dezember 2026) hießen die Einstellungen leuchtfeuerd.json. migrate.sh
+// benennt sie um, sobald leuchtfeuerd beendet ist; lief es dabei noch, übernimmt afterpartyd sie hier (eine Version
+// lang), statt mit Vorgaben zu beginnen. Vorhandene neue bleiben unberührt.
+func adoptLegacySettings(path string) {
+	if filepath.Base(path) != "afterpartyd.json" {
+		return
+	}
+	legacy := filepath.Join(filepath.Dir(path), "leuchtfeuerd.json")
+	for _, sfx := range []string{"", ".prev"} {
+		if _, err := os.Lstat(path + sfx); os.IsNotExist(err) {
+			if err := os.Rename(legacy+sfx, path+sfx); err == nil {
+				logf("settings: %s taken over as %s", filepath.Base(legacy+sfx), filepath.Base(path+sfx))
+			}
+		}
+	}
+}
+
 func loadStore(path string) *store {
 	st := &store{path: path, S: defaultSettings(), now: time.Now}
 	b, err := os.ReadFile(path)

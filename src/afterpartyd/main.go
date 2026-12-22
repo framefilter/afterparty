@@ -74,6 +74,7 @@ func main() {
 	if w := cfg.Get("WIFI_IFACE", ""); w != "" {
 		hw.WifiIface = w
 	}
+	adoptLegacySettings(*dataPath)
 	st := loadStore(*dataPath)
 	if st.S.Timezone == "" || st.S.Timezone == "Europe/Berlin" {
 		if tz := cfg.Get("TIMEZONE", ""); tz != "" {

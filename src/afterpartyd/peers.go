@@ -22,7 +22,7 @@ import (
 	"github.com/grandcat/zeroconf"
 )
 
-// Mehrere Lautsprecher: Jedes Afterparty meldet sich per mDNS als _afterparty._tcp (Name, Version, Gerätekennung)
+// Mehrere Lautsprecher: Jeder meldet sich per mDNS als _afterparty._tcp (Name, Version, Gerätekennung)
 // und sucht die anderen. Eingetragen wird ein anderes Gerät mit seiner Adresse und einem API-Schlüssel (Umfang "full",
 // dort unter System > Zugang angelegt). Dann zeigt die Übersicht alle Geräte (erreichbar, Version, Lautstärke, was
 // läuft), kopiert Einstellungsbereiche auf andere Geräte und stößt dort Updates an. Die Anfragen stellt afterpartyd selbst
@@ -323,7 +323,7 @@ func (h *peerHub) Announce(port int, tlsOn bool) {
 	}
 	txt := []string{"name=" + name, "version=" + h.a.version, "id=" + h.id, "scheme=" + scheme}
 	ifs := mdnsIfaces()
-	srv, err := zeroconf.Register("Afterparty-"+h.id, "_afterparty._tcp", "local.", port, txt, ifs)
+	srv, err := zeroconf.Register("Afterparty-"+h.id, peerService, "local.", port, txt, ifs)
 	if err != nil {
 		logf("mDNS (%s): %v", peerService, err)
 		return
@@ -360,7 +360,12 @@ func mdnsIfaces() []net.Interface {
 	return nil
 }
 
-// Browse sucht alle 2 Minuten 4 s lang nach anderen Afterpartyn.
+// mDNS-Dienst der Weboberfläche
+const peerService = "_afterparty._tcp"
+
+var peerBrowse = []string{peerService}
+
+// Browse sucht alle 2 Minuten 4 s lang nach anderen Lautsprechern.
 func (h *peerHub) Browse() {
 	for {
 		h.browseOnce(4 * time.Second)
@@ -369,9 +374,31 @@ func (h *peerHub) Browse() {
 }
 
 func (h *peerHub) browseOnce(d time.Duration) {
+	got := map[string]foundPeer{}
+	ok := false
+	for _, svc := range peerBrowse {
+		if found, err := h.browseService(svc, d); err == nil {
+			ok = true
+			for id, p := range found {
+				if _, seen := got[id]; !seen { // neuer Dienst zuerst: er gewinnt
+					got[id] = p
+				}
+			}
+		}
+	}
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	h.found = got
+	h.mu.Unlock()
+}
+
+// browseService sucht d lang nach einem Diensttyp; Ergebnis je Gerätekennung.
+func (h *peerHub) browseService(svc string, d time.Duration) (map[string]foundPeer, error) {
 	r, err := zeroconf.NewResolver(zeroconf.SelectIfaces(mdnsIfaces()), zeroconf.SelectIPTraffic(zeroconf.IPv4))
 	if err != nil {
-		return
+		return nil, err
 	}
 	entries := make(chan *zeroconf.ServiceEntry, 16)
 	ctx, cancel := context.WithTimeout(context.Background(), d)
@@ -380,36 +407,40 @@ func (h *peerHub) browseOnce(d time.Duration) {
 	done := make(chan struct{})
 	go func() {
 		for e := range entries {
-			kv := map[string]string{}
-			for _, t := range e.Text {
-				if k, v, ok := strings.Cut(t, "="); ok {
-					kv[k] = v
-				}
+			if id, p, ok := h.peerEntry(e); ok {
+				got[id] = p
 			}
-			if kv["id"] == h.id || len(e.AddrIPv4) == 0 {
-				continue
-			}
-			scheme := kv["scheme"]
-			if scheme != "https" {
-				scheme = "http"
-			}
-			host := e.AddrIPv4[0].String()
-			u := scheme + "://" + host
-			if !(scheme == "http" && e.Port == 80) && !(scheme == "https" && e.Port == 443) {
-				u += ":" + strconv.Itoa(e.Port)
-			}
-			got[kv["id"]] = foundPeer{Name: kv["name"], URL: u, Version: kv["version"], ID: kv["id"]}
 		}
 		close(done)
 	}()
-	if err := r.Browse(ctx, "_afterparty._tcp", "local.", entries); err != nil {
-		return
+	if err := r.Browse(ctx, svc, "local.", entries); err != nil {
+		return nil, err
 	}
 	<-ctx.Done()
 	<-done
-	h.mu.Lock()
-	h.found = got
-	h.mu.Unlock()
+	return got, nil
+}
+
+// peerEntry: Eintrag eines anderen Lautsprechers (nicht dieser, nur mit IPv4-Adresse)
+func (h *peerHub) peerEntry(e *zeroconf.ServiceEntry) (string, foundPeer, bool) {
+	kv := map[string]string{}
+	for _, t := range e.Text {
+		if k, v, ok := strings.Cut(t, "="); ok {
+			kv[k] = v
+		}
+	}
+	if kv["id"] == h.id || len(e.AddrIPv4) == 0 {
+		return "", foundPeer{}, false
+	}
+	scheme := kv["scheme"]
+	if scheme != "https" {
+		scheme = "http"
+	}
+	u := scheme + "://" + e.AddrIPv4[0].String()
+	if !(scheme == "http" && e.Port == 80) && !(scheme == "https" && e.Port == 443) {
+		u += ":" + strconv.Itoa(e.Port)
+	}
+	return kv["id"], foundPeer{Name: kv["name"], URL: u, Version: kv["version"], ID: kv["id"]}, true
 }
 
 func (h *peerHub) Found() []foundPeer {

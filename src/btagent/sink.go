@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/godbus/dbus/v5"
 	"afterparty/lfbus"
+	"github.com/godbus/dbus/v5"
 )
 
 // Bluetooth-Lautsprecher als Ausgabe (Weboberfläche > Einstellungen > Ausgabe): btagent sucht, koppelt, verbindet und

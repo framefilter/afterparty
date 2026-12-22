@@ -25,12 +25,15 @@ import (
 // Passwort-Ablage: "pbkdf2-sha256:<Runden>:<Salz hex>:<Hash hex>" in WEB_PASSWORD_HASH (nur Hex und ":",
 // damit die Shell-Konfiguration es unverändert einliest). Das Klartext-Passwort wird nirgends gespeichert.
 const (
-	pbkdfRounds  = 60000
-	sessionName  = "afterparty_session"
-	sessionLife  = 30 * 24 * time.Hour
-	minPassLen   = 6
-	maxFailures  = 5
-	lockDuration = time.Minute
+	pbkdfRounds = 60000
+	sessionName = "afterparty_session"
+	// Name vor der Umbenennung (Dezember 2026): gilt weiter, bis die letzte Sitzung von davor abgelaufen ist
+	// (sessionLife nach dem 22.12.2026); im ersten Release danach entfällt er
+	legacySessionName = "leuchtfeuer_session"
+	sessionLife       = 30 * 24 * time.Hour
+	minPassLen        = 6
+	maxFailures       = 5
+	lockDuration      = time.Minute
 )
 
 func pbkdf2SHA256(pw, salt []byte, rounds, n int) []byte {
@@ -187,6 +190,12 @@ type sessionFile struct {
 	Sessions map[string]time.Time `json:"sessions"`
 }
 
+// bindTag: Kennung des Passwort-Hashes (nicht der Hash selbst). Bis Release 5 mit dem früheren Namen gebildet;
+// Release 6 schrieb sie mit diesem Salz neu, seitdem gilt nur noch dieses.
+const bindSalt = "afterparty-sessions\x00"
+
+func (l *loginState) bindTag() string {
+	h := sha256.Sum256([]byte(bindSalt + l.hash))
 	return hex.EncodeToString(h[:16])
 }
 
@@ -200,6 +209,7 @@ func (l *loginState) load(path string) {
 		return
 	}
 	var f sessionFile
+	if json.Unmarshal(b, &f) != nil || f.Bind != l.bindTag() {
 		l.saveLocked() // andere oder ältere Ablage: verworfen
 		return
 	}
@@ -254,8 +264,17 @@ func (l *loginState) setHash(h string) {
 	l.mu.Unlock()
 }
 
-func (l *loginState) valid(r *http.Request) bool {
+// sessionCookie: das Sitzungs-Cookie, sonst das unter dem alten Namen
+func sessionCookie(r *http.Request) (*http.Cookie, error) {
 	c, err := r.Cookie(sessionName)
+	if err != nil {
+		c, err = r.Cookie(legacySessionName)
+	}
+	return c, err
+}
+
+func (l *loginState) valid(r *http.Request) bool {
+	c, err := sessionCookie(r)
 	if err != nil {
 		return false
 	}
@@ -330,13 +349,15 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (l *loginState) logout(rw http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionName); err == nil {
+	if c, err := sessionCookie(r); err == nil {
 		l.mu.Lock()
 		delete(l.sessions, tokenKey(c.Value))
 		l.saveLocked()
 		l.mu.Unlock()
 	}
-	http.SetCookie(rw, &http.Cookie{Name: sessionName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	for _, n := range []string{sessionName, legacySessionName} {
+		http.SetCookie(rw, &http.Cookie{Name: n, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	}
 	writeJSON(rw, map[string]bool{"ok": true})
 }
 

@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -72,4 +75,22 @@ func gunzipAll(t *testing.T, b []byte) []byte {
 	}
 	out, _ := io.ReadAll(zr)
 	return out
+}
+
+// Kennung der Ablage in zwei Schritten (FORK_NOTES.md, "Session salt"): Release 6 nahm die Kennung mit dem früheren
+// Namen an und schrieb sie gleich neu. Ab Release 7 gilt nur die neue; eine Ablage mit der alten endet (einmal anmelden).
+func TestSessionBindNewSaltOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	l := newLoginState(hashPassword("passwort-123"))
+	h := sha256.Sum256([]byte("leucht" + "feuer-sessions\x00" + l.hash))
+	b, _ := json.Marshal(sessionFile{Bind: hex.EncodeToString(h[:16]), Sessions: map[string]time.Time{tokenKey("s"): time.Now().Add(time.Hour)}})
+	os.WriteFile(path, b, 0o600)
+	l.load(path)
+	if len(l.sessions) != 0 {
+		t.Fatal("Sitzung mit der alten Kennung angenommen")
+	}
+	n := sha256.Sum256([]byte("afterparty-sessions\x00" + l.hash))
+	if l.bindTag() != hex.EncodeToString(n[:16]) {
+		t.Fatal("Kennung nicht mit dem neuen Namen gebildet")
+	}
 }

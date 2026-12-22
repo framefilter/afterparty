@@ -1,3 +1,8 @@
+# Dank an das Original oben im README (vor dem ersten Abschnitt über das Programm), freundlich, ohne Kritik
+check "README: Abschnitt über die Herkunft mit Link, oben" 'awk "/^## /{n++} /^## Where this comes from/{w=n} END{exit !(w==1)}" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
+check "README.de: Abschnitt über die Herkunft, oben" 'awk "/^## /{n++} /^## Woher das kommt/{w=n} END{exit !(w==1)}" "$ROOT/docs/README.de.md" && grep -q "Wer das Original möchte, nimmt Leuchtfeuer" "$ROOT/docs/README.de.md"'
+# keine Darstellung als Behebung fremder Fehler: Änderungen heißen, was dieser Fork tut
+check "keine Formulierung über Fehler des Originals" '! grep -n -i -E "(upstream|original|leuchtfeuer)(.s)? (bugs?|flaws?|mistakes?|faults?|vulnerabilit)|fix(ed|es)? (the |their |its )?(upstream|original)|security review" "$ROOT/README.md" "$ROOT/docs/README.de.md" "$ROOT/FORK_NOTES.md" "$ROOT/docs/index.html"'
 # Projektseite: keine Anfrage an Dritte (Schriften, Skripte, Styles, Bilder nur von hier), strenge CSP nur für "self",
 # nichts Eingebettetes, das sie aufweichen müsste (style-Attribute, <style>, Skript im Dokument)
 check "Projektseite: nur eigene Dateien" 'python3 - "$ROOT/docs" <<"P2"

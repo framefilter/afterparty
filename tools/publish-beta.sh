@@ -26,8 +26,14 @@ done
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/old" "$tmp/new"
 after=()
+# Kanal schon veröffentlicht: nur vorwärts und über die Brücke (make-channel.sh); --new-channel nur, wenn es das
+# Release beta noch nicht gibt, nicht schon bei einem fehlgeschlagenen Herunterladen
 if gh release download beta --repo "$REPO" -p manifest.json -p manifest.json.sig -D "$tmp/old" >/dev/null 2>&1; then
   after=(--after "$tmp/old/manifest.json")
+elif gh release view beta --repo "$REPO" >/dev/null 2>&1; then
+  echo "release beta exists, but its manifest could not be downloaded" >&2; exit 1
+else
+  after=(--new-channel)
 fi
 mc=(--channel beta --base-url "$BASE" --notes "$NOTES" --title "Afterparty beta" --out "$tmp/new")
 [ -n "$RELURL" ] && mc+=(--release-url "$RELURL")

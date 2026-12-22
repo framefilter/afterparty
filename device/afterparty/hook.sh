@@ -228,9 +228,11 @@ EOF
   while iptables -D INPUT -j AFTERPARTY 2>/dev/null; do :; done
   iptables -F AFTERPARTY 2>/dev/null; iptables -X AFTERPARTY 2>/dev/null
   iptables -E AFTERPARTY_NEW AFTERPARTY
-  # Kette der Versionen vor der Umbenennung (Oktober 2026) entfernen
-  while iptables -D INPUT -j INVOKE 2>/dev/null; do :; done
-  iptables -F INVOKE 2>/dev/null; iptables -X INVOKE 2>/dev/null
+  # Ketten der Versionen vor den Umbenennungen (Oktober und Dezember 2026) entfernen
+  for c in INVOKE LEUCHTFEUER; do
+    while iptables -D INPUT -j $c 2>/dev/null; do :; done
+    iptables -F $c 2>/dev/null; iptables -X $c 2>/dev/null
+  done
   echo "$want" > $R/afterparty-fw.rules
   log "Firewall set ($(echo "$want" | grep -c dport) ports)"
 }

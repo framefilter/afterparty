@@ -31,5 +31,9 @@ log(){ echo "$*"; }
 cp "$T/remove" "$T/.remove"
 (cd "$T" && removelist > "$T/kept" 2>&1)
 [ "$(grep -c . "$T/remove")" = "$(grep -c '^\./' "$T/kept")" ] || { echo "FEHLER removelist überspringt Zeilen der .remove:"; grep -v '^\./' "$T/kept"; exit 1; }
+# Programme unter den Namen vor der Umbenennung (Dezember 2026) entfallen mit dem Update (Rückfall: aus .prev)
+for f in bin/leuchtfeuerd services/leuchtfeuerd.sh lib/ladspa/leuchtfeuer-viz-tap.so lib/ladspa/leuchtfeuer-eq.so lib/leuchtfeuer-manifest.sha256; do
+  grep -qx "$f" "$T/invoke/.remove" || { echo "FEHLER .remove ohne $f"; exit 1; }
+done
 cd "$ROOT/src/afterpartyd"
 AFTERPARTY_REMOVE_LIST="$T/remove" AFTERPARTY_PACKAGE_LIST="$T/list" go test -count=1 -run "TestPackageFilesAllowed|TestPackageRemoveAllowed" .

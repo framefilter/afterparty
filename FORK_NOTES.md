@@ -1,3 +1,4 @@
+Afterparty started from Leuchtfeuer v1.0.4 by shrippen (see "Where this comes from" in the README). This file records
 | Redesign the web interface | Own small design system (`web/app.css`, `docs/web-ui-design.md`) instead of the vendored Kante kit and its fonts: grouped navigation (sidebar, phone bottom bar with menu sheet), a home page with the volume as the light ring and one row of connection tiles, confirm dialog for destructive actions, advanced settings folded, light and dark theme. Web assets 1.81 MB → ~0.25 MB raw. Pre-login paths: `/kante/*` gone, `/boot.js` added. Service scripts name their title in English too (`# title-en:`, sent as `titleEn`); btagent writes the pairing window length into its state (`window`, seconds), so the button shows the real duration. The original's rule to build every interface from Kante does not apply to this fork; `docs/web-ui-design.md` is its own spec. |
 | Simplify the web interface | Six sections (Home, Listen, Speaker, Home Assistant, Network, System) with anchored parts instead of 15 pages; old `#/…` routes redirect to the same part. Explanations moved behind `?` buttons that open a native popover (no script fallback; without `popover` the text shows inline). The Home Assistant section follows the connection mode: with ESPHome, what does not apply there (API keys, MQTT, Wyoming port, listening mode, wake-word slots) sits in one "Other ways to connect" disclosure, and an ESPHome API that is not running shows as a warning with its reason. A first-run card on Home (password, connection, name and room) replaces the setup page. Services moved from Home to System; Home keeps a "Problems" tile. A calm notice for browsers that lack what the page needs. `GET /api/settings` reports `homeAssistant.tokenSet` (never the token), and the page asks for Home Assistant entity lists only when address and token are stored (before, it got a 400 and the browser logged an error). Tests: control and help-text inventory against the old UI, routes and mode hiding, real browser engines (`tests/browsers/run.sh`). Web assets stay within the size budget. |
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
@@ -980,4 +981,28 @@ that take network input) could rename those away and put its own in their place.
   (`default-src 'none'`, scripts, styles and images from `self`). The one inline style moved into the CSS. Checked
   in Chromium at 1280, 390 and 320 px: no request to another server, no CSP error, no horizontal scrolling. Test:
   `tests/fork_identity_test.sh`.
+
+## Renamed to Afterparty (December 2026)
+
+The fork is called Afterparty (identifier `afterparty`, daemon `afterpartyd`, data under `/data/afterparty`). It
+started from Leuchtfeuer by shrippen; the README says where it came from. `LICENSE`, the upstream entries of
+`CHANGELOG.md` and the release history on the project page keep their original text.
+
+- **Stays the same on an installed speaker:** Cast and UPnP UUIDs (from the MAC), the Sendspin client id (its key
+  moves with `/data/afterparty-sendspin`), the AirPlay, Spotify, Bluetooth and UPnP names (from `DEVICE_NAME`), API
+  entity ids. Changed: the ESPHome node name becomes `afterparty-<last six MAC digits>` on every speaker. Home
+  Assistant 2026.12 accepts that without a repair: it connects by address, the MAC still matches, and it stores the
+  new name. The update entity's title reads "Afterparty …"; peer discovery uses `_afterparty._tcp`; MQTT ids, the
+  default device name (empty `DEVICE_NAME`) and the integration's domain are `afterparty`.
+  dnsmasq reads the old name-server paths until it restarts. `migrate.sh dnsmasq-start` (dnsmasq itself starting
+  `boot.sh`) removes them one dnsmasq start later than needed: the state at that moment does not say what this
+  dnsmasq read (it may have read the old `dnsmasq.conf` just before a concurrent install or update finished the
+  move, and would keep using the old paths, which someone could then take over). So the first start after the move,
+  with no old path left in `dnsmasq.conf`, only leaves a marker (`/data/afterparty/.links-drop-next`); the next start
+  of dnsmasq necessarily began after it and read the new paths, and removes the links: only links of ours that point
+  at the matching new directory. In `/run`, the old heartbeat names stay links for the watchdog feeder that
+- **Leak check:** a new rule `name` reports the former name (any case) in any line or file name without an exception.
+  The exceptions cover the thanks, upstream links, upstream history and the transition code above. The private
+  pattern and exception files moved to `~/.config/afterparty/`.
+  links removed only at the second dnsmasq start after the move and only ours, the race with a concurrent move), `tests/rename_update_test.sh` (update refused on the old
 

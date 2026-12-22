@@ -48,6 +48,8 @@ TOKEN = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]
                    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bxox[bpas]-[A-Za-z0-9-]{10,}|\bSP:[0-9A-Za-z]{32,}"
                    r"""|(?i:\b(?:password|passwd|secret|api[_-]?key|token)\b["']?\s*[:=]\s*["']"""
                    r"""(?=[^"']*\d)(?=[^"']*[A-Za-z])[A-Za-z0-9+/_=.-]{16,}["'])""")
+# Früherer Projektname (bis Dezember 2026): nur in Zeilen mit Ausnahme (Dank, Geschichte von upstream, Übergang)
+NAME = re.compile("(?i)" + "leucht" + "feuer")  # aus Teilen: sonst träfe die Regel diese Zeile selbst
 CO_AUTHOR = "noreply@anthropic.com"
 RULES = ("ip", "home", "mac", "email", "ssid", "coord", "token", "local", "name", "link", "identity", "date")
 

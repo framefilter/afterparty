@@ -72,6 +72,8 @@ check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/
 : > $T/ipt.log
 firewall
 check "Firewall: neue Kette umgehängt" 'grep -q "^-E AFTERPARTY_NEW AFTERPARTY" $T/ipt.log'
+OLDCH="LEUCHT""FEUER"   # Kette vor der Umbenennung (Dezember 2026)
+check "Firewall: Kette vor der Umbenennung entfernt" 'grep -q "^-D INPUT -j $OLDCH$" $T/ipt.log && grep -q "^-X $OLDCH$" $T/ipt.log'
 n=$(wc -l < $T/ipt.log)
 cat > $T/bin/iptables <<'S'
 #!/bin/sh

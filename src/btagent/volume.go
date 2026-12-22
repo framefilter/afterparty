@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/godbus/dbus/v5"
 	"afterparty/lfbus"
+	"github.com/godbus/dbus/v5"
 )
 
 // Lautstärke: Die Lautstärke des Geräts und die Handy-Lautstärke (AVRCP-Absolutvolumen, bei bluez-alsa die

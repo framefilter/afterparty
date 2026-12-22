@@ -3,6 +3,7 @@ package release
 // Kanal-Manifest (manifest.json, je Kanal ein Release-Asset): was ein Lautsprecher für "stable" oder "beta" angeboten
 // bekommt. Signiert wird mit demselben Schlüssel wie die Pakete, über die genauen Bytes der Datei (manifest.json.sig):
 //
+//	afterparty-channel-v1 (bis Release 6 signiert: mit dem früheren Namen, channelHeaderOld)
 //	signature: <Base64, Ed25519 über den Inhalt von manifest.json>
 //
 // Das Manifest nennt je Zielgerät Adresse, SHA-256, Größe und die Adresse der Paket-Signatur (.sig, Format oben); der
@@ -14,9 +15,18 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
+// Kopfzeile: Teil des signierten Formats, Wechsel in zwei Schritten wie bei den Paketen (release.go)
+const (
+	channelHeaderOld  = "leuchtfeuer-channel-v1"
+	channelHeaderNew  = "afterparty-channel-v1"
+	signChannelHeader = channelHeaderNew
+)
+
+var acceptChannelHeaders = []string{channelHeaderNew, channelHeaderOld}
 
 // MaxChannelSize: größtes Manifest, das ein Lautsprecher liest.
 const MaxChannelSize = 64 << 10
@@ -99,12 +109,22 @@ func EncodeChannel(c Channel) ([]byte, error) {
 
 // SignChannel liefert den Inhalt von manifest.json.sig.
 func SignChannel(priv ed25519.PrivateKey, body []byte) []byte {
+	return signChannel(priv, body, signChannelHeader)
+}
+
+func signChannel(priv ed25519.PrivateKey, body []byte, h string) []byte {
+	return []byte(h + "\nsignature: " + base64.StdEncoding.EncodeToString(ed25519.Sign(priv, body)) + "\n")
 }
 
 // VerifyChannel prüft Signatur und Angaben; want: der verlangte Kanal (ein Manifest gilt nur für seinen).
 func VerifyChannel(body, sig []byte, pub ed25519.PublicKey, want string) (Channel, error) {
+	return verifyChannel(body, sig, pub, want, acceptChannelHeaders)
+}
+
+func verifyChannel(body, sig []byte, pub ed25519.PublicKey, want string, accept []string) (Channel, error) {
 	var c Channel
 	lines := strings.Split(strings.TrimRight(string(sig), "\n"), "\n")
+	if len(lines) != 2 || !slices.Contains(accept, lines[0]) || !strings.HasPrefix(lines[1], "signature: ") {
 		return c, fmt.Errorf("manifest signature: unknown format")
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(lines[1], "signature: "))

@@ -461,3 +461,11 @@ func TestHALinkSetting(t *testing.T) {
 		t.Fatalf("Anbindung verloren: %q", l)
 	}
 }
+
+// Gerätename für ESPHome: aus den letzten sechs Stellen der MAC, für alle Lautsprecher mit dem neuen Namen
+func TestESPHomeNodeName(t *testing.T) {
+	s := &esphomeSvc{mac: "aa:bb:cc:dd:ee:01"}
+	if n := s.node(); n != "afterparty-ddee01" {
+		t.Fatal(n)
+	}
+}

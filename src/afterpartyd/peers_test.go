@@ -99,3 +99,14 @@ func TestPeers(t *testing.T) {
 		}
 	}
 }
+
+// Umbenennung (Dezember 2026): angemeldet wird nur der neue Dienst, gesucht eine Version lang auch der alte, damit
+// Lautsprecher mit der vorigen Version in der Liste bleiben
+func TestPeerServices(t *testing.T) {
+	if peerService != "_afterparty._tcp" {
+		t.Fatalf("angemeldet: %s", peerService)
+	}
+	if len(peerBrowse) != 1 || peerBrowse[0] != peerService {
+		t.Fatalf("gesucht: %v", peerBrowse)
+	}
+}

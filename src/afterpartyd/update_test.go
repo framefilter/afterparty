@@ -267,3 +267,13 @@ func TestMQTTRingCommand(t *testing.T) {
 		t.Fatal("aus")
 	}
 }
+
+// Sicherungen von vor der Umbenennung (Dezember 2026) tragen die Einstellungen unter dem alten Namen
+func TestBackupOldSettingsName(t *testing.T) {
+	for _, old := range []string{"invoked.json", "leuchtfeuerd.json", "./leuchtfeuerd.json"} {
+		name, skip, err := backupEntry(&tar.Header{Name: old, Typeflag: tar.TypeReg})
+		if err != nil || skip || name != "afterpartyd.json" {
+			t.Fatalf("%s: %q %v %v", old, name, skip, err)
+		}
+	}
+}

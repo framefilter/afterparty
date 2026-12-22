@@ -105,4 +105,13 @@ check "nur im Merge hinzugefügt: gemeldet" 'lc --history zone..HEAD; rc 1 && gr
 git -C "$R" tag -a -m "release" rel HEAD
 GIT_COMMITTER_DATE="2026-01-01T07:00:00-0500" git -C "$R" tag -a -m "x" spaet HEAD
 check "Tag mit Zeitzone außer +0000 gemeldet" 'lc --history --all; rc 1 && grep -q "^date	tag .* tagger$" "$T/out"'
+# name: der frühere Projektname (ohne Groß-/Kleinschreibung) nur mit Ausnahme (Dank, Geschichte, Übergang)
+OLDN="Leucht""feuer"
+git -C "$R" checkout -q -B names; printf 'by %s\n' "$OLDN" > "$R/n.txt"; git -C "$R" add n.txt
+check "früherer Name gemeldet" 'lc; rc 1 && grep -q "^name	n.txt:1$" "$T/out"'
+printf 'see /data/%s/x\n' "$(printf %s "$OLDN" | tr A-Z a-z)" > "$R/n.txt"; git -C "$R" add n.txt
+check "auch klein geschrieben" 'lc; rc 1 && grep -q "^name	n.txt:1$" "$T/out"'
+check "Ausnahme für die Zeile" '(cd "$R" && bash tools/leak-check.sh --allow-entry name n.txt:1) >> "$R/tools/leak-check.allow"; lc; rc 0'
+printf 'x\n' > "$R/$OLDN.txt"; git -C "$R" add -A
+check "im Dateinamen gemeldet" 'lc; rc 1 && grep -q "^name	$OLDN.txt (name)$" "$T/out"'
 exit $fail

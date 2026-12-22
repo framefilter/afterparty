@@ -9,7 +9,7 @@ Assistant) beschreibt die [README](README.de.md); andere Geräte richtet die [al
 ## Was Afterparty auf dem Invoke macht
 
 Nach der Installation erscheint der Lautsprecher als **„HK Invoke“** (in der Weboberfläche änderbar) und spielt alles über
-den eigenen DSP und Verstärker. Zusätzlich zu dem, was jedes Afterparty kann, nutzt das Zielgerät Invoke die Hardware des
+den eigenen DSP und Verstärker. Zusätzlich zu dem, was Afterparty auf jedem Gerät kann, nutzt das Zielgerät Invoke die Hardware des
 Lautsprechers:
 
 - das **Drehrad** regelt alle Quellen und bleibt über Bluetooth in beide Richtungen mit der Handy-Lautstärke synchron;

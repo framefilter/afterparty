@@ -56,10 +56,18 @@ private_dir(){
   case $d in "$TB"/afterparty-rollout.*[!A-Za-z0-9]*|"") return 1 ;; "$TB"/afterparty-rollout.??????*) printf '%s\n' "$d" ;; *) return 1 ;; esac
 }
 
+# layout IP: RD (Verzeichnis) und BIN (afterpartyd) des Lautsprechers. Ohne $DATA/afterparty (Installation von vor der
+# Umbenennung, Dezember 2026) nimmt nur das Release davor das Update an: es zieht um.
+layout(){
+  RD=$DATA/afterparty BIN=$DATA/afterparty/bin/afterpartyd
+  S "$1" "test -d $RD"
+}
+
 # rollout_one IP: installieren und auf die Bestätigung warten; Rückgabe 0 nur bei bestätigtem Update
 rollout_one(){
   local ip=$1 cur pub sz free rt
   S "$ip" true || { warn "$ip: no SSH access" "$ip: kein SSH-Zugang"; return 1; }
+  layout "$ip" || { warn "$ip: no $RD (installed before the rename): install.sh moves it, the update does not" "$ip: kein $RD (vor der Umbenennung installiert): install.sh zieht um, das Update nicht"; return 1; }
   cur=$(S "$ip" "cat $RD/VERSION" 2>/dev/null || true)
   if [ "$cur" = "$VER" ]; then ok "$ip: already $VER" "$ip: hat schon $VER"; return 0; fi
   if S "$ip" "test -e $RD/update-pending"; then warn "$ip: an earlier update is still being watched" "$ip: ein früheres Update ist noch unter Beobachtung"; return 1; fi

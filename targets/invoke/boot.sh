@@ -16,6 +16,13 @@ for d in misc crash misc/bluedroid; do
   (cd -P "$top/$d" && [ "$(pwd -P)" = "$top/$d" ] && [ "$(stat -c %u .)" = "$me" ] && [ "$(stat -c %u ..)" = "$me" ] &&
     chmod 1777 .) 2>/dev/null
 done
+# Übergang älterer Installationen: siehe migrate.sh. Vor allem, was $D liest (adb, sshd, Firewall): nach einem
+# Stromausfall mitten in einem Update liegt $D sonst noch unter dem alten Namen. Ruft dnsmasq dieses Skript bei seinem
+# eigenen Start (nicht apply-update.sh), hat es dnsmasq.conf eben neu gelesen ("dnsmasq-start").
+# Kleine Dateien mit "read" (ohne Unterprozess), siehe rdv in hook.sh
+c=; { read -r c < "${AFTERPARTY_PROC:-/proc}/$PPID/comm"; } 2>/dev/null || :
+how=; [ "$c" = dnsmasq ] && how=dnsmasq-start
+sh "$(dirname "$0")/migrate.sh" $how </dev/null >/dev/null 2>&1
 # Nach der Installation die adb-Root-Shell (Port 5555) sofort schließen, noch vor dem Hook (target.sh: adb_off)
 [ -e /data/afterparty/disable-adb ] && stop adbd >/dev/null 2>&1
 # Original-sshd (dropbear 2016.72 mit -B: root ohne Passwort) sofort aus; das eigene startet der Hook
@@ -24,10 +31,9 @@ done
 # ohne die Kette erreichbar. Dieselbe Kette, die der Hook in jedem Durchlauf prüft. Die knapp 1 s zwischen DHCP und
 # diesem Skript bleibt: einen früheren Haken gibt es nicht.
 sh "$(dirname "$0")/hook.sh" --firewall </dev/null >/dev/null 2>&1
-# Übergang älterer Installationen (/data/invoke, invoked): siehe migrate.sh
-sh "$(dirname "$0")/migrate.sh" </dev/null >/dev/null 2>&1
 # nur eine Pid-Datei von root zählt (sonst hielte eine untergeschobene den Hook auf)
 pf=${AFTERPARTY_RUN:-/run}/afterparty-hook.pid
+pid=; [ ! -L "$pf" ] && [ "$(stat -c %u "$pf" 2>/dev/null)" = "$(id -u)" ] && { read -r pid < "$pf"; } 2>/dev/null
 [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
 setsid /data/afterparty/hook.sh </dev/null >/dev/null 2>&1 &
 exit 0

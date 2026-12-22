@@ -2,6 +2,7 @@
 // und install.sh --prebuilt. Die Signatur deckt Version, Zielgerät und Prüfsumme gemeinsam ab, damit ein altes Paket
 // nicht als neues und ein Paket für ein anderes Gerät nicht als passendes gilt:
 //
+//	afterparty-release-v2 (bis Release 6 signiert: mit dem früheren Namen, headerOld)
 //	version: v1.1.0
 //	target: invoke
 //	sha256: <64 hex>
@@ -17,10 +18,22 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
+// Kopfzeile: Teil des signierten Formats. Bis Release 6 trug sie den früheren Namen, und Lautsprecher mit Release 5
+// prüfen nur sie. Wechsel in zwei Schritten (FORK_NOTES.md, "Signature header"): Release 6 prüft beide und signierte
+// mit der alten, ab Release 7 wird mit der neuen signiert. Die alte bleibt in der Prüfung, bis Lautsprecher mit
+// Release 5 oder 6 kaum noch vorkommen.
+const (
+	headerOld  = "leuchtfeuer-release-v2"
+	headerNew  = "afterparty-release-v2"
+	signHeader = headerNew
+)
+
+var acceptHeaders = []string{headerNew, headerOld}
 
 // Manifest: was die Signatur bestätigt.
 type Manifest struct {
@@ -44,18 +57,29 @@ func (m Manifest) check() error {
 	return nil
 }
 
+func (m Manifest) message(h string) []byte {
+	return []byte(h + "\nversion: " + m.Version + "\ntarget: " + m.Target + "\nsha256: " + m.SHA256 + "\n")
 }
 
 // Sign liefert den Inhalt der .sig-Datei.
+func Sign(priv ed25519.PrivateKey, m Manifest) ([]byte, error) { return sign(priv, m, signHeader) }
+
+func sign(priv ed25519.PrivateKey, m Manifest, h string) ([]byte, error) {
 	if err := m.check(); err != nil {
 		return nil, err
 	}
+	msg := m.message(h)
 	return append(msg, []byte("signature: "+base64.StdEncoding.EncodeToString(ed25519.Sign(priv, msg))+"\n")...), nil
 }
 
 // Verify liest eine .sig-Datei und prüft die Signatur. Ob die Prüfsumme zum Paket passt, prüft der Aufrufer (Digest).
 func Verify(sig []byte, pub ed25519.PublicKey) (Manifest, error) {
+	return verify(sig, pub, acceptHeaders)
+}
+
+func verify(sig []byte, pub ed25519.PublicKey, accept []string) (Manifest, error) {
 	lines := strings.Split(strings.TrimRight(string(sig), "\n"), "\n")
+	if len(lines) != 5 || !slices.Contains(accept, lines[0]) {
 		return Manifest{}, errFormat
 	}
 	var m Manifest
@@ -72,6 +96,7 @@ func Verify(sig []byte, pub ed25519.PublicKey) (Manifest, error) {
 		return Manifest{}, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, m.message(lines[0]), raw) {
 		return Manifest{}, fmt.Errorf("signature does not match: package modified or wrong key")
 	}
 	return m, nil

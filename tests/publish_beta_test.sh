@@ -42,4 +42,7 @@ check "ältere Fassung: Rückgabe 3, nichts hochgeladen" '[ $rc = 3 ] && ! grep 
 mk c v1.3.0
 check "stabile Version: Manifest zeigt auf das Tag, ohne Pakete hochzuladen" 'GHT=$T PATH=$T/bin:$PATH bash "$p" --repo o/r --sha abc --base-url https://x/download/v1.3.0 --notes "$T/notes.md" --key "$T/k" "$T"/c/*.tar.gz >/dev/null 2>&1 &&
   grep -q "https://x/download/v1.3.0/afterparty-v1.3.0-invoke.tar.gz" "$T/rel/manifest.json" && ! ls "$T/rel" | grep -q "^afterparty-"'
+# Release beta gibt es, das Manifest lässt sich nicht laden: kein neuer Kanal (sonst ginge es an der Brücke vorbei)
+rm -f "$T/rel/manifest.json"; ls "$T/rel" > "$T/before.txt"
+check "Manifest nicht ladbar: abgelehnt, nichts hochgeladen" '! GHT=$T PATH=$T/bin:$PATH bash "$p" --repo o/r --sha abc --base-url https://x/download/v1.4.0 --notes "$T/notes.md" --key "$T/k" "$T"/c/*.tar.gz >/dev/null 2>&1 && [ "$(ls "$T/rel")" = "$(cat "$T/before.txt")" ]'
 exit $fail

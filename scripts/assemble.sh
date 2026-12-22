@@ -50,6 +50,9 @@ cp THIRD_PARTY.md "$S/lib/licenses/"
 sh tools/version.sh > "$S/VERSION"
 # entfallene Dateien älterer Versionen (volume-sync: jetzt in afterpartyd; bis Oktober 2026 hieß alles "invoke")
 printf '%s\n' services/volume-sync.sh services/invoked.sh bin/invoked lib/ladspa/invoke-viz-tap.so lib/ladspa/invoke-eq.so >> "$S/.remove"
+# bis Dezember 2026 hieß das Projekt "Leuchtfeuer"
+printf '%s\n' bin/leuchtfeuerd services/leuchtfeuerd.sh lib/ladspa/leuchtfeuer-viz-tap.so lib/ladspa/leuchtfeuer-eq.so \
+  lib/leuchtfeuer-manifest.sha256 >> "$S/.remove"
 chmod 755 "$S"/*.sh "$S"/bin/* "$S"/services/*.sh
 # Prüfsumme und Rechte aller Dateien ("<sha256> <Modus> ./<Pfad>"): der Hook ersetzt damit Dateien, die nicht root
 # gehören, durch eigene Kopien (nur bei gleichem Inhalt, Rechte von hier). Unter lib/, weil ältere Fassungen von

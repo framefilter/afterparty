@@ -20,6 +20,14 @@
 set -e
 D=${AFTERPARTY_DIR:-/data/afterparty}
 R=${AFTERPARTY_RUN:-/run}
+# Ein Lautsprecher von vor der Umbenennung (Dezember 2026) hat noch das alte Verzeichnis: diese Version zieht nicht
+# mehr um. Abbruch, bevor sich etwas ändert; erst die Version davor installieren, sie zieht um.
+if [ "${D##*/}" = afterparty ] && [ ! -e "$D" ] && [ -d "${D%/*}/leuchtfeuer" ] && [ ! -L "${D%/*}/leuchtfeuer" ]; then
+  echo "update refused: this speaker still has the layout from before the rename; install.sh moves it (the update does not)" >&2
+  exit 4
+fi
+# Starter des Umzugs (migrate.sh der Version davor): nach dem Umzug unbenutzt, das Update entfernt ihn
+M=${D%/*}/.afterparty-migrate
 P=$D/.prev
 # Protokoll: darf nie scheitern (volles /data), sonst bräche set -e das Update mitten im Neustart ab
 log(){ { echo "$(date '+%Y-%m-%d %H:%M:%S') update: $*" >> $D/hook.log; } 2>/dev/null || true; echo "$*"; }
@@ -64,27 +72,63 @@ unlock(){ [ "$(cat $L/pid 2>/dev/null)" = $$ ] && rm -rf $L; return 0; }
 
 inplace(){ case $1 in ./podium.conf|./ca-certificates.crt) return 0 ;; esac; return 1; }
 
+# busy_keep: solange Hook und Dienste ruhen, alle 5 s "<Laufzeit> update" nach afterparty-busy - so füttert der
+# Watchdog-Wächter weiter (wie bei einem klingelnden Wecker), statt das Gerät mitten im Update neu zu starten. Endet,
+# sobald der neue Hook ein frisches Lebenszeichen schreibt (der alte ist dann seit Sekunden beendet), spätestens nach
+# 300 s. Im Hintergrund: das Update wartet nicht darauf. Nur Shell-Bordmittel beim Lesen (read).
+busy_keep(){
+  (
+    u0=; { read -r u0 _ < /proc/uptime; } 2>/dev/null || :; u0=${u0%%.*}
+    [ -n "$u0" ] || exit 0
+    while :; do
+      u=; { read -r u _ < /proc/uptime; } 2>/dev/null || :; u=${u%%.*}
+      a=; { read -r a _ < $R/afterparty-hook.alive; } 2>/dev/null || :; a=${a%%.*}
+      [ -n "$u" ] && [ $((u - u0)) -lt 300 ] || exit 0
+      [ -n "$a" ] && [ "$a" -ge $((u0 + 5)) ] 2>/dev/null && exit 0
+      { echo "$u update" > $R/afterparty-busy; } 2>/dev/null || :
+      sleep 5
+    done
+  ) </dev/null >/dev/null 2>&1 &
+}
+
 restart_all(){
   # generic: Hook und Dienste laufen in der systemd-Unit (dieses Skript auch) - systemd startet alles neu
   if [ ! -f $D/boot.sh ] && command -v systemctl >/dev/null 2>&1 && systemctl is-active -q afterparty.service 2>/dev/null; then
     log "Restart via systemd"; systemctl restart --no-block afterparty.service; return 0
   fi
-  # Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), Hook neu starten
   # ab hier laufen Hook und Dienste nicht mehr: boot.sh init muss folgen (on_exit), was davor auch scheitert
   PHASE=stopped
-  sleep 1
-  for pf in $R/afterparty-svc-*.pid; do
-    [ -f "$pf" ] || continue
-    n=${pf#"$R"/afterparty-svc-}; n=${n%.pid}
-  done
+  busy_keep
+  stop_all
   # Hersteller-Software neu starten (Zielgerät): ein Fehler darin hält den Neustart der Dienste nicht auf
   target_update_restart || log "restarting the stock software failed (exit $?), continuing"
+  rm -f $R/afterparty-fw.rules $R/afterparty-svc-*.state || true
   PHASE=
   sh $D/boot.sh init
 }
 
+# stop_all: Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), auf ihr Ende warten
+# (höchstens 10 s: afterpartyd schreibt beim Beenden seine Einstellungen). PID-Dateien liest die Shell selbst (read, ohne Unterprozess): ein hängendes Programm beim Lesen hielte
 # sonst das Update auf, mit beendetem Hook und Dienst (auf einem Lautsprecher beobachtet)
+stop_all(){
+  pid=; { read -r pid < $R/afterparty-hook.pid; } 2>/dev/null || :
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  sleep 1
+  pids=
+  for pf in $R/afterparty-svc-*.pid; do
+    [ -f "$pf" ] || continue
+    touch "${pf%.pid}.expected" 2>/dev/null || true
     p=; { read -r p < "$pf"; } 2>/dev/null || :
+    [ -n "$p" ] && kill "$p" 2>/dev/null && pids="$pids $p"
+  done
+  n=0
+  while [ -n "$pids" ] && [ $n -lt 10 ]; do
+    left=; for p in $pids; do kill -0 "$p" 2>/dev/null && left="$left $p"; done
+    pids=$left; [ -z "$pids" ] || { sleep 1; n=$((n + 1)); }
+  done
+  return 0
+}
+
 # Zeilen aus .remove als ./Pfad. Erlaubt nur, was removablePath (update.go) erlaubt: Ersetzbares und alte Tidal-Dateien, nie
 # Einstellungen oder Schlüssel. Übersprungen und protokolliert: alles andere, dazu .., ./, // und / am Anfang.
 # scrub_logs: Zeilen mit einem Sendspin-Pairing-Token ("SP:" und mindestens 32 Buchstaben oder Ziffern: heute
@@ -138,6 +182,8 @@ apply(){
   [ -f target.sh ] && . ./target.sh
   rm -rf "$P"
   RM=; [ -f .remove ] && RM=$(removelist)
+  # Starter des Umzugs: nach dem Umzug (state done) unbenutzt
+  if [ "${AFTERPARTY_NO_PREV:-}" = 1 ]; then
     # von Hand (afterpartyd -update-file … -without-rollback): keine Sicherung; die alte ist entfernt (andere Fassung)
     log "applying without a rollback copy (by hand): no rollback for this update"
   else backup; fi

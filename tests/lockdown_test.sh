@@ -192,12 +192,18 @@ check "Tausch während der Prüfung: Ziel bleibt 755" '[ ! -e $T/swap ] && [ "$(
 rm $T/data/misc; mv $T/data/misc.alt $T/data/misc
 # dasselbe in boot.sh (läuft vor dem Hook)
 mkdir -p $T/boot; cp "$ROOT/targets/invoke/boot.sh" $T/boot/
+printf 'echo migrate $* >> "$CALLS"\n' > $T/boot/migrate.sh; printf 'echo "hook $*" >> "$CALLS"\n' > $T/boot/hook.sh
 printf '#!/bin/sh\necho "setsid $*" >> "$CALLS"\n' > $T/bin/setsid; chmod 755 $T/bin/setsid
 chmod 777 $T/data $T/data/misc $T/data/crash; rmdir $T/data/misc/bt; ln -s $T/victim $T/data/misc/bt; echo 0 > $T/sys/fs/protected_symlinks
 : > $T/calls; mv $T/r/afterparty-hook.pid $T/pid.test
 sh $T/boot/boot.sh init
 mv $T/pid.test $T/r/afterparty-hook.pid
 check "boot.sh: Umzug, dann Firewall, dann der Hook (migrate.sh vor allem, was \$D liest)" '[ "$(head -n 2 $T/calls)" = "$(printf "migrate\nhook --firewall")" ] && grep -q "^setsid" $T/calls'
+# von dnsmasq bei dessen Start gerufen (Elternprozess dnsmasq): migrate.sh erfährt es
+mkdir -p $T/proc/$$; echo dnsmasq > $T/proc/$$/comm; : > $T/calls; mv $T/r/afterparty-hook.pid $T/pid.test
+AFTERPARTY_PROC=$T/proc sh $T/boot/boot.sh init
+mv $T/pid.test $T/r/afterparty-hook.pid
+check "boot.sh von dnsmasq gestartet: migrate.sh dnsmasq-start" '[ "$(head -n 1 $T/calls)" = "migrate dnsmasq-start" ]'
 check "boot.sh: /data, misc, crash 1777, protected_symlinks an" '[ "$(stat -c %a $T/data)" = 1777 ] && [ "$(stat -c %a $T/data/misc)" = 1777 ] && [ "$(stat -c %a $T/data/crash)" = 1777 ] && [ "$(val fs/protected_symlinks)" = 1 ]'
 check "boot.sh: Verweis statt Verzeichnis, Ziel unverändert" '[ "$(stat -c %a $T/victim)" = 755 ]'
 rm $T/data/misc/bt; chmod 777 $T/data/misc; touch $T/swap

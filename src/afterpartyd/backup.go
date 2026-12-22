@@ -34,6 +34,7 @@ var backupDirs = []string{"bluez/var", "librespot-cache", "sounds", "wake-custom
 // backupEntry: Name eines Eintrags der Sicherung (bereinigt); skip: übergehen; Fehler: gehört nicht hinein.
 func backupEntry(h *tar.Header) (name string, skip bool, err error) {
 	name = h.Name
+	// Sicherungen von vor den Umbenennungen (Oktober und Dezember 2026)
 	if n := path.Clean(strings.TrimPrefix(name, "./")); n == "invoked.json" || n == "leuchtfeuerd.json" {
 		name = "afterpartyd.json"
 	}
