@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Folge-Commit für den veröffentlichten Zweig aus einem privaten Arbeitszweig: ein neuer Commit mit dem Baum von
+# --from und dem Text aus --message auf <onto> (dem veröffentlichten Stand). Die veröffentlichte Geschichte beginnt
+# bei der Geschichte des Originals bis zum Tag v1.0.4 und wird nie neu geschrieben, nur fortgesetzt; ein Zusammenfassen
+# auf die Basis gibt es nicht mehr. Wer direkt auf dem veröffentlichten Stand arbeitet, braucht das Skript nicht
+# (RELEASE.md, "Publishing to the repository").
 # Autor und Committer sind die erlaubte Identität aus tools/leak-check.allow, die Zeit die des Ausgangs in +0000. Die
 # Commits von --from (Texte, Zeitzonen, entfernte Dateien) kommen nicht mit. Danach prüft
 # tools/leak-check.sh --history <onto>..<Zweig>; bei einem Fund steht der Zweig wieder, wo er stand (Exit 1).
@@ -14,10 +19,14 @@ while [ $# -gt 0 ]; do
     --branch) BRANCH=${2:?}; shift 2 ;;
     --onto) ONTO=${2:?}; shift 2 ;;
     --message) MESSAGE=${2:?}; shift 2 ;;
+    --base) echo "--base is gone: the published history is never squashed onto the base again; use --onto <published commit>" >&2; exit 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
+[ -n "$ONTO" ] || { echo "--onto <published commit> is missing (the squash onto the base is gone)" >&2; exit 2; }
 [ -n "$BRANCH" ] || { echo "--branch <name> is missing" >&2; exit 2; }
+[ -n "$FROM" ] || { echo "--from <branch> is missing" >&2; exit 2; }
+[ -n "$MESSAGE" ] || { echo "--message <text> is missing" >&2; exit 2; }
 git check-ref-format --branch "$BRANCH" >/dev/null
 old=$(git rev-parse -q --verify "refs/heads/$BRANCH" || true)
 onto=$(git rev-parse --verify "$ONTO^{commit}")
@@ -34,6 +43,7 @@ if { git show "$tip:tools/leak-check.allow" 2>/dev/null; cat tools/leak-check.al
   exit 1
 fi
 when="$(git log -1 --format=%ct "$tip") +0000"
+msg="$MESSAGE
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 commit=$(printf '%s\n' "$msg" | GIT_AUTHOR_NAME=$name GIT_AUTHOR_EMAIL=$mail GIT_AUTHOR_DATE=$when \

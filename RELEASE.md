@@ -36,8 +36,26 @@ releases there.
 
 ## Publishing to the repository
 
+The published `main` starts with the original project's history up to its tag `v1.0.4` (commit 77e4cdb), unchanged,
+followed by Afterparty's changes as readable commits (README, "Where this comes from"). That history is only ever
+extended: no squash, no force push, no rewritten commits.
 
+1. **Work** on a branch from the published `main` (remote `origin`: this repository's address from the README;
+   fetch and push with gh's login as credential helper, as below). Commit as the identity in `tools/leak-check.allow`
+   with times in `+0000` (for example `TZ=UTC git commit`), and write the messages for the public: what changed and
+   why, nothing about machines, homes or people, and the `Co-Authored-By` line where an assistant helped.
+2. **Check** before pushing: `bash tools/leak-check.sh` and `bash tools/leak-check.sh --history origin/main..HEAD`
+   with the private pattern files, then both again with `LEAK_PATTERNS_FILE=/dev/null` (as CI runs it). All four find
+   nothing. `tools/ci-local.sh` passes.
 3. **Push**, fast-forward only (gh's login as credential helper):
    `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main`.
+   Never `--force` or a `+` refspec; a rejected push means the branch was not based on the current `main`.
+4. **Work from a private branch** whose own history is not fit to publish goes on top as one new commit with that
    branch's tree: `bash tools/build-publish-branch.sh --onto origin/main --branch <name> --from <private branch>
+   --message "<subject>"$'\n\n'"<body>"`. The script uses the allowed identity and `+0000`, checks the new commit with
    the private pattern files and resets the branch on a finding; then check and push as above.
+
+**Versions.** Packages take their version from `git describe` (release step 1), which counts the commits since the last
+`v*` tag. The releases up to release 8 were built from a longer working history (`v1.0.4-2xx`), so an untagged build
+from the published history counts lower and installed speakers refuse it as older. Tag the first release from the
+published history above `v1.0.4` (for example `v1.1.0`).

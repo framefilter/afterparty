@@ -1753,6 +1753,17 @@ that take network input) could rename those away and put its own in their place.
   refuses without it. bluez-alsa is built without fdk-aac (`BLUEALSA_AAC=1` for a build of one's own). Tests:
   `tests/third_party_test.sh`, `tests/bluez_build_aac_test.sh`.
 
+- **Published history.** The published `main` is the original project's history up to `v1.0.4` (77e4cdb), unchanged,
+  followed by Afterparty's changes as a series of readable commits, one topic each, that end in exactly the tree of
+  the working branch. The series was rebuilt from content, not copied: each commit takes the final form of the lines
+  of its topic (assigned by `git blame` of the working history), so no intermediate text of the working history is
+  published; only the end of the series is built and tested as a whole. Author and committer are the identity in
+  `tools/leak-check.allow`, times are `+0000`, every message ends with the `Co-Authored-By` line, and `tools/leak-check.sh
+  --history v1.0.4..main` finds nothing with and without the private patterns. The README's "Where this comes from"
+  shows how to verify the base and read every change. From here the history only grows: new work is plain commits
+  on top (RELEASE.md, "Publishing to the repository"). The earlier squash onto `v1.0.4` is gone;
+  `tools/build-publish-branch.sh --onto <published commit> --from <branch> --branch <name> --message <text>` remains
+  for putting the tree of a private branch on top as one checked commit. Test: `tests/publish_branch_test.sh`.
 
 - **Project page without third parties.** `docs/index.html` no longer loads upstream's style kit, script or web
   fonts: its own `docs/site.css` (system fonts, the web interface's colours, light and dark) and `docs/site.js`
