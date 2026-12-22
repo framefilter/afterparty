@@ -64,7 +64,7 @@ func TestReleaseSignature(t *testing.T) {
 	}{
 		{"verändertes Paket", key, "v1.0.4", "invoke", bad, ok},
 		{"falscher Schlüssel", base64.StdEncoding.EncodeToString(other), "v1.0.4", "invoke", pkg, ok},
-		{"anderes Zielgerät", key, "v1.0.4", "generic-arm64", pkg, ok},
+		{"anderes Zielgerät", key, "v1.0.4", "standin-arm64", pkg, ok},
 		{"gleiche Version", key, "v1.1.0", "invoke", pkg, ok},
 		{"ältere Version (Downgrade)", key, "v1.2.0", "invoke", pkg, ok},
 		{"aktuelle Version nicht vergleichbar", key, "v1.0.4-dirty", "invoke", pkg, ok},

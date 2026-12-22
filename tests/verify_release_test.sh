@@ -15,7 +15,7 @@ relsign sign "$T/k" "$T/p.tar.gz" v1.1.0 invoke || { echo "FEHLER sign"; exit 1;
 v="$ROOT/scripts/verify-release.sh"
 
 check "gültig: gibt die Version aus" '[ "$(sh "$v" "$pub" "$T/p.tar.gz" "$T/p.tar.gz.sig" invoke 2>/dev/null)" = v1.1.0 ]'
-check "anderes Zielgerät abgelehnt" '! sh "$v" "$pub" "$T/p.tar.gz" "$T/p.tar.gz.sig" generic-arm64 2>/dev/null'
+check "anderes Zielgerät abgelehnt" '! sh "$v" "$pub" "$T/p.tar.gz" "$T/p.tar.gz.sig" standin-arm64 2>/dev/null'
 check "ohne Schlüssel abgelehnt" '! sh "$v" "" "$T/p.tar.gz" "$T/p.tar.gz.sig" invoke 2>/dev/null'
 printf 'Paket' > "$T/p.tar.gz"
 check "verändertes Paket abgelehnt" '! sh "$v" "$pub" "$T/p.tar.gz" "$T/p.tar.gz.sig" invoke 2>/dev/null'

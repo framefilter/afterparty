@@ -54,20 +54,20 @@ check "Rückfall bei laufendem Programm vollständig" 'cmp -s $T/d/bin/prog "$SL
 kill $sp 2>/dev/null
 
 # Hersteller-Software: nur das Zielgerät kennt sie (target_update_note / target_update_restart in target.sh).
-# generic (ohne Funktionen): kein Vermerk, kein Neustart von podium, auch nicht bei einem alten Vermerk.
+# Ohne target.sh (keine Funktionen des Zielgeräts): kein Vermerk, kein Neustart von podium, auch nicht bei einem alten Vermerk.
 rm -rf $T/d $T/s $T/r; mkdir -p $T/d $T/s $T/r $T/bin
 echo v1 > $T/d/VERSION; echo pod1 > $T/d/podium.conf; : > $T/d/hook.log
 echo v2 > $T/s/VERSION; echo pod2 > $T/s/podium.conf
 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
-check "generic: kein podium-Vermerk" '[ ! -e $T/r/afterparty-podium-changed ]'
+check "ohne target.sh: kein podium-Vermerk" '[ ! -e $T/r/afterparty-podium-changed ]'
 # restart_all ohne die Dienst- und Boot-Schritte, stop/start als Attrappen
 printf '#!/bin/sh\necho "$0 $*" >> %s/calls\n' "$T" > $T/bin/stop; cp $T/bin/stop $T/bin/start; chmod +x $T/bin/stop $T/bin/start
 sed -e 's|sh $D/boot.sh init|echo boot >> $T/calls|' -e '/^case /,$d' "$ROOT/device/afterparty/apply-update.sh" > $T/au2.sh
 echo restart_all >> $T/au2.sh
 : > $T/d/boot.sh; : > $T/r/afterparty-hook.pid; echo 1 > $T/r/afterparty-podium-changed
 T=$T PATH=$T/bin:$PATH sh $T/au2.sh >/dev/null 2>&1
-check "generic: Dienste neu gestartet" 'grep -q boot $T/calls'
-check "generic: podium wird nicht neu gestartet" '! grep -q "stop\|start" $T/calls'
+check "ohne target.sh: Dienste neu gestartet" 'grep -q boot $T/calls'
+check "ohne target.sh: podium wird nicht neu gestartet" '! grep -q "stop\|start" $T/calls'
 
 # Invoke (target.sh): geänderte podium.conf wird vermerkt, Rückfall ebenfalls; unverändert nicht.
 cp "$ROOT/targets/invoke/target.sh" $T/d/target.sh

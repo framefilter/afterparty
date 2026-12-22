@@ -17,17 +17,16 @@ echo gleich > "$D/bin/gleich"; echo alt > "$D/bin/anders"; echo weg > "$D/servic
 cp "$ROOT/device/afterparty/apply-update.sh" "$D/apply-update.sh"
 printf '#!/bin/sh\nexit 0\n' > "$D/boot.sh"; : > "$D/hook.log"
 pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
-printf 'TARGET="generic"\nUPDATE_PUBKEY="%s"\n' "$pub" > "$D/config"
+printf 'TARGET="invoke"\nUPDATE_PUBKEY="%s"\n' "$pub" > "$D/config"
 state(){ (cd "$D" && find . -type f ! -name hook.log ! -name update-rolledback ! -name update-heldback ! -path "./.prev/*" | sort | xargs sha256sum); }
 state > "$T/before"
 # Paket v1.1.0: eine Datei gleich, eine geändert, eine neu, eine entfällt
-arch=$(case $(uname -m) in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo armv7 ;; esac)
 echo gleich > "$T/pkg/bin/gleich"; echo neu > "$T/pkg/bin/anders"; echo frisch > "$T/pkg/bin/hinzu"
 echo v1.1.0 > "$T/pkg/VERSION"; echo services/alt.sh > "$T/pkg/.remove"
 cp "$ROOT/device/afterparty/apply-update.sh" "$T/pkg/apply-update.sh"
-P=$T/afterparty-v1.1.0-generic-$arch.tar.gz
+P=$T/afterparty-v1.1.0-invoke.tar.gz
 tar -C "$T/pkg" --owner=0 --group=0 -czf "$P" .
-relsign sign "$T/k" "$P" v1.1.0 "generic-$arch" || { echo "FEHLER sign"; exit 1; }
+relsign sign "$T/k" "$P" v1.1.0 invoke || { echo "FEHLER sign"; exit 1; }
 
 AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R "$T/afterpartyd" -config "$D/config" -update-file "$P" > "$T/out" 2>&1
 rc=$?

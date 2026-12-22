@@ -59,7 +59,7 @@ func TestSystemZoneRejectsUnknown(t *testing.T) {
 	}
 }
 
-// Ohne Link (Zielgerät führt die Systemzeitzone selbst, z. B. generic): nichts tun, kein Fehler.
+// Ohne Link (ZoneLink leer: das System führt die Zeitzone selbst): nichts tun, kein Fehler.
 func TestSystemZoneWithoutLink(t *testing.T) {
 	if err := (sysZone{}).Apply("America/New_York"); err != nil {
 		t.Fatal(err)

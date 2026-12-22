@@ -12,25 +12,37 @@ import (
 	"time"
 )
 
+// standIn: Zielgerät nur für die Tests, ohne Erweiterungen (keine Hersteller-Software, Tasten, Leuchtring). Es zeigt,
+// dass die Schnittstelle (registerTarget, Fähigkeiten, Auswahl) nicht am Invoke hängt.
+var standIn = target{ID: "standin", Package: "standin-arm64", Manufacturer: "Test", Model: "Stand-in",
+	DefaultName: "Stand-in", MixerCard: "0", newVolume: func(a *app) audioCtl { return &fakeVol{vol: 30} }}
+
+// withStandIn: standIn für die Dauer eines Tests anmelden.
+func withStandIn(t *testing.T) {
+	t.Helper()
+	old := hw
+	registerTarget(standIn)
+	t.Cleanup(func() { delete(targets, standIn.ID); hw = old })
+}
+
 func TestTargetsAndCapabilities(t *testing.T) {
-	inv, gen := targets["invoke"], targets["generic"]
+	inv := targets["invoke"]
 	if hw.ID != "invoke" {
 		t.Fatalf("Standard-Zielgerät %q", hw.ID)
 	}
 	if c := strings.Join(inv.capabilities(), ","); c != "buttons,ring,vendorSounds,vendorVolume" {
 		t.Fatalf("Invoke kann: %s", c)
 	}
-	if c := gen.capabilities(); len(c) != 0 {
-		t.Fatalf("generic kann: %v", c)
+	withStandIn(t)
+	if c := targets["standin"].capabilities(); len(c) != 0 {
+		t.Fatalf("Stand-in kann: %v", c)
 	}
-	old := hw
-	t.Cleanup(func() { hw = old })
-	selectTarget("GENERIC")
-	if hw.ID != "generic" || hw.has("ring") {
+	selectTarget("STANDIN")
+	if hw.ID != "standin" || hw.has("ring") {
 		t.Fatalf("Auswahl: %+v", hw.ID)
 	}
 	selectTarget("toaster") // unbekannt: bleibt
-	if hw.ID != "generic" {
+	if hw.ID != "standin" {
 		t.Fatal("unbekanntes Ziel übernommen")
 	}
 }
@@ -62,12 +74,15 @@ func TestGenericSoftVolume(t *testing.T) {
 	if w := newSoftVolume(ta.app, path); w.Vol != 100 || !w.Muted {
 		t.Fatalf("nicht gespeichert: %+v", w)
 	}
-	// Invoke-Weg: der Regler der Hersteller-Software wird gespiegelt
-	m2 := &fakeMixer{ctl: map[string]int{"system": 120, "Afterparty Music": 0, "Afterparty Announce": 0}}
-	x := newMixSync(m2)
+}
+
+// Invoke: der Regler der Hersteller-Software (audio-ui) wird auf "Afterparty Music" gespiegelt.
+func TestMixerMirrorsVendorVolume(t *testing.T) {
+	m := &fakeMixer{ctl: map[string]int{"system": 120, "Afterparty Music": 0, "Afterparty Announce": 0}}
+	x := newMixSync(m)
 	x.sync(true)
-	if m2.ctl["Afterparty Music"] != 120 {
-		t.Fatalf("Spiegel: %v", m2.ctl)
+	if m.ctl["Afterparty Music"] != 120 {
+		t.Fatalf("Spiegel: %v", m.ctl)
 	}
 }
 
@@ -153,11 +168,12 @@ func TestUpdateFilesPerTarget(t *testing.T) {
 		t.Fatal("Invoke: podium.conf nicht erlaubt")
 	}
 
-	hw = targets["generic"]
+	withStandIn(t)
+	hw = targets["standin"]
 	if allowedUpdatePath("podium.conf") {
-		t.Fatal("generic: podium.conf erlaubt")
+		t.Fatal("Stand-in: podium.conf erlaubt")
 	}
 	if !allowedUpdatePath("hook.sh") {
-		t.Fatal("generic: hook.sh nicht erlaubt")
+		t.Fatal("Stand-in: hook.sh nicht erlaubt")
 	}
 }

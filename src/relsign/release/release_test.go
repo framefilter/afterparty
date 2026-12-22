@@ -22,7 +22,7 @@ func TestSignVerify(t *testing.T) {
 	// jede Angabe ist unterschrieben: Version, Ziel oder Prüfsumme ändern macht die Signatur ungültig
 	for _, f := range []func(string) string{
 		func(s string) string { return strings.Replace(s, "v1.1.0", "v1.0.0", 1) },
-		func(s string) string { return strings.Replace(s, "target: invoke", "target: generic-arm64", 1) },
+		func(s string) string { return strings.Replace(s, "target: invoke", "target: standin-arm64", 1) },
 		func(s string) string { return strings.Replace(s, sum, strings.Repeat("f", 64), 1) },
 	} {
 		if _, err := Verify([]byte(f(string(sig))), pub); err == nil {

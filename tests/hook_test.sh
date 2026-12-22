@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prüft die Logik von device/afterparty/hook.sh auf dem Rechner: Dienstschalter, fehlende Programme, Firewall-Regeln,
-# wachsende Pause bei abstürzenden Diensten, Kürzen der Protokolle, Zielgeräte (targets/invoke, targets/generic).
+# wachsende Pause bei abstürzenden Diensten, Kürzen der Protokolle, Zielgeräte (targets/invoke, eines nur für den Test).
 # iptables, date und setsid sind nachgebildet. Ausgaben mehrzeiliger Funktionen erst ganz einsammeln, dann prüfen
 # ("echo "$(fw_rules)" | grep -q"): grep -q hört beim ersten Treffer auf, und mit ignoriertem SIGPIPE (CI-Runner)
 # meldet jedes weitere echo der Funktion einen Schreibfehler.
@@ -201,21 +201,23 @@ printf 'port=0\ndhcp-script=/data/afterparty/boot.sh\n' > $T/dnsmasq.conf
 AFTERPARTY_DNSMASQ=$T/dnsmasq.conf dns_strict; AFTERPARTY_DNSMASQ=$T/dnsmasq.conf dns_strict
 check "dnsmasq: strict-order genau einmal" '[ "$(grep -c "^strict-order" $T/dnsmasq.conf)" = 1 ] && grep -q "^port=0" $T/dnsmasq.conf'
 
-# Zielgerät generic: keine Invoke-Regeln, Firewall standardmäßig aus (eine alte Kette wird entfernt), FIREWALL=on schaltet ein
-cp "$ROOT/targets/generic/target.sh" $T/d/target.sh
+# Zielgerät nur für diesen Test (Schnittstelle von target.sh ohne den Invoke): keine Invoke-Regeln, Firewall
+# standardmäßig aus (eine alte Kette wird entfernt), FIREWALL=on schaltet ein
+printf '# shellcheck shell=sh disable=SC2034\nTARGET_ID=standin\nTARGET_NAME="Stand-in"\nTARGET_FIREWALL=off\nTARGET_IFACE=eth9\n' > $T/d/target.sh
 : > $T/d/config
+unset WIFI_IFACE   # vom ersten Laden exportiert; cfg sähe es sonst als Einstellung
 . "$ROOT/device/afterparty/hook.sh"
-check "generic: Umgebung" '[ "$AFTERPARTY_TARGET" = generic ] && [ "$AFTERPARTY_NAME" = Afterparty ] && { [ ! -f /usr/share/alsa/alsa.conf ] || [ "$ALSA_CONFIG_PATH" = /usr/share/alsa/alsa.conf:$T/d/asound-music.conf ]; }'
-check "generic: keine Setup-AP-Regeln" '! echo "$(fw_rules)" | grep -q p2p0'
+check "Stand-in: Umgebung" '[ "$AFTERPARTY_TARGET" = standin ] && [ "$AFTERPARTY_NAME" = Stand-in ] && [ "$WIFI_IFACE" = eth9 ]'
+check "Stand-in: keine Setup-AP-Regeln" '! echo "$(fw_rules)" | grep -q p2p0'
 : > $T/ipt.log
 firewall
-check "generic: Firewall aus, alte Kette entfernt" 'grep -q "^-X AFTERPARTY" $T/ipt.log && ! grep -q -- "-A AFTERPARTY_NEW" $T/ipt.log && [ ! -e $T/r/afterparty-fw.rules ]'
+check "Stand-in: Firewall aus, alte Kette entfernt" 'grep -q "^-X AFTERPARTY" $T/ipt.log && ! grep -q -- "-A AFTERPARTY_NEW" $T/ipt.log && [ ! -e $T/r/afterparty-fw.rules ]'
 : > $T/ipt.log
 firewall
-check "generic: aus bleibt aus (kein iptables-Aufruf)" '[ ! -s $T/ipt.log ]'
+check "Stand-in: aus bleibt aus (kein iptables-Aufruf)" '[ ! -s $T/ipt.log ]'
 echo 'FIREWALL="on"' > $T/d/config
 firewall
-check "generic: FIREWALL=on baut die Kette" 'grep -q "^-E AFTERPARTY_NEW AFTERPARTY" $T/ipt.log'
+check "Stand-in: FIREWALL=on baut die Kette" 'grep -q "^-E AFTERPARTY_NEW AFTERPARTY" $T/ipt.log'
 
 # Tonkette: Installationspfad umschreiben, wenn die Installation woanders liegt (idempotent)
 printf '# afterparty-dir: /opt/afterparty\npcm_type.bluealsa { lib "/opt/afterparty/bluez/lib/x.so" }\n</opt/afterparty/output.conf>\n' > $T/d/asound-music.conf
