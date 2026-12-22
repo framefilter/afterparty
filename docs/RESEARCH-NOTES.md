@@ -1,8 +1,12 @@
-# Afterparty – Forschungsnotizen zum Harman Kardon Invoke
+# Forschungsnotizen zum Harman Kardon Invoke (aus Leuchtfeuer)
 
-> Seit Oktober 2026 heißen Verzeichnis, Programme und Bezeichner generisch „afterparty“ (`/data/afterparty`, `afterpartyd`, ALSA `afterparty_*`, `/run/afterparty-*`); die Notizen unten sind darauf angepasst. Ältere Installationen hatten `/data/invoke`, `invoked` und `invoke_*`.
+> Diese Notizen stammen aus Leuchtfeuer, dem Projekt von shrippen, aus dem Afterparty entstanden ist; die Erkenntnisse
+> darin sind deren Arbeit, und Afterparty verdankt ihnen viel. Übernommen sind sie mit angepassten Namen:
+> Verzeichnis, Programme und Bezeichner heißen hier wie in Afterparty (`/data/afterparty`, `afterpartyd`, ALSA
+> `afterparty_*`, `/run/afterparty-*`), im Original „leuchtfeuer“. Ältere Installationen hatten `/data/invoke`,
+> `invoked` und `invoke_*`.
 
-> Arbeitsnotizen aus der Entstehung des Projekts (deutsch), bereinigt um gerätespezifische und persönliche
+> Arbeitsnotizen aus der Entstehung des Originalprojekts (deutsch), bereinigt um gerätespezifische und persönliche
 > Angaben (Kennungen, Adressen, Schlüssel). Sie halten fest, *wie* die Erkenntnisse zustande kamen.
 > Der **aktuelle Stand** und die Anleitung stehen in der [README](README.de.md) und [INVOKE.de.md](INVOKE.de.md);
 > spätere Änderungen (BlueZ statt Bluedroid, Cast-Empfänger, Lautstärke-Abgleich) in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -62,8 +66,7 @@ mtdparts=mv_nand:128K(block0),1M(pre-bootloader),2M(post-bootloader),2M(postboot
 ## Service-USB / Flashing-Modus
 
 - Im Normalbetrieb meldet sich der Invoke am USB **nicht** (12.x: kein adbd, kein Gadget;
-  am 2026-09-29 kein Gerät in `lsusb`). `/dev/ttyACM0` hier ist der Steam-Controller-Puck,
-  nicht der Invoke.
+  am 2026-09-29 kein Gerät in `lsusb`).
 - Flashing-Modus (Boot-ROM, USB `1286:8174`): Strom ab, **Reset-Loch halten**, Strom an,
   innerhalb 5 s **genau 4x Mic-aus**, Ring wird gelb, Reset loslassen, wenn U-Boot da ist.
 - `usb_boot` (Marvell) schiebt `bcm_erom`, `drm_erom`, `sysinit`, `bootloader.img` (U-Boot)
@@ -201,7 +204,7 @@ Am 2026-09-30 erfolgreich benutzt (siehe unten).
   5555/443/9998/9999/53 gefiltert, adbd aus, IPv6 aus, redbend-Sperre in /etc/hosts aktiv.
 - `getprop` geht in SSH-Sitzungen und im Haken nicht (ANDROID_PROPERTY_WORKSPACE fehlt),
   `start`/`stop`/`setprop` gehen.
-- Name **invoke.lan** (frei wählbar, `DHCP_HOSTNAME`): Das Libre-dhcpcd sendet `-h LibreSync-279012855` (Name aus dem Libre-NV,
+- Name **invoke.lan** (frei wählbar, `DHCP_HOSTNAME`): Das Libre-dhcpcd sendet `-h LibreSync-<nummer>` (Name aus dem Libre-NV,
   `getFromNVDeviceName`), der Router trägt das nicht ein. `hook.sh` schickt deshalb nach dem
   Start und alle 6 h `busybox udhcpc -r <ip> -x hostname:invoke -s /bin/true` (Name aus
   `/data/afterparty/hostname`) -> Router trägt `invoke.lan` ein. Nach Neustart geprüft.
@@ -237,7 +240,7 @@ Alle als Dienste unter `/data/afterparty/services/*.sh` (Quelle `device/afterpar
   selbst (ws://…:8927/sendspin); mDNS-Suche geht über den Router nicht -> fest
   `--server <music-assistant>:8927` (Music Assistant 2.10, `SENDSPIN_SERVER` in `/data/afterparty/config`).
   Verbunden, client_id = WLAN-MAC. Angebot auf 48 kHz/24 bit begrenzt.
-- **Tidal Connect** (auf ausdrücklichen Wunsch des Nutzers; iFi-Binary 1.1.3 mit
+- **Tidal Connect** (nur auf ausdrücklichen Wunsch; iFi-Binary 1.1.3 mit
   iFi-Zertifikat `IfiAudio_ZenStream.dat`, nicht für das Gerät lizenziert, kann gesperrt
   werden): `tools/build-tidal-bundle.sh` -> `/data/afterparty/tidal/` (~8,4 MB; für andere ARM-Geräte
   `tools/build-tidal-bundle.sh generic` + `tools/make-tidal-module.sh`, ~6,8 MB). Läuft mit der
