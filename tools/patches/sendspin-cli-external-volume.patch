@@ -1,0 +1,611 @@
+diff --git a/docs/wiki/Controlling-the-Player.md b/docs/wiki/Controlling-the-Player.md
+index 743916b..dd207e2 100644
+--- a/docs/wiki/Controlling-the-Player.md
++++ b/docs/wiki/Controlling-the-Player.md
+@@ -199,6 +199,7 @@ The rules:
+ | `player_volume` | the gain this endpoint is applying, 0-100 |
+ | `player_muted` | `1` when this endpoint is muted |
+ | `player_volume_source` | `default`, `restored`, `server`, `fixed`, `hardware` or `local` |
++| `player_volume_external` | `1` with `--external-volume`: `player_volume` is the device's level, the gain stays at 100 |
+ | `output_delay_ms` | this endpoint's output delay |
+ | `output` | the output device's name |
+ | `input` | the `--input` device, empty without one |
+diff --git a/src/cli.cpp b/src/cli.cpp
+index 669617d..b2d3413 100644
+--- a/src/cli.cpp
++++ b/src/cli.cpp
+@@ -87,6 +87,7 @@ enum LongOnly {
+     OPT_RELEASE_DEVICE,
+     OPT_PAIRING_TOKEN_ENDPOINT,
+     OPT_KEEP_OUTPUT_ALIVE,
++    OPT_EXTERNAL_VOLUME,
+ };
+ 
+ /// An option a config file may set: its key (the long flag name) and how diagnostics name it.
+@@ -132,6 +133,7 @@ const std::vector<SettableOption>& settable_options() {
+         {Opt::ReleaseDevice, "release-device", "--release-device"},
+         {Opt::TokenEndpoint, "pairing-token-endpoint", "--pairing-token-endpoint"},
+         {Opt::KeepAlive, "keep-output-alive", "--keep-output-alive"},
++        {Opt::ExternalVolume, "external-volume", "--external-volume"},
+     };
+     return table;
+ }
+@@ -449,6 +451,12 @@ bool apply_option(const SettableOption& option, const std::string& value, Option
+                 return false;
+             }
+             break;
++        case Opt::ExternalVolume:
++            if (!parse_bool(value, out.external_volume)) {
++                error = "invalid --external-volume '" + value + "' -- expected true or false";
++                return false;
++            }
++            break;
+         case Opt::AlsaMixer:
+             if (empty_value()) {
+                 return false;
+@@ -666,6 +674,7 @@ bool parse_options(int argc, char* argv[], Options& out, std::FILE* err) {
+         {"release-device", no_argument, nullptr, OPT_RELEASE_DEVICE},
+         {"pairing-token-endpoint", required_argument, nullptr, OPT_PAIRING_TOKEN_ENDPOINT},
+         {"keep-output-alive", required_argument, nullptr, OPT_KEEP_OUTPUT_ALIVE},
++        {"external-volume", no_argument, nullptr, OPT_EXTERNAL_VOLUME},
+         {nullptr, 0, nullptr, 0},
+     };
+ 
+@@ -811,6 +820,9 @@ bool parse_options(int argc, char* argv[], Options& out, std::FILE* err) {
+             case OPT_FIXED_VOLUME:
+                 apply(Opt::FixedVolume, "true");
+                 break;
++            case OPT_EXTERNAL_VOLUME:
++                apply(Opt::ExternalVolume, "true");
++                break;
+             case OPT_ALSA_MIXER:
+                 apply(Opt::AlsaMixer, optarg);
+                 break;
+@@ -914,6 +926,13 @@ bool parse_options(int argc, char* argv[], Options& out, std::FILE* err) {
+         }
+     }
+ 
++    // --external-volume leaves the level to the device: no fixed gain, no mixer of its own.
++    if (error.empty() && out.external_volume && (out.fixed_volume || out.was_given(Opt::AlsaMixer))) {
++        fail(std::string("--external-volume and ") +
++             (out.fixed_volume ? "--fixed-volume" : "--alsa-mixer") +
++             " contradict each other -- drop one");
++    }
++
+     // --no-control with --control-socket is contradictory, so refuse it.
+     if (error.empty() && out.was_given(Opt::NoControl) && out.was_given(Opt::ControlSocket)) {
+         fail("--no-control and --control-socket '" + out.control_socket +
+@@ -986,7 +1005,7 @@ bool parse_options(int argc, char* argv[], Options& out, std::FILE* err) {
+             Opt::OutputDelay,    Opt::HookStart,     Opt::HookStop,    Opt::ClientId,
+             Opt::Manufacturer,   Opt::ProductName,   Opt::AudioFormat, Opt::AllowUnpaired,
+             Opt::Input,          Opt::PairingCode,   Opt::FixedVolume, Opt::AlsaMixer,
+-            Opt::AlsaMixerCurve, Opt::ReleaseDevice,
++            Opt::AlsaMixerCurve, Opt::ReleaseDevice, Opt::ExternalVolume,
+         };
+         for (Opt opt : DAEMON_ONLY) {
+             if (out.was_given(opt)) {
+@@ -1189,6 +1208,13 @@ void print_usage(std::FILE* out, const char* prog) {
+     std::fprintf(out, "                such as a line-out into an amplifier. A remembered\n");
+     std::fprintf(out, "                volume is kept but ignored, and returns once the flag\n");
+     std::fprintf(out, "                is dropped. 'vol' and 'mute' still address the group\n");
++    std::fprintf(out, "  --external-volume\n");
++    std::fprintf(out, "                The device sets its own level (a volume knob, its own\n");
++    std::fprintf(out, "                service): play at full gain, unmuted, and record what\n");
++    std::fprintf(out, "                the server sets as this player's level for the device\n");
++    std::fprintf(out, "                to read from 'status-kv'; 'player-vol' and\n");
++    std::fprintf(out, "                'player-mute' report the device's level to the server.\n");
++    std::fprintf(out, "                A remembered gain below 100 is reset at start\n");
+     std::fprintf(out, "  --alsa-mixer <card:control>\n");
+     std::fprintf(out, "                Drive this ALSA hardware mixer for volume and mute\n");
+     std::fprintf(out, "                instead of scaling the stream in software, e.g.\n");
+diff --git a/src/cli.h b/src/cli.h
+index 5f1b05b..53eef30 100644
+--- a/src/cli.h
++++ b/src/cli.h
+@@ -91,6 +91,7 @@ enum class Opt : unsigned {
+     ReleaseDevice,   ///< --release-device
+     TokenEndpoint,   ///< --pairing-token-endpoint
+     KeepAlive,       ///< --keep-output-alive
++    ExternalVolume,  ///< --external-volume
+ };
+ 
+ /// Everything the flag surface configures.
+@@ -128,6 +129,10 @@ struct Options {
+     /// --fixed-volume: play at full gain, unmuted, and withhold volume and mute from the server.
+     bool fixed_volume{false};
+ 
++    /// --external-volume: the device sets its own level; volume and mute are reported and
++    /// published as this player's level but never applied, and the gain stays at full.
++    bool external_volume{false};
++
+     /// --alsa-mixer <card:control>: drive this ALSA mixer; empty scales the stream in software.
+     std::string alsa_mixer;
+ 
+@@ -204,11 +209,11 @@ struct Options {
+     }
+ 
+ private:
+-    static constexpr uint32_t bit(Opt opt) {
+-        return 1U << static_cast<unsigned>(opt);
++    static constexpr uint64_t bit(Opt opt) {
++        return uint64_t{1} << static_cast<unsigned>(opt);
+     }
+ 
+-    uint32_t given_{0};
++    uint64_t given_{0};
+ };
+ 
+ /// Parses and validates argv into `out`; with -z, relative paths are made absolute.
+diff --git a/src/control.h b/src/control.h
+index 3bf133b..8b89b27 100644
+--- a/src/control.h
++++ b/src/control.h
+@@ -222,6 +222,9 @@ struct StatusSnapshot {
+ 
+     VolumeSource player_volume_source{VolumeSource::SinkDefault};
+ 
++    /// --external-volume: player_volume is the device's level, not a gain.
++    bool player_volume_external{false};
++
+     /// The role's effective output delay.
+     uint16_t output_delay_ms{0};
+ 
+diff --git a/src/main.cpp b/src/main.cpp
+index f736b20..368c7c9 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -498,6 +498,7 @@ private:
+         snapshot.player_volume = this->player_listener_.applied_volume();
+         snapshot.player_muted = this->player_listener_.applied_muted();
+         snapshot.player_volume_source = this->player_listener_.volume_source();
++        snapshot.player_volume_external = this->player_listener_.volume_is_external();
+         // From the role: `delay` changes it without invoking the listener.
+         snapshot.output_delay_ms = this->player_.get_output_delay_ms();
+         snapshot.output = this->sink_.name();
+@@ -921,7 +922,22 @@ int main(int argc, char* argv[]) {
+     const bool remembered = remembered_volume.has_value() || remembered_muted.has_value();
+     uint8_t volume = remembered_volume.value_or(DEFAULT_SINK_VOLUME);
+     bool muted = remembered_muted.value_or(false);
+-    if (opts.fixed_volume) {
++    if (opts.external_volume) {
++        // The device sets the level: a gain below full would play quieter than it is set.
++        if (state_store.pin_full_gain()) {
++            log_line(LogLevel::INFO, LOG_TAG_PLAYER,
++                     "The gain remembered in %s (volume %u%s) is reset to 100: with "
++                     "--external-volume the device sets the level",
++                     state_store.path().c_str(), static_cast<unsigned>(volume),
++                     muted ? ", muted" : "");
++        }
++        volume = state_store.external_volume().value_or(DEFAULT_SINK_VOLUME);
++        muted = state_store.external_muted().value_or(false);
++        player_listener.external_volume(volume, muted);
++        log_line(LogLevel::INFO, LOG_TAG_PLAYER,
++                 "Volume is set by the device (--external-volume): full gain, reporting %u%s",
++                 static_cast<unsigned>(volume), muted ? " (muted)" : "");
++    } else if (opts.fixed_volume) {
+         if (remembered) {
+             const std::string what =
+                 remembered_volume.has_value()
+diff --git a/src/player_listener.cpp b/src/player_listener.cpp
+index c6cf9dd..b2015b7 100644
+--- a/src/player_listener.cpp
++++ b/src/player_listener.cpp
+@@ -257,7 +257,9 @@ void PlayerListener::on_volume_changed(uint8_t volume) {
+     if (this->volume_source_ == VolumeSource::Fixed) {
+         return;
+     }
+-    this->sink_.set_volume(volume);
++    if (!this->external_) {
++        this->sink_.set_volume(volume);
++    }
+     this->applied_volume_ = volume;
+     this->volume_source_ = VolumeSource::Server;
+     this->persist_volume();
+@@ -267,7 +269,9 @@ void PlayerListener::on_mute_changed(bool muted) {
+     if (this->volume_source_ == VolumeSource::Fixed) {
+         return;
+     }
+-    this->sink_.set_muted(muted);
++    if (!this->external_) {
++        this->sink_.set_muted(muted);
++    }
+     this->applied_muted_ = muted;
+     this->volume_source_ = VolumeSource::Server;
+     this->persist_volume();
+@@ -300,6 +304,15 @@ void PlayerListener::fix_volume() {
+     this->volume_source_ = VolumeSource::Fixed;
+ }
+ 
++void PlayerListener::external_volume(uint8_t volume, bool muted) {
++    this->external_ = true;
++    this->sink_.set_volume(DEFAULT_SINK_VOLUME);
++    this->sink_.set_muted(false);
++    this->applied_volume_ = volume;
++    this->applied_muted_ = muted;
++    this->volume_source_ = VolumeSource::Restored;
++}
++
+ void PlayerListener::on_sink_volume_changed(uint8_t volume, bool muted) {
+     // A local change while fixed must not reach the state file or the server's view.
+     if (this->volume_source_ == VolumeSource::Fixed) {
+@@ -318,7 +331,9 @@ bool PlayerListener::set_local_volume(uint8_t volume) {
+     if (this->volume_source_ == VolumeSource::Fixed) {
+         return false;
+     }
+-    this->sink_.set_volume(volume);
++    if (!this->external_) {
++        this->sink_.set_volume(volume);
++    }
+     this->applied_volume_ = volume;
+     this->volume_source_ = VolumeSource::Local;
+     // Through the role so client/state is sent; the sink was told directly above.
+@@ -331,7 +346,9 @@ bool PlayerListener::set_local_muted(bool muted) {
+     if (this->volume_source_ == VolumeSource::Fixed) {
+         return false;
+     }
+-    this->sink_.set_muted(muted);
++    if (!this->external_) {
++        this->sink_.set_muted(muted);
++    }
+     this->applied_muted_ = muted;
+     this->volume_source_ = VolumeSource::Local;
+     this->player_.update_muted(muted);
+@@ -343,6 +360,11 @@ void PlayerListener::persist_volume() const {
+     if (this->store_ == nullptr) {
+         return;
+     }
++    // --external-volume: the device's level, under its own keys; the gain stays at full
++    if (this->external_) {
++        this->store_->set_external_volume_and_muted(this->applied_volume_, this->applied_muted_);
++        return;
++    }
+     this->store_->set_volume_and_muted(this->applied_volume_, this->applied_muted_);
+ }
+ 
+diff --git a/src/player_listener.h b/src/player_listener.h
+index 8db2d4d..6d0dca8 100644
+--- a/src/player_listener.h
++++ b/src/player_listener.h
+@@ -74,6 +74,11 @@ public:
+     }
+ 
+     /// Where the applied volume and mute came from, for `status`.
++    /// True with --external-volume: the level is reported, never applied (the gain stays at full).
++    bool volume_is_external() const {
++        return this->external_;
++    }
++
+     VolumeSource volume_source() const {
+         return this->volume_source_;
+     }
+@@ -87,6 +92,12 @@ public:
+     /// Pins the sink at full gain, unmuted, and ignores volume and mute from then on.
+     void fix_volume();
+ 
++    /// --external-volume: the device plays at its own level, set by whatever reads `status`
++    /// (e.g. its volume service). Pins the sink at full gain, unmuted, for good; server and local
++    /// levels are recorded, published and remembered as this player's level, never applied.
++    /// @param volume @param muted The level last reported, to publish until the device says more.
++    void external_volume(uint8_t volume, bool muted);
++
+     /// Records and publishes a level the sink applied itself, e.g. a mixer knob. Main loop only.
+     void on_sink_volume_changed(uint8_t volume, bool muted);
+ 
+@@ -116,6 +127,8 @@ private:
+     /// Main loop only, so not atomic.
+     bool streaming_{false};
+     bool release_device_{false};
++    /// --external-volume: levels are recorded and published, the sink stays at full gain.
++    bool external_{false};
+ 
+     /// What the sink was last told; starts at the sink's own default.
+     uint8_t applied_volume_{DEFAULT_SINK_VOLUME};
+diff --git a/src/state_store.cpp b/src/state_store.cpp
+index f9c6864..a3d32d5 100644
+--- a/src/state_store.cpp
++++ b/src/state_store.cpp
+@@ -50,6 +50,10 @@ constexpr const char* STATE_FILE = "state";
+ constexpr const char* KEY_LAST_SERVER = "last-server";
+ constexpr const char* KEY_VOLUME = "volume";
+ constexpr const char* KEY_MUTED = "muted";
++constexpr const char* KEY_EXTERNAL_VOLUME = "external_volume";
++constexpr const char* KEY_EXTERNAL_MUTED = "external_muted";
++/// Full gain, as DEFAULT_SINK_VOLUME (audio_sink.h, not included here).
++constexpr uint8_t DEFAULT_GAIN = 100;
+ /// Prefix of the keys holding library blobs, so they cannot collide with ours.
+ constexpr const char* KEY_BLOB_PREFIX = "blob-";
+ 
+@@ -216,7 +220,38 @@ std::optional<uint8_t> StateStore::volume() const {
+ }
+ 
+ std::optional<bool> StateStore::muted() const {
+-    const std::optional<std::string> value = this->get(KEY_MUTED);
++    return this->get_flag(KEY_MUTED);
++}
++
++std::optional<uint8_t> StateStore::external_volume() const {
++    const std::optional<uint64_t> value = this->get_number(KEY_EXTERNAL_VOLUME, 100);
++    if (!value.has_value()) {
++        return std::nullopt;
++    }
++    return static_cast<uint8_t>(*value);
++}
++
++std::optional<bool> StateStore::external_muted() const {
++    return this->get_flag(KEY_EXTERNAL_MUTED);
++}
++
++bool StateStore::set_external_volume_and_muted(uint8_t volume, bool muted) {
++    return this->set_all({{KEY_EXTERNAL_VOLUME, std::to_string(static_cast<unsigned>(volume))},
++                          {KEY_EXTERNAL_MUTED, muted ? "true" : "false"}});
++}
++
++bool StateStore::pin_full_gain() {
++    const std::optional<uint8_t> volume = this->volume();
++    const std::optional<bool> muted = this->muted();
++    if ((!volume.has_value() || *volume == DEFAULT_GAIN) && !muted.value_or(false)) {
++        return false;
++    }
++    this->set_volume_and_muted(DEFAULT_GAIN, false);
++    return true;
++}
++
++std::optional<bool> StateStore::get_flag(const std::string& key) const {
++    const std::optional<std::string> value = this->get(key);
+     if (!value.has_value()) {
+         return std::nullopt;
+     }
+diff --git a/src/state_store.h b/src/state_store.h
+index 9e2f6df..43a9d10 100644
+--- a/src/state_store.h
++++ b/src/state_store.h
+@@ -75,6 +75,16 @@ public:
+     /// Records volume and mute in one write, so a kill cannot split the pair.
+     bool set_volume_and_muted(uint8_t volume, bool muted);
+ 
++    /// --external-volume: the level the device itself plays at, as last reported; never a gain.
++    std::optional<uint8_t> external_volume() const;
++    std::optional<bool> external_muted() const;
++    bool set_external_volume_and_muted(uint8_t volume, bool muted);
++
++    /// --external-volume: resets a remembered gain below full, or a remembered mute, to 100
++    /// unmuted, so a later run without the flag does not play quieter than the device is set.
++    /// @return true when it had to reset something.
++    bool pin_full_gain();
++
+ private:
+     /// The value for `key`, or nothing when it is absent.
+     std::optional<std::string> get(const std::string& key) const;
+@@ -85,6 +95,9 @@ private:
+     /// Writes every held key to `path_`, atomically and at mode 0600.
+     bool write() const;
+ 
++    /// "true" or "false" under `key`, nothing when absent or anything else.
++    std::optional<bool> get_flag(const std::string& key) const;
++
+     /// A whole number up to `limit`, or nothing when absent or out of range.
+     std::optional<uint64_t> get_number(const std::string& key, uint64_t limit) const;
+ 
+diff --git a/src/status_kv.cpp b/src/status_kv.cpp
+index 9be71b5..a7a22bb 100644
+--- a/src/status_kv.cpp
++++ b/src/status_kv.cpp
+@@ -144,6 +144,7 @@ std::string format_status_kv(const StatusSnapshot& snapshot) {
+     append_kv(out, "player_volume", number(snapshot.player_volume));
+     append_kv(out, "player_muted", flag(snapshot.player_muted));
+     append_kv(out, "player_volume_source", volume_source_name(snapshot.player_volume_source));
++    append_kv(out, "player_volume_external", flag(snapshot.player_volume_external));
+     append_kv(out, "output_delay_ms", number(snapshot.output_delay_ms));
+     append_kv(out, "output", snapshot.output);
+     append_kv(out, "input", snapshot.input);
+@@ -209,6 +210,7 @@ bool parse_status_kv(const std::string& payload, PlayerView& out) {
+         {"player_volume", integer(&PlayerView::player_volume)},
+         {"player_muted", boolean(&PlayerView::player_muted)},
+         {"player_volume_source", text(&PlayerView::player_volume_source)},
++        {"player_volume_external", boolean(&PlayerView::player_volume_external)},
+         {"output_delay_ms", integer(&PlayerView::output_delay_ms)},
+         {"output", text(&PlayerView::output)},
+         {"input", text(&PlayerView::input)},
+diff --git a/src/status_kv.h b/src/status_kv.h
+index 4096d02..d78e9e1 100644
+--- a/src/status_kv.h
++++ b/src/status_kv.h
+@@ -62,6 +62,7 @@ struct PlayerView {
+     bool player_muted{false};
+     std::string
+         player_volume_source;  ///< `default`, `restored`, `server`, `fixed`, `hardware`, `local`
++    bool player_volume_external{false};  ///< --external-volume: the level is the device's
+     uint16_t output_delay_ms{0};
+     std::string output;
+     std::string input;
+diff --git a/tests/cli_test.cpp b/tests/cli_test.cpp
+index 0dd49da..f843de9 100644
+--- a/tests/cli_test.cpp
++++ b/tests/cli_test.cpp
+@@ -493,6 +493,28 @@ TEST(ParseOptions, FixedVolumeIsOffUnlessAsked) {
+     EXPECT_TRUE(on.options().fixed_volume);
+ }
+ 
++TEST(ParseOptions, ExternalVolumeIsOffUnlessAsked) {
++    Parse off({});
++    Parse on({"--external-volume"});
++
++    ASSERT_TRUE(off.ok()) << off.diagnostics();
++    ASSERT_TRUE(on.ok()) << on.diagnostics();
++    EXPECT_FALSE(off.options().external_volume);
++    EXPECT_TRUE(on.options().external_volume);
++}
++
++TEST(ParseOptions, ExternalVolumeContradictsFixedVolumeAndAMixer) {
++    Parse fixed({"--external-volume", "--fixed-volume"});
++    Parse mixer({"-o", "alsa:default", "--alsa-mixer", "0:Master", "--external-volume"});
++
++    EXPECT_FALSE(fixed.ok());
++    EXPECT_NE(fixed.diagnostics().find("contradict each other"), std::string::npos)
++        << fixed.diagnostics();
++    EXPECT_FALSE(mixer.ok());
++    EXPECT_NE(mixer.diagnostics().find("contradict each other"), std::string::npos)
++        << mixer.diagnostics();
++}
++
+ TEST(ParseOptions, AlsaMixerDefaultsToSoftwareVolume) {
+     Parse parse({});
+ 
+diff --git a/tests/player_listener_test.cpp b/tests/player_listener_test.cpp
+index e55c282..d04504f 100644
+--- a/tests/player_listener_test.cpp
++++ b/tests/player_listener_test.cpp
+@@ -228,6 +228,93 @@ TEST(PlayerListener, AFixedVolumeRefusesALocalChange) {
+     EXPECT_EQ(remembered.contents(), before);
+ }
+ 
++/// A sink that only remembers the gain and mute it was told, for --external-volume.
++class GainSink final : public AudioSink {
++public:
++    std::string name() const override {
++        return "gain";
++    }
++    bool configure(uint32_t /*sample_rate*/, uint8_t /*channels*/, uint8_t /*bits*/) override {
++        return true;
++    }
++    size_t write(const uint8_t* /*data*/, size_t length, uint32_t /*timeout_ms*/) override {
++        return length;
++    }
++    void set_volume(uint8_t volume) override {
++        this->gain = volume;
++    }
++    void set_muted(bool muted) override {
++        this->muted = muted;
++    }
++
++    uint8_t gain{0};
++    bool muted{true};
++};
++
++/// A listener over a GainSink.
++struct GainHarness {
++    explicit GainHarness(StateStore* store)
++        : client(sendspin::SendspinClientConfig{}),
++          player(client.add_player(Harness::player_config())),
++          listener(player, sink, store) {}
++
++    sendspin::SendspinClient client;
++    sendspin::PlayerRole& player;
++    GainSink sink;
++    PlayerListener listener;
++};
++
++TEST(PlayerListener, AnExternalVolumeRecordsAServerLevelButKeepsTheGainAtFull) {
++    RememberedVolume remembered;
++    ASSERT_TRUE(remembered.created());
++    StateStore store(remembered.path());
++    size_t malformed = 0;
++    ASSERT_EQ(store.load(malformed), StateLoadResult::Loaded);
++    GainHarness harness(&store);
++    EXPECT_FALSE(harness.listener.volume_is_external());
++
++    harness.listener.external_volume(37, false);
++    EXPECT_TRUE(harness.listener.volume_is_external());
++    EXPECT_EQ(harness.sink.gain, DEFAULT_SINK_VOLUME);
++    EXPECT_FALSE(harness.sink.muted);
++    EXPECT_EQ(harness.listener.applied_volume(), 37U);
++
++    harness.listener.on_volume_changed(30);
++    harness.listener.on_mute_changed(true);
++
++    // what the server set is this player's level, for the device to take over, never the gain
++    EXPECT_EQ(harness.listener.applied_volume(), 30U);
++    EXPECT_TRUE(harness.listener.applied_muted());
++    EXPECT_EQ(harness.listener.volume_source(), VolumeSource::Server);
++    EXPECT_EQ(harness.sink.gain, DEFAULT_SINK_VOLUME);
++    EXPECT_FALSE(harness.sink.muted);
++    EXPECT_EQ(store.volume(), 42U);
++    EXPECT_EQ(store.external_volume(), 30U);
++    EXPECT_EQ(store.external_muted(), true);
++}
++
++TEST(PlayerListener, AnExternalVolumePublishesALocalLevelWithoutApplyingIt) {
++    RememberedVolume remembered;
++    ASSERT_TRUE(remembered.created());
++    StateStore store(remembered.path());
++    size_t malformed = 0;
++    ASSERT_EQ(store.load(malformed), StateLoadResult::Loaded);
++    GainHarness harness(&store);
++    harness.listener.external_volume(37, false);
++
++    // the device's knob: reported to the server, the gain stays at full
++    EXPECT_TRUE(harness.listener.set_local_volume(45));
++    EXPECT_TRUE(harness.listener.set_local_muted(true));
++
++    EXPECT_EQ(harness.player.get_volume(), 45U);
++    EXPECT_TRUE(harness.player.get_muted());
++    EXPECT_EQ(harness.listener.volume_source(), VolumeSource::Local);
++    EXPECT_EQ(harness.sink.gain, DEFAULT_SINK_VOLUME);
++    EXPECT_FALSE(harness.sink.muted);
++    EXPECT_EQ(store.volume(), 42U);
++    EXPECT_EQ(store.external_volume(), 45U);
++}
++
+ TEST(PlayerListener, AnEndWithNoStartFiresNoStopEvent) {
+     Harness harness;
+ 
+diff --git a/tests/state_store_test.cpp b/tests/state_store_test.cpp
+index 7163f9f..b7c0629 100644
+--- a/tests/state_store_test.cpp
++++ b/tests/state_store_test.cpp
+@@ -162,6 +162,35 @@ TEST(StateStore, AVolumeOfZeroIsRememberedRatherThanReadAsAbsent) {
+     EXPECT_EQ(loaded(scratch.file()).volume(), 0);
+ }
+ 
++TEST(StateStore, PinningTheGainResetsALowerStoredVolumeAndMute) {
++    const ScratchDir scratch;
++    ASSERT_TRUE(scratch.created());
++
++    StateStore store(scratch.file());
++    ASSERT_TRUE(store.set_volume_and_muted(37, true));
++
++    // --external-volume: the device sets the level, this player's gain stays at full
++    EXPECT_TRUE(store.pin_full_gain());
++    EXPECT_EQ(loaded(scratch.file()).volume(), 100);
++    EXPECT_EQ(loaded(scratch.file()).muted(), false);
++    EXPECT_FALSE(store.pin_full_gain());
++}
++
++TEST(StateStore, RemembersTheExternalLevelApartFromTheGain) {
++    const ScratchDir scratch;
++    ASSERT_TRUE(scratch.created());
++
++    StateStore store(scratch.file());
++    ASSERT_TRUE(store.set_volume_and_muted(100, false));
++    ASSERT_TRUE(store.set_external_volume_and_muted(37, true));
++
++    const StateStore back = loaded(scratch.file());
++    EXPECT_EQ(back.external_volume(), 37);
++    EXPECT_EQ(back.external_muted(), true);
++    EXPECT_EQ(back.volume(), 100);
++    EXPECT_EQ(back.muted(), false);
++}
++
+ TEST(StateStore, OverwritesAKeyRatherThanAppendingIt) {
+     const ScratchDir scratch;
+     ASSERT_TRUE(scratch.created());
+diff --git a/tests/status_kv_test.cpp b/tests/status_kv_test.cpp
+index 2ad0bac..490b432 100644
+--- a/tests/status_kv_test.cpp
++++ b/tests/status_kv_test.cpp
+@@ -53,6 +53,7 @@ StatusSnapshot full_snapshot() {
+     snapshot.player_volume = 80;
+     snapshot.player_muted = true;
+     snapshot.player_volume_source = VolumeSource::Local;
++    snapshot.player_volume_external = true;
+     snapshot.output_delay_ms = 120;
+     snapshot.output = "portaudio";
+     snapshot.input = "hw:1,0";
+@@ -108,6 +109,7 @@ TEST(StatusKv, ARoundTripKeepsEveryField) {
+     EXPECT_EQ(view.player_volume, 80);
+     EXPECT_TRUE(view.player_muted);
+     EXPECT_EQ(view.player_volume_source, "local");
++    EXPECT_TRUE(view.player_volume_external);
+     EXPECT_EQ(view.output_delay_ms, 120);
+     EXPECT_EQ(view.output, "portaudio");
+     EXPECT_EQ(view.input, "hw:1,0");

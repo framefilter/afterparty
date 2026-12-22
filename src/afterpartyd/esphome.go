@@ -60,6 +60,9 @@ type esphomeSvc struct {
 	addr string                                           // Adresse des Listeners
 	mac  string                                           // MAC (aa:bb:cc:dd:ee:ff)
 	zc   func(node string, port int, txt []string) func() // mDNS-Anmeldung, liefert die Abmeldung
+	// sendspin-cli: Programm ("" = sendspinCLI) und Befehl über den Steuer-Socket (nil: runSendspinCtl); unter mu
+	sendspinBin string
+	sendspinRun func(cmd string) ([]byte, error)
 }
 
 func newESPHome(a *app) *esphomeSvc {

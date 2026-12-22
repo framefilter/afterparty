@@ -1,0 +1,29 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index 368c7c9..ba62670 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1032,19 +1032,11 @@ int main(int argc, char* argv[]) {
+             mdns_backend_name().c_str());
+ 
+     if (!state_store.has_pairing_record()) {
+-        const auto token = client.client_pairing_token();
+-        // The logfile is world-readable, so the token only goes to the terminal or journal.
+-        // Add-on logs are readable from the UI; the endpoint makes copying the token unnecessary.
+-        if (!opts.logfile.empty() || pairing_endpoint) {
+-            log_line(LogLevel::INFO, LOG_TAG,
+-                     "No server is paired yet -- run 'sendspin-cli pair-token' for the token to "
+-                     "paste into a server");
+-        } else if (token.has_value()) {
+-            log_line(LogLevel::INFO, LOG_TAG,
+-                     "No server is paired yet. Pairing token, to paste into a server (keep it "
+-                     "private -- 'sendspin-cli pair-token' prints it again): %.*s",
+-                     static_cast<int>(token->size()), token->data());
+-        }
++        // Never the token itself: the terminal or journal is often captured into a log file that
++        // others can read. 'pair-token' prints it on request.
++        log_line(LogLevel::INFO, LOG_TAG,
++                 "No server is paired yet -- run 'sendspin-cli pair-token' for the token to "
++                 "paste into a server");
+     }
+ 
+     // The first client.loop() tick starts the listener after mDNS registration.

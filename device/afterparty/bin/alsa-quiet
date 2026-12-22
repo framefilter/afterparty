@@ -3,10 +3,18 @@
 # Player selbst) und entfernt aus seiner Fehlerausgabe nur die Zeile, die die ALSA-Bibliothek des Invoke bei jedem
 # 101. Mischvorgang eines dmix-Kunden schreibt ("dmix<...>: Mix N at N. ... Difference N. Start-threshold: N"). Sie
 # ist keine Warnung, kommt beim Abspielen etwa zweimal je Sekunde und füllte die Protokolle (Flash). Die Warnung
+# "Difference too close" (Puffer fast leer) und alle anderen Zeilen bleiben. Eine Zeile mit einem
+# Sendspin-Pairing-Token ("SP:" und mindestens 32 Buchstaben oder Ziffern, jedes Alphabet; ein dauerhaftes
+# Geheimnis) wird durch einen Hinweis ersetzt. -a: auch die Standardausgabe geht durch den Filter (dann auf die
+# Fehlerausgabe; der Hook schreibt beide ins selbe Protokoll).
+all=""; [ "${1:-}" = -a ] && { all=1; shift; }
 [ $# -gt 0 ] || { echo "alsa-quiet: command missing" >&2; exit 2; }
+b='[0-9A-Za-z]'; b4=$b$b$b$b; tok="SP:$b4$b4$b4$b4$b4$b4$b4$b4"
+# ALSA_QUIET_UID: der Befehl gibt Rechte an diesen Benutzer ab (afterpartyd -run-as) und öffnet seine Fehlerausgabe
   while IFS= read -r l || [ -n "$l" ]; do
     case $l in
       'dmix<'*'>: Mix '*'. Difference '[0-9]*) ;;
+      *$tok*) echo "[alsa-quiet: line with a pairing token removed]" ;;
       *) printf '%s\n' "$l" ;;
     esac
   done

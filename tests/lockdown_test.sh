@@ -19,6 +19,7 @@ cat > $T/bin/date <<'S'
 #!/bin/sh
 case "${1:-}" in +%s) cat "$NOWFILE" ;; *) echo "2026-12-19 12:00:00" ;; esac
 S
+for c in iptables start stop mount umount; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' $c > $T/bin/$c; done
 chmod 755 $T/bin/*
 export PATH=$T/bin:$PATH NOWFILE=$T/now CALLS=$T/calls
 fail=0
@@ -256,6 +257,16 @@ chmod 666 $T/d/lib/afterparty-manifest.sha256
 rm -f $RL/owners-checked; data_guard
 check "\$D: unsichere Prüfsummenliste nicht verwendet: beiseitegelegt" '[ ! -e $T/d/bin/fremd2 ] && ls $T/d/bin/.afterparty-refused.*/fremd2 >/dev/null 2>&1'
 rm -rf $T/d/podium.conf $T/d/bin/unbekannt $T/d/bin/gruppe $T/d/bin/tausch $T/d/bin/suid $T/d/gdir $T/d/link-out $T/d/.afterparty-refused.* $T/d/bin/.afterparty-refused.* $T/d/lib $T/swapped $T/tausch.echt
+# podium.conf und CA-Bündel: ersetzte die Hook-Reparatur die Quelle, zeigt /proc/mounts "(deleted)"; neu einhängen,
+# ohne podium neu zu starten (gleicher Inhalt). Ein aktueller Mount bleibt, wie er ist.
+echo pod > $T/d/podium.conf; echo ca > $T/d/ca-certificates.crt
+printf '%s\n' 'yaffs2 /etc/podium/podium.conf\040(deleted) yaffs2 rw 0 0' 'yaffs2 /etc/ssl/certs/ca-certificates.crt yaffs2 rw 0 0' > $T/mounts
+: > $T/calls; AFTERPARTY_MOUNTS=$T/mounts; MOUNTS=$T/mounts
+podium_trim; ca_bundle
+check "ersetzte Quelle: neu eingehängt, podium nicht neu gestartet" 'grep -qx "umount /etc/podium/podium.conf" $T/calls && grep -qx "mount --bind $T/d/podium.conf /etc/podium/podium.conf" $T/calls && ! grep -q "stop podium" $T/calls'
+check "aktueller Mount bleibt" '! grep -q "ca-certificates" $T/calls'
+rm -f $T/d/podium.conf $T/d/ca-certificates.crt
+
 # Geräteschlüssel des Herstellers (startup.sh setzt ihn je Start auf 0644): eine 0600-Kopie aus /run darüber, der
 # Flash bleibt unberührt
 mkdir -p $T/factory; echo schluessel > $T/factory/lsc-device.key; chmod 644 $T/factory/lsc-device.key

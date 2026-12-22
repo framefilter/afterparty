@@ -85,6 +85,21 @@ restart_all(){
 
 # Zeilen aus .remove als ./Pfad. Erlaubt nur, was removablePath (update.go) erlaubt: Ersetzbares und alte Tidal-Dateien, nie
 # Einstellungen oder Schlüssel. Übersprungen und protokolliert: alles andere, dazu .., ./, // und / am Anfang.
+# scrub_logs: Zeilen mit einem Sendspin-Pairing-Token ("SP:" und mindestens 32 Buchstaben oder Ziffern: heute
+# Version und base32, ältere Fassungen mit anderem Alphabet; ein dauerhaftes Geheimnis) aus den
+# Protokollen entfernen. Ältere Fassungen schrieben ihn ohne -f ins Protokoll von sendspin-cli; neue tun es nie
+# (alsa-quiet, afterpartyd). An Ort und Stelle (cat >): laufende Dienste schreiben mit O_APPEND weiter.
+TOKEN_RE='SP:[0-9A-Za-z]{32,}'
+scrub_logs(){
+  for f in $D/log/*.log $D/log/*.log.1 $D/hook.log $D/hook.log.1; do
+    [ -f "$f" ] && grep -Eq "$TOKEN_RE" "$f" 2>/dev/null || continue
+    t=$(mktemp) || return 1
+    n=$(grep -Ec "$TOKEN_RE" "$f")
+    grep -Ev "$TOKEN_RE" "$f" > "$t"; cat "$t" > "$f"; rm -f "$t"
+    log "$n lines with a pairing token removed from ${f#$D/}"
+  done
+}
+
 removelist(){
   while read -r f; do
     case $f in
@@ -141,6 +156,7 @@ apply(){
   cd $D; rm -rf "$S" || true
   if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
+  scrub_logs || log "removing pairing tokens from the logs failed"
   log "applied ($(cat $D/VERSION 2>/dev/null || echo '?'))"
 }
 

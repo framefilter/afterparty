@@ -94,6 +94,10 @@ check "Fehlschläge gezählt ($fails)" '[ "$fails" -ge 3 ]'
 check "Pause wächst (nächster Start $next, jetzt $(cat $T/now))" '[ "$next" -gt "$(cat $T/now)" ]'
 check "ausgeschalteter Dienst nicht gestartet" '[ "$(cat $T/r/afterparty-svc-snapclient.mode 2>/dev/null)" = off ]'
 check "Dienst ohne Programm nicht gestartet (missing)" '[ "$(cat $T/r/afterparty-svc-librespot.mode 2>/dev/null)" = missing ] && [ ! -e $T/r/afterparty-svc-librespot.pid ] && grep -q "librespot: program missing" $T/d/hook.log'
+# Wahl zwischen Programmen ("a|b"): eines davon genügt (Sendspin: sendspin-cli oder sendspin-player)
+printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
+check "requires: eines von a|b genügt" 'svc_ready $T/alt1.sh'
+check "requires: keines von a|b da: fehlt" '! svc_ready $T/alt2.sh'
 touch $T/r/afterparty-svc-shairport.expected
 echo "0 0 $(cat $T/now) 0" > $T/r/afterparty-svc-shairport.state
 echo $(( $(cat $T/now) + 5 )) > $T/now

@@ -113,9 +113,23 @@ dhcp_name(){
   log "DHCP name $n: no answer"; return 1
 }
 
+# bound <ziel>: per Bind-Mount eingehängt? 0 ja, 1 nein; 2: ja, aber die Quelle wurde seither ersetzt (in /proc/mounts
+# "\040(deleted)"; der Hook legt fremde Dateien als eigene Kopie neu an). Dann neu einhängen: gleicher Inhalt, also
+# ohne Neustart von podium.
+MOUNTS=${AFTERPARTY_MOUNTS:-/proc/mounts}
+bound(){
+  grep -qF " $1 " $MOUNTS && return 0
+  grep -qF " $1\\040(deleted) " $MOUNTS && return 2
+  return 1
+}
+rebind(){ # <quelle> <ziel>
+  if umount "$2" && mount --bind "$1" "$2"; then log "$2 mounted again (its source $1 was replaced)"
+  else log "ERROR: $2 not mounted again (source replaced)"; fi
+}
+
 podium_trim(){
   [ -s $D/podium.conf ] || return 0
-  grep -q ' /etc/podium/podium.conf ' /proc/mounts && return 0
+  bound /etc/podium/podium.conf; case $? in 0) return 0 ;; 2) rebind $D/podium.conf /etc/podium/podium.conf; return 0 ;; esac
   mount --bind $D/podium.conf /etc/podium/podium.conf || { log "ERROR: bind mount podium.conf"; return 1; }
   stop podium; sleep 3; start podium
   log "Harman services restarted with trimmed podium.conf"
@@ -125,7 +139,8 @@ podium_trim(){
 # wie gmrender laden sonst https-Adressen (Navidrome u. a.) nicht. Quelle: tools/update-ca-bundle.sh
 ca_bundle(){
   [ -s $D/ca-certificates.crt ] || return 0
-  grep -q ' /etc/ssl/certs/ca-certificates.crt ' /proc/mounts && return 0
+  bound /etc/ssl/certs/ca-certificates.crt
+  case $? in 0) return 0 ;; 2) rebind $D/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt; return 0 ;; esac
   mount --bind $D/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt || { log "ERROR: bind mount CA bundle"; return 1; }
   log "CA bundle from $D mounted"
 }

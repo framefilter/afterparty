@@ -388,6 +388,8 @@ func TestESPHomeWithAioesphomeapi(t *testing.T) {
 	ta, s := esphomeSetup(t, "sleep 2; cat "+micWithJarvis(t)+"; while :; do head -c 2048 /dev/zero; sleep 0.02; done")
 	s.tts.gstIn = func(string) *exec.Cmd { return exec.Command("sh", "-c", "cat >/dev/null; echo 'Got EOS'") }
 	ta.ann.pl.gstIn = s.tts.gstIn
+	ta.cfg.Set(map[string]string{"SENDSPIN_SERVER": "ma.local:8927"})
+	sendspinFake(t, s, "client_id=test-client-id\n", "test-token\n", nil)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "tts") }))
 	defer srv.Close()
 	host, port, _ := net.SplitHostPort(s.Addr())

@@ -24,6 +24,7 @@ step "Bau: gleiche Quellen, gleiche Datei" sh tests/build_reproducible_test.sh
 step "adb bleibt nach der Installation aus" sh tests/adb_test.sh
 step "AirPlay-Passwort" sh tests/airplay_test.sh
 step "Spotify-Cache ohne Audiodaten" sh tests/spotify_cache_test.sh
+step "Sendspin-Dienst (sendspin-cli, Wechsel)" sh tests/sendspin_service_test.sh
 step "ALSA-Mischprotokoll ausgefiltert" sh tests/alsa_quiet_test.sh
 step "apply-update.sh" sh tests/apply_update_test.sh
 step "Updates: eines zur Zeit, Unterbrechung zurückgenommen" sh tests/update_lock_test.sh

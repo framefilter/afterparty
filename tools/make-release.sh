@@ -29,6 +29,12 @@ if [ "$TARGET" = invoke ]; then
     [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${src_time:-0}" ] \
       && { echo "$b is older than the last change in src/: run tools/build-$m.sh" >&2; exit 1; }
   done
+  # sendspin-cli ebenso gegen seine Versionen, Patches und das Bauskript
+  b=build/sendspin-cpp/sendspin-cli
+  cpp_time=$(git log -1 --format=%ct -- tools/sendspin-cpp.versions tools/build-sendspin-cpp.sh \
+    'tools/patches/sendspin-cpp-*' 'tools/patches/sendspin-cli-*' 2>/dev/null || echo 0)
+  [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${cpp_time:-0}" ] \
+    && { echo "$b is older than its versions or patches: run tools/build-sendspin-cpp.sh" >&2; exit 1; }
 fi
 if [ "$TARGET" = generic ]; then
   scripts/assemble.sh "$stage/data" --target generic ${ARCH:+--arch "$ARCH"}

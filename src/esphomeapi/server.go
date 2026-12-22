@@ -13,8 +13,11 @@ import (
 	"time"
 )
 
+// API-Version, die das Gerät meldet (Medienspieler mit feature_flags ab 1.11, Sprachassistent mit Flags ab 1.10,
+// Fähigkeiten und Sendspin-Pairing-Token ab 1.15)
 const (
 	APIVersionMajor = 1
+	APIVersionMinor = 15
 )
 
 // Handler: was das Gerät ausmacht.
@@ -24,6 +27,17 @@ type Handler interface {
 	States() []Message   // aktuelle Zustände aller Entitäten
 	Handle(c *Conn, m Message)
 	Closed(c *Conn)
+}
+
+// CapabilitiesHandler: wahlweise am Handler; sonst meldet der Server nur die Sprachfunktionen aus der Geräteinfo.
+type CapabilitiesHandler interface {
+	Capabilities() DeviceCapabilitiesResponse
+}
+
+// SendspinHandler: wahlweise am Handler, wenn das Gerät einen Sendspin-Client hat, der mit Token koppelt; sonst
+// lautet die Antwort "abgeschaltet". Der Token geht nur verschlüsselt hinaus (der Server spricht nur Noise).
+type SendspinHandler interface {
+	SendspinPairingToken() SendspinPairingTokenResponse
 }
 
 // Server: Name und MAC (12 Hexziffern, klein) erscheinen im Gruß vor dem Handschlag.
@@ -147,6 +161,14 @@ func (s *Server) builtin(c *Conn, m Message) bool {
 		di := s.Handler.DeviceInfo()
 		di.APIEncryptionSupported = true
 		c.Send(&di)
+	case *DeviceCapabilitiesRequest:
+		c.Send(s.capabilities())
+	case *SendspinPairingTokenRequest:
+		r := &SendspinPairingTokenResponse{Status: SendspinTokenDisabled}
+		if h, ok := s.Handler.(SendspinHandler); ok {
+			*r = h.SendspinPairingToken()
+		}
+		c.Send(r)
 	case *ListEntitiesRequest:
 		c.Send(append(s.Handler.Entities(), &ListEntitiesDoneResponse{})...)
 	case *SubscribeStatesRequest:
@@ -159,6 +181,15 @@ func (s *Server) builtin(c *Conn, m Message) bool {
 		s.Handler.Handle(c, m)
 	}
 	return true
+}
+
+func (s *Server) capabilities() *DeviceCapabilitiesResponse {
+	if h, ok := s.Handler.(CapabilitiesHandler); ok {
+		r := h.Capabilities()
+		return &r
+	}
+	return &DeviceCapabilitiesResponse{VoiceAssistant: VoiceAssistantCapabilities{
+		FeatureFlags: s.Handler.DeviceInfo().VoiceAssistantFeatureFlags}}
 }
 
 // Broadcast schickt Nachrichten an alle Clients mit dem Abo topic.

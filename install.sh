@@ -307,7 +307,7 @@ if [ -n "$PREBUILT" ]; then
   TIDAL=0
 fi
 need=(build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender
-      build/sendspin/sendspin-player build/castrecv/castrecv build/btagent/btagent
+      build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent
       build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig
       build/bluez/hcitool build/bluez/lib/libsbc.so.1 build/shim/avahi-user-shim.so build/afterpartyd/afterpartyd build/shairport/shairport-sync build/viztap/afterparty-viz-tap.so
       build/viztap/afterparty-eq.so build/snapclient/snapclient)

@@ -11,7 +11,7 @@
 #    NTP_SERVER), falls kein Zeitdienst läuft. Wecker hängen an der richtigen Uhr.
 #  - Dienste: jedes ausführbare $D/services/<name>.sh (endet mit exec) wird gestartet, wenn seine Gruppe
 #    eingeschaltet ist (Kopfzeile "# group:", Schalter SERVICE_<GRUPPE>="on|off" in config, Vorgabe "# default:")
-#    und die Programme aus "# requires:" vorhanden sind (sonst Zustand "missing"; $D/bin liegt vorn im PATH).
+#    und die Programme aus "# requires:" vorhanden sind (sonst Zustand "missing"; $D/bin liegt vorn im PATH; "a|b": eines).
 #    Die Dienste erben AFTERPARTY_DIR, AFTERPARTY_RUN, AFTERPARTY_NAME (Gerätename, solange DEVICE_NAME fehlt),
 #    WIFI_IFACE, ALSA_CONFIG ($D/asound-music.conf), ALSA_CARD und AFTERPARTY_OUT (ALSA_OUTPUT in config, nur generic).
 #    Stirbt ein Dienst kurz nach dem Start immer wieder, wartet der Hook zunehmend länger (30 s ... 30 min) und
@@ -67,10 +67,12 @@ svc_on(){
   [ "$v" != off ]
 }
 
-# svc_ready <Skript>: alle Programme aus "# requires:" vorhanden ($D/bin zuerst, dann PATH)?
+# svc_ready <Skript>: alle Programme aus "# requires:" vorhanden ($D/bin zuerst, dann PATH)? "a|b": eines davon genügt.
 svc_ready(){
   for p in $(head_val "$1" requires | tr ',' ' '); do
-    command -v "$p" >/dev/null 2>&1 || return 1
+    ok=1
+    for a in $(echo "$p" | tr '|' ' '); do command -v "$a" >/dev/null 2>&1 && { ok=0; break; }; done
+    [ $ok = 0 ] || return 1
   done
   return 0
 }

@@ -1,3 +1,6 @@
+6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
+   mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
+   volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
 | sendspin-cli (sendspin-cpp-cli) with sendspin-cpp and its libraries, gcc/binutils/cmake for its build | **Not decided.** `tools/sendspin-cpp.versions` holds every tag with its commit and every tool archive with its checksum; see *sendspin-cpp-cli: build and versions* | Option A: stay on the recorded release until someone bumps it | Option A is reproducible and every update is a deliberate step; option B (bump to the newest release before each release) gets fixes sooner but can break the build on a new upstream release, which then stops the build until the patches are updated |
 Two wake words at once, or none (ESPHome link): Home Assistant shows two wake word selects, each with its own
 assistant, and sends the words of both. The speaker keeps the slots in `voice.wakeWords` (at most two), runs one
@@ -315,6 +318,25 @@ explain, and a log that a browser tab filled within about an hour.
 
 sendspin-go is marked "currently unmaintained" upstream and implements only the legacy protocol. sendspin-cpp-cli
 (the reference C++ player on top of sendspin-cpp, the library ESPHome uses) implements the current spec including
+Noise encryption, and writes to ALSA through alsa-lib itself. It replaced sendspin-go on the Invoke after a soak
+with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts, muted):
+
+| | sendspin-go (soak 2) | sendspin-cli |
+|---|---|---|
+| Audio dropouts | 7 output stalls in 3 h 10 min without diagnostics (one every 25-30 min, 0.05-0.5 s each) | none: 0 "Lost sync", 0 underruns, 0 dropped audio |
+| After a forced restart | client back 17-31 s after the kill, MA resumed by itself 4 of 4 | client back 2-25 s after the kill, MA resumed by itself 4 of 4 |
+| Memory (RSS) | 12.7-13.5 MB | 3.7 MB, flat |
+| Music Assistant log | transition-mode warning at each connect, one slow send | no warning or error for the player |
+| Wi-Fi, SSH, HA entities | -48 to -52 dBm, 0 SSH failures, 0 unavailable | -48 to -50 dBm, 0 SSH failures, 0 unavailable |
+
+- **Service:** `services/sendspin.sh` starts sendspin-cli when `SENDSPIN_SERVER` is set; with
+  `SENDSPIN_CLIENT="go"` in the config, without `SENDSPIN_SERVER` (sendspin-cli is built without mDNS, sendspin-go
+  finds the server itself) or without the binary it starts sendspin-go as before. Both binaries ship in the
+  package, so going back is one config line. `# requires:` accepts `a|b` for this (one of them is enough; test in
+  `tests/hook_test.sh`). sendspin-cli keeps its keys in `$D/sendspin-cli` (new on every device, nothing of the
+  trial), logs with `-f /proc/self/fd/2` (UTC timestamps; without a log file it would print the pairing token, a secret,
+  to stdout and so into `log/sendspin.log`; through stderr the dmix filter of `alsa-quiet` still applies), runs at
+  log level info, `--no-control`, `--release-device`, `--allow-unpaired`. Test `tests/sendspin_service_test.sh`.
 - **A switch gives a second player in Music Assistant, once (merge by hand):** the client ID of sendspin-cli
   comes from its key, so it differs from the old client's. Music Assistant 2.11 tags every Sendspin protocol with
   the client ID as UUID, and a UUID that differs within one protocol domain rules a match out. The old protocol
@@ -426,6 +448,82 @@ sendspin-go is marked "currently unmaintained" upstream and implements only the 
     it the speaker asks upstream, whose releases its key refuses. `UPDATE_CHECK="off"` stops even the check. A beta
     channel is not built; a pre-release on GitHub is not returned by `releases/latest`, so it reaches only speakers
     updated by hand.
+- **Pairing through Home Assistant (ESPHome API 1.15):** the speaker now reports API 1.15 and answers
+  `DeviceCapabilitiesRequest` (voice assistant flags as in the device info, plus the Sendspin capability
+  `PAIRING_TOKEN` with sendspin-cli's client ID) and `SendspinPairingTokenRequest` (status and token). Home
+  Assistant 2026.12 (`esphome/sendspin.py`) then announces the client ID to Music Assistant, whose
+  `hass_auto_pair` asks for the token and pairs the unpaired client without approval. afterpartyd gets both
+  values from sendspin-cli over its control socket (`status-kv`, `pair-token`; `/run/sendspin-cli`, mode 0700,
+  so only root reaches it); the ESPHome API is Noise-only, so the token never travels in clear, and it is never
+  logged. Offered only while sendspin-cli is the player (`SENDSPIN_SERVER` set, not `SENDSPIN_CLIENT="go"`,
+  Sendspin service on); otherwise the status is "disabled". While sendspin-cli is not up the client ID is empty
+  and the token "not ready"; Home Assistant asks again with backoff. Tests `TestCapabilitiesAndPairingToken`,
+  `TestESPHomeSendspinPairing`, `TestESPHomeSendspinNotRunning` and the aioesphomeapi run
+  (`tests/esphome/device_client.py`) failed before. `--allow-unpaired` stays the default (servers without Home
+  Assistant); `SENDSPIN_UNPAIRED="off"` in the config drops it, so only a paired server plays. Tested on the
+  speaker: without the option Music Assistant, paired through Home Assistant, connected as "paired" and streamed;
+  the line "Provisioned Sendspin Pairing PSK" in the log shows only the PSK's public ID. The CLI's
+## Sendspin volume is the speaker's volume (option)
+
+- **Why:** with Cast on, Music Assistant controlled the speaker's player volume through Chromecast, i.e. the speaker's
+  own volume, and left sendspin-cli's software gain at its default of 100. With Cast off, Music Assistant's volume
+  and mute control (`native`) fell to the Sendspin protocol: the same slider became sendspin-cli's software gain on
+  top of the speaker's volume (37 % gain on a speaker set to 37: about 8.6 dB quieter), the knob was no longer seen
+  by Music Assistant, and the gain was stored in sendspin-cli's state file. Found on the speaker, Cast turned back on.
+- **As built:** `SENDSPIN_VOLUME="speaker"` in the config (default: unset, upstream behaviour). `services/sendspin.sh`
+  then starts sendspin-cli with `--external-volume` (`tools/patches/sendspin-cli-external-volume.patch`): the sink
+  plays at full gain, unmuted, for good; what the server sets is recorded as the player's level and shown in
+  `status-kv` (`player_volume_source=server`), and `player-vol`/`player-mute` publish a level to the server without
+  touching the gain. The level is remembered under its own keys (`external_volume`, `external_muted`); a gain below
+  100 (or a stored mute) found at start is reset to 100 and logged, so neither this run nor a later one without the
+  flag plays quieter than the speaker is set. afterpartyd (`sendspin_volume.go`) compares sendspin-cli's level and
+  the speaker's every 500 ms over the control socket (one request per connection, no process started): a new level
+  from the server is set on the speaker (volume through audio-ui like Home Assistant's, mute as the native mute),
+  and a change on the speaker (knob, Home Assistant, voice) or a level the server did not set (sendspin-cli just
+  restarted) is reported with `player-vol`/`player-mute`. afterpartyd only does this while sendspin-cli reports
+  `player_volume_external=1` in `status-kv`: the option takes effect when the Sendspin service restarts (the
+  interface says a restart is needed), and until then sendspin-cli's level is still its gain. Found on the speaker:
+  before this check, setting the option without the restart made afterpartyd report the speaker's 37 to the old
+  sendspin-cli, which stored it as a gain of 37 (the guard reset it to 100 at the restart). Test
+  `TestSendspinVolumeOnlyWithAnExternalPlayer` (and `StatusKv` with the new key) did not compile before. While the speaker has not yet confirmed a level from the
+  server (up to 3 s), nothing is sent back, so the two sides do not fight. Muted, the speaker's volume service
+  reports volume 0; that is not a level: only the mute goes to the server, with the last unmuted level kept, so a
+  0 can never come back as a real volume (unmuting from Home Assistant, Music Assistant or after a restart returns
+  to the level from before; test `TestSendspinVolumeMuteIsNotZero` sent `player-vol 0` before). audio-ui reports a
+  mute as two events, volume 0 first and the mute after it (an unmute the other way round), so the bridge could
+  catch an unmuted 0 in between: seen on the speaker, a mute from Home Assistant reached Music Assistant as "0,
+  muted", and an unmute from Music Assistant would then have set the speaker to 0. An unmuted 0 after a level above
+  0 now only counts once it has held for 1.5 s (the knob turned fully down still reaches the server, that much
+  later). Test `TestSendspinVolumeZeroBeforeMuteIsNotALevel` sent `player-vol 0` before.
+- **Tests that failed before:** sendspin-cli `PlayerListener.AnExternalVolumeRecordsAServerLevelButKeepsTheGainAtFull`,
+  `PlayerListener.AnExternalVolumePublishesALocalLevelWithoutApplyingIt`,
+  `StateStore.PinningTheGainResetsALowerStoredVolumeAndMute`, `StateStore.RemembersTheExternalLevelApartFromTheGain`,
+  `ParseOptions.ExternalVolumeIsOffUnlessAsked`, `ParseOptions.ExternalVolumeContradictsFixedVolumeAndAMixer` (did
+  not compile); afterpartyd `TestSendspinVolumeKnobToServer` (knob -> server), `TestSendspinVolumeServerToSpeaker`,
+  `TestSendspinVolumeDeviceWinsAfterRestart`, `TestSendspinVolumeEnabled`, `TestSendspinCtlSocket`; the service check
+  "SENDSPIN_VOLUME=speaker: --external-volume". The option bitmask of sendspin-cli's parser was full (32 options),
+  so it is 64 bits wide now.
+
+## No Sendspin pairing token in any log
+
+- **Found on the speaker:** `log/sendspin.log` held seven start-up lines with the pairing token in clear (a
+  lasting secret: whoever has it pairs a server without confirmation). They came from earlier starts of
+  sendspin-cli without `-f`: unpaired, it then prints the token with its start-up notice, and the service's output
+  is the log. The token on that speaker was rotated afterwards.
+- **Fix, in layers:** `sendspin-cli-no-token-in-log.patch` drops that branch, so sendspin-cli only points to
+  `sendspin-cli pair-token`, with or without `-f` (checked on a host build: no token in the output).
+  `bin/alsa-quiet` replaces any line holding a token-shaped value (`SP:` and at least 32 letters or digits: today
+  a version digit and RFC 4648 base32, but the lines on the speaker came from an earlier build with another
+  alphabet, digits 0-9 included, so the pattern is no narrower) with a notice, and with `-a` (used by `services/sendspin.sh` for both players) the standard output
+  goes through the same filter. afterpartyd sends all of its log output through `redactingWriter`
+  (`log_redact.go`), which turns a token into `SP:<redacted>`. An update (`apply-update.sh`) removes lines with a
+  token from `log/*.log`, `log/*.log.1`, `hook.log` and its rotation, and notes how many it removed.
+- **Tests that failed before:** `TestLogRedactsPairingTokens` (did not compile), `tests/alsa_quiet_test.sh` (token
+  on stderr and, with `-a`, on stdout), `tests/sendspin_service_test.sh` "kein Pairing-Token im Protokoll" for
+  sendspin-cli and sendspin-go, `tests/apply_update_test.sh` "Pairing-Token aus alten Protokollen entfernt". The first release matched only
+  base32 and missed the lines on the speaker (found by counting after the update); the tests now include a token
+  in the older alphabet and failed with the narrow pattern.
+
 ## Unchanged programs stay unchanged in an update
 
 - **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs
@@ -547,6 +645,16 @@ that take network input) could rename those away and put its own in their place.
   about 1 s between DHCP and `boot.sh`, which firmware cannot reach (there is no earlier hook). Tests:
   `tests/lockdown_test.sh` (vendor ports before ESTABLISHED, `--firewall` sets the chain without starting a hook,
   a failed rule leaves the chain unhooked, `boot.sh` order; all failed before).
+  keys move once to `/data/afterparty-sendspin/home` (owned by that user, same identity in Music Assistant) inside
+  a directory only root can change (0711; a symlink or anything else there is moved aside). Root never works inside
+  a directory that user controls: the control socket lives in a root-owned directory the user may only add to
+  (1730, the user's group); a directory that is not exactly as root makes it is moved aside, never reused or
+  deleted into, also when switching back to root. The daemon checks the socket before every use (a real socket of
+  that user, no symlink) and, since the name could be swapped between that check and the connect, after connecting
+  checks who is at the other end (`SO_PEERCRED`) before it sends anything; it reads at most 64 KiB with a deadline, and runs the `sendspin-cli` command client for the
+  pairing token as that same user, so root never parses the de-privileged process's output itself. Opt-in, empty = root as before: a wrong
+  `SENDSPIN_UID` checks in `tests/sendspin_service_test.sh`, `TestSendspinCtlSockChecked`,
+  `TestSendspinCtlReplyBounded`, `TestSendspinCtlDropsRoot`, `TestSendspinCtlPeerChecked` (all failed before).
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
   `/api/settings`; everything else answers 403, so a new route is closed to it by default. Status and settings come
   in a view built from an allow-list (`readview.go`: volume, state, names, times, numbers), so a new field stays
@@ -565,6 +673,13 @@ that take network input) could rename those away and put its own in their place.
   Tests: `TestReadKeySettingsRedacted`, `TestReadViewSettingsAllowList`, `TestReadViewStatusAllowList`, the
   read-key column of `TestRoutesTable`, `TestKeyCannotChangeBriefingHA`, `TestDiagAndLogsSessionOnly`,
   `TestGeneratedPasswordNotLogged` (all failed before).
+- **First rollout of release 2 rolled back by the watch, as designed.** sendspin-cli as its own user exited at once:
+  it reopens its log as `/proc/self/fd/2`, which is alsa-quiet's FIFO, root-owned 0600, so the kernel refused it
+  (reproduced on the speaker in `/tmp`: "Permission denied"; with the fix "reopened" as the service user). alsa-quiet now
+  that run: the hook's root-owned copies of podium.conf and the CA bundle left their bind mounts on the old inodes
+  ("\040(deleted)" in /proc/mounts), and the target tried to mount on top and logged errors. It now detects that,
+  unmounts and mounts the new file without restarting podium (same content). Tests: `tests/sendspin_service_test.sh`
+  before).
 - **A new password ends every login, however it is set.** Sessions were stored without any tie to the password, so
   `scripts/set-web-password.sh` (which promised "existing logins end") kept them for up to 30 days, and restoring a
   backup brought its old sessions back. The session file now carries a tag derived from the password hash; on start

@@ -3,8 +3,9 @@
 mkdir -p "$S"/bluez/bin "$S"/bluez/lib
 cp "$t/boot.sh" "$t/podium.conf" "$t/ca-certificates.crt" "$t/dbus-system.conf" "$S/"
 cp build/dropbear/dropbearmulti "$S/"
-cp build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player build/castrecv/castrecv \
-   build/btagent/btagent build/afterpartyd/afterpartyd build/shairport/shairport-sync build/snapclient/snapclient "$S/bin/"
+cp build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli \
+   build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd build/shairport/shairport-sync \
+   build/snapclient/snapclient "$S/bin/"
 cp build/bluez/{bluetoothd,bluealsa,bluealsa-aplay,hciconfig,hcitool} "$S/bluez/bin/"
 cp build/bluez/lib/libsbc.so.1 "$S/bluez/lib/"
 # ALSA-Plugin für die Ausgabe an Bluetooth-Lautsprecher (fehlt bei älteren Bauten: dann geht nur der Empfang)

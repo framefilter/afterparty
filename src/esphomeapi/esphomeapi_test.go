@@ -145,7 +145,18 @@ func startServer(t *testing.T, psk []byte, allow func(netip.Addr) bool) (*Server
 	return s, d, ln.Addr().String()
 }
 
+// serve: s auf einem freien Port, bis zum Ende des Tests.
+func serve(t *testing.T, s *Server) string {
 	s.Logf = testLog(t, t.Logf)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close(); s.CloseAll() })
+	go s.Serve(ln)
+	return ln.Addr().String()
+}
+
 var testPSK = bytes.Repeat([]byte{0x42}, 32)
 
 func TestHandshakeAndMessages(t *testing.T) {

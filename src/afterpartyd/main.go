@@ -43,6 +43,7 @@ func main() {
 	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
 	webTLS := flag.Bool("web-tls", false, "HTTPS-Art und -Port der Weboberfläche ausgeben, wie der Dienst sie liest (\"off 443\", \"on 443\"), und beenden")
 	flag.Parse()
+	log.SetOutput(redactingWriter{os.Stderr}) // vor allem anderen: kein Pairing-Token im Protokoll (log_redact.go)
 	if *webTLS {
 		if err := printWebTLS(*cfgPath); err != nil {
 			os.Exit(1)
@@ -59,6 +60,7 @@ func main() {
 	log.SetFlags(log.LstdFlags)
 
 	cfg := &shellConfig{path: *cfgPath}
+	sendspinUIDFn = func() int { return parseUID(cfg.Get("SENDSPIN_UID", "")) }
 	selectTarget(envOr("AFTERPARTY_TARGET", cfg.Get("TARGET", defaultTarget)))
 	if c := cfg.Get("ALSA_CARD", ""); c != "" {
 		hw.MixerCard = c
@@ -170,6 +172,7 @@ func startVoice(a *app) {
 	a.esphome.zc = a.peers.ESPHomeZeroconf
 	a.voice.Apply()
 	go a.voice.Run()
+	go newSsVolume(a).Run()
 	a.startWakeRecheck()
 }
 

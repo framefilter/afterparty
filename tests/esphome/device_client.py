@@ -69,6 +69,15 @@ async def main(host: str, port: int, key: str, answer_url: str) -> int:
     check("Geräteinfo", info.name.startswith("afterparty-") and info.mac_address != "", info)
     check("Sprachfunktionen", bool(flags & VoiceAssistantFeature.API_AUDIO) and bool(flags & VoiceAssistantFeature.TIMERS)
           and not flags & VoiceAssistantFeature.SPEAKER, flags)
+    # API 1.15 wie in Home Assistant 2026.12: Fähigkeiten beim Verbinden (device_capabilities_compat), Sendspin-Client
+    # mit Kennung und Pairing-Token (der Test bildet sendspin-cli nach)
+    check("API 1.15", cli.api_version is not None and cli.api_version >= APIVersion(1, 15), cli.api_version)
+    caps = await cli.device_capabilities_compat(info)
+    check("Fähigkeiten: Sprachfunktionen", caps.voice_assistant.feature_flags == info.voice_assistant_feature_flags, caps)
+    check("Fähigkeiten: Sendspin mit Kennung", bool(caps.sendspin.feature_flags & SendspinFeature.PAIRING_TOKEN)
+          and caps.sendspin.client_id == "test-client-id", caps.sendspin)
+    tok = await cli.sendspin_pairing_token()
+    check("Sendspin-Pairing-Token", tok.status == SendspinPairingTokenStatus.OK and tok.token == "test-token", tok.status)
     entities, _ = await cli.list_entities_services()
     by_id = {e.object_id: e for e in entities}
     player = by_id.get("speaker")

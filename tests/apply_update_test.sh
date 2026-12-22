@@ -14,7 +14,14 @@ echo neu > $T/s/bin/a; echo frisch > $T/s/bin/n; echo pod2 > $T/s/podium.conf; e
 echo services/volume-sync.sh > $T/s/.remove
 ino=$(ls -i $T/d/podium.conf | awk '{print $1}')
 ino_a=$(ls -i $T/d/bin/a | awk '{print $1}')
+# Protokolle älterer Fassungen mit einem Sendspin-Pairing-Token: das Update entfernt diese Zeilen
+mkdir -p $T/d/log; tk=SP:0ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGH
+printf 'vorher\nI cli: Pairing token: %s\nnachher\n' $tk > $T/d/log/sendspin.log
+printf 'alt\n%s\n' $tk > $T/d/log/sendspin.log.1; echo "x $tk" >> $T/d/hook.log; echo ruhig > $T/d/log/btagent.log
+echo "I cli: SP:09ZX8100ABCDEFGHIJ8899KLMNOPQRSTUVWXYZ01" > $T/d/log/alt.log   # ältere Fassung, anderes Alphabet
 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null
+check "Pairing-Token aus alten Protokollen entfernt, der Rest bleibt" '! grep -rq "SP:0ABC\|SP:09ZX" $T/d/log $T/d/hook.log && [ "$(cat $T/d/log/sendspin.log)" = "$(printf "vorher\nnachher")" ] && grep -q alt $T/d/log/sendspin.log.1 && [ "$(cat $T/d/log/btagent.log)" = ruhig ]'
+check "Entfernen vermerkt" 'grep -q "pairing token removed from log/sendspin.log" $T/d/hook.log'
 check "neue Datei ersetzt" '[ "$(cat $T/d/bin/a)" = neu ] && [ "$(cat $T/d/bin/n)" = frisch ]'
 check "Version" '[ "$(cat $T/d/VERSION)" = v2 ]'
 check "podium.conf an Ort und Stelle (gleiche Inode)" '[ "$(cat $T/d/podium.conf)" = pod2 ] && [ "$(ls -i $T/d/podium.conf | awk "{print \$1}")" = "$ino" ]'

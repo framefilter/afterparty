@@ -9,3 +9,11 @@ sendspin-cli sendspin-cli-goodbye-restart.patch
 # Verhältnis der Periodengrößen um (235 zu 256 Frames), spielt 0,09 % zu langsam, der Player verlor alle paar
 # Sekunden den Takt und warf Audio weg (Probelauf). So rechnet Music Assistant um.
 sendspin-cli sendspin-cli-native-rates.patch
+# --external-volume: das Gerät stellt die Lautstärke selbst ein (Drehrad, Lautstärkedienst). sendspin-cli spielt mit
+# voller Verstärkung; was der Server setzt, steht in status-kv (afterpartyd stellt das Gerät darauf), und
+# player-vol/player-mute melden die Lautstärke des Geräts an den Server. Eine gespeicherte geringere Verstärkung wird
+# beim Start auf 100 zurückgesetzt (sonst doppelte Dämpfung). Für SENDSPIN_VOLUME="speaker".
+sendspin-cli sendspin-cli-external-volume.patch
+# Nie den Pairing-Token selbst ins Protokoll (ohne -f schrieb sendspin-cli ihn beim Start ungekoppelt aus, und die
+# Ausgabe des Dienstes landet in $D/log/sendspin.log); nur der Hinweis auf "sendspin-cli pair-token".
+sendspin-cli sendspin-cli-no-token-in-log.patch

@@ -9,7 +9,7 @@ mkdir -p "$T/repo"
 cd "$T/repo"
 touch_x(){ for f in "$@"; do mkdir -p "$(dirname "$f")"; echo x > "$f"; done; }
 touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender \
-  build/sendspin/sendspin-player build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd \
+  build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd \
   build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig build/bluez/hcitool \
   build/bluez/lib/libsbc.so.1 build/bluez/libasound_module_pcm_bluealsa.so \
   build/viztap/afterparty-viz-tap.so build/viztap/afterparty-eq.so \
