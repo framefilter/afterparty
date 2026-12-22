@@ -1,6 +1,5 @@
-# Release bei einem Tag v*: alle Programme bauen (Docker, ohne Tidal), Pakete je Zielgerät zusammenstellen
-# (tools/make-release.sh: invoke, generic-amd64, generic-arm64, generic-armv7) und als ENTWURF auf GitHub anlegen,
-# mit Prüfsummen (.sha256), ohne Signaturen.
+# Release bei einem Tag v*: alle Programme bauen (Docker, ohne Tidal), das Paket des Invoke zusammenstellen
+# (tools/make-release.sh: invoke) und als ENTWURF auf GitHub anlegen, mit Prüfsumme (.sha256), ohne Signatur.
 # Signiert wird nie hier: der Schlüssel des Forks liegt offline beim Maintainer, kein Secret kann ihn in einen Lauf
 # bringen (dafür bräuchte es eine Änderung an diesem Workflow, die im Review auffällt). Danach von Hand: die Pakete
 # lokal bauen oder ihre SHA-256 mit einem lokalen Bau vergleichen, mit tools/sign-release.sh --key <schlüssel>
@@ -46,7 +45,7 @@ jobs:
           go-version-file: src/afterpartyd/go.mod
           cache: false
       # Release-Notizen: der Abschnitt der Version aus CHANGELOG.md ("## [X.Y.Z] — JJJJ-MM-TT", per
-      # scripts/release-notes.sh), dahinter die Zeile zu den Paketen. Fehlt der Abschnitt oder ist er leer, bricht der
+      # scripts/release-notes.sh), dahinter die Zeile zum Paket. Fehlt der Abschnitt oder ist er leer, bricht der
       # Lauf ab, bevor gebaut wird.
       - name: Notizen aus CHANGELOG.md
         env:
@@ -55,28 +54,23 @@ jobs:
           set -eu
           mkdir -p out
           scripts/release-notes.sh "${TAG#v}" > out/notes.md
-          printf '\n---\n\nPakete für Updates aus der Weboberfläche: invoke (install.sh --prebuilt, ohne Tidal) und generic-<arch> (beliebiges Linux, targets/generic/setup.sh).\n' >> out/notes.md
+          printf '\n---\n\nPaket für Updates aus der Weboberfläche: invoke (Harman Kardon Invoke; auch install.sh --prebuilt, ohne Tidal).\n' >> out/notes.md
           printf '\n\nUnsigned draft: sign the packages locally with the offline key, build the stable manifest, upload the .sig files and manifest.json(.sig), then publish (steps: FORK_NOTES.md, releases).\n' >> out/notes.md
       # Der vorgebaute Cross-gcc, geprüft gegen den SHA-256 in tools/sendspin-cpp.versions; kein Cache
       - name: Prebuilt cross gcc
         env:
           GH_TOKEN: ${{ github.token }}
         run: tools/ci-sendspin.sh toolchain-fetch
-      # Für tools/build-generic.sh (C-Teile der generic-Pakete): Cross-Compiler des Runners
       - name: Werkzeuge
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential file curl gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf
+          sudo apt-get install -y -qq build-essential file curl
       - name: Bauen
         run: ./build.sh --no-tidal
-      - name: Pakete (ohne Signatur)
+      - name: Paket (ohne Signatur)
         run: |
           set -eu
           tools/make-release.sh --target invoke
-          for a in amd64 arm64 armv7; do
-            tools/build-generic.sh $a
-            tools/make-release.sh --target generic --arch $a
-          done
           ! ls dist/*.sig 2>/dev/null
           cp dist/afterparty-*.tar.gz dist/afterparty-*.tar.gz.sha256 out/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
