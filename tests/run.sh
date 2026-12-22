@@ -108,6 +108,8 @@ step "Updates: eines zur Zeit, Unterbrechung zurückgenommen" sh tests/update_lo
 step "Neustart nach Update: Fehler entbehrlicher Schritte" sh tests/update_restart_test.sh
 step "Update bis Rückfall (afterpartyd + apply-update.sh)" sh tests/update_rollback_test.sh
 step "Umzug älterer Installationen" sh tests/migrate_test.sh
+step "Umbenennung: Umzug auf dem Gerät" sh tests/rename_migrate_test.sh
+step "Umbenennung: Update auf der alten Anordnung" sh tests/rename_update_test.sh
 step "Module (setup.sh --module)" sh tests/module_test.sh
 step "Paketdateien für Updates erlaubt" sh tests/update_paths_test.sh
 step "Release-Signatur vor der Installation" sh tests/verify_release_test.sh
