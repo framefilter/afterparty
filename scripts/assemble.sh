@@ -43,5 +43,7 @@ chmod 755 "$S"/*.sh "$S"/bin/* "$S"/services/*.sh
 # Prüfsumme und Rechte aller Dateien ("<sha256> <Modus> ./<Pfad>"): der Hook ersetzt damit Dateien, die nicht root
 # gehören, durch eigene Kopien (nur bei gleichem Inhalt, Rechte von hier). Unter lib/, weil ältere Fassungen von
 # afterpartyd nur bekannte Pfade auspacken.
+mkdir -p "$S/lib"
 (cd "$S" && find . -type f ! -path ./lib/afterparty-manifest.sha256 ! -name .remove | LC_ALL=C sort |
   while IFS= read -r f; do echo "$(sha256sum "$f" | cut -d' ' -f1) $(stat -c %a "$f") $f"; done) \
+  > "$S/lib/afterparty-manifest.sha256"

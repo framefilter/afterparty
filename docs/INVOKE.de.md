@@ -80,6 +80,14 @@ dem Internet frei (keine Portweiterleitung, kein DMZ), und hänge ihn möglichst
 Auf Zielgeräten wie dem Raspberry Pi stellt sich das nicht: dort kommen diese Teile aus der Distribution
 und werden mit ihr aktualisiert.
 
+**Weitere Härtung je Lautsprecher** (alles aus, bis es in der config steht; siehe `config.example`):
+`HARDEN_SYSCTL="on"` (keine ICMP-Umleitungen, verborgene Kernel-Adressen, die sysctl-Abhilfen für CVE-2016-5696 und
+CVE-2019-11477), `FIREWALL_FROM` (Ports nur von bestimmten Adressen; Neues gilt 5 Minuten auf Probe und wird
+zurückgenommen, wenn es niemand über eine neue SSH-Sitzung mit `sh /data/afterparty/hook.sh --confirm-firewall`
+bestätigt), `DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
+sperrt. Der sshd des Herstellers (dropbear 2016.72, im Werksabbild mit `-B`: root ohne Passwort) wird angehalten,
+sobald das WLAN steht, und kann nicht mehr starten.
+
 ## Installation
 
 Der vollständige Weg vom Werkszustand eines Invoke bis zu einem laufenden Afterparty. Die Hardware-Teile (1-3) wurden
@@ -333,6 +341,7 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 | `adb shell id` zeigt nicht root | Kein StockRoot (Firmware 12.x hat adbd aus und Port 22 zu) – Teil 2 |
 | `install.sh` langsam oder Zeitüberschreitung | WLAN-Verbindung (Ping-Verlust); Lautsprecher näher stellen, erneut starten – unveränderte Dateien werden übersprungen |
 | SSH verweigert | `--key` muss der öffentliche Schlüssel zum privaten Schlüssel/Agenten sein; zu viele Agent-Schlüssel erschöpfen die 10 Versuche von dropbear → `-o IdentitiesOnly=yes` |
+| Nach einer Installation gar kein SSH | adb bleibt nach der Installation endgültig aus, auch wenn das eigene dropbear ausfällt (der Hook versucht es in jedem Durchlauf neu). Die Weboberfläche geht weiter: Ein signiertes Update (System > Sicherung & Update) kann ein kaputtes dropbear ersetzen, System > Zugang & Protokolle verwaltet die SSH-Schlüssel. Sonst bleibt nur der Weg über das Flashen aus Teil 2 (`tools/usb-ramboot.sh backup` liest nur) |
 | Dienst fehlt | `ssh root@<ip> 'ps; tail /data/afterparty/log/<dienst>.log'`; der Haken startet tote Dienste alle 30 s neu |
 | Bluetooth nicht sichtbar | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` muss `UP RUNNING PSCAN ISCAN` zeigen |
 | Music Assistant meldet „Legacy-Modus“ bei Sendspin | Erwartet: sendspin-go 1.8.x spricht den unverschlüsselten Dialekt; wird akzeptiert, solange „Allow legacy clients“ an ist |

@@ -1,8 +1,14 @@
 # Zielgerät Harman Kardon Invoke (Marvell BG2CD, Android-init, Harman-Software "podium"). Vom Hook geladen
 # (device/afterparty/hook.sh, Schnittstelle dort und in docs/TARGETS.md).
 #  - eigenes dropbear (ed25519, nur Schlüssel, eigener Host-Schlüssel) statt des Original-sshd (dropbear 2016.72,
-#    Host-Schlüssel auf allen Geräten gleich); authorized_keys aus $D nach /home/root/.ssh (tmpfs über dem ro-SquashFS)
-#  - adbd (Port 5555, root ohne Anmeldung) aus, sobald $D/disable-adb existiert
+#    Host-Schlüssel auf allen Geräten gleich, -B: root OHNE Passwort); authorized_keys aus $D nach /home/root/.ssh (tmpfs
+#    über dem ro-SquashFS). Der Original-sshd startet nie wieder: boot.sh hält ihn sofort an, sein Programm wird durch
+#    eine Sperre ersetzt; startet das eigene nicht, versucht der Hook es mit einem frischen Host-Schlüssel.
+#  - Bluetooth-Funk per rfkill gesperrt, solange SERVICE_BLUETOOTH="off" (sonst bliebe der Controller verbindbar)
+#  - dnsmasq ohne root (DNSMASQ_USER, z. B. "shell"), ab seinem nächsten Start
+#  - adbd (Port 5555, root ohne Anmeldung) aus, sobald $D/disable-adb existiert: schon in boot.sh, dann zuerst in
+#    target_init und in jedem Durchlauf; nie wieder an, auch nicht, wenn das eigene dropbear ausfällt (Rettung dann
+#    über ein Update aus der Weboberfläche, docs/INVOKE.md)
 #  - IPv6 aus (Kernel ohne ip6tables)
 #  - Firewall: zusätzlich die Einrichtungs-Ports am Setup-AP (p2p0)
 #  - DHCP-Name aus DHCP_HOSTNAME (z. B. "invoke" -> invoke.lan im Router): das Libre-dhcpcd meldet "LibreSync-<nr>",
@@ -11,14 +17,26 @@
 #  - Harman-Dienste kürzen: $D/podium.conf per Bind-Mount über /etc/podium/podium.conf, dann init-Dienst
 #    "podium" (system-manager) einmal neu starten (ohne Cortana, Harman-Spotify, OTA, Absturzbericht-Upload)
 #  - aktueller CA-Bestand per Bind-Mount
+#  - Geräteschlüssel des Herstellers nur für root (0600-Kopie per Bind-Mount darüber)
+#  - init-Dienst "serviceport" aus (Schleife, die jede Sekunde ifconfig für einen Werks-Service-Port an eth0 startet,
+#    den der Invoke im Betrieb nicht hat); SERVICEPORT="on" in der config lässt ihn an. Zurück bis zum Neustart:
+#    "start serviceport"
 # shellcheck shell=sh disable=SC2034
 TARGET_ID=invoke
 TARGET_NAME="HK Invoke"
 TARGET_FIREWALL=on
 TARGET_IFACE=wlan0
+# Dienste des Herstellers (adbd, LUCI, bonefish/WAMP): auch Verbindungen aus der Zeit vor der Kette beim Start trennen
+TARGET_FW_CLOSE="5555 7777 9998 9999"
 # System-Bus des Geräts: das ALSA-Plugin "bluealsa" (Ausgabe an Bluetooth-Lautsprecher) in den Audiodiensten findet bluealsa dort
 TARGET_DBUS=unix:path=/run/dbus/system_bus_socket
 PIDF=$R/afterparty-dropbear.pid
+# /data: der Hersteller setzt diese Verzeichnisse bei jedem Start auf 0777; der Hook (und boot.sh) macht 1777 daraus.
+# TARGET_DATA_DIRS liegen unter TARGET_DATA_ROOT, Eltern vor Kindern.
+# Startkette: dnsmasq (als root) liest dnsmasq.conf und startet boot.sh aus $D; die Einträge müssen root gehören.
+TARGET_DATA_ROOT=${AFTERPARTY_DATA_ROOT-/data}
+TARGET_DATA_DIRS=${AFTERPARTY_DATA_DIRS-misc crash misc/bluedroid}
+TARGET_BOOT_CHAIN=${AFTERPARTY_BOOT_CHAIN-/data/dnsmasq.conf /data/afterparty /data/afterparty-dns /data/misc/dns}
 
 setup_home(){
   grep -q ' /home/root tmpfs ' /proc/mounts || mount -t tmpfs -o mode=700,size=1m tmpfs /home/root
@@ -35,9 +53,41 @@ ssh_up(){
   stop sshd; sleep 1
   $D/dropbearmulti dropbear -p 22 -r $D/host_ed25519 -r $D/host_ecdsa -P $PIDF 2>>$D/hook.log
   sleep 2
+  # Rückfall: dasselbe dropbear mit neuem Host-Schlüssel (der Client warnt dann), nie der Original-sshd
+  k=$RL/fallback-ed25519
+  [ -s $k ] || $D/dropbearmulti dropbearkey -t ed25519 -f $k >/dev/null 2>&1
+  $D/dropbearmulti dropbear -p 22 -r $k -P $PIDF 2>>$D/hook.log
+  sleep 2
+  if ours_up; then log "ERROR: own dropbear did not start with its host keys – running with a new key $k"; return 1; fi
+  log "ERROR: own dropbear does not start – no SSH, adbd stays off (retry on the next run)"
+  return 1
+}
+
+# Programm des Original-sshd durch eine Sperre ersetzen (Bind-Mount, bis zum Neustart): der init-Dienst startet nichts mehr
+VENDOR_SSHD=${AFTERPARTY_VENDOR_SSHD:-/usr/sbin/dropbearmulti /usr/bin/dropbearmulti /system/usr/bin/dropbearmulti}
+vendor_sshd_off(){
+  own_dir $RL 700 || return 1
+  stub=$RL/no-sshd
+  [ -x $stub ] || { printf '#!/bin/sh\necho "vendor dropbear disabled by Afterparty" >&2\nexit 1\n' > $stub; chmod 755 $stub; }
+  for b in $VENDOR_SSHD; do
+    [ -f "$b" ] || continue
+    grep -q " $b " /proc/mounts && continue
+    mount --bind $stub "$b" && log "Vendor dropbear $b disabled"
+  done
+}
+
+# Bluetooth-Funk (siehe oben): nur entsperren, was der Hook selbst gesperrt hat
+RFKILL=${AFTERPARTY_RFKILL:-/sys/class/rfkill}
+bt_radio(){
+  want=0; [ "$(cfg SERVICE_BLUETOOTH)" = off ] && want=1
+  for r in $RFKILL/rfkill*; do
+    if [ $want = 1 ]; then
+      echo 1 > $r/soft && touch $R/afterparty-bt-blocked && log "Bluetooth radio off (rfkill)"
+    elif [ -e $R/afterparty-bt-blocked ]; then
+      echo 0 > $r/soft && rm -f $R/afterparty-bt-blocked && log "Bluetooth radio on (rfkill)"
+    fi
+  done
   if ours_up; then log "eigenes dropbear läuft (pid $(cat $PIDF))"; return 0; fi
-  log "FEHLER: eigenes dropbear startet nicht – Original-sshd und adbd wieder an"
-  start sshd; start adbd; return 1
 }
 
 ipv6_off(){
@@ -81,6 +131,20 @@ ca_bundle(){
   log "CA-Bestand aus $D eingebunden"
 }
 
+# Geräteschlüssel des Herstellers (TLS der Geräte-Cloud): startup.sh setzt ihn bei jedem Start auf 0644, lesbar auch für
+# Dienste ohne root (Medien, sendspin-cli, dnsmasq). Eine Kopie mit 0600 aus $RL (tmpfs, nur root) wird darübergelegt;
+# der Flash bleibt unberührt. Seine Leser (startup.sh, certgen) laufen als root. Zurück bis zum Neustart: umount.
+DEVICE_KEY=${AFTERPARTY_DEVICE_KEY-/factory_setting/lsc-device.key}
+device_key_private(){
+  [ -f "$DEVICE_KEY" ] && [ ! -L "$DEVICE_KEY" ] || return 0
+  grep -q " $DEVICE_KEY " /proc/mounts && return 0
+  own_dir $RL 700 || return 0
+  k=$RL/device.key
+  if (umask 077; cat "$DEVICE_KEY" > $k.tmp) && chmod 600 $k.tmp && mv -f $k.tmp $k && mount --bind $k "$DEVICE_KEY"; then
+    log "Vendor device key readable by root only (0600 copy mounted over it)"
+  else rm -f $k.tmp; log "ERROR: vendor device key not protected"; fi
+}
+
 target_fw_rules(){
   for p in 443 12345 53; do echo "-i p2p0 -p tcp --dport $p -j RETURN"; done
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
@@ -97,9 +161,87 @@ dns_strict(){
     log "dnsmasq: strict-order ergänzt (gilt ab dem nächsten Start)"
 }
 
+# dnsmasq ohne root (DNSMASQ_USER): der DNS-Teil, der Antworten aus dem Netz auswertet, läuft dann als dieser Benutzer.
+# Der Autostart-Haken (dhcp-script) bleibt root: dnsmasq startet ihn aus einem Hilfsprozess mit root-Rechten
+# (dhcp-scriptuser, Vorgabe root). Die Nameserver- und Hosts-Datei des Herstellers sind nur für ihren Besitzer lesbar:
+# der Hook hält lesbare Kopien in DNSQ_DIR aktuell. Nicht in $D: das ist nur für root zugänglich, und dnsmasq liest
+# die Dateien nach dem Wechsel des Benutzers neu (Nameserver bei jeder Änderung, Hosts bei SIGHUP). Inhalt: Adressen
+# der Nameserver und ein Hosts-Eintrag, nichts Geheimes.
+DNSQ_SRC=${AFTERPARTY_DNSMASQ_SRC:-/data}
+DNSQ_DIR=${AFTERPARTY_DNSMASQ_DIR:-/data/afterparty-dns}
+DNSQ_OWNERS=${AFTERPARTY_DNS_OWNERS:-0 1013}   # root und dhcp (dhcpcd schreibt dnsmasq-resolv.conf)
+dns_user(){
+  f=${AFTERPARTY_DNSMASQ:-/data/dnsmasq.conf}
+  [ -f "$f" ] || return 0
+  u=$(cfg DNSMASQ_USER)
+  if [ -z "$u" ] || [ "$u" = root ]; then
+    grep -q "^resolv-file=$DNSQ_DIR/" "$f" || return 0
+    o=$D/dnsmasq.conf.orig
+    dns_set "$f" "$(dns_orig $o user root)" "$(dns_orig $o group root)" "$(dns_orig $o resolv-file /etc/dnsmasq-resolv.conf)" \
+      "$(dns_orig $o addn-hosts /etc/dnsmasq-hosts)"
+    return 0
+  fi
+  own_dir $DNSQ_DIR 755 || return 0
+  for n in dnsmasq-resolv.conf dnsmasq-hosts; do
+    [ -f $DNSQ_SRC/$n ] || continue
+    dns_copy $n 3< $DNSQ_SRC/$n 2>/dev/null ||
+      once "dns-src $n" "ERROR: dnsmasq: $DNSQ_SRC/$n refused (symlink, hard link or foreign owner)"
+  done
+  grep -qx "user=$u" "$f" && return 0
+  dns_probe "$u" || return 0
+  dns_set "$f" "$u" "$u" $DNSQ_DIR/dnsmasq-resolv.conf $DNSQ_DIR/dnsmasq-hosts
+}
+
+# dns_copy <name> (Quelle offen auf fd 3): nur eine echte Datei von root oder dhcp kopieren; ein Verweis (etwa auf einen
+# Schlüssel in $D) würde sonst lesbar. Geprüft wird die tatsächlich geöffnete Datei, nicht der Pfad: sie muss dieselbe
+# sein, die der Pfad selbst (ohne Verweis) nennt, mit nur einem Namen und einem erlaubten Besitzer.
+dns_copy(){
+  # shellcheck disable=SC2046
+  set -- "$1" $(stat -L -c '%u %h %d:%i' /proc/self/fd/3) || return 1
+  case " $DNSQ_OWNERS " in *" $2 "*) ;; *) return 1 ;; esac
+  [ "$3" = 1 ] && [ "$4" = "$(stat -c %d:%i $DNSQ_SRC/$1)" ] || return 1
+  cmp -s /proc/self/fd/3 $DNSQ_DIR/$1 && return 0
+  cat <&3 > $DNSQ_DIR/$1.new && chmod 644 $DNSQ_DIR/$1.new && mv $DNSQ_DIR/$1.new $DNSQ_DIR/$1
+}
+
+# dns_probe <name>: kennt dnsmasq Benutzer und Gruppe? Die Namen kommen auf dem Invoke aus einer Android-Tabelle
+# (z. B. "shell" = 2000), nicht aus /etc/passwd ("nobody" steht dort, ist aber unbekannt). Ein unbekannter Name hielte
+# dnsmasq beim Start an und damit den Autostart: deshalb vorher ein kurzer Probelauf ohne DNS und DHCP.
+dns_probe(){
+  own_dir $RL 700 || return 1
+  ${AFTERPARTY_DNSMASQ_BIN:-/usr/bin/dnsmasq} -k -C /dev/null --port=0 --user="$1" --group="$1" \
+    --pid-file=$RL/dns-probe.pid >/dev/null 2>&1 &
+  p=$!; sleep 1
+  if kill -0 $p 2>/dev/null; then kill $p; echo "$1" > $RL/dns-probe.ok; return 0; fi
+  log "ERROR: dnsmasq does not know user/group $1 – stays root"; echo "$1" > $RL/dns-probe.bad
+  return 1
+}
+
+# dns_orig <orig-datei> <schlüssel> <vorgabe>: Wert aus der Original-Konfiguration des Herstellers
+dns_orig(){ v=$(sed -n "s|^$2=||p" "$1" 2>/dev/null | head -n 1); echo "${v:-$3}"; }
+
+# dns_set <datei> <user> <group> <resolv-file> <addn-hosts>: Zeilen ersetzen (nur vorhandene); wirkt ab dem nächsten Start
+dns_set(){
+  new=$(sed -e "s|^user=.*|user=$2|" -e "s|^group=.*|group=$3|" -e "s|^resolv-file=.*|resolv-file=$4|" \
+    -e "s|^addn-hosts=.*|addn-hosts=$5|" "$1")
+  [ "$new" = "$(cat "$1")" ] && return 0
+  # Zwischendatei mit zufälligem Namen: eine feste neben dnsmasq.conf könnte vorher jemand anders angelegt haben
+  t=$(mktemp "$1.XXXXXX") || return 1
+  printf '%s\n' "$new" > "$t" && chmod 644 "$t" && mv "$t" "$1" && log "dnsmasq: runs as $2 from its next start"
+}
+
+# serviceport_off: Werks-Schleife des Herstellers anhalten (siehe oben)
+serviceport_off(){
+  [ "$(cfg SERVICEPORT)" = on ] && return 0
+  stop serviceport && log "Vendor service port loop (serviceport) stopped"
+}
+
 target_init(){
+  adb_off
+  serviceport_off
   podium_trim
   ca_bundle
+  device_key_private
   dns_strict
 }
 
@@ -112,8 +254,12 @@ target_init(){
 quiet_sounds(){ logcat -d -v time -s audio-ui 2>/dev/null | grep "MSU, SOUND: S_311" || :; }
 target_tick(){
   setup_home
-  ssh_up && adb_off
+  adb_off
+  vendor_sshd_off
+  ssh_up
   ipv6_off
+  bt_radio
+  dns_user
 }
 
 target_net(){ dhcp_name; }

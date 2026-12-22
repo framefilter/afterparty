@@ -34,6 +34,10 @@ BLUETOOTH_PAIRING="button"
 
 # Firewall (Kette AFTERPARTY, braucht iptables): meist regelt das System das selbst
 FIREWALL="off"
+# Härtung (leer = aus): HARDEN_SYSCTL="on" setzt Kernel-Einstellungen (siehe device/afterparty/config.example);
+# FIREWALL_FROM="<ports>=<adressen> ..." begrenzt Ports auf Adressen (5 Minuten Probe, hook.sh --confirm-firewall)
+HARDEN_SYSCTL=""
+FIREWALL_FROM=""
 
 # Updates aus der Weboberfläche: öffentlicher Release-Schlüssel (docs/release-key.pub)
 UPDATE_PUBKEY=""

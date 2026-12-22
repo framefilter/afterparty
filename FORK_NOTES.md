@@ -35,6 +35,10 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   afterpartyd and sendspin would have been refused everywhere. The swap-proof guarantee stays: what is staged is
   exactly what was hashed, whatever happens to the source meanwhile. Cost: a package that turns out to be modified is
   noticed only at the end of the read (the stage is then discarded).
+- **The vendor's `serviceport` init service is stopped at boot** (`stop serviceport` in `target_init`;
+  `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
+  wired factory service port once a second, forking three processes each time, on a speaker that has no such port in
+  use. The rest of the vendor stack stays: it is needed (light ring, buttons, audio) or unknown, and memory is ample.
 - **Restart after an update cannot be stopped by an optional step.** On the speaker a manual install of an
   update that changed `podium.conf` stopped the hook and all services and then ended: the quiet restart looks
   for the start sound in logcat, after hours of uptime the buffer no longer held one, `grep` found nothing, and
@@ -48,6 +52,67 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   logs the ones it cannot (`not restored: <file>`) and starts the services. If applying fails while the old
   files are only being saved, nothing has changed and the log says so. Test `tests/update_restart_test.sh`
   (all 12 checks failed before).
+## Code and device review fixes (batch 1)
+
+A whole-code and live-device review found, among others, that the vendor's start script resets `/data` to 0777
+(no sticky bit) on every boot. `/data` holds the root boot chain: dnsmasq reads `/data/dnsmasq.conf` as root and
+starts `/data/afterparty/boot.sh` from it. Any non-root program (dnsmasq's DNS part, dhcpcd, mdnsd: old parsers
+that take network input) could rename those away and put its own in their place.
+
+### Rulings (decision, why, cost if wrong)
+
+- **`/data` stays 1777, re-applied on every boot and every pass.** `boot.sh` sets it before anything else (and
+  `/data/misc`, `/data/crash`, `/data/misc/bluedroid`), the hook again on every 30 s pass. Not 0755: dhcpcd runs
+  as `dhcp` and creates its nameserver files in `/data`, and must still be able to after a factory reset. Sticky
+  means only the owner (or root) may rename or delete an entry. Cost: the vendor crash uploader could no longer
+  delete root's dumps in `/data/crash`; its upload is trimmed anyway. The ~7 s between the vendor script and
+  `boot.sh` cannot be reached from firmware, and a non-root foothold does not survive a reboot.
+- **`protected_symlinks` and `protected_hardlinks` always on**, set first in `boot.sh` and on every pass, no longer
+  only with `HARDEN_SYSCTL`; switching that setting off leaves them on. Root no longer follows a symlink someone
+  else planted in `/data` or `/run`.
+- **The nameserver copies for dnsmasq refuse a symlink or a foreign file.** Before, a symlink in place of the
+  vendor's `dnsmasq-resolv.conf` made root copy its target (a key or `config`) to a readable place, and a
+  replaced `/data/afterparty-dns` let root write through a symlink into `config`, which root sources. Now the
+  source must be a real file owned by root or `dhcp`, and the copy directory must be a real directory owned by
+  root; anything else is moved aside and logged (see below). `dnsmasq.conf` is rewritten through a
+  temporary file with a random name.
+- **Files whose content the hook trusts live in `/run/afterparty` (root only, 0700)**: the stub that replaces
+  the vendor sshd (init would run a planted one as root), the fallback host key and the dnsmasq probe results.
+- **The boot chain is checked on every pass**: `/data/dnsmasq.conf`, `/data/afterparty`, `/data/afterparty-dns`
+  and `/data/misc/dns` must be root-owned and not symlinks; otherwise `ERROR: boot chain: ...`, once per boot.
+  Logged, not repaired: a changed boot chain needs a person to look.
+- **No permission change through a path someone else could swap.** A first version checked "not a symlink" and
+  then ran `chmod 1777 <path>`; between the two, a non-root program could replace the directory with a symlink and
+  root would make its target (`/etc`, `/data/afterparty`) world-writable. As built: `/data` itself first (its
+  symlink lives in `/`, which only root may change); then each subdirectory, parents before children, by `cd -P`
+  into it, checking that the real path is the expected one and that it and its parent belong to root, then
+  `chmod 1777 .`, which acts on exactly the directory checked. A symlink or foreign directory is not touched: the
+  hook renames it into a new root-only `.afterparty-refused.*` directory beside it (a rename on the same file
+  system, nothing followed or copied), logs it and creates a fresh directory. `boot.sh` does the same checks and
+  leaves anything odd to the hook. The nameserver copy checks the file it actually opened (owner root or `dhcp`,
+  one name only, the same file the path itself names), so a symlink or hard link swapped in between is refused.
+  The hook's pid file is written to a new random file and renamed into place, and `boot.sh` trusts it only if
+  root owns it. Remaining fixed names in `/run` (service state files, the firewall rule cache) are root-owned
+  once written and protected by the sticky bit and `protected_symlinks`; moving them under `/run/afterparty` is
+  part of the later `/run` clean-up.
+- Tests: `tests/lockdown_test.sh` (16 new checks, 2 changed for the new stub path; all failed before). The swap
+  checks use a stand-in `stat` that replaces the directory with a symlink in the middle of the check; a plain
+  check-then-chmod fails them.
+
+- **The firewall comes first at boot.** Measured on the speaker: the address exists from about 18 s after power-on,
+  the hook started at 19.8 s and set the chain at about 28 s; the vendor rules leave INPUT open, so everything
+  listened openly for about 9 s on every boot. A connection opened then (the root LUCI service on 7777, the
+  restarted WAMP service on 9998/9999) also survived afterwards, because the chain let ESTABLISHED traffic through
+  before any port rule. As built: `boot.sh` runs `hook.sh --firewall` synchronously, right after stopping adbd and
+  the vendor sshd and before `migrate.sh` and the hook: the same chain the hook keeps on every pass, now from
+  about 20 s. The vendor ports (`TARGET_FW_CLOSE`: 5555, 7777, 9998, 9999) are dropped for non-loopback traffic
+  before the ESTABLISHED rule, unless the chain opens one of them itself (`ports.local`); the vendor services talk to
+  each other over loopback, which stays first. A chain that cannot be built completely (one `iptables -A` fails) is
+  never hooked in: the previous state stays, `ERROR: firewall rule failed (...)` is logged and the next pass tries
+  again; before, a half-built chain with `DROP` at the end could lock SSH out until the rules changed. Remaining:
+  about 1 s between DHCP and `boot.sh`, which firmware cannot reach (there is no earlier hook). Tests:
+  `tests/lockdown_test.sh` (vendor ports before ESTABLISHED, `--firewall` sets the chain without starting a hook,
+  a failed rule leaves the chain unhooked, `boot.sh` order; all failed before).
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
   `/api/settings`; everything else answers 403, so a new route is closed to it by default. Status and settings come
   in a view built from an allow-list (`readview.go`: volume, state, names, times, numbers), so a new field stays
@@ -72,6 +137,9 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   a file with another tag, or in the old format, is discarded (everyone signs in once after this update). Backups
   no longer contain `sessions.json`, and one in an older backup is skipped on restore. Tests:
   `TestSessionsEndOnOutOfBandPasswordReset`, `TestRestoreBringsNoSessions` (both failed before).
+- **Installed files belong to root (DEV-3).** `install.sh` packed changed files with the installing machine's uid, and the
+  speaker's busybox tar kept it (its tar has no `-o`). The archive now says root. Once per boot the hook walks
+  `/data/afterparty` and never adopts what is foreign-owned or writable by others: a file whose content matches the
   package's checksum list (`lib/afterparty-manifest.sha256`: sha256, mode and path of every file, new in every
   package; under `lib/` because older afterpartyd only unpacks known paths) is replaced by a root-owned copy
   (copied, checked, then renamed into place) with the mode from the list, masked to 0755: never setuid, setgid or
@@ -80,6 +148,26 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   `.afterparty-refused.*` and logged. Root cause: packages already named root as owner (`make-release.sh`, now
   tested in `tests/release_stale_test.sh`); `install.sh` now does too and extracts with busybox `tar -o` on the
   speaker (`--no-same-owner`; checked on the device: without it busybox keeps uid 1000, with it root). No file is ever changed through its path:
+  the hook works only inside directories confirmed by `cd -P` as real and root-owned, repairs a directory's own mode
+  only via `.`, and leaves symlinks as they are. A first version chowned and chmodded paths collected by `find`
+  (chmod follows symlinks); a review stopped it before release. On an installed speaker the files
+  from the installer's uid are package files, so they get root-owned copies; a bind-mounted file (podium.conf, the CA
+  bundle) keeps its old, identical copy mounted until the next boot. Tests: `tests/lockdown_test.sh`, seven `$D`
+  checks including a swap to a symlink between check and action (four failed before).
+- **Leftover copies are reported, not deleted (DEV-6).** The hook logs each `*.bak` in `/data/afterparty` once per boot;
+  deciding to delete one stays with a person. Test: "Kopie *.bak" (failed before).
+- **Spotify login root-only (DEV-7).** `librespot.sh` runs with umask 077 and sets the cache to 0700 and
+  `credentials.json` to 0600. Test: `tests/spotify_cache_test.sh` (two checks failed before).
+- **Vendor device key root-only (DEV-8).** The vendor's `startup.sh` sets it to 0644 on every boot. A 0600 copy in the
+  root-only run directory is bind-mounted over it; the factory partition is never written, an `umount` undoes it.
+  Test: "Geräteschlüssel" (failed before).
+- **Files the hook trusts live in the root-only run directory (DEV-10).** The `sshd` stub and the fallback host key moved
+  there in round 1. The saved kernel defaults (which the hook writes back as root) and the firewall trial now
+  follow; names that would leave `/proc/sys` are skipped. Other flag files in `/run` stay where they are: none of
+  them is written back anywhere, and symlinks planted there are already refused (`protected_symlinks` from `boot.sh`).
+  After this update the defaults saved before it are not used; a reboot restores them anyway.
+  Tests: "untergeschobene Originale", "Pfad aus /proc/sys hinaus" (failed before).
+- **Login guesses are counted first (SEC-7).** A try counts as a failure before PBKDF2 runs, so 30 parallel guesses from
   one address get 5 checks, not 30. Locks are per address (IPv6 per /56). There is no lock across all addresses (the
   first version had one; anyone on the network could have locked the owner out); instead all checks share a brake:
   10 at once, then one a second, the rest wait. A full address list (1024) evicts the oldest unlocked entry, never a
@@ -89,9 +177,25 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   trade-off (owner availability over a hard stop; 6 guesses a minute bound brute force); on the Invoke the firewall
   admits only the LAN /24, fewer addresses than the list holds, so the list cannot fill there.
   The web servers got read and idle timeouts (no write timeout: the event stream stays open). Connections are capped at 8 per
+  address and 64 in all; when all are taken, the oldest idle or not-signed-in connection is closed for the new one,
+  and connections that never signed in are closed after 10 s idle. Tests: `TestLoginConcurrentGuessesCounted`,
   `TestLoginFailuresBounded` (failed on both earlier versions), `TestLoginOverflowBrakesOnly`, `TestLoginGuessBrake`,
   `TestLoginSaturatedStrictBrake`, `TestWebServerLimits`,
   `TestWebConnLimitsPerIP`.
+- **One update at a time, an interrupted one undone (SEC-8, REL-6, REL-7).** `apply-update.sh` takes a lock in `/run`
+  (with the holder's pid; a dead holder's lock is taken over). afterpartyd takes the same lock before unpacking (web,
+  upload, `-update-file`) and hands it to the script. Upload and rollback refuse while an update runs, and the hook's
+  10-minute watch does not roll back during one. Before replacing files the script writes and syncs
+  `update-applying`; if a power cut leaves it behind, the hook restores the previous version at the next start.
+  Tests: `tests/update_lock_test.sh` (all seven checks failed before), `TestUpdateLockExclusive`,
+  `TestUploadRefusedWhileBusy`.
+- **castrecv bounds (SEC-9).** Frames above 128 KiB are refused before allocation (senders send at most 64 KiB; the
+  existing test uses 70000 bytes), an accept error no longer ends the process, at most 4 connections per address and
+  16 in all; when full, the oldest connection without CONNECT gives way, and before CONNECT a sender has 10 s per
+  message instead of 30. The info servers have short timeouts. Cast stays off by default. Tests: `TestReadFrameCap`,
+  `TestServeSurvivesAndCapsConnections`.
+- The Go tests for SEC-7, SEC-8 and SEC-9 named new functions and constants, so before the change they did not build
+  rather than fail an assertion.
 - **No install without a rollback copy.** apply-update.sh saves every replaced file to `.prev` before replacing it;
   the 10-minute watch rolls back from there. Replaced files are hardlinked (free); `podium.conf`, the CA bundle and,
   on a file system without hardlinks, every replaced file are copied. After unpacking, afterpartyd now checks that

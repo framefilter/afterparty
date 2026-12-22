@@ -159,8 +159,8 @@ type loginState struct {
 	hash     string
 	sessions map[string]time.Time // SHA-256 (hex) des Sitzungsschlüssels -> Ablauf
 	fails    map[string]*failure
-	path     string // Ablage der Sitzungen ("" = nicht speichern)
-	secure   bool   // nur über HTTPS: Cookie mit Secure
+	path     string                     // Ablage der Sitzungen ("" = nicht speichern)
+	secure   bool                       // nur über HTTPS: Cookie mit Secure
 	verify   func(pw, hash string) bool // nil: verifyPassword (Tests setzen eine schnelle Prüfung)
 }
 
@@ -374,6 +374,7 @@ func securityHeaders(h http.Header) {
 }
 
 	case scope == "read" && (!readOnlyOK(r) || !readKeyRoutes[p]):
+		markAuthed(r)
 		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), keyScopeCtx{}, scope)))
 type keyScopeCtx struct{}
 
@@ -423,6 +424,7 @@ func (w *webServer) auth(next http.Handler) http.Handler {
 			next.ServeHTTP(rw, r)
 			return
 		case w.login.valid(r):
+			markAuthed(r)
 			next.ServeHTTP(rw, r)
 			return
 		}

@@ -21,7 +21,8 @@ own DSP and amplifier. On top of what every Afterparty device has, the Invoke ta
 
 It also closes the speaker: SSH with key only (own dropbear), the open root shell on port 5555 (adb) is closed, a firewall
 only lets the needed ports in, and the Harman cloud services (Cortana, OTA updates, crash upload, the dead Harman Spotify)
-and the vendor Bluetooth stack (replaced by BlueZ) are switched off. **Not a goal:** restoring Cortana.
+and the vendor Bluetooth stack (replaced by BlueZ) are switched off, as is a vendor loop that polls a factory service
+port once a second (`SERVICEPORT="on"` in the config keeps it). **Not a goal:** restoring Cortana.
 
 **How it works (short).** The Invoke runs Linux 3.8 (Yocto + some Android parts) on a Marvell BG2CD. Its writable `/data`
 partition survives reboots, so nothing in the read-only system image is changed after the initial flash:
@@ -74,6 +75,13 @@ blocked through `/etc/hosts`.
 **What that means for running it:** only put the speaker on a network you trust. Do not expose it to the
 internet (no port forwarding, no DMZ), and prefer a guest or IoT network. This does not apply to targets
 like the Raspberry Pi: there these parts come from the distribution and are updated with it.
+
+**Further hardening, per speaker** (all off until set in the config; see `config.example`): `HARDEN_SYSCTL="on"`
+(no ICMP redirects, hidden kernel addresses, the sysctl mitigations for CVE-2016-5696 and CVE-2019-11477),
+`FIREWALL_FROM` (ports only from given addresses; a new entry is on trial for 5 minutes and reverts unless confirmed
+over a new SSH session with `sh /data/afterparty/hook.sh --confirm-firewall`), `DNSMASQ_USER="shell"` (the
+vendor's DNS forwarder without root, from the next reboot), `CAST_PLAYER_UID` (the Cast player's GStreamer without
+the stock image runs with `-B`: root without a password) is stopped as soon as Wi-Fi is up and can no longer start.
 
 ## Installation
 
@@ -318,6 +326,7 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 | `adb shell id` is not root | Not StockRoot (firmware 12.x has adbd off and port 22 closed) – part 2 |
 | `install.sh` slow or timing out | Wi-Fi link (ping loss); move the speaker, re-run – unchanged files are skipped |
 | SSH refuses | `--key` must be the public key matching your private key / agent; too many agent keys can exhaust dropbear's 10 tries → `-o IdentitiesOnly=yes` |
+| No SSH at all after an install | adb stays off for good once installed, even if the own dropbear fails (the hook retries every pass). The web interface still works: a signed update (System > Backup & update) can replace a broken dropbear, and System > Access & logs manages the SSH keys. Otherwise only the flashing path of part 2 is left (`tools/usb-ramboot.sh backup` only reads) |
 | Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
 | Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
 | Music Assistant says "legacy mode" for Sendspin | Expected: sendspin-go 1.8.x speaks the unencrypted dialect; accepted while "Allow legacy clients" is on |

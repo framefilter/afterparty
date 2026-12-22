@@ -33,11 +33,21 @@
 # wenn nicht der Standard) und kann definieren:
 #   target_init      einmal beim Start          target_tick   in jedem Durchlauf
 #   target_fw_rules  zusätzliche Firewall-Regeln target_net    Netz bereit? (DHCP-Name melden u. Ä.; alle 6 h)
+#  - Härtung je Lautsprecher, aus, solange die config nichts sagt: Kernel-Einstellungen (HARDEN_SYSCTL="on") und Quellen
+#    je Port (FIREWALL_FROM) mit Probezeit; "hook.sh --confirm-firewall" (aus einer NEUEN SSH-Sitzung) bestätigt.
+#  - "hook.sh --firewall" setzt nur die Firewall (boot.sh beim Start, vor allem anderen).
 # Notbremse: /data/afterparty/disable-hook anlegen -> Skript macht nichts.
 D=${AFTERPARTY_DIR:-/data/afterparty}
 R=${AFTERPARTY_RUN:-/run}   # Laufzeit-Dateien (Tests setzen beides um)
-echo $$ > $R/afterparty-hook.pid
+# --firewall: nur die Firewall setzen und enden (boot.sh, vor allem anderen beim Start)
+MODE=run; case "${1:-}" in --confirm-firewall) MODE=confirm ;; --firewall) MODE=firewall ;; esac
 log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> $D/hook.log; }
+if [ $MODE = run ]; then
+  # über eine neue Datei und Umbenennen: ein untergeschobener Verweis oder eine fremde Datei wird ersetzt, nie beschrieben
+  pt=$(mktemp $R/.afterparty-hook.pid.XXXXXX) && echo $$ > "$pt" && chmod 644 "$pt" && mv -f "$pt" $R/afterparty-hook.pid
+  [ -e $D/disable-hook ] && { log "disable-hook set – nothing to do"; exit 0; }
+  log "hook started (pid $$)"
+fi
 [ -e $D/disable-hook ] && { log "disable-hook gesetzt – nichts zu tun"; exit 0; }
 log "hook gestartet (pid $$)"
 
@@ -69,9 +79,21 @@ svc_ready(){
 
 # ---- Firewall ----
 # fw_rules: gewünschte Regeln (eine je Zeile, Argumente für iptables -A AFTERPARTY)
+# Ports des Herstellers (TARGET_FW_CLOSE), die die Kette nicht öffnet, schon VOR der ESTABLISHED-Regel verwerfen: eine
+# Verbindung, die beim Start vor der Kette aufging, bleibt sonst offen
 fw_rules(){
+  open=$(fw_open)
   echo "-i lo -j RETURN"
+  for p in $TARGET_FW_CLOSE; do
+    echo "$open" | grep -q -- "--dport $p -j RETURN" || echo "-p tcp --dport $p -j DROP"
+  done
   echo "-m state --state ESTABLISHED,RELATED -j RETURN"
+  echo "$open"
+  echo "-j DROP"
+}
+
+# fw_open: was die Kette erlaubt
+fw_open(){
   echo "-p tcp --dport 22 -j RETURN"
   echo "-p udp --dport 5353 -j RETURN"
   echo "-p udp --sport 67 --dport 68 -j RETURN"
@@ -90,7 +112,75 @@ fw_rules(){
       echo "-p $proto --dport $port -j RETURN"
     done
   done
-  echo "-j DROP"
+}
+
+# ---- Firewall: Quellen je Port (FIREWALL_FROM) ----
+# Eine neue oder geänderte Angabe gilt erst 5 Minuten auf Probe: bestätigt sie niemand über eine NEUE SSH-Sitzung
+# ("sh /data/afterparty/hook.sh --confirm-firewall"), nimmt der Hook sie zurück. Schutz vor dem Aussperren.
+FW_TRIAL=${AFTERPARTY_FW_TRIAL:-300}
+FW_OK=$D/firewall-from.confirmed
+FW_TRY=$R/afterparty/fw-trial   # in $RL (nur root): in /run selbst könnte ihn jeder vorab anlegen
+
+# fw_from_spec: gültige Angaben, eine je Zeile "<port> <adresse>"; Ungültiges fällt weg
+fw_from_spec(){
+  for e in $(cfg FIREWALL_FROM); do
+    ports=${e%%=*}; srcs=${e#*=}
+    [ "$ports" != "$e" ] || continue
+    for p in $(echo "$ports" | tr ',' ' '); do
+      echo "$p" | grep -qE '^[0-9]+$' || continue
+      for a in $(echo "$srcs" | tr ',' ' '); do
+        echo "$a" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' && echo "$p $a"
+      done
+    done
+  done
+}
+
+# fw_from_active: Angaben, die gerade gelten (bestätigt oder in der Probezeit); nach der Probezeit nichts
+fw_from_active(){
+  spec=$(fw_from_spec)
+  [ -n "$spec" ] || { rm -f $FW_TRY; return 0; }
+  if [ "$spec" = "$(cat $FW_OK 2>/dev/null)" ]; then rm -f $FW_TRY; echo "$spec"; return 0; fi
+
+  now=$(date +%s)
+  own_dir $RL 700 || return 0
+  if [ "$(sed 1d $FW_TRY 2>/dev/null)" != "$spec" ]; then
+    printf '%s\n%s\n' "$now" "$spec" > $FW_TRY
+    log "Firewall: source limits on trial for $FW_TRIAL s – confirm over a NEW SSH session: sh $D/hook.sh --confirm-firewall"
+  fi
+  t=$(head -n 1 $FW_TRY)
+  [ "$t" = reverted ] && return 0
+  if [ $((now - t)) -lt "$FW_TRIAL" ]; then echo "$spec"; return 0; fi
+
+  { echo reverted; echo "$spec"; } > $FW_TRY
+  log "Firewall: source limits not confirmed within $FW_TRIAL s – reverted (open to all addresses again)"
+}
+
+# fw_restrict: Regeln "-p <proto> --dport <port> -j RETURN" der begrenzten Ports je Adresse mit "-s" ausgeben
+fw_restrict(){
+  spec=$(fw_from_active)
+  while read -r r; do
+    case $r in
+      "-p tcp --dport "*" -j RETURN"|"-p udp --dport "*" -j RETURN") ;;
+      *) echo "$r"; continue ;;
+    esac
+    n=${r#-p * --dport }; n=${n%% *}; pr=${r#-p }; pr=${pr%% *}
+    srcs=$(echo "$spec" | awk -v n="$n" '$1 == n {print $2}')
+    [ -n "$srcs" ] || { echo "$r"; continue; }
+    for a in $srcs; do echo "-p $pr -s $a --dport $n -j RETURN"; done
+  done
+}
+
+# fw_confirm (--confirm-firewall): Angaben in der Probezeit dauerhaft machen
+fw_confirm(){
+  spec=$(fw_from_spec)
+  [ -n "$spec" ] || { echo "FIREWALL_FROM is empty: nothing to confirm"; return 1; }
+  [ "$spec" = "$(cat $FW_OK 2>/dev/null)" ] && { echo "already confirmed"; return 0; }
+  t=$(head -n 1 $FW_TRY 2>/dev/null)
+  if [ -z "$t" ] || [ "$t" = reverted ] || [ "$(sed 1d $FW_TRY)" != "$spec" ]; then
+    echo "no trial of this FIREWALL_FROM running (reverted or not started yet; restart: rm $FW_TRY)"; return 1
+  fi
+  echo "$spec" > $FW_OK || return 1
+  log "Firewall: source limits confirmed"; echo confirmed
 }
 
 fw_on(){
@@ -107,11 +197,25 @@ firewall(){
     rm -f $R/afterparty-fw.rules; log "Firewall aus"
     return 0
   fi
-  want=$(fw_rules | awk '!seen[$0]++')
+  want=$(fw_rules | fw_restrict | awk '!seen[$0]++')
   if iptables -C INPUT -j AFTERPARTY 2>/dev/null && [ "$want" = "$(cat $R/afterparty-fw.rules 2>/dev/null)" ]; then return 0; fi
   # neue Kette vollständig aufbauen, dann umhängen: es gibt keinen Moment ohne DROP am Ende
   iptables -N AFTERPARTY_NEW 2>/dev/null || iptables -F AFTERPARTY_NEW
-  echo "$want" | while read -r r; do [ -n "$r" ] && iptables -A AFTERPARTY_NEW $r; done
+  # eine unvollständige Kette (etwa ohne SSH, aber mit DROP am Ende) nie einhängen: alte Kette bleibt, neuer Versuch
+  # im nächsten Durchlauf
+  bad=
+  while read -r r; do
+    [ -n "$r" ] || continue
+    # shellcheck disable=SC2086
+    iptables -A AFTERPARTY_NEW $r 2>/dev/null || { bad=$r; break; }
+  done <<EOF
+$want
+EOF
+  if [ -n "$bad" ]; then
+    iptables -F AFTERPARTY_NEW 2>/dev/null; iptables -X AFTERPARTY_NEW 2>/dev/null
+    log "ERROR: firewall rule failed ($bad) – chain left as it was, retrying on the next pass"
+    return 1
+  fi
   iptables -I INPUT 1 -j AFTERPARTY_NEW
   while iptables -D INPUT -j AFTERPARTY 2>/dev/null; do :; done
   iptables -F AFTERPARTY 2>/dev/null; iptables -X AFTERPARTY 2>/dev/null
@@ -121,6 +225,78 @@ firewall(){
   iptables -F INVOKE 2>/dev/null; iptables -X INVOKE 2>/dev/null
   echo "$want" > $R/afterparty-fw.rules
   log "Firewall gesetzt ($(echo "$want" | grep -c dport) Ports)"
+}
+
+# ---- Startkette und Laufzeit-Dateien schützen (immer, unabhängig von HARDEN_SYSCTL) ----
+# Die Hersteller-Firmware des Invoke setzt /data bei jedem Start auf 0777 (ohne Sticky-Bit): jeder Benutzer könnte dann
+# dnsmasq.conf, $D oder die DNS-Kopien umbenennen und ersetzen, über die root den Hook startet. Deshalb in boot.sh und in
+# jedem Durchlauf 1777 (dhcpcd legt als Benutzer dhcp weiter seine Dateien dort an) und Verweise in Sticky-Verzeichnissen
+# nur für ihren Besitzer (protected_symlinks). Ziel-Angaben: TARGET_DATA_ROOT, TARGET_DATA_DIRS, TARGET_BOOT_CHAIN.
+# Rechte nie über einen Pfad ändern, den ein anderer zwischen Prüfung und chmod austauschen könnte: erst hineinwechseln
+# (cd -P), dann prüfen, wo man ist und wem es gehört, dann "chmod ." (wirkt auf genau das geprüfte Verzeichnis).
+ME=$(id -u)
+RL=$R/afterparty   # nur für root: Dateien, deren Inhalt der Hook vertraut (Sperre, Ersatzschlüssel, Meldungen)
+
+# real_dir <pfad> <modus>: ist <pfad> ein echtes Verzeichnis (kein Verweis irgendwo im letzten Glied) des Hook-Benutzers,
+# in einem Verzeichnis des Hook-Benutzers? Dann Modus setzen. Sonst 1, nichts geändert.
+real_dir(){
+  [ -L "$1" ] && return 1
+  (
+    want=$(cd -P "$(dirname "$1")" 2>/dev/null && pwd -P)/$(basename "$1")
+    cd -P "$1" 2>/dev/null && [ "$(pwd -P)" = "$want" ] || exit 1
+    [ "$(stat -c %u .)" = "$ME" ] && [ "$(stat -c %u ..)" = "$ME" ] || exit 1
+    [ "$(stat -c %a .)" = "$2" ] || chmod "$2" .
+  )
+}
+
+# quarantine <pfad>: Fremdes in ein neues, nur für root offenes Verzeichnis daneben legen (gleiches Dateisystem: nur
+# umbenannt, nichts kopiert oder gefolgt)
+quarantine(){
+  q=$(mktemp -d "$(dirname "$1")/.afterparty-refused.XXXXXX") || return 1
+  mv "$1" "$q/" && log "ERROR: $1 was not ours (symlink, file or foreign owner) – moved to $q"
+}
+
+# own_dir <pfad> <modus>: ein echtes Verzeichnis des Hook-Benutzers; Fremdes beiseite, dann neu
+own_dir(){
+  real_dir "$1" "$2" && return 0
+  if [ -e "$1" ] || [ -L "$1" ]; then quarantine "$1" || return 1; fi
+  mkdir -m "$2" "$1"
+}
+
+# own_tree <verzeichnis> (echter Pfad unter $DR): Einträge, die nicht root gehören oder für andere schreibbar sind,
+# werden nie übernommen. Eine Datei mit dem Inhalt aus der Prüfsummenliste des Pakets (lib/afterparty-manifest.sha256)
+# wird durch eine eigene Kopie ersetzt (erst kopiert und geprüft, dann per mv an ihren Platz: nichts wird über den
+# Pfad geändert, kein Verweis verfolgt); alles andere legt quarantine beiseite. Gearbeitet wird nur in Verzeichnissen,
+# die cd -P als echt bestätigt und die root gehören; Rechte des Verzeichnisses selbst nur über "." nach cd -P.
+# Ausgelassen: .prev (Rückfall), Stufen und schon Beiseitegelegtes.
+MEG=$(id -g)
+own_tree(){
+  (
+    cd -P "$1" 2>/dev/null && [ "$(pwd -P)" = "$1" ] || exit 0
+    [ "$(stat -c %u .)" = "$ME" ] || exit 0
+    case $(stat -c %A .) in ????????w?) exit 0 ;; ?????w????) chmod go-w . ;; esac
+    for e in * .[!.]* ..?*; do
+      [ -L "$e" ] && continue
+      [ -e "$e" ] || continue
+      case $e in .prev|.stage|.stage-web|.afterparty-refused.*|.lf-own.*) continue ;; esac
+      own_entry "$1" "$e"
+    done
+  )
+}
+
+# own_entry <verzeichnis> <name> (im Verzeichnis, aus own_tree)
+own_entry(){
+  st=$(stat -c '%u %g %A %a %i' -- "$2") || return 0
+  set -- "$1" "$2" $st
+  if [ "$3" = "$ME" ] && [ "$4" = "$MEG" ]; then
+    case $5 in ????????w?) ;; ?????w????) [ -d "$2" ] && { own_tree "$1/$2"; return 0; }; own_copy "$@"; return 0 ;; *)
+      [ -d "$2" ] && own_tree "$1/$2"; return 0 ;; esac
+  elif [ "$3" = "$ME" ]; then
+    case $5 in ????????w?|?????w????) ;; *) [ -d "$2" ] && own_tree "$1/$2"; return 0 ;; esac
+  fi
+  # fremd oder für andere schreibbar: nur eine Datei mit dem Inhalt des Pakets wird ersetzt
+  [ -f "$2" ] && own_copy "$@" manifest && return 0
+  quarantine "$1/$2"
 }
 
 # manifest_entry <./pfad>: "<sha256> <modus>" aus der Prüfsummenliste des Pakets. Nur eine Liste, die root gehört und
@@ -140,13 +316,110 @@ manifest_entry(){
 # safe_mode <modus>: nur rwx für root, r-x für andere; nie setuid, setgid oder sticky
 safe_mode(){ printf '%o' $(( 0$1 & 0755 )); }
 
+# own_copy <verzeichnis> <name> <uid> <gid> <rechte> <modus> <inode> [manifest]: eigene Kopie an die Stelle der Datei;
 # mit manifest nur, wenn die Kopie die Prüfsumme des Pakets hat, und mit den Rechten aus der Liste. Rechte nie mit
 # setuid/setgid und nie für andere schreibbar. Scheitert (1), wenn etwas nicht passt.
+own_copy(){
   want=""; mode=$6
+  if [ "${8:-}" = manifest ]; then
     e=$(manifest_entry ".${1#"$DR"}/$2") && [ -n "$e" ] || return 1
     want=${e%% *}; mode=${e#* }
+  fi
+  t=.lf-own.$$
+  rm -f "$t"
+  (umask 077; cat -- "$2" > "$t") || { rm -f "$t"; return 1; }
+  if [ -n "$want" ] && [ "$(sha256sum "$t" | cut -d' ' -f1)" != "$want" ]; then rm -f "$t"; return 1; fi
   chmod "$(safe_mode "$mode")" "$t" || { rm -f "$t"; return 1; }
+  # zuletzt: noch dieselbe Datei (kein Verweis, gleiche Inode)? Dann per mv ersetzen
+  if [ ! -L "$2" ] && [ "$(stat -c %i -- "$2" 2>/dev/null)" = "$7" ] && mv -f "$t" "$2"; then
     log "NOTE: $1/$2 (uid $3, $5) replaced by a copy owned by root, mode $(safe_mode "$mode")"
+    return 0
+  fi
+  rm -f "$t"; return 1
+}
+
+# once <schlüssel> <meldung>: nur einmal je Gerätestart protokollieren
+once(){
+  own_dir $RL 700 || return 0
+  grep -qxF "$1" $RL/logged 2>/dev/null && return 0
+  echo "$1" >> $RL/logged; log "$2"
+}
+
+# data_sticky: zuerst die Wurzel (/data: ein Verweis des Herstellers, sein Ordner / gehört root), dann jedes
+# Unterverzeichnis in der angegebenen Reihenfolge (Eltern vor Kindern); Fremdes kommt beiseite und wird neu angelegt
+data_sticky(){
+  [ -n "$TARGET_DATA_ROOT" ] || return 0
+  top=$(cd -P "$TARGET_DATA_ROOT" 2>/dev/null && [ "$(stat -c %u .)" = "$ME" ] &&
+    { [ "$(stat -c %a .)" = 1777 ] || chmod 1777 .; } && pwd -P) || return 0
+  for d in $TARGET_DATA_DIRS; do
+    p=$top/$d
+    [ -e "$p" ] || [ -L "$p" ] || continue
+    real_dir "$p" 1777 && continue
+    quarantine "$p" && mkdir -m 1777 "$p"
+  done
+}
+
+data_guard(){
+  for k in protected_symlinks protected_hardlinks; do
+    f=$SYSCTL/fs/$k
+  done
+  data_sticky
+  own_dir $RL 700
+  for f in $TARGET_BOOT_CHAIN; do
+    if [ -L "$f" ]; then once "chain-link $f" "ERROR: boot chain: $f is a symlink"
+    elif [ -e "$f" ] && [ "$(stat -c %u "$f")" != "$ME" ]; then once "chain-owner $f" "ERROR: boot chain: $f is not owned by root"
+    fi
+  done
+  # $D gehört root und ist für niemanden sonst schreibbar (ältere install.sh entpackten mit der Nummer des
+  # Installationsrechners): einmal je Start, außer während eines Updates
+  if [ ! -e $RL/owners-checked ] && ! update_busy; then
+    DR=$(cd -P $D 2>/dev/null && pwd -P) && own_tree "$DR"
+    : > $RL/owners-checked
+  fi
+  # liegengebliebene Kopien (etwa der config samt Passwort-Hash): melden, löschen entscheidet ein Mensch
+  for f in $D/*.bak; do
+    [ -e "$f" ] && once "bak $f" "NOTE: leftover copy $f (may hold secrets) – delete it if it is not needed"
+  done
+  return 0
+}
+
+# ---- Kernel-Einstellungen härten (HARDEN_SYSCTL="on"); Originale je Gerätestart in $R, "aus" stellt sie wieder her ----
+SYSCTL=${AFTERPARTY_SYSCTL:-/proc/sys}
+SYSCTL_ORIG=$RL/sysctl.orig   # nur root: der Hook schreibt die Werte daraus zurück
+
+# sysctl_want: "<schlüssel> <wert>" je Zeile; nur was der Kernel hat, wird gesetzt
+sysctl_want(){
+  # keine ICMP-Umleitungen: gilt je Schnittstelle (ohne Weiterleitung reicht eine 1 in all ODER der Schnittstelle)
+  for c in $SYSCTL/net/ipv4/conf/*; do
+    for k in accept_redirects secure_redirects send_redirects; do echo "net/ipv4/conf/${c##*/}/$k 0"; done
+  done
+  printf '%s\n' "net/ipv4/icmp_echo_ignore_broadcasts 1" "net/ipv4/icmp_ignore_bogus_error_responses 1" \
+    "kernel/kptr_restrict 2" "kernel/dmesg_restrict 1" "kernel/sysrq 0" "fs/protected_symlinks 1" "fs/protected_hardlinks 1"
+
+  # Kernel ohne die TCP-Korrekturen: Abhilfen aus den Meldungen (CVE-2016-5696: Grenze 100, CVE-2019-11477/78: SACK aus)
+  [ -e $SYSCTL/net/ipv4/tcp_sack ] && [ ! -e $SYSCTL/net/ipv4/tcp_min_snd_mss ] && echo "net/ipv4/tcp_sack 0"
+  return 0
+}
+
+harden(){
+  own_dir $RL 700 || return 0
+  if [ "$(cfg HARDEN_SYSCTL)" != on ]; then
+    [ -f $SYSCTL_ORIG ] || return 0
+    # Verweis-Schutz bleibt immer an (data_guard); nur Namen unter /proc/sys
+    while read -r k v; do
+      case $k in fs/protected_*|*..*|/*|"") continue ;; esac
+      echo "$v" > "$SYSCTL/$k" 2>/dev/null
+    done < $SYSCTL_ORIG
+    rm -f $SYSCTL_ORIG; log "Kernel settings restored"
+    return 0
+  fi
+  sysctl_want | while read -r k v; do
+    [ "$cur" = "$v" ] && continue
+    grep -q "^$k " $SYSCTL_ORIG 2>/dev/null || echo "$k $cur" >> $SYSCTL_ORIG
+    echo "$v" > "$SYSCTL/$k" 2>/dev/null && log "Kernel setting $k: $cur -> $v"
+  done
+}
+
 # Uhr per NTP stellen (einmalig, im Hintergrund, höchstens 30 s); nicht, wenn das Gerät selbst einen Zeitdienst hat
 time_sync(){
   # eigener Zeitdienst des Geräts (sntpd: Harman-Firmware des Invoke)
@@ -343,9 +616,13 @@ export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPAR
 out=$(cfg ALSA_OUTPUT)
 [ -n "$out" ] && export AFTERPARTY_OUT="$out"
 
+[ $MODE = confirm ] && { fw_confirm; exit $?; }
+[ $MODE = firewall ] && { [ -e $D/disable-hook ] || firewall; exit 0; }
+
 # Nur beim Laden als Bibliothek (Tests: HOOK_LIB=1) hier aufhören
 [ -n "${HOOK_LIB:-}" ] && return 0 2>/dev/null
 
+data_guard
 update_interrupted
 asound_dir
 sounds_mount
@@ -356,6 +633,7 @@ tick=0
 while :; do
   [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook gesetzt – Ende"; exit 0; }
   [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
+  phase data_guard
   target_tick
   firewall
   uptime_s > $R/afterparty-hook.alive

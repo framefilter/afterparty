@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -55,7 +56,10 @@ func noGuessBrake(t *testing.T) {
 // Besitzer kommt von einer neuen Adresse hinein.
 func TestLoginFailuresBounded(t *testing.T) {
 	noGuessBrake(t)
+	l := newLoginState("")
+	l.verify = func(pw, _ string) bool { return pw == "richtig-123" } // schnell; PBKDF2 ist hier nicht Thema
 	for i := 0; i < maxFailures; i++ {
+		loginReq(l, "192.0.2.66", "falsch")
 	}
 	// wechselnde Adressen, jede bis zur eigenen Sperre: die Liste läuft voll gesperrter Einträge
 	for i := 0; i < maxFailEntries+100; i++ {
@@ -66,6 +70,7 @@ func TestLoginFailuresBounded(t *testing.T) {
 	if len(l.fails) > maxFailEntries+1 {
 		t.Fatalf("%d Einträge", len(l.fails))
 	}
+	if c := loginReq(l, "192.0.2.66", "richtig-123"); c != 429 {
 		t.Fatalf("Sperre durch wechselnde Adressen gelöscht: %d", c)
 	}
 	if c := loginReq(l, "192.0.2.10", "richtig-123"); c != 200 {
@@ -154,19 +159,89 @@ func TestLoginSaturatedStrictBrake(t *testing.T) {
 	}
 }
 
+// SEC-7: Die Server haben Fristen für das Lesen und für ruhende Verbindungen.
 func TestWebServerLimits(t *testing.T) {
+	s := newWebHTTPServer(http.NotFoundHandler(), newConnTracker(1, 1, time.Second))
+	if s.ReadHeaderTimeout == 0 || s.ReadTimeout == 0 || s.IdleTimeout == 0 || s.ConnState == nil || s.ConnContext == nil {
 		t.Fatalf("Fristen: %+v", s)
 	}
+}
+
+// dialFrom: Verbindung von einer eigenen Loopback-Adresse (127.0.0.x), wie ein anderes Gerät im Netz.
+func dialFrom(t *testing.T, ip, addr string) net.Conn {
+	t.Helper()
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(ip)}}
+	c, err := d.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// serverClosed: der Server hat die Verbindung geschlossen (EOF statt Zeitablauf).
+func serverClosed(c net.Conn) bool {
+	c.SetReadDeadline(time.Now().Add(time.Second))
+	_, err := c.Read(make([]byte, 1))
+	var ne net.Error
+	return err != nil && !(errors.As(err, &ne) && ne.Timeout())
+}
+
+// SEC-7: Eine Adresse, die ihre Grenze ausschöpft, sperrt keine andere aus; ist alles belegt, weicht die älteste
+// ruhende oder nicht angemeldete Verbindung, nie eine angemeldete, die gerade arbeitet.
+func TestWebConnLimitsPerIP(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	tr := newConnTracker(2, 3, time.Hour)
+	lim := &trackedListener{Listener: ln, t: tr}
+	defer ln.Close()
+	acc := make(chan *trackedConn, 10)
 	go func() {
 		for {
 			c, err := lim.Accept()
 			if err != nil {
 				return
 			}
+			acc <- c.(*trackedConn)
 		}
 	}()
+	addr := ln.Addr().String()
+	a1 := dialFrom(t, "127.0.0.2", addr)
+	s1 := <-acc
+	dialFrom(t, "127.0.0.2", addr)
+	s2 := <-acc
+	a3 := dialFrom(t, "127.0.0.2", addr)
+	if !serverClosed(a3) {
+		t.Fatal("dritte Verbindung derselben Adresse angenommen (Grenze 2)")
 	}
+	dialFrom(t, "127.0.0.3", addr)
+	<-acc // andere Adresse: angenommen, obwohl 127.0.0.2 seine Grenze hält
+
+	// alles belegt (3): s2 angemeldet und aktiv, s1 ohne Anmeldung und älter -> s1 weicht
+	s2.authed.Store(true)
+	tr.connState(s2, http.StateActive)
+	time.Sleep(10 * time.Millisecond)
+	dialFrom(t, "127.0.0.4", addr)
+	select {
+	case <-acc:
+	case <-time.After(2 * time.Second):
+		t.Fatal("neue Adresse bei voller Gesamtzahl abgewiesen")
 	}
+	if !serverClosed(a1) {
+		t.Fatal("älteste nicht angemeldete Verbindung nicht geschlossen")
+	}
+	tr.mu.Lock()
+	_, still := tr.conns[s2]
+	tr.mu.Unlock()
+	if !still || s1 == s2 {
+		t.Fatal("angemeldete, aktive Verbindung verdrängt")
+	}
+	// Aufräumen: ruhende ohne Anmeldung nach der Frist, angemeldete bleiben
+	tr.reap(time.Now().Add(2 * time.Hour))
+	tr.mu.Lock()
+	n := len(tr.conns)
+	_, still = tr.conns[s2]
+	tr.mu.Unlock()
+	if n != 1 || !still {
+		t.Fatalf("nach dem Aufräumen %d Verbindungen", n)
 	}
 }

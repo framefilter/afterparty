@@ -38,7 +38,7 @@ ask_yn "Remove Afterparty from $IP now?" "Afterparty jetzt von $IP entfernen?" y
 # ältere Installationen liegen noch unter /data/invoke (bis Oktober 2026)
 S 'D=/data/afterparty; [ -d $D ] || D=/data/invoke
    touch $D/disable-hook
-   if [ -f $D/dnsmasq.conf.orig ]; then cp $D/dnsmasq.conf.orig /data/dnsmasq.conf; echo "dnsmasq.conf restored"
+   if [ -f $D/dnsmasq.conf.orig ]; then cp $D/dnsmasq.conf.orig /data/dnsmasq.conf; rm -rf /data/afterparty-dns; echo "dnsmasq.conf restored"
    else sed -Ei "/(Afterparty|Invoke-Hack): Autostart-Haken/,\$d" /data/dnsmasq.conf; echo "hook removed from dnsmasq.conf"; fi'
 if [ $PURGE = 1 ]; then S 'rm -rf /data/afterparty /data/invoke /data/invoke.alt; echo "/data/afterparty deleted"'; fi
 info "Restarting ..." "Neustart ..."; S '/bin/reboot' >/dev/null 2>&1 || true

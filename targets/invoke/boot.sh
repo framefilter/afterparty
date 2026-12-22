@@ -3,9 +3,31 @@
 # dhcp-script auf; wegen "leasefile-ro" beim Start mit "init". dnsmasq erwartet auf stdout
 # eine Lease-Liste -> nichts ausgeben, sofort zurückkehren, eigentliche Arbeit in hook.sh.
 [ "$1" = init ] || exit 0
+# Zuerst die Startkette schützen (hook.sh: data_guard): die Hersteller-Firmware setzt /data bei jedem Start auf 0777,
+# dann könnte jeder Benutzer dnsmasq.conf oder /data/afterparty ersetzen. Verweise in Sticky-Verzeichnissen nur noch
+# für ihren Besitzer; /data 1777, nicht 0755 (dhcpcd legt als Benutzer dhcp dort seine Dateien an). chmod nur auf "."
+# nach cd -P und Prüfung von Ort und Besitzer: ein Pfad könnte zwischen Prüfung und chmod ausgetauscht werden.
+# Was nicht passt, bleibt hier unverändert; der Hook legt es gleich danach beiseite.
+for k in protected_symlinks protected_hardlinks; do echo 1 > "${AFTERPARTY_SYSCTL:-/proc/sys}/fs/$k"; done 2>/dev/null
+me=$(id -u)
+top=$(cd -P "${AFTERPARTY_DATA_ROOT:-/data}" 2>/dev/null && [ "$(stat -c %u .)" = "$me" ] && chmod 1777 . && pwd -P)
+for d in misc crash misc/bluedroid; do
+  [ -n "$top" ] && [ ! -L "$top/$d" ] || continue
+  (cd -P "$top/$d" && [ "$(pwd -P)" = "$top/$d" ] && [ "$(stat -c %u .)" = "$me" ] && [ "$(stat -c %u ..)" = "$me" ] &&
+    chmod 1777 .) 2>/dev/null
+done
+# Nach der Installation die adb-Root-Shell (Port 5555) sofort schließen, noch vor dem Hook (target.sh: adb_off)
+[ -e /data/afterparty/disable-adb ] && stop adbd >/dev/null 2>&1
+# Original-sshd (dropbear 2016.72 mit -B: root ohne Passwort) sofort aus; das eigene startet der Hook
+[ -e /data/afterparty/disable-adb ] && stop sshd >/dev/null 2>&1
+# Firewall sofort und synchron (vor dem Hook): sonst wäre das Gerät die ersten Sekunden nach dem DHCP
+# ohne die Kette erreichbar. Dieselbe Kette, die der Hook in jedem Durchlauf prüft. Die knapp 1 s zwischen DHCP und
+# diesem Skript bleibt: einen früheren Haken gibt es nicht.
+sh "$(dirname "$0")/hook.sh" --firewall </dev/null >/dev/null 2>&1
 # Übergang älterer Installationen (/data/invoke, invoked): siehe migrate.sh
 sh "$(dirname "$0")/migrate.sh" </dev/null >/dev/null 2>&1
-pid=$(cat /run/afterparty-hook.pid 2>/dev/null)
+# nur eine Pid-Datei von root zählt (sonst hielte eine untergeschobene den Hook auf)
+pf=${AFTERPARTY_RUN:-/run}/afterparty-hook.pid
 [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
 setsid /data/afterparty/hook.sh </dev/null >/dev/null 2>&1 &
 exit 0

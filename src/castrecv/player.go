@@ -27,6 +27,8 @@ type player struct {
 	sessionID int
 	started   time.Time
 	elapsed   float64 // Sekunden bis zur letzten Pause
+	uid       int     // gst-launch als dieser Benutzer (0 = root wie der Empfänger)
+	home      string  // HOME des Benutzers (GStreamer-Plugin-Cache)
 
 	gst func(url, sink string) *exec.Cmd // austauschbar für Tests
 }
@@ -56,6 +58,7 @@ func (p *player) load(media map[string]any, url string) error {
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	p.asUser(cmd)
 	if err := cmd.Start(); err != nil {
 		log.Printf("gst-launch: %v", err)
 		p.state, p.idle = "IDLE", "ERROR"
@@ -70,6 +73,17 @@ func (p *player) load(media map[string]any, url string) error {
 	sc.Split(splitLines)
 	go p.watch(cmd, sc)
 	return nil
+}
+
+// asUser: gst-launch wertet Medien aus dem Netz aus (Demuxer und Decoder von 2016) und läuft deshalb ohne root,
+// sobald -player-uid gesetzt ist; eigene Gruppe gleicher Nummer, keine Zusatzgruppen.
+func (p *player) asUser(cmd *exec.Cmd) {
+	if p.uid == 0 {
+		return
+	}
+	id := uint32(p.uid)
+	cmd.SysProcAttr.Credential = &syscall.Credential{Uid: id, Gid: id, Groups: []uint32{}}
+	cmd.Env = append(cmd.Env, "HOME="+p.home, "XDG_CACHE_HOME="+p.home, "GST_REGISTRY="+p.home+"/gst-registry.bin")
 }
 
 func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner) {

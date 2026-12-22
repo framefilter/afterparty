@@ -53,6 +53,7 @@ func loginKey(ip string) string {
 	return a.Mask(net.CIDRMask(56, 128)).String() + "/56"
 }
 
+// admit zählt den Versuch vorab; nil: diese Adresse ist gesperrt, wait in Sekunden. hash: das Passwort zum Zeitpunkt
 // des Versuchs. strict: der gemeinsame Eintrag overflowKey (Liste voller Sperren): nur die strengere Bremse.
 func (l *loginState) admit(ip string) (f *failure, hash string, wait int, strict bool) {
 	key := loginKey(ip)
@@ -95,11 +96,19 @@ func (l *loginState) evictFailLocked(now time.Time) bool {
 			delete(l.fails, ip)
 		}
 	}
+	if len(l.fails) < maxFailEntries {
 		return true
+	}
 	oldest, ot := "", time.Time{}
+	for ip, f := range l.fails {
 		if ip != overflowKey && !now.Before(f.until) && (oldest == "" || f.last.Before(ot)) {
+			oldest, ot = ip, f.last
+		}
+	}
 	if oldest == "" {
 		return false
+	}
+	delete(l.fails, oldest)
 	return true
 }
 
@@ -144,6 +153,13 @@ func (l *loginState) check(pw, hash string) bool {
 }
 
 // newWebHTTPServer: Fristen für Kopfzeilen, das Lesen (auch große Uploads im WLAN) und ruhende Verbindungen. Keine
+// Schreibfrist: der Ereignisstrom (/api/events) und Protokolle bleiben offen. Mit t: Verbindungen gezählt
+// (conn_limits.go), vor der Anmeldung kürzer geduldet.
+func newWebHTTPServer(h http.Handler, t *connTracker) *http.Server {
+	s := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Minute,
 		IdleTimeout: 2 * time.Minute}
+	if t != nil {
+		s.ConnState, s.ConnContext = t.connState, t.connContext
 	}
+	return s
 }

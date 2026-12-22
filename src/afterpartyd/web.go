@@ -578,6 +578,7 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 // Run startet die Weboberfläche; mit WEB_TLS="on" oder "acme" zusätzlich HTTPS (HTTP leitet dann um).
 func (w *webServer) Run(addr string) {
 	h := w.routes()
+	conns := newConnTracker(webConnsPerIP, webConnsMax, preAuthIdle) // alle Ports zusammen
 	if w.https != nil {
 		port := w.app.cfg.Get("WEB_TLS_PORT", "443")
 		w.login.secure = true
@@ -587,17 +588,21 @@ func (w *webServer) Run(addr string) {
 			log.Print(srv.ListenAndServe())
 		}()
 		w.https.Start(context.Background())
+			log.Print(serveSniffed(conns.listen(ln), h, w.https.TLSConfig(), []string{hostName(w.app.cfg), "localhost"}, sniffTimeout))
+		srv := newWebHTTPServer(h, conns)
 		srv.TLSConfig, srv.ErrorLog = w.https.TLSConfig(), tlsErrorLog()
 		ln, err := net.Listen("tcp", ":"+port)
 		if err != nil {
 			log.Fatal(err)
 		}
 		srv := &http.Server{Addr: ":" + port, Handler: h, ReadHeaderTimeout: 10 * time.Second, TLSConfig: w.https.TLSConfig()}
+		log.Fatal(srv.ServeTLS(conns.listen(ln), "", ""))
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
 		log.Printf("Weboberfläche auf :%s (HTTPS, %s)", port, map[string]string{"on": "eigenes Zertifikat", "acme": "Let's Encrypt"}[w.https.mode])
 	}
+	log.Fatal(newWebHTTPServer(h, conns).Serve(conns.listen(ln)))
 	log.Printf("Weboberfläche auf %s ", addr)
 }

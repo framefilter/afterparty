@@ -41,6 +41,8 @@ var (
 	sink    = flag.String("device", "afterparty_music", "ALSA-Gerät")
 	iface   = flag.String("iface", "wlan0", "Netzwerkschnittstelle für mDNS (leer = alle)")
 	port    = flag.Int("port", 8009, "Cast-Port (TLS)")
+	pUID    = flag.Int("player-uid", 0, "gst-launch als dieser Benutzer (0 = root)")
+	pHome   = flag.String("player-home", "", "HOME dieses Benutzers")
 	devID   string
 	pl      *player
 	srv     = &server{conns: map[*conn]bool{}}
@@ -49,10 +51,13 @@ var (
 )
 
 type conn struct {
-	c      net.Conn
-	mu     sync.Mutex
-	sender string          // sourceId des Senders
-	joined map[string]bool // Ziele, mit denen der Sender per CONNECT verbunden ist
+	c         net.Conn
+	ip        string
+	since     time.Time // Annahme (server.mu)
+	mu        sync.Mutex
+	sender    string          // sourceId des Senders
+	joined    map[string]bool // Ziele, mit denen der Sender per CONNECT verbunden ist
+	connected bool            // ein CONNECT kam (c.mu)
 }
 
 type server struct {
@@ -178,7 +183,7 @@ func (c *conn) handle(m *castMessage) {
 		c.mu.Lock()
 		c.sender = m.Source
 		if typ == "CONNECT" {
-			c.joined[m.Dest] = true
+			c.joined[m.Dest], c.connected = true, true
 		} else if typ == "CLOSE" {
 			delete(c.joined, m.Dest)
 		}
@@ -260,6 +265,13 @@ func (c *conn) handle(m *castMessage) {
 	}
 }
 
+// Verbindungen: höchstens maxConnsPerIP je Adresse und maxConns insgesamt. Ist alles belegt, weicht die älteste
+// Verbindung ohne CONNECT, nicht die neue; ohne CONNECT gilt auch eine kürzere Frist bis zur nächsten Nachricht.
+const (
+	maxConns       = 16
+	maxConnsPerIP  = 4
+	preConnectWait = 10 * time.Second
+)
 
 func (s *server) serve(ln net.Listener) {
 	for {
@@ -272,29 +284,71 @@ func (s *server) serve(ln net.Listener) {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		c := &conn{c: nc, joined: map[string]bool{}}
-		s.mu.Lock()
+		c, victim := s.admit(nc)
+		if victim != nil {
+			victim.c.Close()
+		}
+		if c == nil {
 			nc.Close()
 			continue
 		}
-		s.conns[c] = true
+		go s.readLoop(c)
+	}
+}
+
+// admit nimmt nc auf, wenn die Adresse noch Platz hat; bei voller Gesamtzahl weicht die älteste Verbindung ohne
+// CONNECT (victim, schon entfernt). c == nil: abgewiesen.
+func (s *server) admit(nc net.Conn) (c, victim *conn) {
+	ip, _, _ := net.SplitHostPort(nc.RemoteAddr().String())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for o := range s.conns {
+		if o.ip == ip {
+			n++
+		}
+		o.mu.Lock()
+		free := !o.connected
+		o.mu.Unlock()
+		if free && (victim == nil || o.since.Before(victim.since)) {
+			victim = o
+		}
+	}
+	if n >= maxConnsPerIP {
+		return nil, nil
+	}
+	if len(s.conns) < maxConns {
+		victim = nil
+	} else if victim == nil {
+		return nil, nil
+	} else {
+		delete(s.conns, victim)
+	}
+	c = &conn{c: nc, ip: ip, since: time.Now(), joined: map[string]bool{}}
+	s.conns[c] = true
+	return c, victim
+}
+
+func (s *server) readLoop(c *conn) {
+	defer func() {
+		c.c.Close()
+		s.mu.Lock()
+		delete(s.conns, c)
 		s.mu.Unlock()
-		go func() {
-			defer func() {
-				nc.Close()
-				s.mu.Lock()
-				delete(s.conns, c)
-				s.mu.Unlock()
-			}()
-			for {
-				nc.SetReadDeadline(time.Now().Add(30 * time.Second)) // Sender pingt alle 5 s
-				m, err := readFrame(nc)
-				if err != nil {
-					return
-				}
-				c.handle(m)
-			}
-		}()
+	}()
+	for {
+		c.mu.Lock()
+		wait := preConnectWait
+		if c.connected {
+			wait = 30 * time.Second // Sender pingt alle 5 s
+		}
+		c.mu.Unlock()
+		c.c.SetReadDeadline(time.Now().Add(wait))
+		m, err := readFrame(c.c)
+		if err != nil {
+			return
+		}
+		c.handle(m)
 	}
 }
 
@@ -324,6 +378,7 @@ func main() {
 	flag.Parse()
 	devID = deviceID()
 	pl = newPlayer(*sink, broadcastMedia)
+	pl.uid, pl.home = *pUID, *pHome
 	bus.start()
 
 	// HTTP 8008 und HTTPS 8443: manche Sender fragen /setup/eureka_info ab
@@ -339,6 +394,8 @@ func main() {
 	cert := selfSigned()
 	// Fristen: eine Verbindung, die nichts oder nur langsam sendet, hält keinen Speicher fest
 	limits := func(addr string) *http.Server {
+		return &http.Server{Addr: addr, Handler: info, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+			WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10}
 	}
 	go limits(":8008").ListenAndServe()
 	tlsSrv := limits(":8443")

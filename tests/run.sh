@@ -17,6 +17,8 @@ step "go vet afterpartyd (Demo)" sh -c "cd src/afterpartyd && go vet -tags demo 
 step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
 step "Hook" sh tests/hook_test.sh
+step "Härtung je Lautsprecher" sh tests/lockdown_test.sh
+step "adb bleibt nach der Installation aus" sh tests/adb_test.sh
 step "apply-update.sh" sh tests/apply_update_test.sh
 step "Updates: eines zur Zeit, Unterbrechung zurückgenommen" sh tests/update_lock_test.sh
 step "Neustart nach Update: Fehler entbehrlicher Schritte" sh tests/update_restart_test.sh

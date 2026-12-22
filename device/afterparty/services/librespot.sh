@@ -14,6 +14,10 @@ D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
 export ALSA_CONFIG=$D/asound-music.conf
 . $D/config 2>/dev/null
 NAME=${DEVICE_NAME:-${AFTERPARTY_NAME:-Afterparty}}
+# Spotify-Anmeldung (credentials.json) nur für root: auch neue Dateien des Caches
+umask 077
+mkdir -p $D/librespot-cache && chmod 700 $D/librespot-cache
+[ -f $D/librespot-cache/credentials.json ] && chmod 600 $D/librespot-cache/credentials.json
 exec librespot \
   --name "$NAME" --device-type speaker --bitrate 320 \
   --backend subprocess --device "aplay -q -D afterparty_spotify -f S16_LE -r 44100 -c 2 -t raw" \

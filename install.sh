@@ -443,7 +443,6 @@ else
     # root als Besitzer, nie die Nummer dieses Rechners: so im Archiv, und auf dem Gerät entpackt -o (busybox tar,
     # wie --no-same-owner) ohnehin als root
     tar -C "$STAGE/data" --owner=0 --group=0 -cf - -T "$STAGE/changed.txt" | sshd 'tar -xof - -C /data/afterparty/.stage'
-    tar -C "$STAGE/data" -cf - -T "$STAGE/changed.txt" | sshd 'tar -xf - -C /data/afterparty/.stage'
   fi
   say "Step 11: activating the files" "Schritt 11: Dateien in Kraft setzen"
   note "New files are moved into place (running programs are not disturbed), the autostart hook is restarted, and the

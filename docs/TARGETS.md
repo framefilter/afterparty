@@ -81,6 +81,10 @@ TARGET_FIREWALL=off            # default of FIREWALL (chain AFTERPARTY)
 TARGET_IFACE=wlan0             # default of WIFI_IFACE ("" = interface of the default route)
 TARGET_ALSA_BASE=/usr/share/alsa/alsa.conf   # set when no vendor asound.conf includes $ALSA_CONFIG
 TARGET_DBUS=                   # DBUS_SYSTEM_BUS_ADDRESS for the services if not the default (Invoke: unix:path=/run/dbus/system_bus_socket)
+TARGET_FW_CLOSE=               # vendor TCP ports dropped even for established connections unless opened (Invoke: 5555 7777 9998 9999)
+TARGET_DATA_ROOT=              # writable data root the vendor resets (Invoke: /data); made 1777 every pass
+TARGET_DATA_DIRS=              # its subdirectories to keep 1777, parents first (Invoke: misc crash misc/bluedroid)
+TARGET_BOOT_CHAIN=             # paths that must stay root-owned and not symlinks; logged once per boot otherwise
 target_init(){ :; }            # once at start (bind mounts, restart vendor services)
 target_tick(){ :; }            # every 30 s (keep SSH up, switch things off again)
 target_fw_rules(){ :; }        # extra iptables rules, one per line, e.g. "-i p2p0 -p tcp --dport 443 -j RETURN"
@@ -90,7 +94,8 @@ target_update_restart(){ :; }  # apply-update.sh: restart the vendor software if
 ```
 
 Who starts the hook is up to the device: the Invoke uses a dnsmasq hook (`targets/invoke/boot.sh`), `generic` a systemd
-unit (`targets/generic/afterparty.service`).
+unit (`targets/generic/afterparty.service`). A start script should run `hook.sh --firewall` synchronously first (sets the
+firewall chain only and returns), as `boot.sh` does, so the device is never reachable without it.
 
 ### 3. Audio: `targets/<id>/asound-target.conf` and `target.env`
 
