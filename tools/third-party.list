@@ -1,0 +1,45 @@
+# Programme und Bibliotheken anderer Projekte in den Paketen: Lizenz, genaue Quelle, wo sie landen.
+# Gelesen von tools/third-party.py (Lizenztexte nach device/afterparty/licenses, im Paket lib/licenses; Quellarchiv je Release).
+# Die Fassungen müssen denen der Bauskripte entsprechen; tests/third_party_test.sh prüft das.
+#
+# NAME LIZENZ(SPDX) ART QUELLE STAND LIZENZDATEIEN IM-PAKET
+#   ART tar: QUELLE ist die URL, STAND ihre SHA-256.  git: QUELLE ein Git-Repository, STAND der Commit.
+#   ART cpp: Eintrag NAME aus tools/sendspin-cpp.versions (src oder tool).  rec: Commit aus einer Datei im Paket
+#   (STAND = ihr Pfad), für Quellen, die dem neuesten Stand folgen.
+#   LIZENZDATEIEN: Pfade in der Quelle, mit "," getrennt. IM-PAKET: Dateien im Paket, mit "," getrennt.
+#   Zusätzlich: Rust-Crates von librespot (Cargo.lock) und Go-Module (go.sum), aufgelöst von tools/third-party.py.
+dropbear      MIT                   tar https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.94.tar.gz 827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84 LICENSE dropbearmulti
+librespot     MIT                   git https://github.com/librespot-org/librespot.git d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d LICENSE bin/librespot
+shairport-sync MIT                  git https://github.com/mikebrady/shairport-sync.git 7ce90d89529dd760488f20592a7cbff626672f6c LICENSES bin/shairport-sync
+mbedtls       Apache-2.0            tar https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6 LICENSE bin/shairport-sync
+alac          Apache-2.0            rec https://github.com/mikebrady/alac.git lib/licenses/alac.commit LICENSE bin/shairport-sync
+libconfig     LGPL-2.1-or-later     tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/libconfig/1.5-0.2/libconfig_1.5.orig.tar.gz e31daa390d8e4461c8830512fe2e13ba1a3d6a02a2305a02429eec61e68703f6 COPYING.LIB bin/shairport-sync
+libconfig-packaging LGPL-2.1-or-later  tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/libconfig/1.5-0.2/libconfig_1.5-0.2.debian.tar.xz 3d11e5c58de938b434b62c853ee81c96ea2664b162b1b18b2c97dea96cd57c19 copyright bin/shairport-sync
+popt          MIT                   tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/popt/1.16-10/popt_1.16.orig.tar.gz e728ed296fe9f069a0e005003c3d6b2dde3d9cad453422a10d6558616d304cc8 COPYING bin/shairport-sync
+popt-packaging   MIT                   tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/popt/1.16-10/popt_1.16-10.debian.tar.xz 8300cbb47148f59fc6edc2f8ebe227a319b080ed26d17db846d1e346f0614899 copyright bin/shairport-sync
+snapcast      GPL-3.0-or-later      git https://github.com/badaix/snapcast.git f12373479243e93a97237592d6a3703539ec41d5 LICENSE bin/snapclient
+flac          BSD-3-Clause          tar https://downloads.xiph.org/releases/flac/flac-1.5.0.tar.xz f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920 COPYING.Xiph bin/snapclient
+alsa-lib      LGPL-2.1-or-later     tar https://www.alsa-project.org/files/pub/lib/alsa-lib-1.2.16.1.tar.bz2 f740db7f488255944ffd4428416ee3390a96742856916433df468c281436480e COPYING bin/snapclient
+openssl       Apache-2.0            tar https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a LICENSE.txt bin/snapclient
+boost         BSL-1.0               tar https://archives.boost.io/release/1.84.0/source/boost_1_84_0.tar.bz2 cc4b893acf645c9d4b698e9a0f08ca8846aa5d6c68275c14c3e7949c24109454 LICENSE_1_0.txt bin/snapclient
+gmrender-resurrect GPL-2.0-or-later git https://github.com/hzeller/gmrender-resurrect.git 3d87b3678bef4d0886cc526fe75d5e1285704310 COPYING bin/gmediarender
+pupnp         BSD-3-Clause          git https://github.com/pupnp/pupnp.git 79ff958ed1012e60faba84981481f76cea43c7f2 COPYING bin/gmediarender
+sendspin-go   Apache-2.0            git https://github.com/Sendspin/sendspin-go.git 830294f67f2a19607a7cdab0e11a3a3f71bd2749 LICENSE bin/sendspin-player
+opus          BSD-3-Clause          tar https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1 COPYING bin/sendspin-player
+go-1.27       BSD-3-Clause          tar https://go.dev/dl/go1.27.1.src.tar.gz 4e408abae126d916b6164627193f2c54f0e3ca1312d693b86db45f862ab238b1 LICENSE,PATENTS bin/sendspin-player
+go            BSD-3-Clause          tar https://go.dev/dl/go1.26.12.src.tar.gz 7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01 LICENSE,PATENTS bin/afterpartyd,bin/btagent,bin/castrecv
+sendspin-cli  Apache-2.0            cpp sendspin-cli - LICENSE bin/sendspin-cli
+sendspin      Apache-2.0            cpp sendspin - LICENSE bin/sendspin-cli
+ArduinoJson   MIT                   cpp ArduinoJson - LICENSE.txt bin/sendspin-cli
+micro_flac    Apache-2.0            cpp micro_flac - LICENSE bin/sendspin-cli
+micro_opus    Apache-2.0            cpp micro_opus - LICENSE bin/sendspin-cli
+IXWebSocket   BSD-3-Clause          cpp IXWebSocket - LICENSE.txt bin/sendspin-cli
+noise_c       MIT                   cpp noise_c - LICENSE bin/sendspin-cli
+gcc-runtime   GPL-3.0-with-GCC-exception cpp gcc - COPYING3,COPYING.RUNTIME bin/sendspin-cli
+bluez         GPL-2.0-or-later      tar https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz 26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f COPYING,COPYING.LIB bluez/bin/bluetoothd,bluez/bin/hciconfig,bluez/bin/hcitool,bluez/bin/bluealsa
+bluez-alsa    MIT                   git https://github.com/arkq/bluez-alsa.git b09f373ea7dbc6e3ecbcb74d7299f5230cdc6e59 LICENSE bluez/bin/bluealsa,bluez/bin/bluealsa-aplay,bluez/lib/libasound_module_pcm_bluealsa.so
+sbc           LGPL-2.1-or-later     tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3.orig.tar.gz 4a358581fb57b98e0c1c34606a35343f31f908f57c26659e51495f75e283785d COPYING.LIB bluez/lib/libsbc.so.1,bluez/bin/bluealsa
+sbc-packaging    LGPL-2.1-or-later     tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3-1.debian.tar.xz ecaa8a689308c56a6334fcb7b4166967ec41ddfdcb01d063027e2c9c924342e0 copyright bluez/lib/libsbc.so.1
+wake-models   Apache-2.0            rec https://github.com/esphome/micro-wake-word-models.git share/wake/SOURCE LICENSE share/wake/hey_jarvis.tflite,share/wake/okay_nabu.tflite
+musl          MIT                   tar https://musl.libc.org/releases/musl-1.2.2.tar.gz 9b969322012d796dc23dda27a35866034fa67d8fb67e0e2c45c913c3d43219dd COPYRIGHT dropbearmulti,bin/librespot,bin/snapclient
+gcc-runtime-musl GPL-3.0-with-GCC-exception tar https://ftp.gnu.org/gnu/gcc/gcc-11.2.0/gcc-11.2.0.tar.xz d08edc536b54c372a1010ff6619dd274c0f1603aa49212ba20f7aa2cda36fa8b COPYING3,COPYING.RUNTIME dropbearmulti,bin/librespot,bin/snapclient

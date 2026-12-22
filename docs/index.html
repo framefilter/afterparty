@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Afterparty — a smart speaker from any small computer with a speaker</title>
 <meta name="description" content="Afterparty turns a Raspberry Pi, a mini PC or an abandoned smart speaker like the Harman Kardon Invoke into a network and smart speaker: Spotify Connect, AirPlay, UPnP/DLNA, Cast, Sendspin, Snapcast and Bluetooth, with a web interface, alarms and Home Assistant.">
@@ -11,13 +13,11 @@
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- Nur eigene Dateien: Systemschriften, site.css und site.js liegen hier (keine Anfrage an andere Server) -->
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
 <!-- Umami tracker: mandatory on every landing page, same tag and ID everywhere, do not change -->
 <script defer src="https://um.arianw.de/script.js" data-website-id="056d39ee-6a9d-4b14-9902-5a1ac399df08"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://shrippen.github.io/v1/shrippen.css">
-<script src="https://shrippen.github.io/v1/shrippen.js"></script>
 <!-- Assets live next to this file. Screenshots come from the demo mode (demo/start.sh, demo "Studio Weber"). -->
 </head>
 <body>
@@ -40,7 +40,7 @@
 <header class="hero">
   <img class="hero-wm" src="icon-mono.svg" alt="" aria-hidden="true">
   <div class="hero-main">
-    <h1 style="font-size:clamp(2.6rem,8.4vw,6.6rem)">Leucht<br class="split">feuer</h1>
+    <h1>After<br class="split">party</h1>
     <p class="tagline" lang="en">Afterparty turns any small computer with a speaker into a smart speaker: a Raspberry Pi, a mini PC on your amplifier, or a speaker its vendor gave up, like the Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast and Bluetooth, with a web interface, alarms, a morning briefing and Home Assistant. No cloud.</p>
     <p class="tagline" lang="de">Afterparty macht aus jedem kleinen Rechner mit Lautsprecher einen Smartspeaker: einem Raspberry Pi, einem Mini-PC am Verstärker oder einem Lautsprecher, den sein Hersteller aufgegeben hat, wie dem Harman Kardon Invoke. Spotify, AirPlay, UPnP, Cast, Music Assistant, Snapcast und Bluetooth, mit Weboberfläche, Weckern, Morgen-Briefing und Home Assistant. Keine Cloud.</p>
   </div>

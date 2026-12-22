@@ -25,3 +25,28 @@ src/castrecv/castrecv
 
 # geheimer Signierschlüssel (relsign keygen), nie ins Repository
 release.key
+
+# Nie veröffentlichen: lokale Umgebungen, Geheimnisse, Archive, Abbilder, Protokolle
+.venv/
+venv/
+*.venv/
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.tar
+*.tar.gz
+*.tgz
+*.tar.xz
+*.bundle
+*.img
+*.raw
+*.dump
+*.yaffs2
+*.squashfs
+*.log
+nohup.out

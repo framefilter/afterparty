@@ -386,10 +386,12 @@ func TestPutDeviceHostname(t *testing.T) {
 	put := func(body string) error {
 		return w.putSettings("device", httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)))
 	}
+	for _, ok := range []string{"studio-speaker", "Kueche2", "a", strings.Repeat("x", 63)} {
 		if err := put(`{"dhcpHostname":"` + ok + `"}`); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
+	for _, bad := range []string{"Studio Speaker", "küche", "-studio", "studio-", "studio.speaker", "studio_speaker", strings.Repeat("x", 64)} {
 		err := put(`{"name":"Neu","dhcpHostname":"` + bad + `"}`)
 		if err == nil || !strings.Contains(english(err), "letters, digits and hyphens") {
 			t.Errorf("%q angenommen: %v", bad, englishErr{err})

@@ -42,6 +42,7 @@ check "fremder Schlüssel: Paket abgelehnt" '! inst --update-key "$T/other.pub" 
 check "ohne Signatur: abgelehnt" 'mv "$T/p.tar.gz.sig" "$T/sig" && ! inst --update-key "$T/upd.pub" >/dev/null 2>&1; mv "$T/sig" "$T/p.tar.gz.sig"'
 printf 'kurz' > "$T/bad.key"
 check "ESPHome-Schlüssel falscher Länge abgelehnt" '! inst --update-key "$T/upd.pub" --esphome-key "$T/bad.key" >/dev/null 2>&1'
+printf 'DEVICE_NAME="Testraum"\nDHCP_HOSTNAME="Studio Speaker"\n' > "$T/badhost"
 check "ungültiger DHCP-Hostname abgelehnt" 'inst --update-key "$T/upd.pub" --config "$T/badhost" 2>&1 | grep -q "letters, digits and hyphens"'
 printf 'DEVICE_NAME="HK Invoke"\nDHCP_HOSTNAME="invoke-2"\n' > "$T/noname"
 check "--require-name: Standardname abgelehnt" 'inst --update-key "$T/upd.pub" --config "$T/noname" --require-name 2>&1 | grep -q "no speaker name of its own"'

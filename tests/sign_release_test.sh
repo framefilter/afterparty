@@ -12,6 +12,8 @@ relsign(){ (cd "$ROOT/src/relsign" && go run . "$@"); }
 v="$ROOT/scripts/verify-release.sh" s="$ROOT/tools/sign-release.sh"
 
 pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
+# sign-release.sh prüft gegen diesen Testschlüssel, nicht gegen den veröffentlichten des Forks
+printf '%s\n' "$pub" > "$T/k.pub"; export AFTERPARTY_RELEASE_PUB="$T/k.pub"
 printf 'a' > "$T/afterparty-v1.2.0-invoke.tar.gz"
 printf 'b' > "$T/afterparty-v1.2.0-3-gabc1234-generic-arm64.tar.gz"
 check "signiert beide Pakete" 'bash "$s" --key "$T/k" "$T"/afterparty-*.tar.gz >/dev/null 2>&1'

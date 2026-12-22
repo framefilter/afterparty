@@ -40,6 +40,10 @@ for f in "$d"/services/*.sh "$t"/services/*.sh; do
   case $(basename "$f") in tidal-*) [ $TIDAL = 1 ] || continue ;; esac
   cp "$f" "$S/services/"
 done
+# Lizenztexte der Programme anderer Projekte (tools/third-party.py licenses), gepackt: auf /data ist wenig Platz
+mkdir -p "$S/lib/licenses"
+for f in "$d"/licenses/*.txt; do gzip -9n < "$f" > "$S/lib/licenses/$(basename "$f").gz"; done
+cp THIRD_PARTY.md "$S/lib/licenses/"
 # Gerätespezifisches (Programme, Systemdateien)
 # shellcheck disable=SC1090
 . "$t/assemble.sh"

@@ -204,6 +204,7 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
 ### Rulings (decision, why, cost if wrong)
 
 - **Network names are checked** (letters, digits, hyphens, at most 63 characters, no hyphen at either end), in the web
+  interface and in `install.sh` for a settings file. Why: a name with a space ("Studio Speaker") is not a valid host name;
   routers and mDNS mangle or drop it. Cost: existing invalid names stay until changed (nothing is rewritten silently).
 - **`install.sh --require-name`** refuses a settings file without a speaker name of its own (empty or the default
   "HK Invoke"). Why: with several speakers, Cast, Sendspin, Bluetooth and Home Assistant (whose entity IDs come from the
@@ -251,6 +252,7 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   to HTTPS the interface was unreachable from there, and the network is not ours to change. Safety: a connection
   gets 10 seconds to send its first byte; the redirect keeps the Host header only if it is the speaker's own name
   (also .lan/.local) or the address it was reached at, otherwise it uses that address (no redirect to other
+  servers). Cost: addresses carry ":80" (`https://studio-speaker.local:80/`), and a bookmark of `http://<speaker>/`
   still works through the redirect. The redirect is temporary (302): browsers keep a 301 for good, and one that had
   seen the old redirect to port 443 kept going there after the change (fix in such a browser: open
   `https://<speaker>:80/` once, or clear its cache).
@@ -448,6 +450,7 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   binary needs only glibc symbols up to 2.23 (newest now: GLIBC_2.17), no GLIBCXX/CXXABI symbols, and no libraries
   besides libc, libm, libpthread, libdl, librt, libasound. All 61 ALSA symbols it uses (ALSA_0.9, ALSA_0.9.0rc4)
   are exported by the device's own `libasound.so.2.0.0`; `--version` and `--help` run on the speaker.
+- **-O2, not -O3:** with gcc 14.2 (native build), seven of sendspin-cli's format tests
   (`SupportedFormats.*`, `PinPreferredFormats.MovesOneEntryToTheFrontAndKeepsTheRest`) fail at upstream's
   Release `-O3`, also without our patches. The fault follows the test object: the product file
   `supported_formats.cpp` gives correct results at `-O3`, the test file compiled at `-O3` does not, and at `-O2`
@@ -939,4 +942,42 @@ that take network input) could rename those away and put its own in their place.
 - **HA update status within 255 characters.** HA takes at most 255 characters as a sensor state; a longer status
   (a long error) would not arrive. The HA sensor cuts it at a character boundary; the web page shows it in full.
   Test: `TestUpdateStatusFitsHA`.
+
+- **Leak check before publishing.** `tools/leak-check.sh` (logic in `tools/leak-check.py`, standard library only)
+  reports only rule and location, never the value. Rules: private IPv4 outside the example networks, personal home
+  paths, MAC addresses (obvious example patterns excepted), email addresses (reserved domains, the allowed identity's
+  address and the co-author trailer excepted), SSIDs assigned in text, coordinates, keys and tokens, and private
+  patterns from files outside the repository. It scans what git publishes, never the working copy: every blob in
+  the index and in what `git add -A` would add (for a symlink that is its target), and a symlink that points out of
+  the repository (absolute, or through `..`) is a finding of its own (`link`). `--history <revs>` scans every object in the range: blob contents
+  (binary ones too, and blobs that only a merge introduced), file names, commit and tag messages, and author,
+  committer and tagger: exactly the identity named in `tools/leak-check.allow`, with zone `+0000`. Exceptions are
+  exact lines (path plus a hash of the line's content, `--allow-entry` prints one), with the reason above them;
+  there are no whole-file exceptions. Exceptions for the private patterns (`local`) live only in a private file
+  next to them (`~/.config/afterparty/leak-allow` or `LEAK_ALLOW_FILE`), read only together with the private
+  patterns: in the published file each would show which public line matches a private pattern, so the checker
+  ignores them there (with a warning) and `tools/build-publish-branch.sh` refuses to build. Private patterns: `~/.config/afterparty/leak-patterns` and
+  `leak-patterns-extra` (or `LEAK_PATTERNS_FILE`); without both (CI) the generic rules apply, and with only one the
+  check warns and exits 2. Test: `tests/leak_check_test.sh` (an invented value for every rule and category).
+
+- **Licences and sources of third-party programs.** `tools/third-party.list` names every program and library of
+  another project that a package carries: licence (SPDX), exact source (archive with SHA-256, or Git commit) and the
+  package files it ends up in. `tools/third-party.py licenses` fetches those sources, checks them, and writes the
+  licence texts to `device/afterparty/licenses/` (plus the Rust crates of librespot from its `Cargo.lock` and the
+  Go modules that go into the Go programs, identical texts once) and `THIRD_PARTY.md`. Packages carry them gzipped
+  under `lib/licenses/` (a path every daemon version unpacks; about 150 KB instead of 1.3 MB on a small `/data`).
+  `make-release.sh` refuses a package with a program that is neither our own nor listed (`check-stage`; a build
+  with Tidal is caught there). `tools/third-party.py sources <package>...` builds
+  `dist/afterparty-<version>-sources.tar`: this repository at the version's commit (build scripts and patches
+  included), every listed source the packages contain, the crates and Go module archives, and `SOURCES.tsv`. ALAC
+  follows upstream HEAD, so the invoke package records the built commit (`lib/licenses/alac.commit`) and assembling
+  refuses without it. bluez-alsa is built without fdk-aac (`BLUEALSA_AAC=1` for a build of one's own). Tests:
+  `tests/third_party_test.sh`, `tests/bluez_build_aac_test.sh`.
+
+- **Project page without third parties.** `docs/index.html` no longer loads upstream's style kit, script or web
+  fonts: its own `docs/site.css` (system fonts, the web interface's colours, light and dark) and `docs/site.js`
+  (language switch, copy button) sit next to it, and a Content-Security-Policy meta allows only those
+  (`default-src 'none'`, scripts, styles and images from `self`). The one inline style moved into the CSS. Checked
+  in Chromium at 1280, 390 and 320 px: no request to another server, no CSP error, no horizontal scrolling. Test:
+  `tests/fork_identity_test.sh`.
 

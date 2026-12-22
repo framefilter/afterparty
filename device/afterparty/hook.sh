@@ -122,6 +122,7 @@ fw_open(){
 }
 
 # ---- Firewall: Quellen je Port (FIREWALL_FROM) ----
+# FIREWALL_FROM="22,80,443=10.0.0.0/24 6053=192.168.1.10": diese Ports nur von diesen Adressen (sonst für alle).
 # Eine neue oder geänderte Angabe gilt erst 5 Minuten auf Probe: bestätigt sie niemand über eine NEUE SSH-Sitzung
 # ("sh /data/afterparty/hook.sh --confirm-firewall"), nimmt der Hook sie zurück. Schutz vor dem Aussperren.
 FW_TRIAL=${AFTERPARTY_FW_TRIAL:-300}

@@ -4,6 +4,7 @@
 # gebaut (Release-Workflow) und dort signiert werden, wo der Schlüssel liegt.
 #   tools/sign-release.sh --key <geheimer-schlüssel> dist/afterparty-*.tar.gz
 # Schlüssel auch über AFTERPARTY_SIGNING_KEY (Inhalt, Base64). Steht ein Schlüssel in docs/release-key.pub, wird
+# jede Signatur gleich damit geprüft (eine andere Datei mit AFTERPARTY_RELEASE_PUB, für Tests mit eigenem Schlüssel).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 KEY=""
@@ -15,6 +16,7 @@ fi
 [ -n "$KEY" ] || { echo "no signing key: --key <file> or AFTERPARTY_SIGNING_KEY" >&2; exit 2; }
 [ $# -gt 0 ] || { echo "no packages given" >&2; exit 2; }
 KEY=$(cd "$(dirname "$KEY")" && pwd)/$(basename "$KEY")
+pub=$(grep -v "^#" "${AFTERPARTY_RELEASE_PUB:-$here/docs/release-key.pub}" 2>/dev/null | head -n 1 || true)
 re='^afterparty-(v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+-g[0-9a-f]+)?)-([a-z0-9-]+)\.tar\.gz$'
 for pkg in "$@"; do
   # Geräte nehmen nur höhere Versionen der Form v1.2.3 an

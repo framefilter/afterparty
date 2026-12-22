@@ -3,6 +3,10 @@
 mkdir -p "$S"/bluez/bin "$S"/bluez/lib
 cp "$t/boot.sh" "$t/podium.conf" "$t/ca-certificates.crt" "$t/dbus-system.conf" "$S/"
 cp build/dropbear/dropbearmulti "$S/"
+# ALAC folgt dem neuesten Stand: der gebaute Commit gehört ins Paket, damit das Quellarchiv (tools/third-party.py
+# sources) genau diese Quelle enthält
+[ -s build/shairport/alac.commit ] || { echo "build/shairport/alac.commit missing (run tools/build-shairport.sh)" >&2; exit 1; }
+cp build/shairport/alac.commit "$S/lib/licenses/alac.commit"
 cp build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli \
    build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd build/shairport/shairport-sync \
    build/snapclient/snapclient "$S/bin/"

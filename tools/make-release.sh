@@ -43,6 +43,8 @@ else
   scripts/assemble.sh "$stage/data" --target "$TARGET"
   name=$TARGET
 fi
+# Jedes Programm im Paket ist eigenes oder hat Lizenz und Quelle in tools/third-party.list
+python3 tools/third-party.py check-stage "$stage/data"
 mkdir -p dist
 pkg=dist/afterparty-$ver-$name.tar.gz
 tar -C "$stage/data" --owner=0 --group=0 --sort=name -czf "$pkg" .

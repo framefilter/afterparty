@@ -1,1 +1,71 @@
+# Ausnahmen für tools/leak-check.sh. Je Zeile "<regel> <datei> <hash>": genau diese eine Zeile (Hash: die ersten 12
+# Hex-Zeichen von SHA-256 über den Zeileninhalt; ausgeben mit tools/leak-check.sh --allow-entry <regel> <datei>:<nr>).
+# Nur fremde Inhalte oder erfundene Beispiele, mit Grund darüber. Eigene Beispiele nehmen 192.168.1.x oder 10.0.0.x.
+# Ausnahmen für private Muster (local) stehen nie hier, sondern in der privaten Datei (LEAK_ALLOW_FILE).
+# Die einzige Identität, die Commits und Tags tragen dürfen (Autor, Committer, Tagger):
+identity framefilter <framefilter@proton.me>
+# DHCP-Bereich des Herstellers auf dem Invoke (dnsmasq, in keinem Netz)
+ip docs/RESEARCH-NOTES.md 6719034ac682
+ip install.sh 7364ca687b13
+# Upstreams Test einer Home-Assistant-Antwort; Wetter-Test mit einer öffentlichen Großstadt
+ip src/afterpartyd/briefing_test.go 399c4dc07249
+coord src/afterpartyd/briefing_test.go 3a936a5c86da
+# Zeile aus sendspin-cli (Upstream) im Kontext unseres Patches
+ip tools/patches/sendspin-cli-goodbye-restart.patch 343141787b26
+# Hersteller-Pfad auf dem Invoke
+home tools/mkramdisk.py c0853100fd88
+# erfundene Tokens in Tests (Pairing-Token-Filter, HA-Token-Speicher)
+token src/afterpartyd/ha_tokenset_test.go bfe7ffe00b04
+token src/afterpartyd/log_redact_test.go a346e7b1ccdb
+token tests/alsa_quiet_test.sh e3d776634932
+token tests/alsa_quiet_test.sh 49e341b4990d
+token tests/alsa_quiet_test.sh 92633d1ee2e3
+token tests/apply_update_test.sh 1bc21bad77fc
+token tests/apply_update_test.sh dd495845707e
+token tests/sendspin_service_test.sh 8626bfce3198
+# Upstreams Demo-Welt (erfundene Daten, öffentlich seit v1.0.x); je Zeile, auch die übersetzten Protokollzeilen
+ssid demo/world.json da2be105d4ac
+mac demo/world.json 29e15dbb2f14
+mac demo/world.json 6e42d98a9aa0
+mac demo/world.json 8749f9c7a262
+mac demo/world.json 8a4367e05a87
+mac demo/world.json 992ecf93e4d3
+mac demo/world.json 8d59f8e81fe9
+mac demo/world.json d5956551dc8a
+# Lizenztexte anderer Projekte (tools/third-party.py licenses): Adressen der Autoren. Nach einer neuen Fassung neu
+# erzeugen (--allow-entry).
+email device/afterparty/licenses/bluez-alsa.txt d901ca5f15e4
+email device/afterparty/licenses/dropbear.txt e6dc7ac89d7c
+email device/afterparty/licenses/go-modules.txt 152383aa699b
+email device/afterparty/licenses/librespot-crates.txt 591e88edcc36
+email device/afterparty/licenses/librespot-crates.txt 467a7bfea294
+email device/afterparty/licenses/librespot-crates.txt 24248a369c31
+email device/afterparty/licenses/librespot-crates.txt 475a90eb95f7
+email device/afterparty/licenses/librespot-crates.txt cee6a6bb0e7f
+email device/afterparty/licenses/librespot-crates.txt ce991eac6c73
+email device/afterparty/licenses/librespot-crates.txt fd4ed7865bdd
+email device/afterparty/licenses/librespot-crates.txt 85f901a5723c
+email device/afterparty/licenses/librespot-crates.txt ed96e7c40e88
+email device/afterparty/licenses/shairport-sync.txt 3638fa89cecf
+email device/afterparty/licenses/shairport-sync.txt 7d9130ff48de
+email device/afterparty/licenses/shairport-sync.txt 8a57533f4983
+email device/afterparty/licenses/shairport-sync.txt 17c67e969393
+email device/afterparty/licenses/shairport-sync.txt f47f060fa10b
+email device/afterparty/licenses/shairport-sync.txt 3e7964bc0527
+email device/afterparty/licenses/libconfig-packaging.txt a7a759dd5c09
+email device/afterparty/licenses/libconfig-packaging.txt 81c6d2eecac7
+email device/afterparty/licenses/libconfig-packaging.txt 8911dbae5db4
+email device/afterparty/licenses/popt-packaging.txt c9e37ac2423c
+email device/afterparty/licenses/popt-packaging.txt ae9fdc1b45bb
+email device/afterparty/licenses/sbc-packaging.txt 208e19040fb4
+email device/afterparty/licenses/sbc-packaging.txt 848483779aa4
+email device/afterparty/licenses/sbc-packaging.txt fcc5d53cf332
+email device/afterparty/licenses/sbc-packaging.txt faeaf82c766e
+email device/afterparty/licenses/sbc-packaging.txt 1dbb1a0dcff9
+email device/afterparty/licenses/sbc-packaging.txt 1c9671a6588b
+email device/afterparty/licenses/sbc-packaging.txt 33c5ce3c8834
+email device/afterparty/licenses/sbc-packaging.txt af0b396da1a1
+email device/afterparty/licenses/sbc-packaging.txt 6101de38258b
+email device/afterparty/licenses/sbc-packaging.txt 34807d3293c9
+email device/afterparty/licenses/sbc-packaging.txt 00697766c2cb
 name tests/rename_migrate_test.sh 42d1ec443f2b

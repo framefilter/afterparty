@@ -81,7 +81,9 @@ rm -f $T/r/afterparty-sysctl.orig
 # ---- Quellen je Port mit Probezeit ----
 r=$(fw_rules | fw_restrict)
 check "FIREWALL_FROM fehlt: Ports für alle offen" 'echo "$r" | grep -qx -- "-p tcp --dport 22 -j RETURN" && echo "$r" | grep -qx -- "-p tcp --dport 6053 -j RETURN"'
+echo 'FIREWALL_FROM="22=10.0.0.0/24,192.168.1.10 6053,8009=192.168.1.10 80=unsinn x=1.2.3.4"' > $T/d/config
 r=$(fw_rules | fw_restrict)
+check "SSH nur aus dem Netz und vom Rechner" 'echo "$r" | grep -qx -- "-p tcp -s 10.0.0.0/24 --dport 22 -j RETURN" && echo "$r" | grep -qx -- "-p tcp -s 192.168.1.10 --dport 22 -j RETURN" && ! echo "$r" | grep -qx -- "-p tcp --dport 22 -j RETURN"'
 check "ESPHome nur vom Home-Assistant-Rechner" 'echo "$r" | grep -qx -- "-p tcp -s 192.168.1.10 --dport 6053 -j RETURN" && ! echo "$r" | grep -qx -- "-p tcp --dport 6053 -j RETURN"'
 check "ungültige Angaben ändern nichts (Port 80 offen)" 'echo "$r" | grep -qx -- "-p tcp --dport 80 -j RETURN" && ! echo "$r" | grep -q unsinn'
 check "Setup-AP-Regeln unverändert, DROP am Ende" 'echo "$r" | grep -qx -- "-i p2p0 -p tcp --dport 443 -j RETURN" && [ "$(echo "$r" | tail -n 1)" = "-j DROP" ]'
@@ -99,6 +101,7 @@ out=$(HOOK_LIB= sh "$ROOT/device/afterparty/hook.sh" --confirm-firewall)
 check "neue Probe, bestätigt" '[ "$out" = confirmed ] && [ -s $T/d/firewall-from.confirmed ]'
 check "Bestätigen startet keinen Hook" '[ "$(grep -c "hook started" $T/d/hook.log)" = "$n" ]'
 echo 5000 > $T/now
+echo 'FIREWALL_FROM="22=10.0.0.0/24"' > $T/d/config
 r=$(fw_rules | fw_restrict)
 check "geänderte Angabe: wieder auf Probe" 'echo "$r" | grep -qx -- "-p tcp -s 10.0.0.0/24 --dport 22 -j RETURN" && [ "$(sed 1d $T/r/afterparty/fw-trial)" = "22 10.0.0.0/24" ]'
 : > $T/d/config

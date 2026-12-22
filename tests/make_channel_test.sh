@@ -9,6 +9,8 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 relsign(){ (cd "$ROOT/src/relsign" && go run . "$@"); }
 m="$ROOT/tools/make-channel.sh" s="$ROOT/tools/sign-release.sh"
 pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
+# sign-release.sh prüft gegen diesen Testschlüssel, nicht gegen den veröffentlichten des Forks
+printf '%s\n' "$pub" > "$T/k.pub"; export AFTERPARTY_RELEASE_PUB="$T/k.pub"
 relsign keygen "$T/k2" >/dev/null
 mkdir -p "$T/a" "$T/b" "$T/c"
 printf 'a' > "$T/a/afterparty-v1.2.0-invoke.tar.gz"; printf 'b' > "$T/a/afterparty-v1.2.0-generic-arm64.tar.gz"
