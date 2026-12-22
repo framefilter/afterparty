@@ -147,6 +147,15 @@ mkdir -p $T/d/sounds $T/sys
 printf '%s\tv-1.wav\n%s\tfehlt.wav\n' "$T/sys/start.wav" "$T/sys/fehler.wav" > $T/d/sounds/vendor.map
 sounds_mount
 check "Klang eingehängt, fehlende Datei übersprungen" 'grep -q -- "--bind $T/d/sounds/v-1.wav $T/sys/start.wav" $T/mount.log && ! grep -q fehler $T/mount.log'
+# Ersatzdatei ausgetauscht, eingehängt bleibt die alte (in /proc/mounts mit "(deleted)"): abhängen, neu einhängen
+printf '#!/bin/sh\necho "umount $*" >> "$MOUNTLOG"\n' > $T/bin/umount; chmod 755 $T/bin/umount
+: > $T/mount.log
+printf '/dev/x %s\\040(deleted) yaffs2 rw 0 0\n' "$T/sys/start.wav" > $T/mounts
+PROC_MOUNTS=$T/mounts sounds_mount
+check "veraltete Ersatzdatei neu eingehängt" 'grep -q "^umount $T/sys/start.wav$" $T/mount.log && grep -q -- "--bind $T/d/sounds/v-1.wav $T/sys/start.wav" $T/mount.log'
+printf '/dev/x %s yaffs2 rw 0 0\n' "$T/sys/start.wav" > $T/mounts; : > $T/mount.log
+PROC_MOUNTS=$T/mounts sounds_mount
+check "eingehängte Ersatzdatei bleibt" '! grep -q "start.wav" $T/mount.log'
 
 # Watchdog: nur mit WATCHDOG=on und Gerät; nach 3 unruhigen Starts bleibt er aus
 mkdir -p $T/d/bin

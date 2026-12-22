@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -82,6 +84,21 @@ func (p pcmData) seconds() float64 {
 	return float64(len(p.frames[0])) / float64(p.Rate)
 }
 
+// wavFmt: der fmt-Block (Kanäle, Rate, Bits); Rückgabe der Formatcode (1 PCM, 3 Gleitkomma)
+func wavFmt(body []byte, f *pcmFormat) (uint16, error) {
+	if len(body) < 16 {
+		return 0, uiErrorf("WAV: fmt chunk too short", "WAV: fmt zu kurz")
+	}
+	format := binary.LittleEndian.Uint16(body[0:])
+	f.Channels = int(binary.LittleEndian.Uint16(body[2:]))
+	f.Rate = int(binary.LittleEndian.Uint32(body[4:]))
+	f.Bits = int(binary.LittleEndian.Uint16(body[14:]))
+	if format == 0xFFFE && len(body) >= 26 { // WAVE_FORMAT_EXTENSIBLE: Untertyp
+		format = binary.LittleEndian.Uint16(body[24:])
+	}
+	return format, nil
+}
+
 // parseWAV liest PCM-WAV (8/16/24/32 bit Ganzzahl, 32 bit Gleitkomma).
 func parseWAV(b []byte) (pcmData, error) {
 	var d pcmData
@@ -91,21 +108,19 @@ func parseWAV(b []byte) (pcmData, error) {
 	var format uint16
 	var data []byte
 	for off := 12; off+8 <= len(b); {
-		id, n := string(b[off:off+4]), int(binary.LittleEndian.Uint32(b[off+4:]))
+		// Länge als uint64 begrenzen, bevor sie zu int wird: auf dem Gerät (32 bit) wäre 0xfffffff8 sonst negativ
+		// (Endlosschleife oder Panik)
+		id, ln := string(b[off:off+4]), uint64(binary.LittleEndian.Uint32(b[off+4:]))
 		body := b[off+8:]
-		if n > len(body) {
-			n = len(body)
+		if ln > uint64(len(body)) {
+			ln = uint64(len(body))
 		}
+		n := int(ln)
 		switch id {
 		case "fmt ":
-			if n < 16 {
-			}
-			format = binary.LittleEndian.Uint16(body[0:])
-			d.Channels = int(binary.LittleEndian.Uint16(body[2:]))
-			d.Rate = int(binary.LittleEndian.Uint32(body[4:]))
-			d.Bits = int(binary.LittleEndian.Uint16(body[14:]))
-			if format == 0xFFFE && n >= 26 { // WAVE_FORMAT_EXTENSIBLE: Untertyp
-				format = binary.LittleEndian.Uint16(body[24:])
+			var err error
+			if format, err = wavFmt(body[:n], &d.pcmFormat); err != nil {
+				return d, err
 			}
 		case "data":
 			data = body[:n]
@@ -120,6 +135,9 @@ func parseWAV(b []byte) (pcmData, error) {
 		return d, uiErrorf("WAV: PCM (8/16/24/32 bit) or floating point only", "WAV: nur PCM (8/16/24/32 bit) oder Gleitkomma")
 	}
 	n := len(data) / (bps * d.Channels)
+	if n/d.Rate > maxDecodeSecs { // vor dem Anlegen: 8 Byte je Abtastwert
+		return d, uiErrorf("at most %d seconds (the file has %d s)", "höchstens %d Sekunden (die Datei hat %d s)", maxDecodeSecs, n/d.Rate)
+	}
 	d.frames = make([][]float64, d.Channels)
 	for c := range d.frames {
 		d.frames[c] = make([]float64, n)
@@ -238,7 +256,23 @@ func (p pcmData) wav() []byte {
 	return b.Bytes()
 }
 
-// decodeAudio: WAV direkt, sonst über GStreamer (decodebin) zu 48 kHz Stereo 16 bit.
+// gstDecode: hochgeladene Datei zu 48 kHz Stereo 16 bit auf stdout (als MEDIA_UID, media.go)
+func gstDecode(ctx context.Context, path string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "gst-launch-1.0", "-q", "filesrc", "location="+path, "!", "decodebin", "!", "audioconvert", "!",
+		"audioresample", "!", "audio/x-raw,format=S16LE,rate=48000,channels=2,layout=interleaved", "!", "fdsink", "fd=1")
+	asMedia(cmd)
+	return cmd
+}
+
+// maxDecodeSecs: längster Klang, den afterpartyd liest (Grenzen der Klänge: 30 s und 60 s, dazu Spielraum). Darüber
+// wird nichts angelegt: ein ganzes Lied als Weckton füllte sonst den Speicher (8 Byte je Abtastwert).
+const maxDecodeSecs = 70
+
+// decodeTimeout: so lange darf GStreamer für eine hochgeladene Datei brauchen
+var decodeTimeout = 60 * time.Second
+
+// decodeAudio: WAV direkt, sonst über GStreamer (decodebin) zu 48 kHz Stereo 16 bit; die Ausgabe endet nach
+// maxDecodeSecs (GStreamer wird dann beendet) oder decodeTimeout.
 var decodeOther = func(in []byte) (pcmData, error) {
 	tmp, err := os.CreateTemp("", "lf-sound-*")
 	if err != nil {
@@ -246,15 +280,25 @@ var decodeOther = func(in []byte) (pcmData, error) {
 	}
 	defer os.Remove(tmp.Name())
 	tmp.Write(in)
+	if mediaUID != 0 {
+		tmp.Chown(mediaUID, mediaUID) // gst ohne root muss die Datei lesen können
+	}
 	tmp.Close()
-	cmd := exec.Command("gst-launch-1.0", "-q", "filesrc", "location="+tmp.Name(), "!", "decodebin", "!", "audioconvert", "!",
-		"audioresample", "!", "audio/x-raw,format=S16LE,rate=48000,channels=2,layout=interleaved", "!", "fdsink", "fd=1")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil || out.Len() < 4 {
+	ctx, cancel := context.WithTimeout(context.Background(), decodeTimeout)
+	defer cancel()
+	cmd := gstDecode(ctx, tmp.Name())
+	out := &cappedBuffer{max: (maxDecodeSecs + 1) * 48000 * 4, stop: cancel}
+	cmd.Stdout = out
+	err = cmd.Run()
+	switch {
+	case out.over:
+		return pcmData{}, uiErrorf("at most %d seconds", "höchstens %d Sekunden", maxDecodeSecs)
+	case ctx.Err() != nil:
+		return pcmData{}, uiErrorf("decoding took too long", "Dekodieren dauerte zu lange")
+	case err != nil || out.buf.Len() < 4:
 		return pcmData{}, uiErrorf("cannot decode the file (WAV, MP3, OGG or FLAC)", "Datei lässt sich nicht dekodieren (WAV, MP3, OGG oder FLAC)")
 	}
-	raw := out.Bytes()
+	raw := out.buf.Bytes()
 	hdr := pcmData{pcmFormat: pcmFormat{Rate: 48000, Channels: 2, Bits: 16}}
 	return parseWAV(append(hdr.wavHeader(len(raw)), raw...))
 }
@@ -299,9 +343,14 @@ func newSoundStore() *soundStore {
 		umount: func(dst string) error { return exec.Command("umount", dst).Run() },
 		mounted: func(dst string) bool {
 			b, _ := os.ReadFile("/proc/mounts")
-			return bytes.Contains(b, []byte(" "+dst+" "))
+			return mountedIn(b, dst)
 		},
 	}
+}
+
+// mountedIn: dst ist ein Einhängepunkt, auch wenn die eingehängte Datei inzwischen ausgetauscht ist ("(deleted)").
+func mountedIn(mounts []byte, dst string) bool {
+	return bytes.Contains(mounts, []byte(" "+dst+" ")) || bytes.Contains(mounts, []byte(" "+dst+`\040(deleted) `))
 }
 
 // soundRoots: Suchorte für Tests; sonst die des Zielgeräts (hw.SoundDirs, bis 5 Ebenen tief).
@@ -600,4 +649,23 @@ func readUpload(r io.Reader) ([]byte, error) {
 		return nil, uiErrorf("file too large (at most 12 MB)", "Datei zu groß (höchstens 12 MB)")
 	}
 	return b, nil
+}
+
+// cappedBuffer: nimmt höchstens max Bytes; danach meldet Write einen Fehler, die Ausgabe von gst-launch endet
+// (der Prozess wird beendet) und nichts wächst weiter.
+// Nur Write nach außen (kein eingebetteter bytes.Buffer: dessen ReadFrom nähme io.Copy an der Grenze vorbei).
+type cappedBuffer struct {
+	buf  bytes.Buffer
+	max  int
+	over bool
+	stop func() // beendet den Schreiber (sonst blockierte er an der vollen Pipe)
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.max {
+		c.over = true
+		c.stop()
+		return 0, errors.New("output limit")
+	}
+	return c.buf.Write(p)
 }

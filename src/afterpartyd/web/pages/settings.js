@@ -92,6 +92,14 @@ function viewSettings() {
     output: () => `<div class="card" data-tier="yellow"><h3>${T('Speaker', 'Lautsprecher')}</h3>
     ${fld('s-name', 'Name (Spotify, UPnP, Cast, AirPlay, Bluetooth)', 'Name (Spotify, UPnP, Cast, AirPlay, Bluetooth)', d.name)}
     <div class="field"><span class="field-label">${T('Bluetooth pairing', 'Bluetooth-Kopplung')}</span>${seg('s-bt', [['button', can('buttons') ? 'Only after button press' : 'Only after opening (here or Home Assistant)', can('buttons') ? 'Nur nach Knopfdruck' : 'Nur nach Öffnen (hier oder Home Assistant)'], ['always', 'Always open', 'Immer offen']], d.bluetoothPairing)}</div>
+    ${startSoundHTML(d)}
+// Startklang der Hersteller-Software (nur wo es ihn gibt); eigener Klang nur, wenn unter Klänge einer hochgeladen ist
+function startSoundHTML(d) {
+  if (!d.startSound) return '';
+  const opts = [['chime', 'Chime', 'Gong'], ['original', 'Original', 'Original'], ['off', 'Off', 'Aus']];
+  if (d.startSoundOwn || d.startSound === 'own') opts.push(['own', 'Own sound', 'Eigener Klang']);
+  return `<div class="field">${lab('s-start', 'Start-up sound', 'Startklang', ['Played when the speaker is switched on. Chime: a short sound of the stock software. Original: the spoken warning of the rooted firmware ("This firmware is intended only for developers and is unsafe for normal use"). Off: silent. Own sound: the one uploaded under Sounds. After a restart the firmware causes itself, the start stays silent anyway (quiet start).', 'Erklingt beim Einschalten. Gong: ein kurzer Klang der Hersteller-Software. Original: die gesprochene Warnung der gerooteten Firmware („This firmware is intended only for developers and is unsafe for normal use“). Aus: still. Eigener Klang: der unter Klänge hochgeladene. Nach einem Neustart, den die Firmware selbst auslöst, bleibt der Start ohnehin still (leiser Start).'])}${seg('s-start', opts, d.startSound)}</div>`;
+}
     <div class="row"><button class="btn btn-accent btn-sm" id="s-save">${ico('save')}${T('Save', 'Speichern')}</button></div></div>
   ${outputHTML()}`,
     ring: () => `<div class="card" data-tier="cyan"><h3>${T('Light ring', 'Leuchtring')}</h3>
@@ -327,6 +335,9 @@ function bindSettings() {
     bindOutput();
     saver('s-save', async () => {
       const name = $('#s-name').value, old = CFG.device.name;
+      const body = { name, bluetoothPairing: segVal('s-bt') };
+      if ($('#s-start')) body.startSound = segVal('s-start');
+      await api('/api/settings/device', 'PUT', body); await loadCfg();
       if (name !== old) needsRestart(['DEVICE_NAME']);
     }, tt('Saved', 'Gespeichert'));
   }

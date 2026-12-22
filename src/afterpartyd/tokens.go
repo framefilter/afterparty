@@ -151,10 +151,12 @@ func sessionOnly(path string) bool {
 }
 
 // sessionOnlyPaths: Zugangsdaten zu anderen Diensten (Home Assistant, MQTT), Anbindung und Schlüssel der ESPHome-API,
+// Mikrofon (auch sein Pegel) und Updates. Ein entwendeter
 // API-Schlüssel könnte sonst das Token umleiten, das Mikrofon an einen anderen Ort schicken oder Updates zurückdrehen.
 var sessionOnlyPaths = map[string]bool{
 	"/api/settings/homeAssistant": true, "/api/settings/mqtt": true, "/api/settings/voice": true,
 	"/api/settings/update": true, "/api/settings/haLink": true, "/api/esphome/key": true, "/api/ha/test": true, "/api/voice/ha-address": true, "/api/update/upload": true, "/api/update/rollback": true,
+	"/api/audio/level": true,
 	// Protokolle und Diagnosepaket (Adressen, Namen, Fehlermeldungen) und das Ziel der Protokolle
 	"/api/diag": true, "/api/logs": true, "/api/logs/names": true, "/api/logs/stream": true, "/api/settings/syslog": true,
 	// was private Quellen abruft oder ausgibt (Vorlagen mit dem Token von Home Assistant, Kalender, beliebige

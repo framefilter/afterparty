@@ -81,6 +81,8 @@ like the Raspberry Pi: there these parts come from the distribution and are upda
 `FIREWALL_FROM` (ports only from given addresses; a new entry is on trial for 5 minutes and reverts unless confirmed
 over a new SSH session with `sh /data/afterparty/hook.sh --confirm-firewall`), `DNSMASQ_USER="shell"` (the
 vendor's DNS forwarder without root, from the next reboot), `CAST_PLAYER_UID` (the Cast player's GStreamer without
+root), `MEDIA_UID` (GStreamer for radio, podcasts, alarm streams, announcements and uploaded sounds without root),
+`SENDSPIN_UID` (sendspin-cli without root; its keys move once to `/data/afterparty-sendspin`) and `SERVICE_BLUETOOTH="off"`, which also blocks the Bluetooth radio. The vendor sshd (dropbear 2016.72, which
 the stock image runs with `-B`: root without a password) is stopped as soon as Wi-Fi is up and can no longer start.
 
 ## Installation

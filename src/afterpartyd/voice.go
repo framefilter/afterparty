@@ -765,7 +765,7 @@ func (v *VoiceSettings) check() error {
 		return err
 	}
 	v.Mic = strings.TrimSpace(v.Mic)
-	if strings.ContainsAny(v.Mic, " \t'\"$`;|&") {
+	if v.Mic != "" && !micAllowed(v.Mic) {
 		return uiErrorf("microphone: ALSA device name like afterparty_mic or plughw:2,0", "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0")
 	}
 	allow := splitAllow(v.Allow)

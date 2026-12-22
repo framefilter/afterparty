@@ -175,7 +175,16 @@ func (w *webServer) putDevice(r *http.Request) error {
 		}
 		w.login.setHash(h)
 	}
-	return a.cfg.Set(kv)
+	if err := a.cfg.Set(kv); err != nil {
+		return err
+	}
+	if v.StartSound != "" && v.StartSound != a.sounds.StartSound() {
+		if err := a.sounds.SetStartSound(v.StartSound); err != nil {
+			return err
+		}
+		a.emit("settings", nil)
+	}
+	return nil
 }
 
 func (w *webServer) putHTTPS(r *http.Request) error {

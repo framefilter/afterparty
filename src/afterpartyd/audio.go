@@ -67,10 +67,19 @@ func newPlayer(sinks map[string]string) *player {
 }
 
 func gstCommand(url, sink string) *exec.Cmd {
-	return exec.Command("gst-launch-1.0", "-e", "-t", "uridecodebin", "uri="+url,
+	cmd := exec.Command("gst-launch-1.0", "-e", "-t", "uridecodebin", "uri="+url,
 		"!", "audioconvert", "!", "audioresample", "!", "alsasink", "device="+sink)
+	asMedia(cmd)
+	return cmd
+}
+
 // playerProc: eigene Prozessgruppe, Ende mit afterpartyd (childProc) und C-Locale für gst-launch; Benutzer und
 // Umgebung von asMedia bleiben.
+func playerProc(cmd *exec.Cmd) {
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = append(cmd.Env, "LC_ALL=C", "LANG=C")
 	childProc(cmd)
 }
 
@@ -227,8 +236,7 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 		return "stopped"
 	}
 	cmd := p.gstFor(s, kind, url)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	playerProc(cmd)
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
 	var in io.WriteCloser

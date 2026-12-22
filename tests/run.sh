@@ -15,6 +15,8 @@ for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv re
   step "gofmt $m" sh -c "cd src/$m && test -z \"\$(gofmt -l .)\" || { gofmt -l .; exit 1; }"
   step "go test $m" sh -c "cd src/$m && go test -race -count=1 ./..."
 done
+# int mit 32 bit wie auf dem Gerät (GOARCH=arm): Längen aus Dateien dürfen dort nicht negativ werden
+step "Längen aus Dateien auf 32 bit" sh -c "cd src/afterpartyd && GOARCH=386 go test -count=1 -run 'TestParseWAV' ."
 step "go vet afterpartyd (Demo)" sh -c "cd src/afterpartyd && go vet -tags demo ./..."
 step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"

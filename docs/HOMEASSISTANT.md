@@ -82,6 +82,8 @@ zeigen* anzeigt. Es gilt dieselbe erlaubte Adresse von Home Assistant wie unten;
 
 Das Gerät bringt: Mediaplayer (Lautstärke, Stumm, Play/Pause/Stop, Medien und Durchsagen; Home Assistant liefert sie als
 FLAC), Sprachassistent (Aktivierungswort immer auf dem Lautsprecher, Auswahl „Aktivierungswort“ in Home Assistant,
+Timer, Durchsagen, Rückfragen), Sender-Auswahl, Auswahl „Start-up sound“ (Startklang, wo es ihn gibt: Chime, Original,
+Off, Own sound), Mikrofon- und Kopplungs-Schalter, Bluetooth-Schalter (wo es Bluetooth gibt), Leuchtring als Licht,
 Sensoren (WLAN-Signal, Temperatur, aktive Quelle, nächster Wecker) und Knöpfe (Briefing, Alles stoppen, Gong, Zuhören,
 Wecker aus/schlummern, Timer aus, Neustart). Solange ESPHome gewählt ist, sind die Afterparty-Integration (API-Schlüssel)
 und Wyoming aus; MQTT bleibt. Erst das ESPHome-Gerät in Home Assistant einrichten, dann die alten Integrationen

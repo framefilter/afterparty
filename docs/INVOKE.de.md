@@ -85,6 +85,9 @@ und werden mit ihr aktualisiert.
 CVE-2019-11477), `FIREWALL_FROM` (Ports nur von bestimmten Adressen; Neues gilt 5 Minuten auf Probe und wird
 zurückgenommen, wenn es niemand über eine neue SSH-Sitzung mit `sh /data/afterparty/hook.sh --confirm-firewall`
 bestätigt), `DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
+`CAST_PLAYER_UID` (GStreamer des Cast-Players ohne root), `MEDIA_UID` (GStreamer für Radio, Podcasts, Weck-Streams,
+Ansagen und hochgeladene Klänge ohne root), `SENDSPIN_UID` (sendspin-cli ohne root; die Schlüssel ziehen einmal nach
+`/data/afterparty-sendspin` um) und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk
 sperrt. Der sshd des Herstellers (dropbear 2016.72, im Werksabbild mit `-B`: root ohne Passwort) wird angehalten,
 sobald das WLAN steht, und kann nicht mehr starten.
 

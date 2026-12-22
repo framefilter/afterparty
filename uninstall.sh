@@ -40,7 +40,7 @@ S 'D=/data/afterparty; [ -d $D ] || D=/data/invoke
    touch $D/disable-hook
    if [ -f $D/dnsmasq.conf.orig ]; then cp $D/dnsmasq.conf.orig /data/dnsmasq.conf; rm -rf /data/afterparty-dns; echo "dnsmasq.conf restored"
    else sed -Ei "/(Afterparty|Invoke-Hack): Autostart-Haken/,\$d" /data/dnsmasq.conf; echo "hook removed from dnsmasq.conf"; fi'
-if [ $PURGE = 1 ]; then S 'rm -rf /data/afterparty /data/invoke /data/invoke.alt; echo "/data/afterparty deleted"'; fi
+if [ $PURGE = 1 ]; then S 'rm -rf /data/afterparty /data/afterparty-sendspin /data/invoke /data/invoke.alt; echo "/data/afterparty deleted"'; fi
 info "Restarting ..." "Neustart ..."; S '/bin/reboot' >/dev/null 2>&1 || true
 info "Done. After the restart the speaker behaves like StockRoot (adb on port 5555 is open again!)." \
      "Fertig. Nach dem Neustart verhält sich das Gerät wie StockRoot (adb auf Port 5555 ist wieder offen!)."

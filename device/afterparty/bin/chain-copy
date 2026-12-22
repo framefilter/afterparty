@@ -1,0 +1,12 @@
+#!/bin/sh
+# chain-copy <ziel>: lesbare Kopie der Tonkette für Programme ohne root (sendspin-cli, gst-launch). $D ist nur für root
+# zugänglich (Schlüssel, Zugangsdaten): asound-music.conf und output.conf mit umgeschriebenen Pfaden, dazu das
+# LADSPA- und das bluealsa-Plugin. <ziel> gehört root und ist für alle lesbar; Inhalt wird jedes Mal neu geschrieben.
+D=${AFTERPARTY_DIR:-/data/afterparty}
+P=$1
+[ -n "$P" ] || { echo "chain-copy: target missing" >&2; exit 2; }
+rm -rf "$P"; mkdir -p "$P/lib/ladspa" "$P/bluez/lib" || exit 1
+cp $D/lib/ladspa/*.so "$P/lib/ladspa/" 2>/dev/null
+cp $D/bluez/lib/libasound_module_pcm_bluealsa.so "$P/bluez/lib/" 2>/dev/null
+for f in asound-music.conf output.conf; do [ -f "$D/$f" ] && sed "s|$D/|$P/|g" "$D/$f" > "$P/$f"; done
+chmod -R a+rX,go-w "$P"

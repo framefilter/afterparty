@@ -56,10 +56,17 @@ func init() {
 		ZoneLink:    "/data/localtime", // /etc/localtime zeigt dorthin
 		ButtonNames: []string{"mic", "bluetooth", "volumeup", "volumedown", "reset", "play", "mute"},
 		Cues:        invokeCues,
-		newVolume:   func(a *app) audioCtl { return newVolumeCtl(invokeHub()) },
-		start:       startInvoke,
-		linkOK:      func(a *app) bool { return invokeHub().Connected() },
-		buttons:     true,
+		// Die Ausgabe (I2S, Verstärker) knackt bei jedem Start; nach der ersten Nutzung offen halten (output_keep.go)
+		OutputKeep: &outputKeepSpec{Status: "/proc/asound/card1/pcm0p/sub0/status", PCM: "afterparty_sink", Format: "S32_LE", Prime: 4096 * 8},
+		// podium ist ein Verweis auf cortana; Bind-Mounts und vendor.map nennen die Datei selbst. Gong: aus dem
+		// "Nachdenken" der entfernten Cortana-App (sonst nie zu hören) C5-G5-C5-G5, in C-Dur und im Klang wie
+		// Kopplung/Verbunden/Abbruch (S_307/S_308/S_304); auf deren Lautheit (-26 LUFS wie S_307) angehoben.
+		StartSound: &startSoundSpec{Path: "/usr/share/sounds/cortana/S_311_d_pluggedin.wav",
+			Chime: "/usr/share/sounds/cortana/S_104_c_thinking.wav", From: 0.51, To: 1.55, Fade: 0.08, GainDB: 4},
+		newVolume: func(a *app) audioCtl { return newVolumeCtl(invokeHub()) },
+		start:     startInvoke,
+		linkOK:    func(a *app) bool { return invokeHub().Connected() },
+		buttons:   true,
 		ring: &ringSpec{
 			writer: func() ringWriter { return &ringI2C{} },
 			led:    func(a *app) ledAPI { return &ledHW{h: invokeHub()} },

@@ -51,7 +51,7 @@ var allRoutes = []routeCase{
 	{"/api/audio/inputs", "", 0, "", false},
 	{"/api/ha/options", "", 0, "", true},
 	{"/api/discover", "", 0, "", true},
-	{"/api/audio/level", "", 0, "", false},
+	{"/api/audio/level", "", 0, "", true},
 	{"/api/ha/test", http.MethodGet, 400, "", true},
 	{"/api/briefing/check-calendar", http.MethodGet, 400, "", true},
 	{"/api/eq/preview", http.MethodGet, 405, "", false},

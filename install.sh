@@ -377,6 +377,9 @@ assemble(){
     [ -n "$name" ] && sed -i "s/^Name = .*/Name = $name/" "$S/bluez/etc/bluetooth/main.conf"
     cp "$CONFIG" "$S/config"
   fi
+  # nicht im Paket (Name je Gerät), also nicht in dessen Prüfsummenliste: nur root schreibt, sonst legte die
+  # Hook-Reparatur sie beiseite (der tar-Strom gehört root, die Rechte kommen von hier, nicht vom umask)
+  chmod 644 "$S/bluez/etc/bluetooth/main.conf"
   # eigene Firewall-Ports: nur bei der Erstinstallation die (leere) Vorlage, sonst bleibt die Datei des Nutzers
   [ "$MODE" = first ] && cp "$d/ports.local" "$S/ports.local"
   [ "$MODE" = first ] && cp "$KEY" "$S/authorized_keys"

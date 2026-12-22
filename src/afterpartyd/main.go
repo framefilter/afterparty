@@ -24,6 +24,10 @@ func helperCall(args []string) bool {
 		return true
 	case len(args) == 4 && args[1] == "-wake-check":
 		os.Exit(wakeCheckChild(args[2], args[3]))
+	case len(args) >= 2 && args[1] == "-run-as":
+		err := runAs(args) // kehrt nur bei einem Fehler zurück
+		fmt.Fprintln(os.Stderr, "afterpartyd -run-as:", err)
+		os.Exit(1)
 	}
 	return false
 }
@@ -61,6 +65,7 @@ func main() {
 	sweepPlayers() // Wiedergabe der vorigen Laufzeit (player_orphans.go)
 
 	cfg := &shellConfig{path: *cfgPath}
+	setMediaUID(cfg.Get("MEDIA_UID", "")) // gst-launch ohne root (media.go)
 	sendspinUIDFn = func() int { return parseUID(cfg.Get("SENDSPIN_UID", "")) }
 	selectTarget(envOr("AFTERPARTY_TARGET", cfg.Get("TARGET", defaultTarget)))
 	if c := cfg.Get("ALSA_CARD", ""); c != "" {

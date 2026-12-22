@@ -158,7 +158,9 @@ type deviceSettings struct {
 	SendspinServer   string `json:"sendspinServer"`
 	DHCPHostname     string `json:"dhcpHostname"`
 	BluetoothPairing string `json:"bluetoothPairing"`
-	AirPlay          string `json:"airplay"` // on | off (nur lesend; geschaltet wird über die Dienstgruppe airplay)
+	AirPlay          string `json:"airplay"`                 // on | off (nur lesend; geschaltet wird über die Dienstgruppe airplay)
+	StartSound       string `json:"startSound,omitempty"`    // chime | original | off | own (startsound.go); leer: keiner
+	StartSoundOwn    bool   `json:"startSoundOwn,omitempty"` // eigener Startklang hochgeladen
 	WebPassword      string `json:"webPassword,omitempty"`
 }
 
@@ -167,7 +169,7 @@ func (w *webServer) device() deviceSettings {
 	return deviceSettings{
 		Name: c.Get("DEVICE_NAME", hw.DefaultName), SendspinServer: c.Get("SENDSPIN_SERVER", ""),
 		DHCPHostname: hostName(c), BluetoothPairing: c.Get("BLUETOOTH_PAIRING", "button"),
-		AirPlay: c.Get("AIRPLAY", "on"),
+		AirPlay: c.Get("AIRPLAY", "on"), StartSound: w.app.sounds.StartSound(), StartSoundOwn: w.app.sounds.ownStart(),
 	}
 }
 
@@ -394,7 +396,7 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 		if demoMode { // nie die Soundkarten des Rechners zeigen, auf dem die Demo läuft
 			return audioInputs(""), nil
 		}
-		return audioInputs("/proc/asound"), nil
+		return audioInputs(asoundDir), nil
 	})
 	getJ("/api/ha/options", func(r *http.Request) (any, error) { return a.haOptions() })
 	getJ("/api/discover", func(r *http.Request) (any, error) { return discover(r.URL.Query().Get("kind")) })

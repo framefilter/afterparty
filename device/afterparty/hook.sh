@@ -623,7 +623,10 @@ sounds_mount(){
   tab=$(printf '\t')
   while IFS="$tab" read -r orig file; do
     [ -n "$orig" ] && [ -f "$D/sounds/$file" ] && [ -f "$orig" ] || continue
-    grep -q " $orig " /proc/mounts && continue
+    pm=${PROC_MOUNTS:-/proc/mounts}
+    grep -q " $orig " "$pm" && continue
+    # ausgetauschte Ersatzdatei: eingehängt ist noch die alte (gelöschte), also abhängen und die neue einhängen
+    if grep -qF " $orig\\040(deleted) " "$pm"; then umount "$orig" || { log "ERROR: sound $orig not unmounted"; continue; }; fi
     mount --bind "$D/sounds/$file" "$orig" && log "Sound $orig replaced" || log "ERROR: sound $orig not mounted"
   done < "$m"
 }

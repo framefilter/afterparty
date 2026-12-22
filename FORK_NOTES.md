@@ -297,6 +297,45 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   played before the overlay (<time>)`. Which lines are new is decided by order, not by clock: the overlay keeps a
   copy of the `S_311` lines logcat already holds, and only lines not in it count as played after it (at boot the
   clock is still unset, so timestamps from before and after sync do not compare).
+- **Start-up sound: a chime instead of the developer warning (setting).** The rooted image
+  (`Barracuda_rooted_libre-11.1842.0`) replaced the stock start sound `S_311_d_pluggedin.wav` (`podium` links to
+  `cortana`) with speech: "This firmware is intended only for developers and is unsafe for normal use" (22050 Hz
+  mono, 4.2 s, read back by speech recognition at its own rate). audio-ui plays it in "system booting" at every
+  power-on. The high voice is in the recording (median pitch about 270 Hz), not a wrong sample rate, and no debug
+  property is involved. The same image replaced `tts_en-US/C_403_d_firstupdate.wav` and `C_406_o_oobeerror.wav` with
+  joke lines; only the Cortana app plays those, and it is removed from `podium.conf`. The stock chime is not on the
+  speaker or in the local images (both are this rooted build). Ruling: setting *Start-up sound* (Speaker section;
+  Home Assistant select `Start-up sound`): chime (default), original (the warning), off (silence), own (the one
+  uploaded under Sounds, offered only then). The chime was chosen offline from the stock sounds against the ones
+  people hear (pairing `S_307`, connected `S_308`, cancel `S_304`; Afterparty's wake and chime tones are in C
+  too): those are soft mallet tones in C major, G4 to G5, with the second harmonic about 31 dB down and nothing
+  above. `S_308` fits best but means "a phone connected", and `S_301_d_micon` means "microphone on"; `S_106` (the
+  first pick) is in E-flat and brighter, so off-key next to them. The chime is an excerpt of `S_104_c_thinking`
+  (Cortana's "thinking" loop, never heard here since that app is gone): 0.51 to 1.55 s, C5-G5-C5-G5 with its own
+  decay, the last 80 ms faded, about 1 s; its harmonics are within 4.5 dB of the family's, as close as `S_307`.
+  Loudness matched: +4 dB to -26.1 LUFS, the level of `S_307` (`S_308` -24.3, `S_304` -29.1; the spoken warning was
+  -14.9 LUFS with peaks at 0 dBFS), measured on the converted file (22050 Hz mono like the original). Built on the vendor
+  sound replacement: the state is only the `sounds/vendor.map` entry, which the hook mounts at boot before it
+  restarts podium, so "original" is the plain unmount and nothing on the read-only image changes; SSH and the
+  firewall are untouched. The quiet start stays on top: while its overlay is in place a change is only written down
+  and mounted once the overlay is gone. The default is set once on the first start with this version (marker
+  `sounds/start.chosen`) unless an own sound is already in place; after that every choice stays, "original"
+  one sound at power-on. Tests `TestStartSoundDefaultChime`, `TestStartSoundChoices`, `TestStartSoundOwn`,
+  `TestStartSoundWaitsForQuietStart`, `TestStartSoundWebAndESPHome`, `TestStartSoundChimeExcerpt` (new; did not
+  compile before).
+- **No click when playback starts: the output stays open after its first use.** Every start of the hardware
+  output (card 1, the WM8904 behind the shared `dmix`) clicked: with the speaker's own microphones (`dsp_dsnoop`,
+  2 ms windows) one second of pure digital silence gave an impulse 25-40 dB above the room floor about 0.1 s after
+  the start, at volume 0.15, 0.27 and 0.50 alike, so it is the hardware starting (I2S clock, amplifier), not the
+  first samples; a fade-in cannot help. Stopping and the codec powering down 5 s later are silent. A longer
+  `pmdown_time` does not help (the next start still clicked). With the output held open, starts more than 5 s apart
+  stayed at the floor (rise 0 dB) and the floor itself did not change (no hiss). The stock software closes the
+  output whenever nothing plays, so every music start clicked. Ruling: `output_keep.go` attaches, once anything
+  has opened the output (start sound, music, announcement), an `aplay` on `afterparty_sink` that writes one buffer
+  of silence and then blocks on stdin: the output keeps running with silence and no CPU. It never opens a closed
+  output itself, so it adds no click of its own (the one click left is the first start after boot, which the
+  start sound already causes today). If aplay ends, it attaches
+  `TestOutputKeeperStopReleases`, `TestOutputKeepInvoke` failed before (did not compile).
 
 ## Soak follow-ups: Sendspin restarts, connection logs
 
@@ -725,6 +764,22 @@ that take network input) could rename those away and put its own in their place.
   every 10 minutes, to spare the flash. No fsync was added: a file torn by a power loss is now caught by the same
   fallback. Tests: `TestSettingsUnreadableKeepsAlarms`, `TestSettingsWrongFieldTypeKeepsTheRest`,
   `TestSettingsPrevFollowsSaves` (all failed before).
+- **Microphone device names: an allow-list instead of a blacklist.** `/api/audio/level?dev=` handed any name without
+  spaces or shell characters to `arecord -D`. ALSA names are a configuration language: `file:/path` truncated a
+  file as root and `tee:afterparty_mic,<file>,wav` recorded the room into a file that `/api/diag` then returned,
+  with a read key, and even while the microphone was muted (the voice capture is off then, so the route records
+  itself). Now only `afterparty_mic`, `default`, the devices `/api/audio/inputs` lists and plain card numbers (`hw:`,
+  `plughw:`, `dsnoop:` with card and optional device) are accepted, for the level and for `voice.mic`. The route is
+  session only and refuses while the microphone is muted. Plain card numbers stay allowed so a saved USB
+  microphone that is unplugged does not block saving other voice settings; they can only open a kernel device.
+  Tests: `TestMicAllowList`, `TestMicLevelRefused`, the route table in `routes_test.go` (all failed before).
+- **Network media decoders run without root when configured, like Cast.** GStreamer 1.10 (qtdemux, id3, flac, ogg,
+  mad and an old libav) decoded radio, podcasts, alarm streams, announcements from Home Assistant and uploaded sounds
+  as root, and sendspin-cli parsed audio and control data from the network as root. `MEDIA_UID` runs every
+  `gst-launch` of the daemon as that number (own group, no supplementary groups); `SENDSPIN_UID` runs sendspin-cli
+  so, through `afterpartyd -run-as` (the speaker has neither `su` nor `chpst`; the program keeps its PID, and
+  `no_new_privs` is set). `/data/afterparty` stays root only: both get a readable copy of the audio chain in
+  `/run` (`bin/chain-copy`, renewed after a change of the output), sendspin-cli also a copy of its program, and its
   keys move once to `/data/afterparty-sendspin/home` (owned by that user, same identity in Music Assistant) inside
   a directory only root can change (0711; a symlink or anything else there is moved aside). Root never works inside
   a directory that user controls: the control socket lives in a root-owned directory the user may only add to
@@ -733,6 +788,9 @@ that take network input) could rename those away and put its own in their place.
   that user, no symlink) and, since the name could be swapped between that check and the connect, after connecting
   checks who is at the other end (`SO_PEERCRED`) before it sends anything; it reads at most 64 KiB with a deadline, and runs the `sendspin-cli` command client for the
   pairing token as that same user, so root never parses the de-privileged process's output itself. Opt-in, empty = root as before: a wrong
+  number on another device must not cost the alarm sound. If the copy cannot be made, that playback runs as root
+  and the log says so (an alarm that rings beats one that is safe and silent). No `RLIMIT_AS`: the decode memory
+  cap comes with the WAV/decoder fixes. Tests: `TestRunAsArgs`, `TestMediaWithoutRoot`, `TestMediaGstSites`, the
   `SENDSPIN_UID` checks in `tests/sendspin_service_test.sh`, `TestSendspinCtlSockChecked`,
   `TestSendspinCtlReplyBounded`, `TestSendspinCtlDropsRoot`, `TestSendspinCtlPeerChecked` (all failed before).
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
@@ -756,10 +814,25 @@ that take network input) could rename those away and put its own in their place.
 - **First rollout of release 2 rolled back by the watch, as designed.** sendspin-cli as its own user exited at once:
   it reopens its log as `/proc/self/fd/2`, which is alsa-quiet's FIFO, root-owned 0600, so the kernel refused it
   (reproduced on the speaker in `/tmp`: "Permission denied"; with the fix "reopened" as the service user). alsa-quiet now
+  makes the FIFO in its own root directory (700), opens it once as fd 3 and removes the path before anything else
+  runs; reader and command get their ends from fd 3. With `ALSA_QUIET_UID` (set by sendspin.sh in UID mode) the
+  inode changes owner only then, through `/proc/$$/fd/3`, so no path owned by that user ever exists while root opens
+  it (review finding on the first version, which chowned the path in /tmp). Verified on the speaker in `/tmp`:
+  without the owner change the reopen as the service user is refused; with it, it works, the tokens stay filtered, and
+  nothing is left in /tmp. bluez main.conf (device-specific, not in the package manifest) was left uid 1000 by an
+  older install; install.sh now writes it 0644 and the transfer is root-owned, so the hook never moves it aside. Second finding of
   that run: the hook's root-owned copies of podium.conf and the CA bundle left their bind mounts on the old inodes
   ("\040(deleted)" in /proc/mounts), and the target tried to mount on top and logged errors. It now detects that,
   unmounts and mounts the new file without restarting podium (same content). Tests: `tests/sendspin_service_test.sh`
+  "FIFO von alsa-quiet gehört dem Benutzer", `tests/alsa_quiet_test.sh` (chown only via the descriptor, no path at that time), `tests/first_install_test.sh` "übertragene Dateien", `tests/lockdown_test.sh` "ersetzte Quelle: neu eingehängt" (both failed
   before).
+- **Sound files have bounds.** A WAV chunk length near 2^32 became negative in the 32-bit `int` of the speaker and
+  looped forever or panicked; lengths are now clamped as unsigned 64-bit values before use, and a test runs the
+  parser with `GOARCH=386` in `tests/run.sh`. Nothing longer than 70 s (the 30 s and 60 s limits plus margin) is
+  read: a WAV says its length before its samples are allocated (8 bytes each), and GStreamer is stopped as soon as
+  its output passes that length, or after 60 s. Before, an ordinary 4-minute song uploaded as an alarm tone needed
+  over 300 MB on a speaker with about 400 MB. Read keys no longer reach the sounds list (and its rescan) at all.
+  Tests: `TestParseWAVHostileLengths` (on 386), `TestParseWAVTooLong`, `TestDecodeOtherBounded` (all failed before).
 - **A new password ends every login, however it is set.** Sessions were stored without any tie to the password, so
   `scripts/set-web-password.sh` (which promised "existing logins end") kept them for up to 30 days, and restoring a
   backup brought its old sessions back. The session file now carries a tag derived from the password hash; on start
@@ -825,6 +898,7 @@ that take network input) could rename those away and put its own in their place.
   `TestServeSurvivesAndCapsConnections`.
 - The Go tests for SEC-7, SEC-8 and SEC-9 named new functions and constants, so before the change they did not build
   rather than fail an assertion.
+
   for the time the speaker was away and no list on connect. HA does let a device subscribe to entity states, so the
   speaker subscribes to `timer_list.<device>_timers` and reads the first state per connection. That state is only the
   number of running timers (no ids, no time left; the entity has no other attributes). HA keeps the list in memory

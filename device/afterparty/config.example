@@ -89,4 +89,9 @@ DNSMASQ_USER=""
 # Cast: gst-launch (Demuxer und Decoder des Geräts, 2016) als dieser Benutzer statt root, z. B. "23456" (eine Nummer,
 # die sonst niemand nutzt). Leer = root.
 CAST_PLAYER_UID=""
+# Radio, Podcasts, Weck-Streams, Ansagen und hochgeladene Klänge: gst-launch als dieser Benutzer statt root, z. B.
+# "10951" (eigene Nummer, nicht die von Cast). Gilt nach einem Neustart von afterpartyd. Leer = root.
+MEDIA_UID=""
+# Sendspin (sendspin-cli): als dieser Benutzer statt root, z. B. "10952". Schlüssel und Kopplungen werden einmal nach
 # /data/afterparty-sendspin/home übernommen (gleiche Kennung bei Music Assistant). Leer = root.
+SENDSPIN_UID=""

@@ -5,6 +5,7 @@
 # ports:
 # requires: sendspin-cli|sendspin-player
 # default: on
+# uses: DEVICE_NAME SENDSPIN_SERVER SENDSPIN_CLIENT SENDSPIN_UNPAIRED SENDSPIN_VOLUME SENDSPIN_UID
 # Sendspin-Player für Music Assistant: sendspin-cli (sendspin-cpp, aktuelle Spezifikation). sendspin-go nur mit
 # SENDSPIN_CLIENT="go" in $AFTERPARTY_DIR/config (Rückweg), wenn sendspin-cli fehlt (generic: Paket des Systems) oder
 # ohne SENDSPIN_SERVER: sendspin-cli ist ohne mDNS gebaut und findet den Server nur über die feste Angabe "host:8927"
@@ -40,6 +41,8 @@ fi
 # Nicht /dev/stderr: das fehlt auf dem Invoke, sendspin-cli legte dort eine Datei an (tmpfs) statt zu protokollieren.
 # Der eigene Server-Port 8928 bleibt zu (mit -s nicht nötig). Steuer-Socket in einem Verzeichnis nur für root: über
 # ihn holt afterpartyd Kennung und Pairing-Token für Home Assistant (ESPHome-API, Music Assistant koppelt damit).
+R=${AFTERPARTY_RUN:-/run}
+CTL=$R/sendspin-cli
 export HOME=$D/sendspin-cli
 AS=""; BIN=sendspin-cli; ME=$(id -u)
 # ctl_dir MODUS [GRUPPE]: Das Steuer-Verzeichnis gehört immer root. Ist es nicht genau so, wie root es anlegt (Verweis,
@@ -53,14 +56,18 @@ ctl_dir(){
   [ -d "$CTL" ] || { mkdir -p "$R" && mkdir -m "$1" "$CTL"; } || exit 1
   [ -z "${2:-}" ] || chgrp "$2" "$CTL" 2>/dev/null
 }
+# SENDSPIN_UID: sendspin-cli ohne root (es wertet Ton und Steuerdaten aus dem Netz aus). $D bleibt zu: Schlüssel und
 # Kopplungen liegen in $SSP/home (gehört dem Benutzer, einmal aus $D/sendspin-cli übernommen, gleiche Kennung bei
 # Music Assistant) in $SSP, das nur root ändern kann; die Tonkette als lesbare Kopie in $R/afterparty-sendspin, das
 # Programm selbst als Kopie daneben. Der Steuer-Socket liegt in einem Verzeichnis von root, in dem der Benutzer nur
 # anlegen darf (1730, Gruppe des Benutzers); root arbeitet nie in Verzeichnissen des Benutzers. "afterpartyd -run-as"
 # gibt die Rechte unter derselben PID ab.
+U=$(echo "${SENDSPIN_UID:-}" | grep -E '^[1-9][0-9]*$')
+if [ -n "$U" ]; then
   SSP=${AFTERPARTY_SENDSPIN_HOME:-$(dirname "$D")/afterparty-sendspin}; SS=$SSP/home
   if [ -L "$SSP" ] || { [ -e "$SSP" ] && [ "$(stat -c '%u %a' "$SSP")" != "$ME 711" ]; }; then
     mv "$SSP" "$SSP.refused-$$" && echo "sendspin: $SSP was not ours, moved to $SSP.refused-$$" >&2
+  fi
   [ -d "$SSP" ] || mkdir -m 711 "$SSP"
   # erst prüfen, dann benutzen: in /data (1777) kann es nach dem Prüfen niemand außer root mehr tauschen
   (cd -P "$SSP" && [ "$(pwd -P)" = "$(cd -P "$(dirname "$SSP")" && pwd -P)/$(basename "$SSP")" ] &&
@@ -71,16 +78,26 @@ ctl_dir(){
     rm -f "$SS"
     t=$(mktemp -d "$SSP/.new.XXXXXX") && { [ ! -d "$D/sendspin-cli" ] || cp -a "$D/sendspin-cli/." "$t/"; } && chmod 700 "$t" &&
       { chown -R "$U:$U" "$t" 2>/dev/null; mv "$t" "$SS"; } || exit 1
+  fi
   HOME=$SS
+  chain-copy "$R/afterparty-sendspin" || exit 1
+  mkdir -p "$R/afterparty-sendspin/bin" && cp "$(command -v sendspin-cli)" "$R/afterparty-sendspin/bin/" || exit 1
+  chmod 755 "$R/afterparty-sendspin/bin" "$R/afterparty-sendspin/bin/sendspin-cli"
+  export ALSA_CONFIG=$R/afterparty-sendspin/asound-music.conf
   ctl_dir 1730 "$U"
   # ein alter Socket-Name, der kein Socket ist: beiseite (rm -f folgt keinem Verweis, löscht kein Verzeichnis)
   if [ -e "$CTL/control.sock" ] && [ ! -S "$CTL/control.sock" ]; then
     rm -f "$CTL/control.sock" 2>/dev/null || mv "$CTL/control.sock" "$CTL/.stale-$$"
   fi
+  AS="afterpartyd -run-as $U"; BIN=$R/afterparty-sendspin/bin/sendspin-cli
   export ALSA_QUIET_UID=$U   # -f /proc/self/fd/2 öffnet die FIFO von alsa-quiet als dieser Benutzer neu
+else
   ctl_dir 700
+fi
 mkdir -p "$HOME"; cd "$HOME" || exit 1
 [ -n "$SENDSPIN_SERVER" ] && SERVER="-s $SENDSPIN_SERVER"
 UNPAIRED=--allow-unpaired; [ "${SENDSPIN_UNPAIRED:-on}" = off ] && UNPAIRED=""
 VOLUME=""; [ "${SENDSPIN_VOLUME:-}" = speaker ] && VOLUME=--external-volume
+# shellcheck disable=SC2086
+exec alsa-quiet -a $AS "$BIN" --name "$NAME" $SERVER --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
   -f /proc/self/fd/2 --audio-format flac:48000:24:2,pcm:48000:24:2

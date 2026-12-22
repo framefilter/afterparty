@@ -196,6 +196,7 @@ speakers.
 | `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
 | `setup` | `{done: true}`: the setup assistant is finished or skipped |
 | `update` | `{url}` (release page, https) |
+| `device` | `{name, dhcpHostname, sendspinServer, bluetoothPairing, startSound?, webPassword?}`. Fields left out stay unchanged; an empty `sendspinServer` means find Music Assistant automatically. `startSound` (only where the target has a vendor start sound): `chime`, `original`, `off` or `own` (the one uploaded under Sounds); `GET /api/settings` reports it in `device.startSound`, with `device.startSoundOwn` when an own one is uploaded. Session only. |
 | `https` | `{mode ""\|"on"\|"acme", port 443, domain, email, dns "cloudflare"\|"hetzner"\|"desec"\|"netcup"\|"gandi"\|"porkbun"\|"namecheap"\|"acmedns", alias (CNAME target for the challenge, optional), staging, token?, netcupCustomer, netcupPassword?, user (Namecheap, ACME-DNS), server and subdomain (ACME-DNS), secret? (Porkbun)}`. `GET /api/settings` returns it as `https` (secrets only as `tokenSet`, `netcupPasswordSet`, `secretSet`) together with `dnsProviders` (a list of `{id, name, fields: [{id, secret}]}`: the providers and the extra fields each one requires). Saving restarts the web interface. Session only. |
 
 Further helpers for the settings:
@@ -204,7 +205,7 @@ Further helpers for the settings:
 - `GET /api/briefing/pollen-regions`: `[{id, name}]` (DWD)
 - `POST /api/briefing/check-calendar {url, days}`: fetches a calendar and reports `{total, day, next[]}` (events in the file, on that day, the first titles)
 - `GET /api/audio/inputs`: capture devices `[{id, name, card, device, recommended}]`; first `afterparty_mic` (the target's microphone in the audio chain), then the cards raw (no loopback)
-- `GET /api/audio/level?dev=afterparty_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level)
+- `GET /api/audio/level?dev=afterparty_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level). Session only; refused while the microphone is muted. `dev` must be one of `GET /api/audio/inputs`, `default` or a plain card number (`hw:`, `plughw:` or `dsnoop:` with card and optional device, e.g. `plughw:2,0`); the same applies to `voice.mic`.
 - `GET /api/ha/options`: from Home Assistant (address and admin token under `homeAssistant`): `{tts[], areas[], sensors[{id, name, unit}]}`
 - `POST /api/ha/test {url, token}` (empty = stored; the stored token only goes to the stored address; session only): `{ok, version, admin, tts, message, messageEn}`
 - `GET /api/discover?kind=sendspin|mqtt|ha`: searches the Wi-Fi for 3 s (mDNS) and returns `[{name, host, port, url?}]`

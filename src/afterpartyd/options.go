@@ -29,6 +29,26 @@ type audioInput struct {
 	Recommended bool   `json:"recommended"` // afterparty_mic: Vorgabe der Tonkette
 }
 
+// asoundDir: Aufnahmegeräte des Kernels (Tests setzen es um)
+var asoundDir = "/proc/asound"
+
+// micPlain: reine Kartennummern (Karte, Gerät), auch für ein gerade abgestecktes USB-Mikrofon
+var micPlain = regexp.MustCompile(`^(plughw|hw|dsnoop):\d{1,2}(,\d{1,2})?$`)
+
+// micAllowed: nur Geräte, die das Gerät selbst nennt, "default" und reine Kartennummern. Keine ALSA-Syntax: mit "file:", "tee:"
+// oder "{...}" schriebe arecord als root in beliebige Dateien oder nähme den Raum in eine Datei auf.
+func micAllowed(dev string) bool {
+	if dev == "default" || micPlain.MatchString(dev) { // default: Standardgerät der alsa-lib (generic-Ziele)
+		return true
+	}
+	for _, in := range audioInputs(asoundDir) {
+		if in.ID == dev {
+			return true
+		}
+	}
+	return false
+}
+
 var pcmLine = regexp.MustCompile(`^(\d+)-(\d+): ([^:]*):.*\bcapture \d+`)
 var cardLine = regexp.MustCompile(`^\s*(\d+) \[(\S+)\s*\]: \S+ - (.+)$`)
 
@@ -268,6 +288,9 @@ func (a *app) micLevel(dev string) (map[string]float64, error) {
 	if demoMode {
 		return nil, uiErrorf("not available in demo mode", "im Demo-Modus nicht verfügbar")
 	}
+	if a.st.Snapshot().Voice.Muted {
+		return nil, uiErrorf("microphone is muted", "Mikrofon ist aus")
+	}
 	if a.voice != nil {
 		if rms, peak, ok := a.voice.level(); ok {
 			return map[string]float64{"rms": rms, "peak": peak}, nil
@@ -276,7 +299,7 @@ func (a *app) micLevel(dev string) (map[string]float64, error) {
 	if dev == "" {
 		dev = "afterparty_mic"
 	}
-	if strings.ContainsAny(dev, " \t'\"$`;|&") {
+	if !micAllowed(dev) {
 		return nil, uiErrorf("invalid device", "ungültiges Gerät")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)

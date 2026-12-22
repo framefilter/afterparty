@@ -10,7 +10,18 @@
 all=""; [ "${1:-}" = -a ] && { all=1; shift; }
 [ $# -gt 0 ] || { echo "alsa-quiet: command missing" >&2; exit 2; }
 b='[0-9A-Za-z]'; b4=$b$b$b$b; tok="SP:$b4$b4$b4$b4$b4$b4$b4$b4"
+# FIFO in einem eigenen Verzeichnis von root (700); root öffnet sie einmal (Lesen und Schreiben, blockiert nicht) und
+# entfernt den Pfad, bevor der Befehl startet. Leser und Befehl bekommen die Enden über den Deskriptor 3, nie über
+# einen Pfad, den jemand anderes austauschen könnte.
+dir=$(mktemp -d "${TMPDIR:-/tmp}/alsa-quiet.XXXXXX" 2>/dev/null) || exec "$@"
+mkfifo -m 600 "$dir/f" 2>/dev/null && exec 3<>"$dir/f" || { rm -rf "$dir"; exec "$@"; }
+rm -f "$dir/f"; rmdir "$dir"
 # ALSA_QUIET_UID: der Befehl gibt Rechte an diesen Benutzer ab (afterpartyd -run-as) und öffnet seine Fehlerausgabe
+# neu (sendspin-cli -f /proc/self/fd/2); das prüft der Kernel am Besitzer der FIFO. Sie wechselt ihn erst jetzt, ohne
+# Pfad, über den eigenen Deskriptor.
+if [ -n "${ALSA_QUIET_UID:-}" ]; then chown "$ALSA_QUIET_UID" /proc/$$/fd/3 2>/dev/null || { exec 3>&-; exec "$@"; }; fi
+(
+  exec </proc/self/fd/3 3>&-   # nur zum Lesen: Ende der Eingabe, wenn der Befehl endet (3 kann auch schreiben)
   while IFS= read -r l || [ -n "$l" ]; do
     case $l in
       'dmix<'*'>: Mix '*'. Difference '[0-9]*) ;;
@@ -18,3 +29,6 @@ b='[0-9A-Za-z]'; b4=$b$b$b$b; tok="SP:$b4$b4$b4$b4$b4$b4$b4$b4"
       *) printf '%s\n' "$l" ;;
     esac
   done
+) >&2 &
+[ -n "$all" ] && exec "$@" >&3 2>&3 3>&-
+exec "$@" 2>&3 3>&-

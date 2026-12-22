@@ -52,7 +52,10 @@ func openMedia(url string) (io.ReadCloser, error) {
 
 // gstStdin: spielt, was auf stdin kommt (Format erkennt decodebin).
 func gstStdin(sink string) *exec.Cmd {
+	cmd := exec.Command("gst-launch-1.0", "-e", "-t", "fdsrc", "fd=0", "!", "decodebin", "!", "audioconvert", "!",
 		"audioresample", "!", "alsasink", "device="+sink)
+	asMedia(cmd)
+	return cmd
 }
 
 // fetch lädt bei PlayFetched den Inhalt (sonst nil).

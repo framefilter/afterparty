@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -89,5 +90,60 @@ func TestSetupDoneMigration(t *testing.T) {
 func TestDiscoverUnknownKind(t *testing.T) {
 	if _, err := discover("ftp"); err == nil {
 		t.Error("unbekannte Art muss Fehler sein")
+	}
+}
+
+// Mikrofon-Gerät: nur die Tonkette, gelistete Karten und reine Kartennummern; ALSA-Syntax (file:, tee:, {...}) nie.
+// Sonst schreibt arecord als root in beliebige Dateien oder nimmt heimlich den Raum auf.
+func TestMicAllowList(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "cards"), []byte(" 2 [USB            ]: USB-Audio - USB Mic\n"), 0o644)
+	os.WriteFile(filepath.Join(d, "pcm"), []byte("02-00: USB Audio : USB Audio : capture 1\n"), 0o644)
+	old := asoundDir
+	asoundDir = d
+	t.Cleanup(func() { asoundDir = old })
+	for _, dev := range []string{"afterparty_mic", "default", "plughw:2,0", "hw:3,1", "hw:1", "dsnoop:0,0"} {
+		if !micAllowed(dev) {
+			t.Errorf("%q abgelehnt", dev)
+		}
+	}
+	for _, dev := range []string{"file:/data/afterparty/hook.sh", "tee:afterparty_mic,/data/afterparty/log/x.log,wav",
+		"file:{FILE=/tmp/x}", "file:{<inc.conf>}", "default:x", "plughw:2,0\n", "plughw:2,0,x", "null", ""} {
+		if micAllowed(dev) {
+			t.Errorf("%q angenommen", dev)
+		}
+		v := VoiceSettings{Mic: dev}
+		if strings.TrimSpace(dev) != "" && strings.TrimSpace(dev) != "plughw:2,0" && v.check() == nil {
+			t.Errorf("Einstellung Mikrofon %q angenommen", dev)
+		}
+	}
+	if v := (VoiceSettings{Mic: "plughw:2,0"}); v.check() != nil {
+		t.Error("gelistete Karte als Einstellung abgelehnt")
+	}
+}
+
+// Pegel: fremde Geräte und ein stummgeschaltetes Mikrofon starten arecord gar nicht erst.
+func TestMicLevelRefused(t *testing.T) {
+	bin := t.TempDir()
+	mark := filepath.Join(bin, "ran")
+	os.WriteFile(filepath.Join(bin, "arecord"), []byte("#!/bin/sh\ntouch "+mark+"\nhead -c 3200 /dev/zero\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	if _, err := ta.micLevel("tee:afterparty_mic,/tmp/x.log,wav"); err == nil {
+		t.Error("tee: angenommen")
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("arecord lief mit fremdem Gerät")
+	}
+	ta.st.Update(func(s *Settings) { s.Voice.Muted = true })
+	if _, err := ta.micLevel(""); err == nil {
+		t.Error("stumm: trotzdem gemessen")
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("arecord lief trotz Stummschaltung")
+	}
+	ta.st.Update(func(s *Settings) { s.Voice.Muted = false })
+	if _, err := ta.micLevel(""); err != nil {
+		t.Errorf("Tonkette: %v", err)
 	}
 }

@@ -51,6 +51,9 @@ func (s *esphomeSvc) entities() []espEntity {
 	}
 	out = append(out, s.sensorEntities()...)
 	out = append(out, s.updateEntities()...)
+	if hw.StartSound != nil {
+		out = append(out, s.startSoundEntity())
+	}
 	if hw.has("ring") {
 		out = append(out, s.lightEntity())
 	}
@@ -222,6 +225,9 @@ func (s *esphomeSvc) command(m esphomeapi.Message) {
 			s.lightCommand(m)
 		}
 	case *esphomeapi.SelectCommandRequest:
+		if s.startSoundCommand(m) {
+			return
+		}
 		if i := indexOf(s.radioOptions(), m.State); m.Key == esphomeKey("radio_station") && i >= 0 {
 			s.media.set(false, "")
 			logErr("ESPHome: station", s.a.RadioPlay(i))

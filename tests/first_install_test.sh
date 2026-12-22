@@ -78,6 +78,8 @@ case \$c in "sh -s"*) s=\$("$T/bin/map"); exec env LF_CALLS=$T/calls AFTERPARTY_
 \$s
 EOS
 ;; esac
+# Übertragung der Dateien: den tar-Strom aufheben (Besitzer und Rechte prüft der Test; als Nutzer entpackt er sie nicht)
+case \$c in *"tar -xof -"*) cat > "$T/sent.tar"; exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c" < "$T/sent.tar" ;; esac
 exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c"
 S
 # curl: schreibt die Adresse mit und, ob ein Schlüssel festgenagelt ist; antwortet 200
@@ -108,6 +110,9 @@ check "Host-Schlüssel auf dem Gerät erzeugt und gemerkt" '[ -s "$L/host_ed2551
 check "Autostart-Haken in dnsmasq.conf, Original gesichert" 'grep -q "^dhcp-script=.*/afterparty/boot.sh$" "$T/dev/data/dnsmasq.conf" && [ "$(cat "$L/dnsmasq.conf.orig")" = "port=0" ]'
 check "eigener Schlüssel und Update-Schlüssel installiert" 'cmp -s "$T/id.pub" "$L/authorized_keys" && [ "$(stat -c %a "$L/authorized_keys")" = 600 ] && grep -qx "UPDATE_PUBKEY=\"$pub\"" "$L/config"'
 check "Paket in Kraft, ohne Rückfall-Beobachtung" '[ "$(cat "$L/VERSION")" = v1.1.0 ] && [ -x "$L/bin/afterpartyd" ] && [ ! -e "$L/update-pending" ] && [ ! -e "$L/.stage" ]'
+# Die Hook-Reparatur ersetzt fremde oder für andere schreibbare Dateien (oder legt sie beiseite, wenn sie nicht im
+# Paket stehen, wie die gerätebezogene BlueZ-Konfiguration): eine frische Installation liefert keine davon
+check "übertragene Dateien: root, root-Gruppe, BlueZ-Konfiguration 644" '[ -s "$T/sent.tar" ] && [ -z "$(tar -tvf "$T/sent.tar" --numeric-owner | awk "\$2 != \"0/0\"")" ] && tar -tvf "$T/sent.tar" | grep -q "^-rw-r--r-- .* \./bluez/etc/bluetooth/main.conf$" && grep -q "tar -xof -" "$T/calls"'
 check "Web-Passwort gesetzt, adb danach aus" 'grep -qx set-password "$T/calls" && [ -e "$L/disable-adb" ]'
 check "HTTPS aus: Einstellungen über HTTP" 'grep -q "^curl http://192.168.1.50:80/api/login pin=no" "$T/calls"'
 

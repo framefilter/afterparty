@@ -38,6 +38,8 @@ type target struct {
 	Cues         map[string]string // Rückmeldung (bt_pairing ...) -> Ton der Hersteller-Software; leer = keine Töne
 	Package      string            // Endung des Release-Pakets (Updates): afterparty-<Version>-<Package>.tar.gz
 	ZoneLink     string            // beschreibbarer Link für die Systemzeitzone ("" = das System führt sie selbst)
+	OutputKeep   *outputKeepSpec   // Hardware-Ausgabe nach der ersten Nutzung offen halten (output_keep.go); nil = nicht
+	StartSound   *startSoundSpec   // Startklang der Hersteller-Software einstellbar (startsound.go); nil = nicht
 
 	newVolume func(a *app) audioCtl // Lautstärke (Pflicht)
 	start     func(a *app)          // Treiber starten (Ereignisse, Tasten); nil = nichts
