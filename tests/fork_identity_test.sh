@@ -6,8 +6,8 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
-# Dank an das Original oben im README (vor dem ersten Abschnitt über das Programm), freundlich, ohne Kritik
-check "README: Abschnitt über die Herkunft mit Link, oben" 'awk "/^## /{n++} /^## Where this comes from/{w=n} END{exit !(w==1)}" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
+# Dank an das Original im README (Abschnitt "Where this comes from"), freundlich, ohne Kritik
+check "README: Abschnitt über die Herkunft mit Link" 'grep -q "^## Where this comes from$" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
 # Nachprüfbar: beide READMEs zeigen, wie man die Basis (v1.0.4 des Originals) prüft und jede Änderung liest
 check "READMEs: Basis und Änderungen nachprüfbar" 'for f in README.md docs/README.de.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git merge-base --is-ancestor v1.0.4 main" "git log --reverse v1.0.4..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
 check "README.de: Abschnitt über die Herkunft, oben" 'awk "/^## /{n++} /^## Woher das kommt/{w=n} END{exit !(w==1)}" "$ROOT/docs/README.de.md" && grep -q "Wer das Original möchte, nimmt Leuchtfeuer" "$ROOT/docs/README.de.md"'
@@ -45,7 +45,7 @@ done
 check "Anleitungen: kein Signierschlüssel als Secret" '! git -C "$ROOT" grep -n "SIGNING_KEY" -- "*.md" "docs/*" ":!CHANGELOG.md" | grep -q .'
 check ".gitignore: Zielgerät-Dateien bleiben" '! git -C "$ROOT" check-ignore -q --no-index targets/invoke/target.env'
 # Adresse des Projekts (B1): Links auf dieses Projekt zeigen auf den Fork. Das Original steht nur im Dank und im
-# Nachprüfen (erster Abschnitt beider READMEs), in seiner Geschichte (CHANGELOG.md, Änderungen auf der Projektseite) und im Hinweis auf seine Projektseite.
+# Nachprüfen (Abschnitt über die Herkunft beider READMEs), in seiner Geschichte (CHANGELOG.md, Änderungen auf der Projektseite) und im Hinweis auf seine Projektseite.
 check "Links aufs Original nur im Dank und in der Geschichte" 'python3 - "$ROOT" <<"P2"
 import re, subprocess, sys
 root = sys.argv[1]
@@ -57,11 +57,12 @@ a = next(i for i, l in enumerate(html) if "<ol class=\"changelog\">" in l) + 1
 b = next(i for i in range(a, len(html)) if "</ol>" in html[i]) + 1
 credit = {"README.md": "started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen",
           "docs/README.de.md": "ist aus [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) von shrippen"}
-# im ersten Abschnitt beider READMEs (Herkunft und Nachprüfen) darf das Original stehen
+# im Abschnitt über die Herkunft beider READMEs (mit dem Nachprüfen) darf das Original stehen
+head = {"README.md": "## Where this comes from", "docs/README.de.md": "## Woher das kommt"}
 first = {}
 for f in credit:
     lines = open(root + "/" + f, encoding="utf-8").read().split("\n")
-    a1 = next(i for i, l in enumerate(lines) if l.startswith("## ")) + 1
+    a1 = next(i for i, l in enumerate(lines) if l == head[f]) + 1
     b1 = next(i for i in range(a1, len(lines)) if lines[i].startswith("## ")) + 1
     first[f] = (a1, b1)
 bad = []
