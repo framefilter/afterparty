@@ -63,7 +63,7 @@ func TestVoiceSatellite(t *testing.T) {
 	v.ln, v.state = ln, "idle"
 	go v.accept(ln)
 	go v.Run()
-	defer v.shutdown()
+	defer stopVoice(t, v)
 
 	c, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {

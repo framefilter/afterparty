@@ -47,6 +47,7 @@ func esphomeSetup(t *testing.T, mic string) (*testApp, *esphomeSvc) {
 	v.arecord = func(string) *exec.Cmd { return exec.Command("sh", "-c", mic) }
 	v.aplay = func(rate, width, ch int) *exec.Cmd { return exec.Command("sh", "-c", "cat >/dev/null") }
 	go v.Run()
+	t.Cleanup(func() { stopVoice(t, v) })
 	s := newESPHome(ta.app)
 	s.addr, s.zc, s.mac = "127.0.0.1:0", nil, "02:00:00:00:00:01"
 	ta.esphome = s

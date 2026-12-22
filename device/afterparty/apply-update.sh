@@ -83,6 +83,8 @@ restart_all(){
   sh $D/boot.sh init
 }
 
+# sonst das Update auf, mit beendetem Hook und Dienst (auf einem Lautsprecher beobachtet)
+    p=; { read -r p < "$pf"; } 2>/dev/null || :
 # Zeilen aus .remove als ./Pfad. Erlaubt nur, was removablePath (update.go) erlaubt: Ersetzbares und alte Tidal-Dateien, nie
 # Einstellungen oder Schlüssel. Übersprungen und protokolliert: alles andere, dazu .., ./, // und / am Anfang.
 # scrub_logs: Zeilen mit einem Sendspin-Pairing-Token ("SP:" und mindestens 32 Buchstaben oder Ziffern: heute

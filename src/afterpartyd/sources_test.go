@@ -115,8 +115,9 @@ func TestAirplayMetaParse(t *testing.T) {
 func TestPCMDetection(t *testing.T) {
 	ta := newTestApp(t, "2026-10-01 20:00:00")
 	dir := t.TempDir()
+	oldSvc, oldRun := servicesDir, runDir
 	servicesDir, runDir = filepath.Join(dir, "svc"), filepath.Join(dir, "run")
-	t.Cleanup(func() { servicesDir, runDir = "/data/afterparty/services", "/run" })
+	t.Cleanup(func() { servicesDir, runDir = oldSvc, oldRun })
 	os.MkdirAll(servicesDir, 0o755)
 	os.MkdirAll(runDir, 0o755)
 	os.WriteFile(filepath.Join(servicesDir, "gmrender.sh"), []byte("#!/bin/sh\n# title: UPnP\n# group: upnp\n# process: gmediarender\n"), 0o755)

@@ -58,6 +58,7 @@ func main() {
 		return
 	}
 	log.SetFlags(log.LstdFlags)
+	sweepPlayers() // Wiedergabe der vorigen Laufzeit (player_orphans.go)
 
 	cfg := &shellConfig{path: *cfgPath}
 	sendspinUIDFn = func() int { return parseUID(cfg.Get("SENDSPIN_UID", "")) }
@@ -97,7 +98,7 @@ func main() {
 	go a.src.Run()
 	go a.serveEvents()
 	go a.readAirplayMeta()
-	go a.watchClock()
+	a.startWatchers()
 	a.eq = newEqWriter(a, eqPath)
 	go a.eq.Run()
 	if hw.ring != nil { // Erweiterung Leuchtring: Visualizer und Szenen

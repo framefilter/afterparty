@@ -35,6 +35,11 @@ tail -c +$((o+1)) $L | head -c $((s-o)) | grep -v -i "psk\|pairing token\|pair-t
 echo "O $s"'
 
 off=0
+# start_offset: Abfragen beginnen am Ende des vorhandenen Protokolls; Zeilen von vor dem Lauf zählen nicht
+start_offset() {
+  off=$("${SSH[@]}" 'wc -c < /data/afterparty/log/sendspin.log' 2>/dev/null || echo 0)
+  off=${off//[!0-9]/}; off=${off:-0}
+}
 # probe: eine Messung -> metrics.tsv (Epoche pid rss pcm), Protokollzeilen -> log.txt (Epoche Zeile)
 probe() {
   local t r
@@ -56,6 +61,9 @@ restart() {
   p0=$("${SSH[@]}" 'p=$(cat /run/afterparty-svc-sendspin.pid); touch /run/afterparty-svc-sendspin.expected; kill $p; echo $p')
   for i in $(seq 1 36); do
     sleep 5
+    # nicht in $(...): probe muss den Offset im eigenen Prozess weiterzählen
+    probe > "$OUT/.probe" || continue
+    m=$(cat "$OUT/.probe")
     [ "$back" = - ] && ! echo "$m" | grep -q "pid=none\|pid=$p0 " && back=$(( $(date +%s) - t0 ))
     [ "$back" != - ] && echo "$m" | grep -q "pcm=1" && { play=$(( $(date +%s) - t0 )); break; }
   done
@@ -68,6 +76,7 @@ run_soak() {
   start=$(date +%s); end=$(( start + HOURS * 3600 )); step=$(( HOURS * 3600 / (RESTARTS + 1) ))
   next=$(( start + step ))
   : > "$OUT/metrics.tsv"; : > "$OUT/log.txt"; : > "$OUT/restarts.tsv"
+  start_offset
   probe > /dev/null || true
   echo "soak: $HOURS h, $RESTARTS restarts, results in $OUT"
   while [ "$(date +%s)" -lt "$end" ]; do
@@ -108,6 +117,8 @@ evaluate() {
   ' "$OUT/metrics.tsv"
 }
 
+# SOAK_LIB=1: nur die Funktionen laden (Test)
+if [ "${SOAK_LIB:-}" = 1 ]; then : > "$OUT/metrics.tsv"; : > "$OUT/log.txt"; : > "$OUT/restarts.tsv"; return 0; fi
 if [ "${SOAK_EVALUATE_ONLY:-}" = 1 ]; then evaluate | tee "$OUT/result.txt"; exit "${PIPESTATUS[0]}"; fi
 "${SSH[@]}" 'pidof sendspin-cli >/dev/null && cat /data/afterparty/VERSION' > "$OUT/version.txt" \
   || { echo "sendspin-cli is not running on $1 (SENDSPIN_SERVER set? release installed?)" >&2; exit 1; }

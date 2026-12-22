@@ -46,13 +46,16 @@ setup_home(){
     log "authorized_keys updated"; }
 }
 
-ours_up(){ p=$(cat $PIDF 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+# rdv <Variable> <Datei>: erste Zeile mit "read", ohne Unterprozess (wie in hook.sh; auch apply-update.sh lädt dieses Skript)
+rdv(){ eval "$1="; { read -r "$1" < "$2"; } 2>/dev/null || :; }
+ours_up(){ rdv p $PIDF; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 
 ssh_up(){
   ours_up && return 0
   stop sshd; sleep 1
   $D/dropbearmulti dropbear -p 22 -r $D/host_ed25519 -r $D/host_ecdsa -P $PIDF 2>>$D/hook.log
   sleep 2
+  if ours_up; then log "own dropbear running (pid $p)"; return 0; fi
   # Rückfall: dasselbe dropbear mit neuem Host-Schlüssel (der Client warnt dann), nie der Original-sshd
   k=$RL/fallback-ed25519
   [ -s $k ] || $D/dropbearmulti dropbearkey -t ed25519 -f $k >/dev/null 2>&1
@@ -81,6 +84,8 @@ RFKILL=${AFTERPARTY_RFKILL:-/sys/class/rfkill}
 bt_radio(){
   want=0; [ "$(cfg SERVICE_BLUETOOTH)" = off ] && want=1
   for r in $RFKILL/rfkill*; do
+    rdv v $r/type; [ "$v" = bluetooth ] || continue
+    rdv v $r/soft; [ "$v" = $want ] && continue
     if [ $want = 1 ]; then
       echo 1 > $r/soft && touch $R/afterparty-bt-blocked && log "Bluetooth radio off (rfkill)"
     elif [ -e $R/afterparty-bt-blocked ]; then
@@ -91,7 +96,7 @@ bt_radio(){
 
 ipv6_off(){
   for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do
-    [ "$(cat $f)" = 1 ] || echo 1 > $f
+    rdv v $f; [ "$v" = 1 ] || echo 1 > $f
   done
 }
 
@@ -103,7 +108,7 @@ adb_off(){
 
 dhcp_name(){
   n=$(cfg DHCP_HOSTNAME)
-  [ -n "$n" ] || n=$(cat $D/hostname 2>/dev/null)
+  [ -n "$n" ] || rdv n $D/hostname
   [ -n "$n" ] || return 0
   ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{sub(/\/.*/,"",$2); print $2; exit}')
   [ -n "$ip" ] || return 1
@@ -223,6 +228,8 @@ dns_copy(){
 # dnsmasq beim Start an und damit den Autostart: deshalb vorher ein kurzer Probelauf ohne DNS und DHCP.
 dns_probe(){
   own_dir $RL 700 || return 1
+  rdv v $RL/dns-probe.ok; [ "$v" = "$1" ] && return 0
+  rdv v $RL/dns-probe.bad; [ "$v" = "$1" ] && return 1
   ${AFTERPARTY_DNSMASQ_BIN:-/usr/bin/dnsmasq} -k -C /dev/null --port=0 --user="$1" --group="$1" \
     --pid-file=$RL/dns-probe.pid >/dev/null 2>&1 &
   p=$!; sleep 1
@@ -259,14 +266,70 @@ target_init(){
   dns_strict
 }
 
+# ---- Leiser Start: Startklang und Startanimation der Hersteller-Software (audio-ui, "system booting") stumm ----
+# Nach einem Neustart, den die Firmware selbst auslöst (Watchdog: Merker $D/quiet-boot, siehe hook.sh quiet_boot),
+# und um einen Neustart von podium (Update) herum. Ein echtes Einschalten klingt wie immer. Klang: Stille gleicher Länge
+# (der 44-Byte-Kopf bleibt), Animation: dunkle Bilder gleicher Länge (13 x RGB je Bild); in $R (tmpfs) erzeugt und
+# per Bind-Mount darübergelegt, nach der Frist wieder ausgehängt.
+QUIET_FILES=${QUIET_FILES:-/usr/share/sounds/podium/S_311_d_pluggedin.wav /usr/share/lights/L_311_d_pluggedin.bin}
+QUIET_DIR=$R/afterparty-quiet
+quiet_copy(){ # <Original> <Ziel>
+  s=$(wc -c < "$1")
+  case $1 in
+    *.wav) [ "$(dd if="$1" bs=1 skip=36 count=4 2>/dev/null)" = data ] || return 1
+           { head -c 44 "$1"; head -c $((s - 44)) /dev/zero; } > "$2" ;;
+    *) head -c "$s" /dev/zero > "$2" ;;
+  esac
+}
+target_quiet_on(){ # <Sekunden> [boot]
   mkdir -p $QUIET_DIR || return 1
   # Frist vor dem Einhängen: was danach scheitert, bleibt nicht ohne Frist eingehängt
   read -r u _ < "${UPTIME_FILE:-/proc/uptime}" || return 1
   echo $(( ${u%.*} + $1 )) > $QUIET_DIR/until || return 1
+  # Für target_quiet_check: Startklänge, die logcat schon kennt (nach Reihenfolge, die Uhr läuft beim Start noch nicht);
+  # boot: logcat zeigt nur diesen Start
+  [ -f $QUIET_DIR/before ] || quiet_sounds > $QUIET_DIR/before
+  [ "${2:-}" = boot ] && : > $QUIET_DIR/boot
+  for f in $QUIET_FILES; do
+    q=$QUIET_DIR/$(basename "$f")
+    # $q.on: von hier eingehängt (in /proc/mounts steht nur der Einhängepunkt, ein eigener Klang kann darunter liegen)
+    [ -f "$f" ] && [ ! -e "$q.on" ] || continue
+    { [ -f "$q" ] || quiet_copy "$f" "$q"; } && mount --bind "$q" "$f" && : > "$q.on" || rm -f "$q"
+  done
+}
+target_quiet_off(){
+  for f in $QUIET_FILES; do
+    q=$QUIET_DIR/$(basename "$f")
+    [ -e "$q.on" ] && umount "$f" && rm -f "$q.on"
+  done
+  rm -f $QUIET_DIR/until $QUIET_DIR/before $QUIET_DIR/since $QUIET_DIR/boot $QUIET_DIR/checked
+}
+# Kontrolle aus logcat (audio-ui: "MSU, SOUND: S_311..."), einmal je leisem Start: neu seit dem Einhängen = still;
+# beim Gerätestart schon vorher gespielt = verpasst (hörbar), steht dann im Protokoll
 # Ohne Treffer kein Fehler: nach Stunden Laufzeit hält der logcat-Puffer oft keinen Startklang mehr (unter set -e in
 # apply-update.sh hätte grep sonst den Neustart nach einem Update abgebrochen)
 quiet_sounds(){ logcat -d -v time -s audio-ui 2>/dev/null | grep "MSU, SOUND: S_311" || :; }
+target_quiet_check(){
+  [ -f $QUIET_DIR/before ] && [ ! -e $QUIET_DIR/checked ] || return 0
+  miss=""; [ -e $QUIET_DIR/boot ] && miss=$(head -n 1 $QUIET_DIR/before | cut -c1-14)
+  # busybox grep: leere Musterdatei passt auf alles, daher ohne Muster alle Zeilen
+  if [ -s $QUIET_DIR/before ]; then ok=$(quiet_sounds | grep -vxF -f $QUIET_DIR/before | head -n 1 | cut -c1-14)
+  else ok=$(quiet_sounds | head -n 1 | cut -c1-14); fi
+  [ -n "$miss" ] || [ -n "$ok" ] || return 0
+  if [ -n "$miss" ]; then log "Quiet start missed: start sound played before the overlay ($miss)"
+  else log "Quiet start: start sound played silenced ($ok)"; fi
+  : > $QUIET_DIR/checked
+}
+target_quiet_tick(){
+  [ -f $QUIET_DIR/until ] || return 0
+  target_quiet_check
+  read -r u _ < "${UPTIME_FILE:-/proc/uptime}"; read -r t < $QUIET_DIR/until
+  [ "${u%.*}" -gt "${t:-0}" ] 2>/dev/null || return 0
+  target_quiet_off; log "Quiet start over: start sound and animation back"
+}
+
 target_tick(){
+  target_quiet_tick
   setup_home
   adb_off
   vendor_sshd_off
@@ -289,13 +352,13 @@ target_update_note(){
 }
 
 target_update_restart(){
+  if grep -q ' /etc/podium/podium.conf ' "${PROC_MOUNTS:-/proc/mounts}" && rdv v $PODIUM_FLAG && [ "$v" = 1 ]; then
     # podium startet hörbar (Startklang, Ring): um den Neustart herum leise. Scheitert ein Schritt, geht es weiter
     # (schlimmstenfalls hörbar): danach startet apply-update.sh Hook und Dienste
     target_quiet_on 600 || log "Quiet restart failed: the stock software may be heard starting"
     stop podium || log "Stopping podium failed"
     sleep 3
     start podium || log "Starting podium failed"
-  if grep -q ' /etc/podium/podium.conf ' /proc/mounts && [ "$(cat $PODIUM_FLAG 2>/dev/null)" = 1 ]; then
   fi
   rm -f $PODIUM_FLAG
 }

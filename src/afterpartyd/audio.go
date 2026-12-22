@@ -69,6 +69,9 @@ func newPlayer(sinks map[string]string) *player {
 func gstCommand(url, sink string) *exec.Cmd {
 	return exec.Command("gst-launch-1.0", "-e", "-t", "uridecodebin", "uri="+url,
 		"!", "audioconvert", "!", "audioresample", "!", "alsasink", "device="+sink)
+// playerProc: eigene Prozessgruppe, Ende mit afterpartyd (childProc) und C-Locale für gst-launch; Benutzer und
+// Umgebung von asMedia bleiben.
+	childProc(cmd)
 }
 
 // reconnectDelay: Pause vor dem n-ten Neuverbinden (1, 2, ...).
@@ -240,6 +243,8 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 	}
 	p.cmd = cmd
 	p.mu.Unlock()
+	trackPlayer(cmd)
+	defer untrackPlayer(cmd)
 	if body != nil {
 		go feed(in, body)
 	}
@@ -298,7 +303,7 @@ func (p *player) PlayFile(kind, name, path string, repeat bool) {
 				return
 			}
 			cmd := exec.Command("aplay", "-q", "-D", sink, path)
-			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			childProc(cmd)
 			if err := cmd.Start(); err != nil {
 				p.mu.Unlock()
 				logf("aplay %s: %v", path, err)
@@ -306,7 +311,9 @@ func (p *player) PlayFile(kind, name, path string, repeat bool) {
 			}
 			p.cmd = cmd
 			p.mu.Unlock()
+			trackPlayer(cmd)
 			err := cmd.Wait()
+			untrackPlayer(cmd)
 			select {
 			case <-s.stop:
 				return
@@ -373,7 +380,7 @@ func (p *player) PlayTone(kind, name string, seq []note, repeat bool) {
 	p.mu.Lock()
 	p.stopLocked()
 	cmd := exec.Command("aplay", "-q", "-D", p.sink(kind), "-f", "S16_LE", "-r", "48000", "-c", "2", "-t", "raw")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	childProc(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
 		p.mu.Unlock()
@@ -384,11 +391,13 @@ func (p *player) PlayTone(kind, name string, seq []note, repeat bool) {
 	stop := sess.stop
 	p.cmd, p.sess, p.Kind, p.Name, p.State = cmd, sess, kind, name, "playing"
 	p.mu.Unlock()
+	trackPlayer(cmd)
 	p.changed()
 	go func() {
 		defer func() {
 			in.Close()
 			cmd.Wait()
+			untrackPlayer(cmd)
 			p.mu.Lock()
 			if p.sess == sess {
 				p.cmd, p.sess = nil, nil

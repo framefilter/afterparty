@@ -265,6 +265,38 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
 - **Plain API errors and the signing tool are English** (`http.Error` texts such as "POST required", all `relsign`
   messages). The language scan now also checks `http.Error` and the `relsign` module. Why: these texts reach logs,
   scripts and (for signature errors) the update path, where the rest is English since the fifth round.
+- **Hook stalls and the watchdog** (later round). On a speaker the log showed "no sign of life from the hook" about
+  twice a day, each time followed by "hook alive again" 5 seconds later: a hook cycle had taken more than 150
+  seconds, and a little longer would have restarted the speaker. Nothing in the logs said which step was slow, so
+  the hook now times each step of its loop with `/proc/uptime` (read by the shell itself, no extra process) and logs
+  only steps of 5 seconds or more (`Hook: services took 12.3 s`); a normal cycle writes nothing. The slow step and its
+  fix are recorded below once found.
+  A restart by the watchdog must not cut off a ringing alarm or timer or a conversation with the voice assistant.
+  afterpartyd writes `<uptime> <reason>` to `$AFTERPARTY_RUN/afterparty-busy` every 5 seconds while an alarm rings
+  or is snoozed, a timer rings, or the voice assistant is not idle (tmpfs, removed afterwards). If the hook stalls in
+  that time, the feeder keeps feeding and logs `restart deferred while alarm is active`, for at most 10 minutes from
+  the start of the stall; after that, or once the note is older than 20 seconds (afterpartyd itself stuck), the
+  restart comes as before. Music playback does not defer it.
+- **Quiet start after a restart the firmware causes.** At every start the stock software (audio-ui, state "system
+  booting") plays `S_311_d_pluggedin.wav` and the ring animation `L_311_d_pluggedin`; the same happens when podium
+  restarts. A real power-on keeps that. Before the watchdog lets the speaker restart, it writes the marker
+  `$D/quiet-boot` (removed again if the hook recovers); the hook, first thing at start, sees it, deletes it and lays
+  silence over both files for 10 minutes: a WAV of the same length with the 44-byte header kept and zero samples,
+  and an animation of the same length with all frames dark (the `.bin` files are plain 13 x RGB frames), made in the
+  run directory and bind-mounted over the originals, then unmounted. The boot after that is normal again. A podium
+  restart by an update (`target_update_restart`) does the same before `stop podium`. No time of day is involved (the
+  clock may not be set at boot).
+  Order rather than timing: init starts podium, and right after it dnsmasq, whose start script launches the hook.
+  The hook puts the overlay in place first and only then restarts podium with the trimmed podium.conf (it does that
+  on every boot); the start sound that is heard at boot comes from that restarted instance, which can only start
+  after the overlay. What is left to timing is init's own first podium instance: it must not reach "system booting"
+  before the hook stops it (it did not on the boots measured). There is no earlier hook point on the read-only
+  image: everything init runs before podium is read-only, and nothing on the data partition is executed before it.
+  So a miss is made visible instead: during the quiet window the hook reads logcat once audio-ui has played
+  `S_311` and logs either `Quiet start: start sound played silenced (<time>)` or `Quiet start missed: start sound
+  played before the overlay (<time>)`. Which lines are new is decided by order, not by clock: the overlay keeps a
+  copy of the `S_311` lines logcat already holds, and only lines not in it count as played after it (at boot the
+  clock is still unset, so timestamps from before and after sync do not compare).
 
 ## Soak follow-ups: Sendspin restarts, connection logs
 

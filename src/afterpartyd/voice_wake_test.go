@@ -62,12 +62,32 @@ func localWakeSetup(t *testing.T) (*testApp, *voiceSat, net.Conn, chan bool) {
 	v.ln, v.state = ln, "idle"
 	go v.accept(ln)
 	go v.Run()
+	t.Cleanup(func() { stopVoice(t, v) })
 	c, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
 	return ta, v, c, chimes
+}
+
+// stopVoice beendet den Satelliten eines Tests und wartet, bis seine Mikrofon-Schleife zu Ende ist. v.Run läuft
+// weiter (wie im Dienst, ohne Ende), greift danach aber nicht mehr auf wakeDir und die anderen Paketvariablen zu, die
+// der nächste Test neu setzt (sonst meldet der Race-Detector das, je nach Last).
+func stopVoice(t *testing.T, v *voiceSat) {
+	v.shutdown()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		v.mu.Lock()
+		on := v.micOn
+		v.mu.Unlock()
+		if !on {
+			return
+		}
+		if time.Now().After(end) {
+			t.Errorf("voice: microphone loop still running 5 s after shutdown")
+			return
+		}
+	}
 }
 
 // untilAudio liest bis zum ersten Ton an Home Assistant und prüft dabei info, detection und run-pipeline.
@@ -210,6 +230,7 @@ func TestCaptureRestartsOnModeChange(t *testing.T) {
 	v.active, v.state, v.ptt = l, "idle", time.Now().Add(500*time.Millisecond)
 	v.mu.Unlock()
 	go v.Run()
+	t.Cleanup(func() { stopVoice(t, v) })
 	time.Sleep(200 * time.Millisecond)
 	ta.st.Update(func(s *Settings) { s.Voice.Mode = "local" })
 	time.Sleep(800 * time.Millisecond) // Taste ist abgelaufen

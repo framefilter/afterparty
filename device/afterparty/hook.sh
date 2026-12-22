@@ -42,6 +42,10 @@ R=${AFTERPARTY_RUN:-/run}   # Laufzeit-Dateien (Tests setzen beides um)
 # --firewall: nur die Firewall setzen und enden (boot.sh, vor allem anderen beim Start)
 MODE=run; case "${1:-}" in --confirm-firewall) MODE=confirm ;; --firewall) MODE=firewall ;; esac
 log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> $D/hook.log; }
+# rdv <Variable> <Datei>: erste Zeile einer kleinen Datei (PID, Zustand, Kernelwert) in die Variable, mit "read" -
+# ohne Unterprozess. Ein gestartetes cat hing auf einem Lautsprecher minutenlang (Seitenfehler-Schleife im Kernel, CPU
+# voll, kein Systemaufruf); Lesen ohne neuen Prozess umgeht das.
+rdv(){ eval "$1="; { read -r "$1" < "$2"; } 2>/dev/null || :; }
 if [ $MODE = run ]; then
   # über eine neue Datei und Umbenennen: ein untergeschobener Verweis oder eine fremde Datei wird ersetzt, nie beschrieben
   pt=$(mktemp $R/.afterparty-hook.pid.XXXXXX) && echo $$ > "$pt" && chmod 644 "$pt" && mv -f "$pt" $R/afterparty-hook.pid
@@ -365,6 +369,7 @@ data_sticky(){
 data_guard(){
   for k in protected_symlinks protected_hardlinks; do
     f=$SYSCTL/fs/$k
+    rdv v $f; [ -e $f ] && [ "$v" != 1 ] && echo 1 > $f 2>/dev/null
   done
   data_sticky
   own_dir $RL 700
@@ -400,6 +405,7 @@ sysctl_want(){
     "kernel/kptr_restrict 2" "kernel/dmesg_restrict 1" "kernel/sysrq 0" "fs/protected_symlinks 1" "fs/protected_hardlinks 1"
 
   # Kernel ohne die TCP-Korrekturen: Abhilfen aus den Meldungen (CVE-2016-5696: Grenze 100, CVE-2019-11477/78: SACK aus)
+  rdv v $SYSCTL/net/ipv4/tcp_challenge_ack_limit; [ "$v" = 100 ] && echo "net/ipv4/tcp_challenge_ack_limit 999999999"
   [ -e $SYSCTL/net/ipv4/tcp_sack ] && [ ! -e $SYSCTL/net/ipv4/tcp_min_snd_mss ] && echo "net/ipv4/tcp_sack 0"
   return 0
 }
@@ -449,6 +455,16 @@ rotate_logs(){
   done
 }
 
+# daemon_hung: afterpartyd schreibt alle 5 s seinen Takt nach $R/afterparty/alarm.tick (Wecker, Timer). Bleibt der
+# Inhalt über 60 s Laufzeit (/proc/uptime, nicht die Uhr, die beim Start springen kann) gleich, hängt es. Gemessen
+# wird ab dem letzten Wechsel des Inhalts ($R/afterparty-tick.seen: "<Inhalt> <Laufzeit>"); vor dem ersten Takt nicht.
+daemon_hung(){
+  rdv tk $R/afterparty/alarm.tick; [ -n "$tk" ] || return 1
+  u=$(uptime_s); seen=; su=; [ -f $R/afterparty-tick.seen ] && read -r seen su < $R/afterparty-tick.seen
+  if [ "$tk" != "$seen" ] || [ -z "$su" ]; then echo "$tk $u" > $R/afterparty-tick.seen; return 1; fi
+  hung=$((u - su)); [ "$hung" -gt 60 ]
+}
+
 # ---- Dienste starten, überwachen, mit wachsender Pause neu starten ----
 # Zustand je Dienst: "<Fehlschläge> <frühester Neustart> <Startzeit oder 0> <Neustarts gesamt>"
 services(){
@@ -458,7 +474,7 @@ services(){
     n=$(basename "$s" .sh); pf=$R/afterparty-svc-$n.pid; sf=$R/afterparty-svc-$n.state; lf=$D/log/$n.log
     fails=0; next=0; started=0; restarts=0
     [ -f $sf ] && read -r fails next started restarts < $sf
-    p=$(cat $pf 2>/dev/null)
+    rdv p $pf
     running=0; [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running=1
     if ! svc_on "$s"; then
       if [ $running = 1 ]; then kill "$p" 2>/dev/null; log "Service $n switched off"; fi
@@ -466,10 +482,18 @@ services(){
       continue
     fi
     if ! svc_ready "$s"; then
+      rdv m $R/afterparty-svc-$n.mode; [ "$m" = missing ] || log "Service $n: program missing ($(head_val "$s" requires))"
       echo missing > $R/afterparty-svc-$n.mode
       continue
     fi
     rm -f $R/afterparty-svc-$n.mode
+    if [ $running = 1 ] && [ $n = afterpartyd ] && daemon_hung; then
+      log "Service afterpartyd: no scheduler tick for $hung s - stopping it (counts as a failure)"
+      touch $R/afterparty-svc-$n.hung; rm -f $R/afterparty-tick.seen; kill "$p" 2>/dev/null
+      i=0; while kill -0 "$p" 2>/dev/null && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done
+      kill -0 "$p" 2>/dev/null && kill -9 "$p"   # SIGTERM beendet es sonst auch hängend; nur falls nicht
+      continue
+    fi
     if [ $running = 1 ]; then
       # läuft stabil seit 5 Minuten: Fehlschläge vergessen
       if [ "$fails" -gt 0 ] && [ $((now - started)) -gt 300 ]; then echo "0 0 $started $restarts" > $sf; fi
@@ -479,7 +503,8 @@ services(){
       if [ -e $R/afterparty-svc-$n.expected ]; then
         rm -f $R/afterparty-svc-$n.expected; next=0
       else
-        if [ $((now - started)) -lt 120 ]; then fails=$((fails + 1)); else fails=0; fi
+        if [ $((now - started)) -lt 120 ] || [ -e $R/afterparty-svc-$n.hung ]; then fails=$((fails + 1)); else fails=0; fi
+        rm -f $R/afterparty-svc-$n.hung
         delay=0
         [ "$fails" -ge 2 ] && { delay=30; i=2; while [ $i -lt "$fails" ] && [ $delay -lt 1800 ]; do delay=$((delay * 2)); i=$((i + 1)); done; }
         [ $delay -gt 1800 ] && delay=1800
@@ -501,6 +526,7 @@ services(){
 
 # update_busy: läuft gerade ein Update oder Rückfall (Sperre von apply-update.sh mit lebendem Prozess)?
 update_busy(){
+  rdv p $R/afterparty-update.lock/pid
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
@@ -538,10 +564,32 @@ update_watch(){
 
 # ---- Hardware-Watchdog ----
 WDDEV=${AFTERPARTY_WATCHDOG_DEV:-/dev/watchdog}
-uptime_s(){ cut -d' ' -f1 /proc/uptime | cut -d. -f1; }
+uptime_s(){ rdv _up ${UPTIME_FILE:-/proc/uptime}; _up=${_up%% *}; echo "${_up%%.*}"; }
+
+# ---- Dauer der Schritte: nur langsame (ab HOOK_SLOW_CS Hundertstelsekunden, Vorgabe 5 s) ins Protokoll ----
+# Laufzeit aus /proc/uptime mit "read" (kein eigener Prozess je Messung); schnelle Durchläufe schreiben nichts.
+UPTIME_FILE=${UPTIME_FILE:-/proc/uptime}
+mono_cs(){ read -r _u _ < $UPTIME_FILE; _f=${_u#*.}; mono=$(( ${_u%.*} * 100 + 1$_f - 100 )); }
+# ---- Wecken: afterpartyd schickt SIGUSR1 nach einer Änderung (Dienste, Ausgabe) ----
+# Kommt das Signal mitten im Durchlauf, merkt sich der Hook das und lässt die nächste Pause aus (sonst ginge es
+# verloren und der Abgleich käme erst nach bis zu 30 s); in der Pause beendet es sie.
+hook_traps(){ trap 'wake=1' USR1; }
+hook_sleep(){
+  if [ "${wake:-0}" = 1 ]; then wake=0; return 0; fi
+  sleep "${1:-30}" & sp=$!
+  wait $sp 2>/dev/null; kill $sp 2>/dev/null
+  wake=0
+}
+phase(){
+  mono_cs; _t0=$mono
+  "$@"; _rc=$?
+  mono_cs; _d=$((mono - _t0))
+  [ $_d -ge ${HOOK_SLOW_CS:-500} ] && log "Hook: $1 took $((_d / 100)).$((_d % 100 / 10)) s"
+  return $_rc
+}
 watchdog_ctl(){
   pf=$R/afterparty-watchdog.pid
-  p=$(cat $pf 2>/dev/null); running=0
+  rdv p $pf; running=0
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running=1
   if [ "$(cfg WATCHDOG)" != on ] || [ ! -e "$WDDEV" ]; then
     if [ $running = 1 ]; then kill "$p"; log "Watchdog off"; fi
@@ -549,10 +597,11 @@ watchdog_ctl(){
   fi
   if [ $running = 1 ]; then
     # 30 Minuten stabil: Zähler der unruhigen Starts zurücksetzen
-    if [ "$(uptime_s)" -gt 1800 ] && [ "$(cat $D/watchdog-unstable 2>/dev/null || echo 0)" != 0 ]; then echo 0 > $D/watchdog-unstable; fi
+    rdv n $D/watchdog-unstable
+    if [ "$(uptime_s)" -gt 1800 ] && [ "${n:-0}" != 0 ]; then echo 0 > $D/watchdog-unstable; fi
     return 0
   fi
-  n=$(cat $D/watchdog-unstable 2>/dev/null); n=${n:-0}
+  rdv n $D/watchdog-unstable; n=${n:-0}
   case $n in ''|*[!0-9]*) n=0 ;; esac
   if [ "$n" -ge 3 ]; then
     [ -e $R/afterparty-watchdog.blocked ] || { log "Watchdog: 3 starts without stable uptime - stays off (reset: rm $D/watchdog-unstable)"; touch $R/afterparty-watchdog.blocked; }
@@ -579,9 +628,18 @@ sounds_mount(){
   done < "$m"
 }
 
+# Leiser Start: Merker $D/quiet-boot (der Watchdog schreibt ihn, bevor er das Gerät neu starten lässt) -> Startklang
+# und -animation 10 Minuten stumm (Zielgerät: target_quiet_on), Merker weg, damit der Start danach normal klingt
+quiet_boot(){
+  [ -e $D/quiet-boot ] || return 0
+  rm -f $D/quiet-boot
+  target_quiet_on 600 boot
+  log "Quiet start (restart by the firmware): start sound and animation off for 10 minutes"
+}
+
 # Watchdog ordentlich schließen (Notbremse): SIGTERM -> "V" -> kein Neustart
 watchdog_stop(){
-  p=$(cat $R/afterparty-watchdog.pid 2>/dev/null)
+  rdv p $R/afterparty-watchdog.pid
   [ -n "$p" ] && kill "$p" 2>/dev/null && log "Watchdog closed"
   rm -f $R/afterparty-watchdog.pid
 }
@@ -599,6 +657,8 @@ asound_dir(){
 TARGET_ID=generic TARGET_NAME=Afterparty TARGET_FIREWALL=off TARGET_IFACE='' TARGET_ALSA_BASE='' TARGET_DBUS=''
 target_init(){ :; }
 target_tick(){ :; }
+target_quiet_on(){ :; }
+target_quiet_off(){ :; }
 target_fw_rules(){ :; }
 target_net(){ :; }
 # shellcheck disable=SC1091
@@ -625,27 +685,27 @@ out=$(cfg ALSA_OUTPUT)
 
 data_guard
 update_interrupted
+quiet_boot
 asound_dir
 sounds_mount
 target_init
-# Wake-up von afterpartyd (SIGUSR1) nach einem Wechsel der Ausgabe: Dienste sofort neu starten statt in bis zu 30 s
-trap ':' USR1
+hook_traps
 tick=0
 while :; do
   [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook set – exiting"; exit 0; }
   [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
   phase data_guard
-  target_tick
-  firewall
+  phase target_tick
+  phase harden
+  phase firewall
   uptime_s > $R/afterparty-hook.alive
-  sounds_mount
-  services
-  update_watch
-  watchdog_ctl
+  phase sounds_mount
+  phase services
+  phase update_watch
+  phase watchdog_ctl
   # beim ersten Durchlauf mit Adresse, danach alle 6 h (720 x 30 s); Protokolle alle 5 Minuten
-  if [ $tick -le 0 ]; then target_net && { time_sync; tick=720; }; fi
-  [ $((tick % 10)) = 0 ] && rotate_logs
+  if [ $tick -le 0 ]; then phase target_net && { phase time_sync; tick=720; }; fi
+  [ $((tick % 10)) = 0 ] && phase rotate_logs
   tick=$((tick - 1))
-  sleep 30 & sp=$!
-  wait $sp 2>/dev/null; kill $sp 2>/dev/null
+  hook_sleep 30
 done

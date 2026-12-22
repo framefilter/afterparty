@@ -52,10 +52,14 @@ fi
 for f in services/invoked.sh bin/invoked lib/ladspa/invoke-viz-tap.so lib/ladspa/invoke-eq.so; do
 done
 
+running(){ p=; { read -r p < "$1"; } 2>/dev/null || :; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 # 4. Autostart-Pfad
 if grep -q "dhcp-script=$OLD/boot.sh" "$CONF" 2>/dev/null; then
   sed -e "s#dhcp-script=$OLD/boot.sh#dhcp-script=$NEW/boot.sh#" -e "s#Autostart-Haken ($OLD/boot.sh)#Autostart-Haken ($NEW/boot.sh)#" \
       -e "s#Invoke-Hack: Autostart-Haken#Afterparty: Autostart-Haken#" "$CONF" > "$CONF.new" &&
   rm -f "$CONF.new"
 fi
+    # Buchführung des Programms unter dem anderen Namen: es läuft nicht mehr (late), seine PID gehörte bald einem
+    # fremden Prozess
+    case $s in "-svc-${1}d".*) rm -f "$e"; continue ;; esac
 exit 0

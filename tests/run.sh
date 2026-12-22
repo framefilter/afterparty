@@ -19,6 +19,7 @@ step "go vet afterpartyd (Demo)" sh -c "cd src/afterpartyd && go vet -tags demo 
 step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
 step "Hook" sh tests/hook_test.sh
+step "Leiser Start nach Neustart durch die Firmware" sh tests/quiet_boot_test.sh
 step "Härtung je Lautsprecher" sh tests/lockdown_test.sh
 step "Release: kein veralteter Bau" sh tests/release_stale_test.sh
 step "Bau: gleiche Quellen, gleiche Datei" sh tests/build_reproducible_test.sh

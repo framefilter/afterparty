@@ -105,6 +105,32 @@ services
 read -r fails next _ < $T/r/afterparty-svc-shairport.state
 check "absichtliches Beenden zählt nicht" '[ "$fails" = 0 ] && [ ! -e $T/r/afterparty-svc-shairport.expected ]'
 
+# C8: hängt afterpartyd (Takt in $R/afterparty/alarm.tick bleibt stehen), beendet der Hook es nach 60 s Laufzeit
+# ohne neuen Takt und zählt das wie einen Absturz; die Messung folgt /proc/uptime, nicht der Uhr
+printf '#!/bin/sh\n# title: W\n# group: core\n# process: afterpartyd\nexec sleep 300\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh
+mkdir -p $T/keep; cp -p $T/r/afterparty-svc-shairport.* $T/keep/ 2>/dev/null   # andere Dienste: Zustand wie vorher
+UPTIME_FILE=$T/uptime; echo "500.00 1.00" > $T/uptime; mkdir -p $T/r/afterparty
+services; rdv wp $T/r/afterparty-svc-afterpartyd.pid
+echo "2026-12-22T01:00:00Z" > $T/r/afterparty/alarm.tick; services
+echo "540.00 1.00" > $T/uptime; services
+check "Takt 40 s alt: afterpartyd läuft weiter" 'kill -0 $wp'
+echo "2026-12-22T01:00:40Z" > $T/r/afterparty/alarm.tick; echo "590.00 1.00" > $T/uptime; services
+check "neuer Takt: Messung beginnt neu (50 s seit dem Wechsel)" 'kill -0 $wp'
+echo "2026-12-22T01:00:00Z" > $T/r/afterparty/alarm.tick; echo "600.00 1.00" > $T/uptime; services
+check "Uhr zurückgestellt (anderer Inhalt): kein Hängen" 'kill -0 $wp'
+echo "665.00 1.00" > $T/uptime; services; sleep 0.3
+check "Takt 65 s unverändert: afterpartyd beendet, im Protokoll" '! kill -0 $wp 2>/dev/null && grep -q "afterpartyd: no scheduler tick for 65 s" $T/d/hook.log'
+read -r f0 _ _ _ < $T/r/afterparty-svc-afterpartyd.state
+echo $(( $(cat $T/now) + 600 )) > $T/now; services
+read -r f1 _ _ _ < $T/r/afterparty-svc-afterpartyd.state; rdv wp2 $T/r/afterparty-svc-afterpartyd.pid
+check "zählt als Fehlschlag (auch nach langer Laufzeit), neu gestartet" '[ "$f1" = $((f0 + 1)) ] && [ "$wp2" != "$wp" ] && kill -0 $wp2'
+kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.*; UPTIME_FILE=/proc/uptime
+rdv sp $T/r/afterparty-svc-shairport.pid; [ -n "$sp" ] && kill "$sp" 2>/dev/null; rm -f $T/r/afterparty-svc-shairport.*; cp -p $T/keep/* $T/r/
+
+# ein cat, das bei PID- und Zustandsdateien hängt (auf einem Lautsprecher beobachtet): der Durchlauf liest sie selbst
+mkdir -p $T/hang; printf '#!/bin/sh\ncase "$*" in *.pid*|*.mode*|*.state*|*unstable*|*uptime*) sleep 30 ;; esac\nexec /bin/cat "$@"\n' > $T/hang/cat; chmod 755 $T/hang/cat
+t0=$(/bin/date +%s); PATH=$T/hang:$PATH; services; uptime_s >/dev/null; update_busy; PATH=${PATH#$T/hang:}
+check "Dienste, Laufzeit, Update-Sperre: ohne cat gelesen" '[ $(( $(/bin/date +%s) - t0 )) -lt 20 ]'
 head -c 1100000 /dev/zero | tr '\0' 'x' > $T/d/log/big.log
 rotate_logs
 check "Protokoll gekürzt" '[ "$(wc -c < $T/d/log/big.log)" -lt 1000 ] && [ "$(wc -c < $T/d/log/big.log.1)" = 262144 ]'
@@ -179,6 +205,32 @@ check "generic: FIREWALL=on baut die Kette" 'grep -q "^-E AFTERPARTY_NEW AFTERPA
 printf '# afterparty-dir: /opt/afterparty\npcm_type.bluealsa { lib "/opt/afterparty/bluez/lib/x.so" }\n</opt/afterparty/output.conf>\n' > $T/d/asound-music.conf
 asound_dir; asound_dir
 check "Tonkette: Pfad auf die Installation umgeschrieben" 'grep -q "^# afterparty-dir: $T/d$" $T/d/asound-music.conf && grep -q "lib \"$T/d/bluez/lib/x.so\"" $T/d/asound-music.conf && grep -q "^<$T/d/output.conf>$" $T/d/asound-music.conf && ! grep -q /opt/afterparty $T/d/asound-music.conf'
+
+
+# Dauer der Schritte: langsame (ab 5 s) ins Protokoll, schnelle nicht (kein Schreiben je Durchlauf); Laufzeit aus
+# einer nachgebildeten /proc/uptime. Jeder Schritt der Schleife läuft über phase.
+UPTIME_FILE=$T/uptime; echo "1000.00 5.00" > $T/uptime; : > $T/d/hook.log
+slow_step(){ echo "1006.57 5.00" > $T/uptime; return 3; }
+fast_step(){ echo "1007.01 5.00" > $T/uptime; }
+phase slow_step; rc=$?; phase fast_step
+check "langsamer Schritt protokolliert, Rückgabewert bleibt" 'grep -q "Hook: slow_step took 6.5 s" $T/d/hook.log && [ $rc = 3 ]'
+check "schneller Schritt nicht protokolliert" '! grep -q fast_step $T/d/hook.log'
+echo "1009.08 5.00" > $T/uptime; mono_cs
+check "Hundertstel mit führender Null" '[ "$mono" = 100908 ]'
+check "Schleife: jeder Schritt über phase" '(for f in target_tick harden firewall sounds_mount services update_watch watchdog_ctl target_net time_sync rotate_logs; do
+  sed -n "/^while :; do/,/^done/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done)'
+
+
+# Wecken (SIGUSR1 von afterpartyd): ein Signal mitten im Durchlauf geht nicht verloren (nächster Durchlauf sofort),
+# eines während der Pause beendet sie.
+hook_traps; wake=0
+kill -USR1 $$; t0=$(cut -d. -f1 /proc/uptime); hook_sleep 5; t1=$(cut -d. -f1 /proc/uptime)
+check "Signal im Durchlauf: keine Pause danach" '[ $((t1 - t0)) -le 1 ]'
+( sleep 1; kill -USR1 $$ ) & t0=$(cut -d. -f1 /proc/uptime); hook_sleep 8; t1=$(cut -d. -f1 /proc/uptime)
+check "Signal in der Pause: endet sie" '[ $((t1 - t0)) -le 3 ]'
+t0=$(cut -d. -f1 /proc/uptime); hook_sleep 2; t1=$(cut -d. -f1 /proc/uptime)
+check "ohne Signal: volle Pause" '[ $((t1 - t0)) -ge 1 ]'
+trap - USR1
 
 # Bestätigtes Update: die Rücknahme-Kopie (.prev) bleibt, auch bei knappem Platz (ein Fehler, der Tage später auffällt,
 # lässt sich so noch mit einem Befehl zurücknehmen); Platz für das nächste Update schafft afterpartyd beim Auspacken
