@@ -1,8 +1,6 @@
-<p align="center"><img src="docs/icon.svg" alt="Afterparty" width="96" height="96"></p>
+<p align="center"><img src="docs/logo.png" alt="Afterparty" width="600" height="200"></p>
 
-# Afterparty
-
-_A Home Assistant voice satellite and network speaker for the Harman Kardon Invoke_
+<p align="center"><em>A Home Assistant voice satellite and network speaker for the Harman Kardon Invoke</em></p>
 
 ## What it does
 
