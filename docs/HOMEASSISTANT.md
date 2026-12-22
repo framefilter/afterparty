@@ -8,7 +8,8 @@ Ereignisstrom `/api/events` (kein Polling).
 
 **HACS:** HACS > Integrationen > Menü > *Benutzerdefinierte Repositories* >
 `https://github.com/framefilter/afterparty`, Typ *Integration*. Danach „Afterparty“ installieren und Home Assistant neu
-starten. Die Integration liegt im Repository unter `custom_components/afterparty`.
+starten. Die Integration liegt im Repository unter `custom_components/afterparty`. HACS lädt nur aus öffentlichen
+Repositories; solange das Repository privat ist, geht es nur von Hand.
 
 **Von Hand:** den Ordner `custom_components/afterparty` nach `<config>/custom_components/afterparty` kopieren und Home
 Assistant neu starten.

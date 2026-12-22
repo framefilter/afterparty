@@ -1,2 +1,6 @@
-# Öffentlicher Ed25519-Schlüssel (Base64) der signierten Releases, eine Zeile.
-# Erzeugen: (cd src/relsign && go run . keygen ~/.config/afterparty/release.key) und die Ausgabe hier eintragen.
+# Öffentlicher Ed25519-Schlüssel (Base64) der signierten Releases dieses Forks, eine Zeile.
+# Der geheime Schlüssel liegt offline beim Maintainer; signiert wird nie in CI (FORK_NOTES.md, "No signing in CI").
+# Dieser Fork vertraut dem Schlüssel des Originalprojekts nicht, und Lautsprecher mit diesem Schlüssel nehmen keine
+# Pakete des Originalprojekts an. Ohne Eintrag bricht install.sh --prebuilt ab und Updates aus der Weboberfläche
+# bleiben aus.
+mFF6sVJwE1Z5L9Jqp6RGi+TPsOTsPoAbGdcL1SR8IUk=

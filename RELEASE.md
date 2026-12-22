@@ -1,16 +1,43 @@
 # Release steps
 
-Release steps, in this order (`X.Y.Z` the new version, `A.B.C` the previous one). A release is done only after step 10.
+How Afterparty releases are made. The signing key stays offline: CI never holds it and never signs (FORK_NOTES.md,
+"No signing in CI"). The fork's repository (`https://github.com/framefilter/afterparty`) is private and has no
+releases yet, so packages go to the speakers with `scripts/rollout.sh`; steps 7 and 8 apply once it publishes
+releases there.
 
-1. On a branch from `main`, bump the version of the Home Assistant integration in `custom_components/leuchtfeuer/manifest.json` (`version`; HACS shows it). The programs and packages take theirs from the tag (`git describe` in `tools/build-*.sh` and `tools/make-release.sh`).
-2. Write the detailed release log before the tag in `CHANGELOG.md`, the single source: a section `## [X.Y.Z] — YYYY-MM-DD` (newest first, `## [Unreleased]` on top if used) with `### English` and `### Deutsch`, each with a lead (what the release is about, one or two sentences), then the changes grouped as New, Improved, Fixed and Note (Neu, Verbessert, Behoben, Hinweis; breaking changes, steps the user must take). Empty groups are left out. Each point says what changed for the user and why, not which code moved. The English part ends with `All changes: https://github.com/shrippen/leuchtfeuer/compare/vA.B.C...vX.Y.Z`. Check the headings with `scripts/release-notes.sh --check` (CI runs it on every push) and read the notes with `scripts/release-notes.sh X.Y.Z`.
-3. Landing page `docs/index.html` (Kante `.changelog`): the same wording in both languages as a new entry at the top of `#changes`, with the compare link; from the fourth entry on, the oldest move into `details.changelog-more`. Bump the footer version (`vX.Y.Z`, linked to `#changes`). Graphics wherever possible: a screenshot from the demo world per visible change (`docs/shots/release-<version>-<name>-<lang>.webp`; shots in `demo/shots.json`, taken with `../shrippen.github.io/demo/tools/.venv/bin/python ../shrippen.github.io/demo/tools/screenshots.py leuchtfeuer`), a diagram (Kante `.flow` or inline SVG) for changes inside. Screenshots are taken now, for the tagged release, not with every change.
-4. Open the PR on Gitea, review it as the skill `pr-review` says (a release is published: the owner confirms it in words), merge on Gitea.
-5. Tag the merge commit and push the tag to Gitea only: `git tag vX.Y.Z <merge commit> && git push origin vX.Y.Z` (the mirror carries it to GitHub).
-6. Gitea release, notes only, never files: `scripts/release-notes.sh X.Y.Z > notes.md`, then `gt release create vX.Y.Z --repo shrippen/leuchtfeuer --title "Leuchtfeuer vX.Y.Z" --notes-file notes.md --no-input`.
-7. GitHub: the tag starts `.github/workflows/release.yml`. It takes the notes from the section (fails without it, before building) and adds the line about the packages, runs `tests/run.sh`, builds, packs and signs `invoke` and `generic-amd64/-arm64/-armv7` (secret `LEUCHTFEUER_SIGNING_KEY`) and creates the release "Leuchtfeuer vX.Y.Z" with the packages, `.sha256` and `.sig`. Check the run (`gh run list -R shrippen/leuchtfeuer --workflow release.yml`, up to three hours) and the release (`gh release view vX.Y.Z -R shrippen/leuchtfeuer`: notes and all files).
-8. Update check: `python3 ../shrippen.github.io/overview/tools/build-versions.py`, then commit `docs/versions.json` in `shrippen.github.io` via a PR there.
-9. Update the own speaker from the GitHub package (web interface: Settings > Backup & update, or `install.sh --prebuilt`), then `scripts/smoke.sh --ip IP`. HACS offers the integration update from the GitHub release by itself.
-10. Done when https://shrippen.github.io/leuchtfeuer/ shows X.Y.Z at the top of `#changes` and in the footer, and https://shrippen.github.io/versions.json lists `leuchtfeuer` with X.Y.Z.
+1. **Version.** Packages take their version from `git describe` (`tools/make-release.sh`); a speaker installs only a
+   higher version. For a named release, tag the commit (`git tag vX.Y.Z`). Bump `custom_components/afterparty/manifest.json`
+   (`version`) with it.
+2. **Notes.** A section `## [X.Y.Z] — YYYY-MM-DD` in `CHANGELOG.md` with `### English` and `### Deutsch` (lead, then
+   New, Improved, Fixed, Note). Check with `scripts/release-notes.sh --check`.
+3. **Checks.** `tools/ci-local.sh checks go scripts sendspin` ends with "CI (local): all passed" (the same jobs and
+   image as GitHub's CI); `bash tools/leak-check.sh` finds nothing with the private pattern files (CI runs it without
+   them, `LEAK_PATTERNS_FILE=/dev/null`). The tag then runs the same CI again on GitHub, without any cache (CI image
+   rebuilt from the pinned sources, the prebuilt cross gcc checked against its pinned SHA-256; about 15 minutes and
+   37 billed minutes), before the draft is created.
+4. **Build and sign**, on the machine with the key: the programs (`./build.sh --no-tidal`, or the single
+   `tools/build-*.sh`), then `tools/make-release.sh --key <secret key file>`. Result: `dist/afterparty-<version>-invoke.tar.gz`
+   with `.sha256` and `.sig`.
+5. **Verify.** `scripts/verify-release.sh "<public key>" <package> <package>.sig invoke` prints the version. Check the
+   package also with the verifier of the release the speakers run now:
+   `git archive <their commit> scripts/verify-release.sh src/relsign | tar -x -C <empty dir>`, then the same command
+   there. A package the installed verifier refuses must not be rolled out (see "Signature header" in FORK_NOTES.md).
+6. **Install.** `scripts/rollout.sh --package <absolute path> --key <ssh key> <speaker>`: it installs, then waits up to
+   15 minutes for the speaker's confirmation (10 minutes without a failing service; otherwise it rolls back by
+   itself). Write down how to go back before installing.
+7. **Channel** (once published): `tools/make-channel.sh --channel stable|beta --base-url <package address> --key
+   <secret key file> --after <published manifest.json> <packages>`, then upload `manifest.json` and its `.sig`. The
+   channel only moves forward and only across the bridge release (FORK_NOTES.md, "Signature header").
+8. **CI** (once published): a tag `v*` starts `.github/workflows/release.yml`, which runs the checks, builds and
+   creates a draft release without `.sig` files. Sign the downloaded packages offline (`tools/sign-release.sh --key
+   <secret key file> <packages>`), upload the `.sig` files (`gh release upload`) and publish the draft.
 
-`scripts/release-notes.sh` is a copy of Kante's `tools/release-notes.sh`: change it only there, then sync with `../Kante/tools/sync-release-notes.sh "$PWD"`.
+`scripts/release-notes.sh` came with the original project; it reads the sections of `CHANGELOG.md`.
+
+## Publishing to the repository
+
+
+3. **Push**, fast-forward only (gh's login as credential helper):
+   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main`.
+   branch's tree: `bash tools/build-publish-branch.sh --onto origin/main --branch <name> --from <private branch>
+   the private pattern files and resets the branch on a finding; then check and push as above.

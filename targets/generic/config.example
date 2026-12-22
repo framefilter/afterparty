@@ -8,6 +8,9 @@ DEVICE_NAME="Afterparty"
 # Weboberfläche: Port (80 ist oft schon belegt) und Passwort (nur als Hash, setup.sh fragt danach)
 WEB_PORT="8080"
 WEB_TLS="off"
+# Weboberfläche ganz aus: "off" = kein Port, keine Ankündigung im Netz, die Firewall lässt ihre Ports zu. Wecker,
+# Timer, Home Assistant (ESPHome), Sprachassistent und Dienste laufen weiter; einstellen dann nur über SSH und config.
+WEB_UI=""
 
 # Ton: ALSA-Karte (Nummer oder Name aus "aplay -l") für Ausgabe und Regler. Belegt ein Sound-Server (PipeWire,
 # PulseAudio) die Karte, ALSA_OUTPUT="pipewire" bzw. "pulse" setzen (Regler bleiben auf ALSA_CARD).
@@ -41,5 +44,7 @@ FIREWALL_FROM=""
 
 # Updates aus der Weboberfläche: öffentlicher Release-Schlüssel (docs/release-key.pub)
 UPDATE_PUBKEY=""
+# Release-Prüfung der Weboberfläche (Einstellungen > Update): nur "on" fragt die Release-Seite. Leer oder "off" (Vorgabe,
+# bis Afterparty einen eigenen Release-Kanal hat): Updates mit setup.sh oder einem hochgeladenen, signierten Paket.
 UPDATE_CHECK=""
 WATCHDOG="off"

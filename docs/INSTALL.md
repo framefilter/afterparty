@@ -19,7 +19,7 @@ For the **Harman Kardon Invoke** there is a separate guide, because it needs a h
 
 ## 1. Build the package
 
-On your computer or directly on the device:
+On your computer or directly on the device (the repository is private for now: cloning needs access to it):
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
@@ -32,8 +32,8 @@ tools/make-release.sh --target generic --arch arm64  # -> dist/afterparty-<versi
 Copy the package to the device and run `setup.sh` from it:
 
 ```sh
-mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf
-sudo sh lf/setup.sh --name Kitchen --password 'your web password'
+mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap
+sudo sh ap/setup.sh --name Kitchen --password 'your web password'
 ```
 
 `setup.sh` installs to `/opt/afterparty` (`--dir` changes it), writes the settings file `config` (web interface on port

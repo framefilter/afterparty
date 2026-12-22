@@ -94,7 +94,7 @@ software part (4) is automated by `build.sh` and `install.sh`.
 > against the finished device and reproduced the state exactly. The **first-install path over adb** (part 4, "fresh
 > StockRoot device") is implemented and reviewed but has **not yet been run on a factory-fresh device**; the same is
 > true for `wifi-setup.sh` and `uninstall.sh` (the form fields of the Wi-Fi setup are taken from the vendor library).
-> Report problems as issues. **Read everything once before you start.**
+> Report problems as [issues](https://github.com/framefilter/afterparty/issues). **Read everything once before you start.**
 
 > ⚠️ Parts 1-3 write to the speaker's NAND flash. A mistake can brick it. Part 1 (backup) is mandatory.
 > Never run the U-Boot command `l2nand 83` **without `-m`**: it erases the whole flash including
@@ -106,7 +106,7 @@ Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `pyt
 (GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below).
 
 ```sh
-git clone <this repo> afterparty && cd afterparty
+git clone https://github.com/framefilter/afterparty.git && cd afterparty   # private for now: needs access
 ./scripts/fetch.sh                      # downloads the vendor flashing tool, the rooted image "StockRoot" and the OTA
                                         # from github.com/coggy9/HKHacking releases into firmware/ (not in git)
 sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
@@ -219,7 +219,9 @@ default "HK Invoke"). The DHCP host name may contain letters, digits and hyphens
 tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
 (`scripts/verify-release.sh`: key from `docs/release-key.pub` or `--update-key FILE`, Go needed); without a key or Go
 the install stops. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
-Tidal Connect (proprietary, not ours to hand out); build it yourself if you want it.
+way. Afterparty has published no releases yet, so `--prebuilt` finds nothing until it does; until then build, or
+use `--package` with a signed package you were given. The package does not contain Tidal Connect (proprietary, not
+ours to hand out); build it yourself if you want it.
 
 After the reboot the services come up within about 90 s.
 
@@ -313,15 +315,18 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   packages signed with that key are accepted. If the release page offers a newer version signed with another key (for
   example the original project's on a speaker that runs a fork with its own key), System > Backup & update says so and offers
   nothing to install. Over SSH, `afterpartyd -update-file <package>` (its `.sig` next to it) installs with the same
+  checks. The release check is off unless the config says `UPDATE_CHECK="on"` (until Afterparty has its own release
+  channel): no requests to the release page, and the page says how to update instead.
 - **Several speakers:** `scripts/rollout.sh --package <package> --key <pub> <ip> <ip> ...` updates them one after
   another over SSH (with `-update-file`), waits for each speaker to confirm the update and stops at the first one that
   refuses or rolls back. `--sign-key FILE` signs the package first. The signature covers version, device
   package and checksum: the speaker takes only a package for its own device and only a higher version (no downgrade; go
   back with the rollback button, which needs the browser login). Without internet on the speaker, upload the package and
   its `.sig` there.
-- **Releases (maintainer):** create a key once with `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`,
-  put the printed public key into `docs/release-key.pub`, store the private key as secret `AFTERPARTY_SIGNING_KEY` in the
-  GitHub repository for `.github/workflows/release.yml`. A tag `v*` then builds, signs and publishes the
+- **Releases (maintainer):** create a key once with `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`
+  and put the printed public key into `docs/release-key.pub`. The private key stays offline: it is never stored in CI.
+  Build and sign locally: `./build.sh --no-tidal && tools/make-release.sh --key <file>` (needs a clean tag `v1.2.3`);
+  the steps are in `RELEASE.md`.
 - **Tests without a speaker:** `tests/run.sh` (also run by the CI).
 - **Verify:** `scripts/verify-install.sh --ip <ip> --key <pub>` (also checks the audio chain plugins, the source controls and the vendor `audio-ui`).
 - **Device test:** `scripts/smoke.sh --ip <ip> --key <pub> [--token lf_…] [--listen]`. It goes deeper than verify and

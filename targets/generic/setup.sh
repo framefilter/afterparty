@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installiert Afterparty auf einem beliebigen Linux mit systemd und ALSA (Zielgerät "generic"), aus dem entpackten
 # Paket afterparty-<Version>-generic-<arch>.tar.gz:
-#   mkdir lf && tar -xzf afterparty-*-generic-*.tar.gz -C lf && sudo sh lf/setup.sh
-#   sudo sh lf/setup.sh --dir /opt/afterparty --password geheim --port 8080 --name Küche
+#   mkdir ap && tar -xzf afterparty-*-generic-*.tar.gz -C ap && sudo sh ap/setup.sh
+#   sudo sh ap/setup.sh --dir /opt/afterparty --password geheim --port 8080 --name Küche
 #   sudo sh @DIR@/setup.sh --uninstall          (Einstellungen bleiben; mit --purge auch die)
 #   sudo sh @DIR@/setup.sh --module afterparty-tidal-*.tar.gz     Modul nachrüsten (z. B. Tidal Connect)
 #   sudo sh @DIR@/setup.sh --remove-module tidal                    Modul wieder entfernen

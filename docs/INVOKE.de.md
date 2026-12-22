@@ -100,7 +100,7 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 > `verify-install.sh`) wurde gegen das fertige Gerät ausgeführt und hat den Zustand exakt reproduziert. Der Weg der
 > **Erstinstallation über adb** (Teil 4, „frisches StockRoot-Gerät“) ist umgesetzt und durchgesehen, wurde aber **noch nicht
 > an einem fabrikfrischen Gerät ausgeführt**; das gilt auch für `wifi-setup.sh` und `uninstall.sh` (die Formularfelder der
-> WLAN-Einrichtung stammen aus der Hersteller-Bibliothek). Probleme bitte als Issue melden. **Alles einmal lesen, bevor
+> WLAN-Einrichtung stammen aus der Hersteller-Bibliothek). Probleme bitte als [Issue](https://github.com/framefilter/afterparty/issues) melden. **Alles einmal lesen, bevor
 > es losgeht.**
 
 > ⚠️ Teile 1-3 schreiben in den NAND-Flash des Lautsprechers. Ein Fehler kann ihn unbrauchbar machen. Teil 1
@@ -113,7 +113,7 @@ Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.22), `curl`, `git`, `unzip`, `pyt
 (GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten).
 
 ```sh
-git clone <dieses Repo> afterparty && cd afterparty
+git clone https://github.com/framefilter/afterparty.git && cd afterparty   # vorerst privat: braucht Zugang
 ./scripts/fetch.sh                      # lädt Hersteller-Flashwerkzeug, das geroottete Abbild „StockRoot“ und das OTA aus den
                                         # Releases von github.com/coggy9/HKHacking nach firmware/ (nicht im Git)
 sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
@@ -217,7 +217,11 @@ bleiben, außer du wählst neue. Separat bauen: `./build.sh [--no-tidal] [--forc
 
 **Ohne Bauen:** `./install.sh --prebuilt [TAG]` nimmt das Release-Paket von GitHub (neuestes Release oder der angegebene Tag),
 statt zu bauen: kein Docker, wenige Minuten. Es wird gegen seine `.sha256` und seine Signatur geprüft
-unseres zum Weitergeben); wer es will, baut selbst.
+(`scripts/verify-release.sh`: Schlüssel aus `docs/release-key.pub` oder `--update-key DATEI`, Go nötig); ohne Schlüssel
+oder Go bricht die Installation ab. `--package DATEI` installiert ein Release-Paket aus einer Datei (seine `.sig`
+daneben), genauso geprüft. Afterparty hat noch keine Releases veröffentlicht, `--prebuilt` findet also nichts, bis es
+welche gibt; bis dahin selbst bauen oder `--package` mit einem signierten Paket nehmen, das man bekommen hat. Tidal
+Connect ist nicht enthalten (proprietär, nicht unseres zum Weitergeben); wer es will, baut selbst.
 
 Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 
@@ -315,9 +319,13 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 - **Update aus der Weboberfläche:** Einstellungen > Update prüft die Release-Seite und installiert ein neueres Release. Dafür
   braucht es den Signaturschlüssel der Releases in `/data/afterparty/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
   `--update-key DATEI` oder `docs/release-key.pub`, sobald es eine config installiert, und mit `--update-key` auch bei
-- **Releases (Betreuer):** einmal einen Schlüssel erzeugen mit `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`,
-  den ausgegebenen öffentlichen Schlüssel in `docs/release-key.pub` eintragen, den geheimen als Secret
-  `AFTERPARTY_SIGNING_KEY` im GitHub-Repository für `.github/workflows/release.yml` hinterlegen. Ein Tag
+  `afterpartyd -update-file <paket>` (seine `.sig` daneben) mit denselben Prüfungen. Die Release-Prüfung ist aus, solange die config nicht
+  `UPDATE_CHECK="on"` sagt (bis Afterparty einen eigenen Release-Kanal hat): keine Anfragen an die Release-Seite, die
+  Seite sagt dann, wie man aktualisiert.
+- **Releases (Betreuer):** einmal einen Schlüssel erzeugen mit `(cd src/relsign && go run . keygen ~/.config/afterparty/release.key)`
+  und den ausgegebenen öffentlichen Schlüssel in `docs/release-key.pub` eintragen. Der geheime bleibt offline, nie in CI.
+  Bauen und signieren von Hand: `./build.sh --no-tidal && tools/make-release.sh --key <datei>` (braucht einen sauberen
+  Tag `v1.2.3`); die Schritte stehen in `RELEASE.md`.
 - **Tests ohne Lautsprecher:** `tests/run.sh` (läuft auch in der CI).
 - **Prüfen:** `scripts/verify-install.sh --ip <ip> --key <pub>` (prüft auch die Plugins der Tonkette, die Quellen-Regler und den Hersteller-Dienst `audio-ui`).
 - **Gerätetest:** `scripts/smoke.sh --ip <ip> --key <pub> [--token lf_…] [--listen]`. Geht tiefer als verify und schreibt

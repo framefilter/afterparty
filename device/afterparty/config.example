@@ -65,10 +65,16 @@ NTP_SERVER="pool.ntp.org"
 #   Token und Passwort werden verschlüsselt abgelegt (Geräteschlüssel secret.key, nicht in der Sicherung); hier von
 #   Hand eingetragener Klartext wird beim nächsten Start von afterpartyd verschlüsselt.
 WEB_TLS="off"
+# Weboberfläche ganz aus: "off" = kein Port, keine Ankündigung im Netz, die Firewall lässt ihre Ports zu. Wecker,
+# Timer, Home Assistant (ESPHome), Sprachassistent und Dienste laufen weiter; einstellen dann nur über SSH und config.
+WEB_UI=""
 
 # Updates aus der Weboberfläche: öffentlicher Ed25519-Schlüssel (Base64) des Release-Signierers. Leer = Updates nur mit
 # install.sh. Der Schlüssel der offiziellen Releases steht in docs/release-key.pub.
 UPDATE_PUBKEY=""
+# Release-Prüfung der Weboberfläche (Einstellungen > Update): nur "on" fragt die Release-Seite. Leer oder "off" (Vorgabe,
+# bis Afterparty einen eigenen Release-Kanal hat): Updates mit install.sh, scripts/rollout.sh oder einem hochgeladenen,
+# signierten Paket.
 UPDATE_CHECK=""
 
 # Hardware-Watchdog: startet das Gerät neu, wenn es hängt (nur, wenn /dev/watchdog vorhanden ist; erst nach dem

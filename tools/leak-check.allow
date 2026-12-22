@@ -71,6 +71,8 @@ email device/afterparty/licenses/sbc-packaging.txt 00697766c2cb
 
 # name: der frühere Projektname (Dezember 2026 umbenannt), jede Zeile mit Grund
 # Dank und Herkunft: README, FORK_NOTES, Lizenzhinweis (der frühere Name gehört dazu)
+name README.md 74f6fcd7c614
+name docs/README.de.md 45b8d3350892
 name FORK_NOTES.md 29afce2a7273
 name README.md 3851f6934cc3
 name README.md 6e93c775ee98
@@ -99,6 +101,7 @@ name CHANGELOG.md e0327c34a6dd
 name CHANGELOG.md ea0a9684a1e1
 name CHANGELOG.md eecd111acc7b
 name CHANGELOG.md fe2f70fa8a66
+# Projektseite: Hinweis auf die Projektseite des Originals und Verweise in seiner Geschichte
 name docs/index.html 06982ac237dc
 name docs/index.html 287904f43e63
 name docs/index.html 361e03203092
@@ -108,6 +111,26 @@ name docs/index.html c4308a527137
 name docs/index.html cc0f10ae3086
 name docs/index.html e9db6d0cc0a0
 name docs/index.html eaadf8400898
+# Bleibt auf Dauer (auch der Wechsel vom Original im README und in FORK_NOTES): Aufräumen der MQTT-Themen unter früheren Namen (wie bei invoke); der Umzug einer Installation
+# des Originals (migrate.sh, install.sh, Einstellungen, .remove, alte Firewall-Kette) und die Erklärung in FORK_NOTES
+name FORK_NOTES.md 1b6e18d4b243
+name FORK_NOTES.md 1ff00168128d
+name FORK_NOTES.md 5ccde96f69d5
+name FORK_NOTES.md 61be7cd8983c
+name README.md 010a19f8ead7
+name README.md 0be325b36077
+name README.md 33aa4663b5e5
+name README.md 44e1637de80b
+name README.md 9f322f4aa3ea
+name README.md b09611e15298
+name README.md b312889b6d79
+name docs/README.de.md 1612b9eded8f
+name docs/README.de.md 4ad16837ef3b
+name docs/README.de.md 594b6f56076a
+name docs/README.de.md 7b646cc4169e
+name docs/README.de.md 95f26bee56d0
+name docs/README.de.md ef9638beaf32
+name docs/README.de.md eff8916339b0
 name src/afterpartyd/mqtt.go d473f3c44db7
 name device/afterparty/hook.sh 477c9299a9e0
 name device/afterparty/migrate.sh 228bc6c54c9e
@@ -134,9 +157,40 @@ name src/afterpartyd/backup.go cb9ef149c233
 name src/afterpartyd/store.go 3570ec50ac66
 name src/afterpartyd/store.go 73e65a10b3f9
 name src/afterpartyd/store.go 83f1a6a9bc56
+name FORK_NOTES.md 0a6a6d93a77e
+name device/afterparty/migrate.sh c1839c5493a0
+name device/afterparty/migrate.sh 0710a4d3c96e
+name device/afterparty/migrate.sh 00cada2857c7
+name device/afterparty/migrate.sh f34c0764dda7
 name device/afterparty/migrate.sh 53eb2222bcd8
+# Signatur-Kopfzeile mit dem früheren Namen (FORK_NOTES, "Signature header"): nur noch die beiden Konstanten im Verifier;
+# angenommen, bis alle bekannten Lautsprecher Release 7 oder neuer haben (eigene Entscheidung)
+name src/relsign/release/channel.go b9ac06897a35
+name src/relsign/release/release.go 50c90cdd5513
+# Übergang vom früheren Namen (FORK_NOTES.md, "Renamed to Afterparty"): Ablehnung der alten Anordnung beim Update,
+# Verweise bis zum Neustart von dnsmasq, Cookie bis zum Ablauf der alten
+# Sitzungen; jeweils dort steht, wann es entfällt
+name FORK_NOTES.md bc2d5c525b53
+name FORK_NOTES.md cafc920db1d3
+name device/afterparty/apply-update.sh 80fe646fba67
+name src/afterpartyd/auth.go cdf13cd8bd67
+name FORK_NOTES.md 57889df7a8a8
+name FORK_NOTES.md 44884b6b355e
+name FORK_NOTES.md b2e64321e03d
+name FORK_NOTES.md 6e33088186ef
+name FORK_NOTES.md c8545843449b
+
 # Tests des Übergangs und der Prüfung selbst
+name tests/fork_identity_test.sh a0bc6b030828
+name tests/fork_identity_test.sh ac5e7c2cedd1
+name tests/fork_identity_test.sh ebbb79d40804
+name tests/fork_identity_test.sh ed7e3f85d4bd
 name tests/rename_migrate_test.sh a4f687523acb
+name tests/rename_migrate_test.sh ad2cb1b39946
+name tests/rename_migrate_test.sh 48324b3e0e93
+name tests/rename_migrate_test.sh d39fb703833c
+name tests/rename_migrate_test.sh f96095b4ed09
+name tests/rename_migrate_test.sh fa2c721969d6
 name tests/rename_migrate_test.sh 42d1ec443f2b
 name src/afterpartyd/store_load_test.go 36ab24761be3
 name src/afterpartyd/store_load_test.go 6dc700a142d1

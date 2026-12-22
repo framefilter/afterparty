@@ -5,6 +5,7 @@
 _Turns a small computer with a speaker into a smart speaker_
 
 ## Where this comes from
+
 Afterparty started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen. Their reverse-engineering
 and firmware work is what made these speakers usable at all, and everything here builds on it. Thank you.
 
@@ -16,6 +17,8 @@ here too.
 Afterparty is based on Leuchtfeuer v1.0.4 and is not affiliated with or endorsed by its author. What this fork does
 differently and why: [FORK_NOTES.md](FORK_NOTES.md). Its releases are signed with its own key
 ([docs/release-key.pub](docs/release-key.pub)), so speakers installed from Afterparty accept only Afterparty's
+packages, and Leuchtfeuer speakers keep taking Leuchtfeuer's. Please report problems with Afterparty
+[here](https://github.com/framefilter/afterparty/issues), not upstream.
 
 Afterparty makes a **network and smart speaker** out of any small Linux computer with a speaker: a Raspberry Pi with a
 sound HAT, a mini PC on the hi-fi amplifier, or a smart speaker whose vendor gave it up, like the **Harman Kardon Invoke**.
@@ -86,22 +89,147 @@ runs alarms, timers, the briefing, Home Assistant and the volume. All sources pl
 controls, the sound plugin and the visualizer tap, which ends at the device's output. Details:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Quick start
+## Install
 
-**Any Linux** (Raspberry Pi, mini PC), see [docs/INSTALL.md](docs/INSTALL.md):
+This section takes a **Harman Kardon Invoke** from the factory state to a speaker in Home Assistant. For any other Linux
+computer, see [Any Linux](#any-linux) at the end of this section. Details for every step are in
+[docs/INVOKE.md](docs/INVOKE.md).
+
+> **Not tested yet.** The first install on a factory-fresh Invoke has not been run yet:
+> flashing (step 3), `scripts/wifi-setup.sh` and the installer's first run over adb (step 4) are implemented and
+> reviewed, but nobody has done them end to end on a new speaker. What has been run on a real speaker is the update
+> path of `install.sh` and updates of a running speaker. Flashing can brick the speaker: read
+> [docs/INVOKE.md](docs/INVOKE.md) once before you start, and take the backup in step 3.
+
+### What you need
+
+- A Harman Kardon Invoke, a USB cable for its service port, and a paper clip for the reset pinhole.
+- A Linux PC with `adb`, `docker`, `go` (1.22 or newer; it fetches the pinned toolchain by itself), `curl`, `git`,
+  `unzip`, `python3`, `socat`, `telnet`, `ssh` and `gh` (GitHub CLI, only to download the firmware files).
+- A 2.4 GHz Wi-Fi with WPA2, and Home Assistant with its ESPHome integration (built in).
+- Access to the repository: it is private for now.
+
+### 1. Get the code
+
+```sh
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
+```
+
+There are no published release packages yet. Releases are built and signed offline with Afterparty's key
+([RELEASE.md](RELEASE.md)) and go onto GitHub only once the repository is public, so `./install.sh --prebuilt` finds
+nothing for now. Build the programs yourself (step 2). A signed package you were given works too:
+`./install.sh --package FILE`, with its `.sig` next to it.
+
+### 2. Build
+
+```sh
+./build.sh --no-tidal       # every program for the Invoke into build/; Docker and Go, 20-60 minutes the first time
+```
+
+`--no-tidal` leaves out Tidal Connect, which is not licensed for this speaker (see [Risks](docs/INVOKE.md#risks)).
+If you skip this step, `install.sh` offers to build.
+
+### 3. Back up and flash the speaker (once)
+
+Flashing mode, the backup and the flash are described step by step in [docs/INVOKE.md](docs/INVOKE.md), parts 0 to 3.
+The commands, in order:
+
+```sh
+./scripts/fetch.sh          # vendor flashing tool and the rooted image "StockRoot" (coggy9/HKHacking) into firmware/
+sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+tools/usb-ramboot.sh backup         # then put the speaker into flashing mode; boots from RAM, the flash stays untouched
+scripts/nand-backup.sh              # in a second terminal: every partition twice, then the whole chip, into backup/<time>/
+python3 scripts/verify-backup.py backup/<time>
+tools/usb-flash.sh                  # flashing mode again
+tools/uboot-send.sh "l2nand -m 83"  # writes StockRoot; never run l2nand without -m
+```
+
+Keep `backup/<time>/` in two places and never share it: it holds your speaker's own keys and calibration, which exist
+nowhere else. Then power-cycle the speaker. It opens an unencrypted access point `HK Invoke_XXXXXX`; connect the PC to
+it and put the speaker into your Wi-Fi:
+
+```sh
+scripts/wifi-setup.sh "<your SSID>" --pass-file FILE    # passphrase from the first line of FILE
+```
+
+Put the PC back into your network and look up the speaker's address in your router. `adb connect <ip>:5555 && adb shell
+id` must print `uid=0(root)`.
+
+### 4. Install Afterparty
+
+```sh
+./install.sh
+```
+
+The installer asks for the speaker's address and your SSH key and explains every step. On a freshly flashed speaker it
+connects over adb, sets up SSH (key only) and the autostart, copies the programs, closes adb for good, restarts the
+speaker and checks the result (`scripts/verify-install.sh`). It also asks for a web password; if you set none, it
+makes one up and shows it once at the end. Without questions: `./install.sh --non-interactive --ip <ip> --key
+~/.ssh/id_ed25519.pub --no-tidal` (web password from a file: `--web-password-file FILE`). From then on the speaker
+trusts Afterparty's update key (`docs/release-key.pub`).
+
+### 5. Join Home Assistant over ESPHome
+
+1. Open `http://<speaker-ip>/` and sign in. A setup card asks how Home Assistant connects (choose **ESPHome**) and
+   for the name and room, and for a new password while the speaker still has the default one. Then open the **Home
+   Assistant** page.
+2. There, under **Voice assistant (Assist)**, enter **Home Assistant address (IP)** and save. Until it is set the
+   ESPHome port stays closed. For voice, also switch **Enabled** on and pick the microphone `afterparty_mic`.
+3. Press **Show ESPHome key** and copy the key.
+4. In Home Assistant the speaker shows up under *Settings > Devices & services* as a discovered ESPHome device. If it
+   does not, add the integration **ESPHome** by hand with the speaker's address and port 6053. Enter the key.
+
+Afterparty needs no Home Assistant actions from the device, so the ESPHome option that allows them can stay off. More
+(German): [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md).
+
+### Switching from Leuchtfeuer
+
+On an Invoke that runs Leuchtfeuer, run Afterparty's installer from your
+clone. Use the SSH key that already works on the speaker, and give it Afterparty's update key:
+
+```sh
+./install.sh --ip <ip> --key ~/.ssh/id_ed25519.pub --update-key docs/release-key.pub
+```
+
+It updates over SSH. First it moves `/data/leuchtfeuer` to `/data/afterparty`, together with the settings, pairings,
+the Spotify login and the keys; a power cut during the move is finished at the next start. From then on the speaker
+accepts only Afterparty's packages. The update button in Leuchtfeuer's web interface cannot make this switch: it takes
+only Leuchtfeuer's packages.
+
+In Home Assistant, add the speaker over ESPHome (step 5) or with Afterparty's own integration
+([docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)), then remove the Leuchtfeuer integration. The speaker withdraws its
+old MQTT entities and announces new ones, so check automations that use them.
+
+The move is covered by the test suite and ran on a speaker with an earlier Afterparty release, but it has not been run
+from a Leuchtfeuer install yet. On a Linux computer the move does not apply: stop and disable `leuchtfeuer.service`,
+install Afterparty as below, and carry the settings over with a backup from the old web interface, restored in the new
+one. Then check that `UPDATE_PUBKEY` in `/opt/afterparty/config` is Afterparty's key. That path is not tested either.
+
+### Updating later
+
+```sh
+git pull && ./build.sh --no-tidal && ./install.sh --ip <ip> --key ~/.ssh/id_ed25519.pub
+```
+
+Only changed files are sent, and the settings on the speaker stay. A signed package can also go to one or more speakers
+with `scripts/rollout.sh --package <package> --key ~/.ssh/id_ed25519.pub <ip>`. If a service keeps failing within 10
+minutes of an update, the speaker goes back to the previous version by itself. The release check in the web interface
+is off unless the config says `UPDATE_CHECK="on"`; it looks at Afterparty's releases on GitHub, of which there are none
+yet.
+
+### Any Linux
+
+Raspberry Pi, mini PC or an old laptop with systemd and ALSA; everything else is in [docs/INSTALL.md](docs/INSTALL.md):
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
 tools/build-generic.sh arm64 && tools/make-release.sh --target generic --arch arm64
 # on the device, with the package from dist/:
-mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf && sudo sh lf/setup.sh --name Kitchen
+mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap && sudo sh ap/setup.sh --name Kitchen
 sudo apt install alsa-utils librespot shairport-sync gmediarender     # the receivers you want
 ```
 
-Then open `http://<device>:8080/`.
-
-**Harman Kardon Invoke:** back up and flash the speaker first, then `./install.sh` (it asks and explains every step).
-Everything is in **[docs/INVOKE.md](docs/INVOKE.md)**.
+Then open `http://<device>:8080/`. To update, build a newer package and run its `setup.sh` again.
 
 ## Development
 
@@ -110,7 +238,7 @@ Everything is in **[docs/INVOKE.md](docs/INVOKE.md)**.
 - The CI exactly as GitHub runs it, in the same pinned image: `tools/ci-local.sh` (add `sendspin` for the sendspin-cli
   build and its tests under qemu). How the pipeline works: FORK_NOTES.md, section "CI".
 - Demo mode for screenshots (no device, demo data "Studio Weber"): `demo/start.sh`.
-- Releases: one package per target, signed (`tools/make-release.sh`, `.github/workflows/release.yml`, on GitHub).
+- Releases: one package per target, signed offline with Afterparty's key; the steps are in [RELEASE.md](RELEASE.md).
 
 ## Legal
 
@@ -124,8 +252,9 @@ Everything is in **[docs/INVOKE.md](docs/INVOKE.md)**.
 
 ## License
 
+MIT, see [LICENSE](LICENSE) (copyright of the original author of Leuchtfeuer; Afterparty's changes are under the same
 licence).
-MIT, see [LICENSE](LICENSE). This covers the code and documentation of this repository; the programs it builds and installs
+Third-party programs shipped in the packages: [THIRD_PARTY.md](THIRD_PARTY.md). This covers the code and documentation of this repository; the programs it builds and installs
 and any vendor firmware keep their own licences and terms.
 
 ## Credits

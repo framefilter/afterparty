@@ -21,8 +21,8 @@ Step by step for users: [INSTALL.md](INSTALL.md). In short:
 tools/build-generic.sh arm64                       # or amd64, armv7; needs Go and a C (cross) compiler
 tools/make-release.sh --target generic --arch arm64
 # on the device:
-mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf
-sudo sh lf/setup.sh --password 'secret' --name Küche
+mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap
+sudo sh ap/setup.sh --password 'secret' --name Küche
 sudo apt install alsa-utils librespot shairport-sync gmediarender snapclient   # whatever receivers you want
 ```
 

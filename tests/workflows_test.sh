@@ -185,6 +185,12 @@ push, pr = block(on, "push", 2), block(on, "pull_request", 2)
 assert "    branches: [main]" in push, "sendspin-cpp: push only on main (its cache must be main's)"
 assert block(pr, "paths", 4) and block(push, "paths", 4) == block(pr, "paths", 4), "paths differ"
 P
+# Der öffentliche Schlüssel des Forks liegt bei (install.sh, verify-release.sh): genau eine Zeile, 32 Byte Ed25519
+check "öffentlicher Update-Schlüssel veröffentlicht" 'python3 -c "
+import base64, sys
+lines = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith(\"#\")]
+assert len(lines) == 1 and len(base64.b64decode(lines[0], validate=True)) == 32
+" "$ROOT/docs/release-key.pub"'
 # Pins (Go-Toolchain, Aktionen, Basis-Images) stehen nur in tools/pins; tools/pins.sh apply schreibt sie überall hin
 check "Pins: jede Stelle wie in tools/pins" 'sh "$ROOT/tools/pins.sh" check'
 for m in "$ROOT"/src/*/go.mod; do

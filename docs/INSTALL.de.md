@@ -20,7 +20,7 @@ Für den **Harman Kardon Invoke** gibt es eine eigene Anleitung, weil er vorher 
 
 ## 1. Paket bauen
 
-Auf deinem Rechner oder direkt auf dem Gerät:
+Auf deinem Rechner oder direkt auf dem Gerät (das Repository ist vorerst privat: Klonen braucht Zugang dazu):
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
@@ -33,8 +33,8 @@ tools/make-release.sh --target generic --arch arm64  # -> dist/afterparty-<Versi
 Das Paket aufs Gerät kopieren und daraus `setup.sh` starten:
 
 ```sh
-mkdir lf && tar -xzf afterparty-*-generic-arm64.tar.gz -C lf
-sudo sh lf/setup.sh --name Küche --password 'dein Web-Passwort'
+mkdir ap && tar -xzf afterparty-*-generic-arm64.tar.gz -C ap
+sudo sh ap/setup.sh --name Küche --password 'dein Web-Passwort'
 ```
 
 `setup.sh` installiert nach `/opt/afterparty` (`--dir` ändert das), schreibt die Einstellungsdatei `config`

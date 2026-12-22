@@ -1,9 +1,129 @@
+# Afterparty: notes on this fork
+
 Afterparty started from Leuchtfeuer v1.0.4 by shrippen (see "Where this comes from" in the README). This file records
+what Afterparty does differently and why. Its history starts at the original's tag `v1.0.4`. The earlier rounds were built
+and tested on a development machine; since then the releases run on one Invoke with Home Assistant. Items marked
+*device* were open at the time of their round; their checklists say what was checked on the speaker.
+
+## What changed and why
+
+| Commit | Change |
+|---|---|
+| Check every media URL before it reaches GStreamer | New module `src/mediaurl`: one strict check (http/https only, host required, no whitespace, quotes, backslashes, control or line-separator characters, at most 4096 bytes). Used by the Cast receiver (LOAD answers `LOAD_FAILED`) and by every daemon path that plays a URL: stations, radio search, alarms, announcements, `PlayStream`, and a final gate in the player itself (podcast enclosures and HA text-to-speech URLs were unchecked). |
+| Make the Cast receiver opt-in | `SERVICE_CAST="off"` by default for new installs. An existing config keeps its value: **turn Cast off by hand on the installed speaker** unless it is needed. |
+| Restrict the voice port to Home Assistant | New setting *Allowed address* (`voice.allow`, IPs, comma separated); voice stays off until it is set. Connections from other addresses are closed; a second client cannot take over a running session (it may only ask for the device description); the ring shows a blue LED on top of any scene while the microphone streams. |
+| Pin the speaker's certificate in the integration | https only (http entries get a repair issue and stop loading); the speaker's certificate fingerprint is stored in the config entry at setup (trust on first use) and every request checks it; a changed certificate starts re-authentication, which shows the new fingerprint and pins it only after confirmation. Discovery never changes the stored address: a different advertised address raises a repair issue instead. New *Reconfigure* flow to change the address on purpose. The speaker shows its own fingerprint under System > HTTPS. Let's Encrypt certificates are checked against the CA store instead of pinned (they rotate). |
+| Require a browser login for credentials and updates | The API key (used by the integration) can no longer read or change HA, MQTT, voice or update settings, run the HA connection test, upload or roll back updates. Peer copy no longer copies HA and MQTT settings. The HA test uses the stored token only for the stored address. Docs recommend a dedicated non-admin HA user. |
+| Keep stored secrets only on the same connection | The stored MQTT password is kept only when host, port, user, TLS and certificate check are unchanged; the HA token only for the identical URL (scheme included). Any change, including a downgrade (TLS off, certificate check off, https → http), clears it. |
+| Sign version and target with the checksum | Release manifest v2 signs version, target and SHA-256 together (`src/relsign/release`). The speaker refuses older or equal versions and other targets and checks the unpacked `VERSION`. `install.sh --prebuilt` always verifies the signature (`scripts/verify-release.sh`) and stops without key or Go. `tools/make-release.sh` refuses dirty or untagged versions. The upstream public key was removed from `docs/release-key.pub`. |
+| Close adb at boot and keep it closed | After installation, adbd is stopped in `boot.sh` before the hook, first in `target_init`, and on every pass; it is never started again, even when the own dropbear fails (the vendor sshd is restarted instead). |
+| Add an optional AirPlay password | `AIRPLAY_PASSWORD` in the config (empty = open, as before). |
+| Replace secret files instead of rewriting them | The AirPlay config is written to a new 0600 file and moved into place; the daemon writes settings, config, API keys, sessions, sealed secrets and the TLS key the same way, so a leftover readable file never keeps its permissions. |
+| Verify every build download | Checksums for the downloaded archives that had none (dropbear, ffmpeg, Tidal certificate); clones by tag compare HEAD with that tag's commit. Only versions the scripts already named are checked; nothing new is pinned. |
+| Pin external base images by digest (**optional, separate commit**) | Base images referenced by digest instead of tag. This changes what gets built over time, so it is the user's choice: revert this one commit to follow the tags again (tests still pass). |
 | Redesign the web interface | Own small design system (`web/app.css`, `docs/web-ui-design.md`) instead of the vendored Kante kit and its fonts: grouped navigation (sidebar, phone bottom bar with menu sheet), a home page with the volume as the light ring and one row of connection tiles, confirm dialog for destructive actions, advanced settings folded, light and dark theme. Web assets 1.81 MB → ~0.25 MB raw. Pre-login paths: `/kante/*` gone, `/boot.js` added. Service scripts name their title in English too (`# title-en:`, sent as `titleEn`); btagent writes the pairing window length into its state (`window`, seconds), so the button shows the real duration. The original's rule to build every interface from Kante does not apply to this fork; `docs/web-ui-design.md` is its own spec. |
 | Simplify the web interface | Six sections (Home, Listen, Speaker, Home Assistant, Network, System) with anchored parts instead of 15 pages; old `#/…` routes redirect to the same part. Explanations moved behind `?` buttons that open a native popover (no script fallback; without `popover` the text shows inline). The Home Assistant section follows the connection mode: with ESPHome, what does not apply there (API keys, MQTT, Wyoming port, listening mode, wake-word slots) sits in one "Other ways to connect" disclosure, and an ESPHome API that is not running shows as a warning with its reason. A first-run card on Home (password, connection, name and room) replaces the setup page. Services moved from Home to System; Home keeps a "Problems" tile. A calm notice for browsers that lack what the page needs. `GET /api/settings` reports `homeAssistant.tokenSet` (never the token), and the page asks for Home Assistant entity lists only when address and token are stored (before, it got a 400 and the browser logged an error). Tests: control and help-text inventory against the old UI, routes and mode hiding, real browser engines (`tests/browsers/run.sh`). Web assets stay within the size budget. |
+
+## Tested here vs. needs the device
+
+Tested on the development machine (`sh tests/run.sh`): Go unit tests of all
+modules (URL check, Cast LOAD refusal, voice allow-list/takeover/mic LED logic, secret retention, release
+signatures and version order, file modes), the Home Assistant integration against a real local TLS server
+(pinning, mismatch → re-authentication, zeroconf, reconfigure, http refusal), shell tests for the boot hook, adb,
+AirPlay config and build-script checks, structure check.
+
+*Device* (not run anywhere yet):
+
+- Playback of real stations, podcasts, HLS, Cast and TTS still works with the stricter URL check (an unusual URL
+  with spaces or quotes is now refused; encoded `%20` is fine).
+- Voice with *Allowed address* set to Home Assistant's IP: wake word, streaming, the blue LED while listening.
+  If HA reaches the speaker through NAT/another address, that address must be entered instead.
+- adbd really stops at boot (`/system/bin/stop adbd` from `boot.sh`) and stays off after a reboot and after a
+  failing dropbear; SSH and the web interface still work.
+- shairport-sync 5.6.3 accepts `password = "..."` and iOS asks for it.
+- Integration: set up against the speaker with HTTPS on; the fingerprint shown in HA matches System > HTTPS.
+- A signed web update from the fork's own release, and refusal of an older one.
+
+## Deliberately not done
+
+- **Replacing `gst-launch` with a programmatic pipeline.** Needs a cgo/C helper against the speaker's GStreamer 1.10
+  (cross-compiled, tested on the device) or piping via `fdsrc`, which breaks HLS and ICY titles. The strict URL
+  check keeps the URL one token for gst-launch's lexer (checked against the 1.10 parser source); a real pipeline
+  remains the better long-term fix.
+- **Dropping root for media services.** Services share ALSA devices, `/run` sockets, the LED and the vendor's
+  init; doing it blind risks a silent or unbootable speaker. Needs device work: one service at a time (start with
+  librespot and shairport), check device-node permissions, `/data/afterparty` ownership.
+- **Removing Tidal / OpenSSL 1.0.2.** Tidal Connect is a separate, off-by-default service and the user may want
+  it; removing it is a product decision. Leaving it off is the mitigation.
+- **Voice transcripts in HA history, open Bluetooth pairing window**: Home Assistant settings / product choices,
+  not code bugs.
+- **librespot credential cache** (`/data/afterparty/librespot-cache`) is written by librespot itself. Checked on the
+  speaker: the files are 0644 and the cache directory 0755, inside `/data/afterparty`, which is 0700 root. So only
+  root reaches them, through the parent directory, not through their own permissions.
+
+## Open questions
+
+1. **Pin or follow updates**: decided for the Go toolchain, GitHub Actions and base images (pinned, in `tools/pins`;
+   section "Version pins"). Still open for the other rows of that section.
+2. **Release signing.** Decided: offline only. CI never signs (section "No signing in CI"); the
+   public key is `docs/release-key.pub`.
+3. **Update source.** Decided: the release check is off by default (`UPDATE_CHECK="on"` switches it on) and looks
+   at the fork's releases (`framefilter/afterparty`), of which there are none yet. Updates come with `install.sh` or
+   `scripts/rollout.sh`.
+4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check.
+5. **Tidal**: keep (off) or remove?
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
    mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
    volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
+7. **Voice entities**: keep the integration's `voice_assistant` sensor next to the Wyoming satellite entity, or
+   disable it by default? Keep `last_heard` (transcripts in Home Assistant history) enabled, disabled by default, or
+   remove it?
+
+## Before going public (checklist)
+
+Open items that must be done before the fork is published or before the named feature is switched on. Tick an item
+in the commit that does it.
+
+- [x] **B1** Upstream addresses in docs, `install.sh`, the update check, the integration manifest and CI: switch all
+  in one commit once the fork has an address; `fork_identity_test.sh` then fails on an upstream address outside the
+  thanks and the history; the Gitea steps go. *Done: section "Project address".*
+- [ ] **B2** Project page `docs/index.html`: Afterparty heading, footer with thanks and "fork of", upstream history
+  under its own heading, absolute `og:image`.
+- [x] **B3** Release check off by default until the fork's channel exists, then pointed at it. *Off by default since
+  release 8 (only `UPDATE_CHECK="on"` asks); it points at the fork's releases since B1.*
+- [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, re-check just before
+  applying. Automatic installs stay off until then.
+- [ ] **B6** Update: roll back when the new hook never reaches its loop (`restart_all` waits for a fresh heartbeat
+  and a daemon pid; `boot.sh` rolls back on a stale `update-pending`).
+- [ ] **B7** `/data` reserve also for sound and wake-word uploads, settings saves and backup restore; remove the
+  vendor OTA/OOBE logs once. *Since release 8 own tones, replaced sounds, wake words and a restored backup leave the
+  8 MB reserve free, so settings and state still have room (`checkDataReserve`, test `TestUploadsKeepDataReserve`).
+  Open: the vendor logs.*
+- [ ] **B8** Re-check of the low findings; REL-16: an alarm in the skipped hour of the summer-time change rings at
+  the first minute after it. *REL-16 done in release 8 (`alarmAt`: ringing, next alarm and the make-up after a
+  restart agree; test `TestAlarmInSkippedHourRingsAfterIt`). Open: REL-11, -12, -13, -17, -18.*
+- [ ] **B9** Media decoders and sendspin-cli without root by default on the Invoke target (`install.sh`).
+- [ ] **B10** Key management: two accepted keys, the seed encrypted at rest, a rotation runbook.
+- [ ] **B11** Reproducible packages (`--mtime=@$SOURCE_DATE_EPOCH --numeric-owner`).
+- [x] **B12** `WEB_UI="off"`: no listener, firewall port closed (release 8: no web port, no announcement in the
+  network, no HTTPS start; the hook leaves 80/443 closed; tests `TestWebUIOffSwitch`, `hook_test.sh`).
+- [ ] **B13** "Known limits" and "Switching from Leuchtfeuer" in the README, an English `HOMEASSISTANT.md`. *"Switching
+  from Leuchtfeuer" is in the README's install section since B1; open: "Known limits", an English `HOMEASSISTANT.md`.*
+- [ ] **B14** Run the first install over adb on a fresh Invoke.
+- [ ] **B15** HACS and MQTT: version and codeowners, English names, `default_entity_id`, a clear "speaker is in
+  ESPHome mode" error.
+- [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
+  stays and is tested (release 6; section "Renamed to Afterparty").
+- [ ] **B17** `config.example`: `SERVICE_TIDAL` off.
+- [ ] **C11 (code half)** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them.
+
+## Backlog (noted, not scheduled)
+
+- **Wake word labels in Home Assistant**: the wake word selects show an own model by the phrase in its description,
+  as written there (an own model reads "my_word"). A title-cased display label ("My Word") would read better.
+  Home Assistant matches the detected phrase to pick the assistant, so the label and the reported phrase must change
+  together, and two models whose phrases differ only in case must still be offered once.
+
 ## CI
 
 Designed December 2026 after CI kept failing on GitHub for reasons the local run never saw (a missing Python module,
@@ -66,9 +186,14 @@ skipped whatever was missing.
   (about 12), the package build (about 10), the draft (1); about 15 minutes from tag to draft. A new cross gcc
   (rare, by hand) costs no Actions minutes: about 4 minutes on a desktop machine. Stripping only the compiler's own
   programs leaves sendspin-cli byte for byte the same (checked against an unstripped build).
+- **Open: first release.** Confirm on the release run that `reproducible` ran and passed in fresh mode (the job
+  conditions and the test are in place, but a fresh run has not run on GitHub yet).
 - **Dropped.** The original's `.gitea/` workflows (a PR reviewer for its Gitea, inert on GitHub); push CI on other
   branches (open a pull request or start CI by hand); the `setup-go`/`setup-node`/`setup-python` steps.
 
+## Version pins
+
+Decided by the owner (December 2026): the Go toolchain, GitHub Actions (by commit SHA) and the base images (by
 digest) are pinned, each in one place: `tools/pins`, together with the package snapshot date of the CI image.
 `sh tools/pins.sh apply` writes them into every `src/*/go.mod`, every workflow in `.github/workflows` and every
 Dockerfile in `tools/docker`; `tests/workflows_test.sh` runs `sh tools/pins.sh check`, which fails on any place that
@@ -87,6 +212,16 @@ instead of `tools/pins`, or bump single packages inside a resolved lock. sendspi
 **How a bump flows:** a branch with the change (below), a pull request, CI runs on it (a changed image input
 rebuilds the CI image in that run; a changed cross-gcc input needs a new prebuilt toolchain first, below), merge
 when green; the next weekly run ticks it off the issue. To bump one:
+
+- **Go**: pick the newest 1.26.x from https://go.dev/dl/, change the `go` line, `sh tools/pins.sh apply`, then run
+  the Go tests (`sh tests/run.sh`). CI takes the version from `src/afterpartyd/go.mod`. The `go` lines in go.mod
+  (language version) stay as they are. sendspin's own build has its own Go download with checksum
+  (`GO_VER`/`GO_SHA` in `tools/build-sendspin.sh`); that predates the fork and is bumped there.
+- **An action**: look up the release on the action's GitHub page, take the full commit SHA of its tag
+  (`git ls-remote https://github.com/actions/checkout refs/tags/v4.4.0`; for an annotated tag the line ending in `^{}`),
+  change the `action` line (name, SHA, tag), `sh tools/pins.sh apply`. A new action in a workflow needs its own line
+  first.
+- **A base image**: `podman pull <name:tag>` and `podman image inspect --format '{{index .RepoDigests 0}}' <name:tag>`
   give the digest; change the `image` line (a new tag is fine: `apply` finds the image by its name),
   `sh tools/pins.sh apply`, rebuild the images that use it. For the CI image (`golang`, `node`, `uv`) CI does that
   itself; locally `tools/ci-local.sh`. The Go version and the `golang:<version>` line change together.
@@ -105,7 +240,138 @@ when green; the next weekly run ticks it off the issue. To bump one:
   and prints the new `prebuilt cross-gcc` line), put that line into `tools/sendspin-cpp.versions`, commit, push; CI
   then builds and tests sendspin-cli with it. Until the line is there the `checks` group fails and names the step.
   Old `toolchain-*` prereleases stay (older commits refer to them); delete one only when nothing needs it any more.
+
+The rows below that are not pinned by `tools/pins` stay as described until you decide.
+
+| Dependency | Now | Pinning would change | Trade-off |
+|---|---|---|---|
+| Base image `muslcc/x86_64:armv7l-linux-musleabihf` (dropbear, librespot toolchain) | Pinned by digest (`tools/pins`) | Same toolchain on every build | Reproducible and safe against a swapped image, but no fixes until the digest is updated by hand |
+| Base image `alpine:3.24` (+ `apk add` packages) | Pinned by digest (`tools/pins`). `apk add` always follows the 3.24 repo | Frozen base; packages still follow the repo | As above; fully freezing apk packages would need version pins per package |
+| Base image `rust:1-bookworm` (+ `rustup target add`) | Pinned by digest (`tools/pins`) (follows Rust 1.x) | Fixed Rust version | Rust updates can break or fix the librespot build; `--locked` keeps the crates fixed either way |
+| Base image `ubuntu:16.04` (+ `apt-get install` cross toolchain) | Pinned by digest (`tools/pins`). Xenial is end of life, so it hardly changes | Little in practice | Pin costs nothing here; mainly protects against a swapped image |
+| `alac` (Apple ALAC decoder for shairport-sync) | Follows HEAD; the built commit is recorded in `alac.commit` | A fixed commit | Upstream has no tags; pinning means checking new commits by hand |
+| Tidal bundle `.deb` packages (Debian archive, incl. OpenSSL 1.0.2) | Whatever the archive serves; checksums recorded in `SHA256SUMS` after download | Compare against known checksums | Old archive rarely changes; pinning would stop a swapped package |
+| Already named by upstream (dropbear, librespot, sendspin, shairport-sync, snapcast, bluez-alsa, fdk-aac, pupnp, gmrender, BlueZ, mbedTLS, curl, FLAC, alsa-lib, OpenSSL, opus, Go, ffmpeg, Tidal binary) | Fixed versions; the fork only added integrity checks (checksum or tag-commit comparison) | Nothing | Updating one means changing version and checksum/commit together |
 | sendspin-cli (sendspin-cpp-cli) with sendspin-cpp and its libraries, gcc/binutils/cmake for its build | **Not decided.** `tools/sendspin-cpp.versions` holds every tag with its commit and every tool archive with its checksum; see *sendspin-cpp-cli: build and versions* | Option A: stay on the recorded release until someone bumps it | Option A is reproducible and every update is a deliberate step; option B (bump to the newest release before each release) gets fixes sooner but can break the build on a new upstream release, which then stops the build until the patches are updated |
+| Go modules, Rust crates | Fixed by `go.sum` / `Cargo.lock --locked` | Nothing | Unchanged from upstream |
+
+## Second round: interface, language, Sendspin, voice
+
+| Commit | Change |
+|---|---|
+| Redraw only what changed in the web interface | The status arrives on every change, every 10 s and every second while a timer runs; the overview rebuilt the whole page on any change, other pages rewrote their live parts every time, and each rewrite made the card layout take every card out and put it back (focus, open help, scroll and half-pressed buttons were lost). Now each part is written only when its content changed (`web/live.js`), cards are redistributed only when cards come or go, the countdown rewrites only the timer list. Measured with the demo build in a browser: removed elements in 12 s with timers running went from 264 to 26 (overview; the remaining ones are the countdown rows) and from 117/78 to 0 (Home Assistant/network pages). |
+| Send English and German error messages; Merge English messages | The interface was already bilingual (English default, German via the switch); the daemon's messages were German only. All user-facing errors and status texts now carry an English version (`errorEn`, `…En` fields; `TestMessagesTranslated` keeps it that way), the interface picks by language. |
+| Translate the integration's error messages | Home Assistant exception translations (English/German) for unknown station, announcement without url/tone, https-only, failed commands; the speaker's error text in Home Assistant's language. |
+| Print command-line errors in both languages | `-set-password` errors show both versions. |
+| Release Sendspin's audio device when idle | See the Sendspin review below. |
+| Ring voice timers, set the mic, let HA reconnect | See the voice review below. |
+| Set the microphone state from Home Assistant | The integration's mic switch sets the state (`POST /api/voice/mute`) instead of toggling, so it cannot end up inverted; older speakers still get the toggle. |
+
+### Sendspin review (sendspin-go 1.8.2, read against its source)
+
+- **Fixed: Sendspin counted as playing forever after the first song.** sendspin-go kept the ALSA device open after
+  `stream/end` and across reconnects; Afterparty detects Sendspin by the open device. Effects: "Now playing" and
+  Home Assistant showed Sendspin all the time, and once another source or the sleep timer had muted it, it never got
+  its next start and stayed silent until the service restarted. Patch `tools/patches/sendspin-release-output.patch`
+  (applied by `tools/build-sendspin.sh`, tested against v1.8.2 on the development machine, including `-race`).
+- **Reconnect:** sendspin-go reconnects by itself (0.5 s doubling to at most 30 s, no limit); a dead link is noticed
+  through ping/pong (read deadline). With `SENDSPIN_SERVER` set it retries that address; without it, it searches
+  again by mDNS (5 s per try). If the process exits, the hook restarts it within 30 s.
+- **Volume:** Music Assistant's volume is applied inside sendspin-go (software gain), independent of the speaker's
+  own volume, and turning the knob is not reported to Music Assistant. Mapping it to the speaker's volume (as AirPlay
+  does) would need a hook in sendspin-go: a decision, not done.
+- **Sync:** sendspin-go buffers 150 ms and has `--static-delay-ms` (0–5000, kept in its own `player.yaml` under
+  `/data/afterparty/sendspin`); the latency of the speaker's audio chain is unknown without measuring. Not changed.
+- **Source switching / stop:** works through the source rule (others muted while Sendspin plays, back 5 s after it
+  ends), now with a real end. Stop all stops Afterparty's own playback only (by design); Sendspin is stopped from
+  Music Assistant.
+
+### Voice path review (wake word, Wyoming, Home Assistant)
+
+Likely reasons voice does nothing now, with the evidence:
+
+1. **The microphone is muted on the speaker** (muted during testing; the integration's `voice_microphone`
+   switch shows it). Muted, the speaker sends no audio, so `last_heard` stays unknown and the satellite idle.
+2. **After installing this fork, voice stays off until *Allowed address* (Home Assistant's IP) is set.**
+3. **Home Assistant must detect the wake word:** the speaker reports no local wake words (`info` → `wake: []`) and
+   streams audio continuously; the Assist pipeline chosen on the satellite needs a wake word engine (openWakeWord).
+   Without one, the pipeline ends with an error at once.
+4. **Home Assistant's own Wyoming *Mute* switch** pauses the satellite (`pause-satellite`): with it on, nothing streams,
+   whatever the speaker's switch says. There are two mute switches for two layers (speaker mic, Home Assistant).
+5. **Microphone device and echo:** `Voice.Mic` must name the right capture device (check with `scripts/smoke.sh`);
+   there is no echo cancellation, so with loud music the wake word is heard poorly (music is lowered only after
+   detection).
+
+Fixed in code: voice timers now ring (they were confirmed by Home Assistant and then silent); the mic switch sets a
+state; Home Assistant's reconnect after an unclean drop is accepted from the same address instead of being refused
+for up to two minutes. Protocol handling otherwise checked and fine: describe/info, run-satellite → run-pipeline from
+`wake` with `restart_on_end`, ping/pong, 16 kHz/16 bit/mono chunks of 64 ms with timestamps, silence while the answer
+plays, `played` after the answer, 2-minute read and 5-second write deadlines.
+
+Duplicated entities: the integration's `voice_assistant` sensor repeats `assist_satellite.*`'s state, and its mic
+switch sits next to Home Assistant's Wyoming mute switch (different layers). `last_heard` stores what was said in
+Home Assistant's history. Left as they are: see decisions.
+
+### Device test checklist (second round)
+
+- Web interface on a phone and a desktop: with a timer running, the page does not jump, focus stays, buttons react.
+- English browser → English interface; German via the switch; error toasts in the chosen language.
+- Sendspin: play from Music Assistant → "Now playing" shows Sendspin; stop/pause → it disappears within ~2 s;
+  start Spotify while Sendspin plays → Sendspin muted; stop Spotify → Sendspin back after 5 s; sleep timer ends →
+  Sendspin silent; play again from Music Assistant → audible.
+- Sendspin reconnect: pull the network for a minute, restart Music Assistant → the player comes back by itself
+  (log: "Reconnect: connected"); Wi-Fi drop during playback → resumes.
+- Sendspin sync in a group with another Sendspin player: measure the offset; if needed, try `--static-delay-ms`.
+- Sendspin CPU use while idle after playback is ~0 (device released).
+- Voice: set *Allowed address*, unmute; Home Assistant pipeline with openWakeWord; say the wake word with and without
+  music; check the blue LED while listening, ducking, the answer, and that `last_heard` updates.
+- Voice timer: "set a timer for 1 minute" → it appears in the interface and rings; "cancel the timer" → gone;
+  "turn off the light in 1 minute" → no ringing.
+- Restart Home Assistant (and pull its network cable) → the satellite reconnects within seconds.
+- Integration mic switch on/off several times quickly → the speaker ends in the switch's state.
+
+## Third round: firmware fixes from the running speaker
+
+Each fix is one commit; the commit body names the test that failed before it.
+
+### Root causes
+
+- **Wi-Fi guard acted on healthy links.** It judged the link by pinging the gateway; many routers drop ICMP, so it
+  saw a "dead" link every minute and roamed/reassociated (on one speaker about 1,260 reassociations in a few days).
+  Each one cut streaming, the interface and the voice link. Now it judges the radio link (signal, failed
+  transmissions, missed beacons, ARP to the router); a failing probe on a good link pauses the probe instead
+  (`wifi_judge.go`).
+- **Sendspin dropouts and growing memory.** sendspin-go's mDNS browse never stopped after connecting and leaked a
+  goroutine per browse round; the dropouts lined up with the guard's reassociations above. Patch
+  `tools/patches/sendspin-discovery-stop.patch` stops the browse once connected (or when a server is set).
+- **SENDSPIN_SERVER not saved.** Saving another part of the device page sent the old device fields with it and
+  overwrote the new value. A save now keeps fields it does not send; failed saves are reported and the
+  input stays.
+- **Time zone not applied.** The setting was stored, but the system link (`/data/localtime`) kept the old zone, so
+  logs, alarms and the clock disagreed. The daemon now sets the link at start and on every change (`systz.go`).
+- **Interface reloaded on short outages.** A 401 from anything but the speaker (a portal while Wi-Fi drops) reloaded
+  the page and dropped input; stalled streams hung for minutes. Now only the speaker's own 401 counts, the header
+  shows "reconnecting", stalled streams are replaced and polls time out.
+- **Microphone held for days.** When capture stopped, `arecord` stayed blocked writing to a pipe nobody read; it is
+  now killed with its process group.
+- **Log noise.** The vendor libasound prints a dmix/dsnoop trace twice a second; `alsa-quiet` and the daemon's
+  capture filter drop exactly those lines.
+- **Ring and voice used ~10 % of a core while idle.** Two light-ring scenes and the voice loop copied all settings
+  through JSON 25 times a second.
+
+### Wake word on the speaker
+
+The speaker now detects the wake word itself (mode **local**): a pure-Go port of the microWakeWord front end and
+an int8 TFLite interpreter for the streaming models (`src/wakeword`, bit-exact against the reference front end, model
+output within 1/256 of TFLite). Models shipped: *Hey Jarvis* and *Okay Nabu* (microWakeWord v2, Apache-2.0). No
+audio leaves the speaker before detection; after it: chime, `detection`, `run-pipeline` from `asr`, audio until the
+transcript. Mute stops the microphone. Measured on the speaker: detector ~3 % of one core on recorded audio; daemon
+plus capture in local mode about 10 % plus 5 % of one core; no false accepts in 2 minutes of music and speech played
+through its own loudspeaker. Range and real-voice accuracy need people in the room.
+
+Home Assistant needs, in local mode: the Wyoming satellite with an Assist pipeline that has speech-to-text and
+text-to-speech; **no** wake word engine. Reload the Wyoming integration once so it sees the new wake words.
+
 Two wake words at once, or none (ESPHome link): Home Assistant shows two wake word selects, each with its own
 assistant, and sends the words of both. The speaker keeps the slots in `voice.wakeWords` (at most two), runs one
 detector per word on a shared front end and names the word that fired in the request, so Home Assistant picks that
@@ -162,6 +428,25 @@ a select whose word changes its name (a "Download from HA" entry once it is inst
 is chosen again. Tests `TestESPHomeWakeWordsAfterUpdate` (failed before: first handshake after an update
 had only `hey_jarvis`), `TestESPHomeExternalWakeWord`.
 
+### Rulings (decision, why, cost if wrong)
+
+- **Voice allowlist holds IP literals only** (from *Allowed address*, or the Home Assistant URL when its host is an
+  IP). A name is resolved only on request in the interface, shown, and saved by the user. Why: a spoofed DNS/mDNS
+  answer must not open the port. Cost: users with a hostname URL must press one button once.
+- **Wi-Fi thresholds** are conservative: roaming needs three poor checks, five minutes on the access point and a
+  clearly better one (8 dB); reassociation only when nothing gets through, with a growing wait. Why: a needless roam
+  cuts audio. Cost: recovery from a truly hung driver is slower.
+- **Partial device saves** (only sent fields change). Why: stale tabs overwrote settings. Cost: none known; an API
+  client relying on "missing = cleared" must send an empty value.
+- **alsa-quiet filters only the two exact vendor trace patterns.** Cost: a real ALSA error with that shape would be
+  hidden (none known).
+- **Microphone is the DSP's processed speech channel** (`afterparty_mic` = left channel of `dsp_dsnoop`, 48 → 16 kHz
+  speexrate). Why: it is echo-reduced; the raw channel heard the speaker's own audio louder. Cost: if the vendor DSP
+  is reconfigured the channel could change.
+- **Upstream default mode stays `wake`** (Home Assistant detects). `local` is opt-in. Why: upstream users expect the
+  old behaviour. Cost: users must pick local to get on-device detection.
+- **"Jarvis" alone is not offered:** no such model exists; training one is out of scope.
+- **Sigmoid in float**, not TFLite's integer LUT: result within 1/256, below the cutoff's resolution.
 - **Detection decision exactly as ESPHome's micro_wake_word:** integer cutoff `int(cutoff*255)`, sum of the window
   above cutoff × window, window starting from zeros, a 1 s pause after start and after a hit that only runs while the
   probability is below the cutoff. The third round compared the mean against cutoff/256, which was slightly stricter
@@ -178,6 +463,149 @@ had only `hey_jarvis`), `TestESPHomeExternalWakeWord`.
   against reference vectors computed from exactly that file. Cost: a new upstream model version that needs an
   operation the interpreter lacks fails the build until it is added (that happened with SPLIT_V in Okay Nabu, which
   the third round shipped unloadable; fixed).
+- Left as they are after review: Bluetooth agent's first D-Bus attempt at boot fails and its retry succeeds 3 s
+  later (log line only); bluealsa "Missing RTP packet"/one AAC frame error occur at stream start (sender restarts its
+  sequence; bluealsa's quirk handling engages); castrecv's "gst-launch terminated" is the normal end of a cast and one
+  TLS EOF was a client hang-up; sockets on `::` are dual-stack listeners while IPv6 is disabled on the device, so the
+  IPv4 firewall covers them; the periodic "DHCP name reported" is the lease renewal. Not fixed (cosmetic): UPnP
+  controllers ask for gmrender's icons, which are not shipped.
+
+### Open decision
+
+- Default listening mode for new installs: `wake` (upstream behaviour) or `local`.
+
+### Building with rootless podman
+
+The build scripts call `docker`. A small `docker` wrapper earlier in `PATH` maps it to rootless podman and refuses
+`--privileged`, `--cap-add`, host networking/namespaces and mounts outside the repository:
+
+```sh
+mkdir -p <wrapper-dir>
+cat > <wrapper-dir>/docker <<'W'
+#!/bin/sh
+REPO=<path-to-fork>; prev=""
+for a in "$@"; do
+  case $a in --privileged*|--cap-add*|--network=host|--net=host|--pid=host|--ipc=host|--userns=host|--security-opt*|--network|--net)
+    echo "refused $a" >&2; exit 2;; esac
+  if [ "$prev" = -v ] || [ "$prev" = --volume ]; then
+    case $(realpath -m "${a%%:*}") in "$REPO"|"$REPO"/*) ;; *) echo "refused mount $a" >&2; exit 2;; esac
+  fi; prev=$a
+done
+exec podman "$@"
+W
+chmod +x <wrapper-dir>/docker
+PATH=<wrapper-dir>:$PATH DRUN_COPY=0 tools/build-sendspin.sh   # likewise the other tools/build-*.sh
+bash tools/build-afterpartyd.sh
+bash scripts/assemble.sh <out>/data --target invoke
+```
+
+Registry for short image names (`registries.conf`): `unqualified-search-registries = ["docker.io"]`. Containers run
+with `--rm`; sources are checked against the commits/checksums in the scripts.
+
+### Device test checklist (third round)
+
+- **Wi-Fi:** a day of normal use → the daemon log has no "WLAN" actions; pull the router's power for 5 minutes →
+  one reassociation after it is back, audio resumes.
+- **Sendspin:** set the server under Device → save another section → the server is still there; play from Music
+  Assistant → audible; `sendspin.log` shows no "Discovered server" after "Connected"; thread count of
+  `sendspin-player` stays flat over a day.
+- **Time zone:** change it in the interface → `date` on the speaker and the log time follow at once and after a
+  reboot; an alarm rings at the set local time.
+- **Outages:** stop the daemon for 20 s with the page open and a field edited → banner, no reload, input kept.
+- **Microphone release:** switch voice off → no `arecord` left (`ps`).
+- **Voice allowlist:** hostname URL and empty *Allowed address* → port closed, interface says what is missing; press
+  "Look up from the Home Assistant URL", save → works; another computer cannot connect to port 10700.
+- **Wake word (local):** say "Hey Jarvis" at 1, 3 and 5 m, with and without music at normal volume → chime, blue
+  LED, answer; an hour of TV or music → count false wakes; mute → no LED, no `arecord`.
+
+## Fourth round: ESPHome instead of the Afterparty integration and Wyoming
+
+Home Assistant can now add the speaker through its core **ESPHome** integration, like its own voice devices. Setting
+*Connection to Home Assistant* (`homeAssistant.link`): `legacy` = Afterparty integration (API keys) + Wyoming
+satellite, `esphome` = ESPHome native API. In `esphome` mode the Wyoming listener and its mDNS entry are off and every
+API key is refused (`403`); MQTT, Music Assistant/Sendspin and Cast are unchanged.
+
+- `src/esphomeapi/`: protobuf codec for the needed messages, Noise `Noise_NNpsk0_25519_ChaChaPoly_SHA256` (no
+  plaintext mode: a plaintext hello gets "Bad indicator byte", which aioesphomeapi reports as "requires encryption"),
+  server; API version 1.13. Loader-style hardening: field and nesting limits, a recover per connection, fuzzed
+  (`FuzzUnmarshal`).
+- `src/afterpartyd/esphome*.go`: the device. The key (32 random bytes, Base64) is created on the device in
+  `esphome.key` (temp file + rename, 0600), shown only to a logged-in browser session (`GET /api/esphome/key`), never
+  logged. In front of the listener: the voice allowlist (IP literals only; empty = port closed). mDNS
+  `_esphomelib._tcp` with `friendly_name`, `version`, `mac`, `platform`, `board`, `network`, `api_encryption`.
+- Voice: the satellite core (microphone, wake word on the device, ducking, light ring, timers) talks to Home Assistant
+  through `voiceLink`; Wyoming and ESPHome are two implementations. After the wake word the speaker sends a
+  `VoiceAssistantRequest` (phrase, `volume_multiplier` 1.0) and audio over the API until speech-to-text ends (at most
+  20 s); before it, no audio leaves the device. The answer arrives as a URL (`TTS_END`) and is played on
+  `afterparty_announce`; continued conversations listen again; announcements (with pre-announce chime) answer
+  `VoiceAssistantAnnounceFinished`; timers become own timers as with Wyoming; the wake word list and selection go
+  through the voice assistant configuration messages (Home Assistant shows its wake word select).
+- Media: every URL from Home Assistant (media, announcements, answers) passes `mediaurl.Check`, is downloaded by the
+  daemon (`mediafetch.go`: no proxy, timeouts, at most 5 redirects, each checked again) and fed to
+  `gst-launch-1.0 fdsrc fd=0 ! decodebin ! ...` over stdin. The URL never reaches a shell or a pipeline description.
+- Fixed on the way: a running capture now restarts when the listening mode or wake word changes (before, switching
+  from button to local mode during a capture streamed to Home Assistant continuously until the microphone restarted).
+
+### Entity parity (Afterparty integration + Wyoming → ESPHome)
+
+| Before | ESPHome entity | Notes |
+|---|---|---|
+| media_player: volume set/step, mute, stop | media_player `speaker` | same handlers (`vol`, `RadioStop`) |
+| media_player: play_media, announce, browse | media_player play_media / announce | Home Assistant converts to FLAC 48 kHz through its proxy; browsing is done by Home Assistant |
+| media_player: select_source (stations) | select `radio_station` | ESPHome media players have no source list |
+| (none) | media_player play/pause | pause stops the stream (live radio cannot pause); play resumes the last station or restarts the last URL |
+| sensor `soc_temperature`, `wifi_signal` | sensors `soc_temperature`, `wifi_signal` | diagnostic |
+| sensor `active_source`, `next_alarm` | text sensors `active_source`, `next_alarm` (timestamp) | |
+| sensor `voice_state`, `last_heard` | assist satellite entity (Home Assistant) | Home Assistant's satellite shows the state; the heard text is in its pipeline debug view |
+| switch `voice_microphone` | switch `microphone` | on = listening allowed |
+| buttons briefing, voice, stop_all, chime | buttons `briefing`, `listen`, `stop_all`, `chime` | |
+| MQTT-only: alarm stop/snooze, timer dismiss, pairing, sleep timer, light ring | buttons `alarm_stop`, `alarm_snooze`, `timer_dismiss`; switch `bluetooth_pairing`; number `sleep_timer`; light `light_ring` (RGB, brightness, effects Static/Spectrum/Level/Pulse) | added because they exist in the device |
+| (none) | button `restart` | restarts the daemon (there is no reboot endpoint) |
+| service `afterparty.announce` (url) | media_player announce / assist_satellite.announce | |
+| service `afterparty.announce` (tone, volume) | not mapped | ESPHome has no per-announcement tone or volume; tones stay on buttons, MQTT and the web API |
+| service `afterparty.action` | not mapped | arbitrary action names; the common ones are buttons |
+| service `afterparty.briefing` | button `briefing` | |
+| Wyoming satellite (wake word, STT/TTS, timers) | voice assistant (API audio, timers, announce, start conversation) | wake word always on the device |
+| hardware button events (MQTT) | not mapped | MQTT keeps them; the integration never had them |
+
+### Rulings (decision, why, cost if wrong)
+
+- **Licences:** ESPHome's `api.proto`/`api_options.proto` are MIT (only ESPHome's C++ runtime is GPLv3); message
+  layouts and numbers were taken from them. aioesphomeapi (MIT) is a test client only. linux-voice-assistant
+  (Apache-2.0) was studied for the flow, no code copied. The Noise specification is public domain. Recorded in
+  `src/esphomeapi/NOTICE`. Cost: none known.
+- **Default `legacy` for new installs.** Why: upstream users have the
+  integration installed. Cost: new users must pick ESPHome.
+- **Wake word always on the device in ESPHome mode** (`wake` is treated as `local`). Why: no audio leaves the speaker
+  before the wake word. Cost: Home Assistant-side wake word engines are not used.
+- **No SPEAKER feature; answers come as URLs**, played through the same fetched path. Why: one playback path with the
+  URL check. Cost: answers start after Home Assistant has the whole file (a moment longer than streamed audio).
+- **Formats declared: FLAC 48 kHz** (2 channels media, 1 channel announcements). Why: the device has `flacparse`/
+  `flacdec`; Home Assistant converts everything to it. Cost: none known.
+- **API keys refused in ESPHome mode,** including keys of other Afterparty speakers. Why: the instruction turns the
+  integration's API surface off, and keys cannot tell an integration from a peer. Cost: peer control of this speaker
+  stops in ESPHome mode; the web interface (session) is unaffected.
+- **Subscription bits ignored:** audio always goes over the API. aioesphomeapi sends 4 for API audio while `api.proto`
+  names 1; Home Assistant chooses the path from the device's feature flags anyway.
+- **Media fetched by the daemon does not reconnect** (unlike web radio). Why: Home Assistant URLs are finite files
+  through its proxy; retrying would replay them. Cost: a live stream sent from Home Assistant ends on a network error.
+- **Test dependency aioesphomeapi follows updates** (no pin; `tests/esphome/run.sh` installs the newest into a venv
+  outside the repo and skips without network).
+- **Not changed:** web radio still passes the station URL to `uridecodebin` inside the gst-launch
+  description; `mediaurl.Check` keeps it a single token (no whitespace, quotes, backslash). The ESPHome path does not
+  use it.
+
+### Device test checklist (fourth round)
+
+- Switch *Connection to Home Assistant* to ESPHome → port 6053 open only for the allowed address, `ports.afterpartyd`
+  lists `tcp 6053 esphome`, port 10700 closed, an API key gets `403`.
+- Add the device in Home Assistant (ESPHome, port 6053, key) → entities as in the table; wake word select shows Hey
+  Jarvis.
+- Say "Hey Jarvis, what time is it" → chime, answer on the speaker, music ducked meanwhile; set a 1-minute timer by
+  voice → rings on the speaker; announce from Home Assistant → plays, music ducked.
+- Media player: play a media source, pause, play, volume, mute; select a station; light ring on/off/effect/colour.
+- Wrong key from another client → refused; switch back to legacy → Wyoming and API keys work again.
+
 ## Fifth round: log output in English
 
 Everything the daemon, its helpers and the device scripts write to logs is English now: `afterpartyd.log`,
@@ -322,7 +750,9 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   noticed only at the end of the read (the stage is then discarded).
 - **The release check can be switched off at install time** (`UPDATE_CHECK="off"` in the config): no request to the
   release page, the Update card explains how updates come instead, installing from the page is refused; uploading a
+  signed package still works. Recommended for the fork: off. Why: the fork has no remote release feed, and the default
   source (upstream) would show "not signed with this speaker's update key" for every new upstream release. Cost: no
+  update notice on the speaker; the maintainer pushes updates (`scripts/rollout.sh`).
 - **`scripts/rollout.sh` pushes a package to several speakers in turn**, through `-update-file`, and waits for each
   confirmation (10 minutes without a failing service) before the next; it stops at the first refusal, rollback or
   missing confirmation. Before copying it checks the package against the speaker's own update key and the room in
@@ -335,6 +765,7 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   value is reported at once. Why: the signal moves by 1-2 dB at almost every 30-second check, and each report is a row
   in Home Assistant's database (up to about 2,900 per speaker and day). Other states were already sent on change only.
   Cost: the graph is coarser.
+- **Recommended: the web interface over HTTPS** (`WEB_TLS="on"`, self-signed, port 80 redirects to 443). The
   certificate is made on the speaker for its network name and addresses and stays in `/data/afterparty/web-tls.*`:
   update packages never contain it and `install.sh` never transfers it, so it survives updates. `configure.sh --cert`
   talks HTTPS only to the speaker whose certificate it was given (public key pinned); `install.sh` fetches it over
@@ -364,6 +795,16 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   crashed there with a nil call (recovered by the HTTP server, visible only when the package failed). A missing
   source now gives empty values; `TestStatusWithoutProviders` covers it. `configure.sh` without `--cert`
   stops when the speaker redirects to HTTPS. Let's Encrypt speakers are not set up automatically (no pin possible).
+- **Several speakers hearing one wake word: Home Assistant already handles it; no code in the fork.** Checked in
+  Home Assistant 2026.12.2 (`assist_pipeline`): every run that starts with a wake word calls `accept_wake_word`,
+  which keeps the time of the last wake-up per wake word phrase for the whole Home Assistant instance and refuses a
+  second one within `WAKE_WORD_COOLDOWN` = 2 seconds with `DuplicateWakeUpDetectedError` (pipeline error
+  `duplicate_wake_up_detected`). This also applies to satellites that detect the wake word themselves and start at
+  speech-to-text, as long as they send the phrase: our ESPHome link sends it in `VoiceAssistantRequest`
+  (`wake_word_phrase`, e.g. "Hey Jarvis"), and speakers with the same wake word send the same phrase. The first speaker whose
+  request reaches Home Assistant wins, not necessarily the nearest one. The other one gets the error event, stops
+  ducking and returns to idle; its status page then shows the Home Assistant error text until the next run
+  (cosmetic; a later change could treat this code as a normal end). Check with two speakers in one room.
 - **The vendor's `serviceport` init service is stopped at boot** (`stop serviceport` in `target_init`;
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in
@@ -371,6 +812,11 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
 - **Plain API errors and the signing tool are English** (`http.Error` texts such as "POST required", all `relsign`
   messages). The language scan now also checks `http.Error` and the `relsign` module. Why: these texts reach logs,
   scripts and (for signature errors) the update path, where the rest is English since the fifth round.
+- **Recommended: the hardware watchdog on** (`WATCHDOG="on"`), with the existing brake (off after 3 starts
+  without 30 minutes of stable uptime). An update does not trip it: the feeder is a separate process that
+  `apply-update.sh` does not stop, and it only needs a heartbeat from the hook within 150 seconds, while the hook is
+  replaced within a few seconds. Checked on a speaker: armed before an update, same feeder process afterwards, no
+  "no sign of life" message, no restart. The Invoke's watchdog driver rounds the 60-second timeout up to 85 seconds.
 - **Hook stalls and the watchdog** (later round). On a speaker the log showed "no sign of life from the hook" about
   twice a day, each time followed by "hook alive again" 5 seconds later: a hook cycle had taken more than 150
   seconds, and a little longer would have restarted the speaker. Nothing in the logs said which step was slow, so
@@ -441,7 +887,88 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   of silence and then blocks on stdin: the output keeps running with silence and no CPU. It never opens a closed
   output itself, so it adds no click of its own (the one click left is the first start after boot, which the
   start sound already causes today). If aplay ends, it attaches
+  again after 10 s; when afterpartyd ends, stdin closes and the output is released. Measured on the speaker
+  (rise of the 2 ms level over the room, microphone channels 0/1, two starts each): before 40.4/31.7 and
+  32.5/26.2 dB at volume 0.15, 24.0/26.1 and 25.5/25.5 dB at 0.27, 31.4/28.5 and 12.3/12.1 dB at 0.50 (the last
+  with a loud room); after at most 0.4 dB at all three. The keeper used 0 CPU ticks in 30 s and 1.4 MB RSS. Cost if
+  wrong: the amplifier stays powered while idle. Tests `TestOutputKeeperHoldsAfterFirstUse`, `TestOutputKeeperRestartsWithBackoff`,
   `TestOutputKeeperStopReleases`, `TestOutputKeepInvoke` failed before (did not compile).
+- **Recommended: release check off, speakers named after their room.** `UPDATE_CHECK="off"`, so the page shows no permanent
+  "not signed" or "no release" message; updates come from `scripts/rollout.sh`. Speakers are named after their room
+  (e.g. "Kitchen Speaker", network name kitchen-speaker); Home Assistant keeps the names and entity IDs set there.
+- **Test harnesses without a device:** `tests/first_install_test.sh` runs a whole first installation with adb, ssh
+  and curl replaced by scripts over a directory tree; `tests/update_rollback_test.sh` runs the real daemon and
+  `apply-update.sh` from a signed package through to a rollback; `TestESPHomeStateRate` counts the state messages
+  of an hour.
+
+## Seventh round: per-speaker lockdown
+
+A kernel review (3.8.13, no vendor updates) ended with: keep the kernel, close what userspace and settings can close.
+Everything below is a per-speaker setting, off until the speaker's config says otherwise, so upstream behaviour is
+unchanged. The recommended setup turns them on.
+
+### Rulings (decision, why, cost if wrong)
+
+- **Kernel settings with `HARDEN_SYSCTL="on"`**: no ICMP redirects (accept, secure, send) on all interfaces, broadcast
+  pings and bogus ICMP errors ignored, `kptr_restrict=2`, `dmesg_restrict=1`, `sysrq=0`, protected symlinks and
+  hardlinks. Two TCP fixes the kernel lacks are emulated: `tcp_challenge_ack_limit` raised (CVE-2016-5696, only while
+  it still has the vulnerable default 100) and `tcp_sack=0` (CVE-2019-11477/11478/11479, only on kernels without
+  `tcp_min_snd_mss`). The hook keeps the original values in `/run` and writes them back when the setting goes off; a
+  reboot restores them anyway. Why: these are the kernel issues reachable from the LAN that a setting can close.
+  Cost: without SACK, TCP recovers more slowly from losses on a bad link (streams are buffered; watched in the soak).
+- **Sources per port with `FIREWALL_FROM`** (`"ports=addresses ..."`, e.g. web interface only from an admin subnet,
+  ESPHome and Cast only from Home Assistant). It narrows ports that are open anyway; it never opens one. A new or
+  changed value is on trial for 5 minutes and dropped again unless confirmed from a new SSH session
+  (`sh /data/afterparty/hook.sh --confirm-firewall`), so a typo cannot lock the speaker out for longer than that.
+  The kernel has no `owner` match, so this filters by source address only. Why: the services behind these ports parse
+  network input with old libraries; fewer peers, fewer chances. Cost: a client from another address (a phone casting
+  directly, the web page from a laptop on another subnet) is refused; that is the point, but it surprises.
+- **dnsmasq without root with `DNSMASQ_USER`.** Names come from the device's Android table, not `/etc/passwd`:
+  `shell` (2000) works, `nobody` does not (dnsmasq would stop at boot and take the autostart with it). The hook
+  therefore tries a name in a short probe run first and keeps root if it fails. The autostart script still runs as
+  root (dnsmasq's helper process keeps root for it). The vendor's nameserver and hosts files are readable only by
+  their owners, so the hook keeps copies in `/data/afterparty-dns` (not in `/data/afterparty`, which only root may
+  enter: dnsmasq re-reads both files after dropping root). Takes effect from dnsmasq's next start (reboot).
+- **The Cast player runs as its own user with `CAST_PLAYER_UID`** (a number nobody else uses, e.g. 23456).
+  gst-launch, which parses media from the network with the device's 2016 demuxers and decoders, runs without root,
+  without groups and without capabilities. `/data/afterparty` holds keys and credentials and stays closed to it; the
+  player gets a readable copy of the audio chain in `/run/afterparty-cast` and its own home there. The receiver
+  itself stays root (it needs nothing from root either, but runs inside the daemon's process tree; next step if Cast
+  stays). Cast is meant as a fallback until Sendspin has passed its soak test; after that it can be switched off.
+- **Bluetooth off means radio off.** `SERVICE_BLUETOOTH="off"` now also soft-blocks the Bluetooth controller (rfkill);
+  the hook unblocks only what it blocked itself. Why: with the daemons stopped, the controller and the kernel's
+  Bluetooth stack could still answer nearby devices.
+- **The vendor sshd can no longer start.** The stock image starts `dropbear 2016.72 -B` (root with an empty password,
+  the same host key on every Invoke) from init at boot. `boot.sh` stops it as soon as dnsmasq runs the autostart (once
+  Wi-Fi is up); the hook covers each vendor dropbear binary with a stub that prints "vendor dropbear disabled by
+  Afterparty" and fails; and the fallback when our own dropbear does not start is now our dropbear with a fresh host
+  key in `/run`, no longer `start sshd`. References to the vendor binary: init's `sshd` service (`/init.rc`);
+  `/etc/init.d/dropbear` with its runlevel links (never run: the device boots through Android init, no sysvinit
+  runlevels); and the links `dropbear`, `dropbearkey`, `dropbearconvert`, `sshd`, `sshd_keys`, `ssh`, `scp`,
+  `dbclient`, which all point to `/usr/sbin/dropbearmulti`, `/usr/bin/dropbearmulti` or
+  `/system/usr/bin/dropbearmulti`. The stub covers all of them, so the device's own ssh/scp client is gone too (nothing
+  of ours uses it). A reboot removes the stubs until the hook runs again (seconds after Wi-Fi is up).
+- **Our dropbear's version policy:** ours, not the vendor's, and it follows upstream Dropbear releases. The build
+  default is the newest release tag with its checksum in `tools/build-dropbear.sh`; to update, change tag and checksum
+  there, rebuild, release, roll out. Password login is compiled out (`DROPBEAR_SVR_PASSWORD_AUTH 0`): keys only, on
+  every speaker, independent of any setting.
+- **The vendor's mdnsd keeps running.** Its only clients are the vendor's LibreManager and `libwac_ark.so` (two
+  connections on `/dev/socket/mdnsd`); none of our programs use it (Cast, Spotify, AirPlay and Sendspin announce
+  themselves). Stopping it would need proof that LibreManager (setup, buttons, ring state) works without it, which
+  takes someone at the speaker, and it would not close UDP 5353, which our own responders need. Cost if wrong: an old
+  mDNS parser stays reachable from the local network (mDNS is link-local; `FIREWALL_FROM` can limit 5353 to the
+  speaker's subnet if wanted).
+- **Fixed: after a reboot the speaker reported a wrong volume** (Home Assistant 0, Music Assistant 100, while the
+  speaker played at 37 %) until someone changed it. The daemon reads the volume once when it connects to the vendor's
+  WAMP router, and at boot the vendor's volume service answers only a few seconds later (the hook has just restarted
+  the Harman services); the failed read was ignored. It now retries every 3 seconds for up to a minute. Cost if
+  wrong: "louder" in Home Assistant or Music Assistant would have started from the wrong value.
+- **Releases refuse Go builds older than `src/`.** `make-release.sh` packs what is in `build/`, and `./build.sh` skips
+  results that exist, so the first package with the volume fix still carried the old daemon (caught on the speaker:
+  the fix's log text was missing from the binary). The Invoke release now stops when `afterpartyd`, `castrecv` or
+  `btagent` is older than the last commit under `src/`.
+- **Version strings come from `v*` tags only** (`git describe --match 'v[0-9]*'`). A local, non-release tag on the
+  branch made the release tool refuse to sign.
 
 ## Soak follow-ups: Sendspin restarts, connection logs
 
@@ -458,6 +985,10 @@ explain, and a log that a browser tab filled within about an hour.
   group for 180 s and lets it rejoin the running stream. Every SIGTERM on the speaker is a restart (hook restart,
   update, reboot); switching the service off now also says "restart", so Music Assistant keeps a disconnected
   player for those 180 s before removing it. SIGINT (someone quitting by hand) still says "shutdown". The client
+  also ends the WebSocket with a close frame, as the protocol asks. Music Assistant 2.11.1 still logs each such
+  stop as close code 1006: on a goodbye it closes the connection itself, and its message loop reports that close
+  as abnormal. Checked on the speaker: after a restart the player stays attached ("detached" no longer appears).
+  Patch `tools/patches/sendspin-goodbye-restart.patch`.
 - **client/state as the current spec has it.** Availability at the top level instead of the legacy `player.state`;
   timing fields and supported commands in every state (with the values servers assume when they are missing,
   so playback timing does not change); supported commands no longer in the hello. Two real bugs went with it:
@@ -556,9 +1087,12 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   (`SupportedFormats.*`, `PinPreferredFormats.MovesOneEntryToTheFrontAndKeepsTheRest`) fail at upstream's
   Release `-O3`, also without our patches. The fault follows the test object: the product file
   `supported_formats.cpp` gives correct results at `-O3`, the test file compiled at `-O3` does not, and at `-O2`
+  all pass. Reduced to 20 lines: `std::any_of` with a lambda comparing the four fields of a struct shaped like
+  `AudioSupportedFormatObject` gives the wrong answer at -O3 with GCC 14.2 and the right one at -O2 and with
   Clang 19; UBSan stays silent, `-fno-tree-sra` or `-fno-ipa-modref` hides it. The device's cross gcc 14.4 (armhf)
   gets it right at -O3 (format tests and the reduced case pass under qemu), so it is fixed by 14.4 or specific to
   x86_64; -O2 stays regardless. So it looks like a compiler bug,
+  to be reported upstream (sendspin-cpp-cli and GCC). The device build uses `-O2` so the same kind of code in the
   product is not exposed to it. The flags are given once (`REL_CFLAGS`, `REL_LDFLAGS` in `tools/build-sendspin-cpp.sh`) and enforced:
   every build writes the per-file compiler flags from CMake's `compile_commands.json` (`build/sendspin-cpp/
   flags.txt`); with `--tests` every product file that a test program also compiles must appear there with exactly
@@ -623,6 +1157,7 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
     speaker. Test of the evaluation: `tests/soak_sendspin_test.sh`.
   - *Release* (`.github/workflows/release.yml`, on a `v*` tag): runs `ci.yml` and `sendspin-cpp.yml` (the same jobs
     as on every push), builds the packages and creates a draft release without `.sig` files. CI never holds the signing key (section
+    "No signing in CI"): the packages are signed offline where the key is (`tools/sign-release.sh --key <key>
     dist/afterparty-*.tar.gz`, test `tests/sign_release_test.sh`), uploaded (`gh release upload`) and published.
   - *Speakers update only when their owner chooses.* A speaker takes packages only signed with its `UPDATE_PUBKEY`
     (set at install with `install.sh --update-key`), and nothing installs by itself: the web interface offers a
@@ -647,6 +1182,10 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   Assistant); `SENDSPIN_UNPAIRED="off"` in the config drops it, so only a paired server plays. Tested on the
   speaker: without the option Music Assistant, paired through Home Assistant, connected as "paired" and streamed;
   the line "Provisioned Sendspin Pairing PSK" in the log shows only the PSK's public ID. The CLI's
+  own server port (8928) stays closed in the on-device firewall; with `-s` it is not needed. The first device
+  install showed that sendspin-cli wants the subcommand before `--control-socket`; the fakes had hidden it
+  (`TestSendspinCtlArgs` failed before the fix).
+
 ## Sendspin volume is the speaker's volume (option)
 
 - **Why:** with Cast on, Music Assistant controlled the speaker's player volume through Chromecast, i.e. the speaker's
@@ -723,6 +1262,37 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   installed release's commit instead (same sources, byte-identical to the installed files, so not staged); the
   switch to the stamp-free builds comes with a release that does not also replace sendspin-cli.
 
+## Bluetooth: switch and a stock-like pairing button
+
+What the stock software does, read from the Invoke's own programs (`mcu-interface`, `audio-ui`, `bluetooth`
+service; strings and disassembly, nothing run): the buttons are not Linux input devices. `mcu-interface` reads
+the front-panel MCU and publishes `com.harman.test.inputEvent` on the WAMP router; the MCU itself decides short
+versus long. Codes: 2 = Bluetooth short press, 3 = Bluetooth long press, 10 = Bluetooth and microphone held
+together. `audio-ui` answers a short press by state: normal -> open pairing, pairing -> cancel, an alert playing ->
+stop the alert, Wi-Fi setup -> a voice prompt. Opening pairing stops auto-reconnect, sets the name, disconnects the
+connected device, makes the adapter discoverable and connectable for 5 minutes (300000 ms); cancel or timeout
+leaves it connectable only; a connection ends the window. Feedback: ring pattern `L_302_d_wifisetup` (looped),
+rear LED slow blink, `S_307_d_btpairing.wav`; connected: `L_402b_o_apconnected` once, rear LED steady,
+`S_308_d_btconnected.wav`. Only the last device's address is stored (setting 171); there is no on/off setting,
+stock turns Bluetooth off only during update checks and in demo mode.
+
+- **Switch "Bluetooth" in Home Assistant (ESPHome) and the web interface.** Both go through one path
+  (`setServiceGroup`, `src/afterpartyd/bluetooth.go`): write `SERVICE_BLUETOOTH` to the config (it survives a
+  reboot) and wake the hook (SIGUSR1), which starts or stops the Bluetooth services and sets the rfkill block at
+  once instead of within 30 s. Before the web change the hook noticed only on its next pass. The switch exists
+  only where Bluetooth services are installed. Turning it off while the window is open closes the window and
+  stops the ring first. Off means the button does nothing: btagent is not running, and afterpartyd refuses to
+  open pairing from the web, Home Assistant or a button action ("Bluetooth is off"). Tests
+  `TestBluetoothSwitch`, `TestBluetoothSwitchNeedsTheGroup` failed before.
+- **Short press like stock.** Window 5 minutes (was 2); opening disconnects a connected phone (not a Bluetooth
+  speaker used as output); a second press cancels; a device that connects (new pairing, or one not paired or
+  connected when the window opened) closes the window 5 s later. Feedback: btagent sends `bt_pairing` (repeat),
+  `bt_connected` and `bt_closed`; afterpartyd plays the stock ring patterns and the stock sounds through the
+  announcement path (ducking the music like any announcement), and turns the ring off on `bt_closed`. Not done:
+  the rear LED (driven by the MCU through `mcu-interface`, no call found that afterpartyd can make safely) and
+  stopping auto-reconnect of other trusted phones during the window. btagent closes an open window when it is
+  stopped (SIGTERM). Tests `TestPairingWindowLikeStock`, `TestPairingWindowClosesOnConnect`, `TestPairingAlways`,
+  `TestPairingStopClosesTheWindow` (src/btagent) and `TestBluetoothCues` failed before.
 - **A sound when the second press cancels.** Stock `audio-ui` has none: its state table maps `bluetooth:pairing`
   to `L_302_d_wifisetup` + `S_307_d_btpairing` and `bluetooth:connected` to `L_402b_o_apconnected` +
   `S_308_d_btconnected`, and has no entry for cancel (the button action is `bluetooth-cancel`). Ruling: btagent
@@ -733,11 +1303,72 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   pattern, so the exit sound of that mode is the matching "ended" (0.5 s, quieter, same motif). Expiry and Bluetooth
   off still send `bt_closed` (ring off, silent); a connect keeps `S_308`. Cost if wrong: one map entry. Tests
   `TestPairingCancelIsNotATimeout` (src/btagent) and `TestBluetoothCancelCue` failed before.
+- **Long press: deferred, not wired.** Findings to start the check from: `mcu-interface` maps code 3 to the event
+  name `bluetooth-long` and, only when its bug-report flag (`Set_Flag`) is set, calls `send-bugreport` with
+  `BT_LONG_PRESS`; otherwise it writes a log line and publishes nothing. Code 10 (Bluetooth plus microphone held)
+  is the factory combination. So a long press is not visible to afterpartyd today. Options for the check:
+  (1) see whether `com.harman.test.inputEvent` carries `bluetooth-long` when the flag is set, and whether setting
+  it has other effects (bug reports leaving the device would be one, and must stay off); (2) time it ourselves
+  from short-press events, which the MCU does not send while held, so probably not possible; (3) read code 3 from
+  the MCU directly, which means replacing what `mcu-interface` does, too risky for a button.
+
 ## Updates from Home Assistant, modelled on TECHO5
+
+Read first (web, read-only): TECHO5 (Echo Show 5 firmware, a Go daemon speaking the ESPHome API like
+afterpartyd, `echod/internal/update/*`, `feature/firmware/*`, `tools/release.ps1`). What it does: one signed
+manifest per channel as a plain release asset (stable = `releases/latest/download/manifest.json`, dev = a rolling
+prerelease tagged `dev`, moved only forward); ed25519 signature `manifest.json.sig` over the exact bytes, key built
+into the firmware, signing never in CI; sha256 and size per file; checks 5 minutes after start, every 24 hours, on
+Home Assistant connect, channel change and button; auto-install off by default, when on 02:00-05:00 local, once a
+night, never while playing or ringing, skipping a release it rolled back from; trial boot with commit after 5
+minutes, otherwise rollback; outcomes in a text sensor (`installed v1.6.84`, `installing X failed: ...`, `rolled
+back from X`). Asset URLs, not the REST API, because the API allows 60 unauthenticated requests an hour.
+
+What the fork has today: afterpartyd asks the GitHub API (`releases/latest`), the package's `.sig` is Ed25519 over
+version, target and SHA-256 and checked against `UPDATE_PUBKEY`, no downgrade, apply-update.sh keeps `.prev`, the
+hook watches the services for 10 minutes and rolls back, "Roll back" in the web interface. Nothing installs by
+itself. The equivalent, keeping all of that:
+
+- **Manifest per channel**, release assets `manifest.json` and `manifest.json.sig` (stable: `releases/latest/
+  download/`, beta: `releases/download/beta/`, a rolling prerelease). Fields: `version`, `title`, `notes`
+  (Markdown, the release body), `release_url`, `packages{<target>: {url, sha256, size, sig}}` with the existing
+  per-package signature inside. The manifest is signed with the same key (`UPDATE_PUBKEY`, a new `relsign
+  manifest` mode); the speaker checks the manifest signature, then, as today, the package signature and hash. A
+  speaker with no `UPDATE_PUBKEY` still offers nothing. The old API path stays for speakers configured with a
+  custom release address.
+- **Checks**: 5 minutes after start, every 24 hours, on Home Assistant connect, on channel change and on the
+  button; a failed check keeps the last offer. Manifest at most 64 KB, 10 s timeout, HTTPS only (no redirect to
+  http), no fetch before the clock is set (year at least 2025). `UPDATE_CHECK="off"` still stops all of it.
+- **Entities (ESPHome)**: update entity `firmware` (installed and latest version, title "Afterparty (<channel>)",
+  release notes and URL, progress while downloading; Install = the existing install path); select
+  `update_channel` (stable, beta); button `check_for_updates`; switch `install_updates_automatically` (default
+  off); text sensor `update_status`. Needs the ESPHome update messages (ListEntitiesUpdateResponse,
+  UpdateStateResponse, UpdateCommandRequest) in src/esphomeapi, tested against aioesphomeapi like the others.
+  Settings `UPDATE_CHANNEL` and `UPDATE_AUTO` in the config, also in the web interface.
+- **Auto-install** (only when switched on): 02:00-05:00 local, at most once a night, not while any source plays,
+  an alarm or timer rings, the voice assistant or an announcement is active, or an update is still on watch; never
+  a version it rolled back from (installing it by hand still works); only newer versions. Local time zone of the
   speaker; until the clock is confirmed (the daemon's own SNTP measurement within 2 s), the install waits and tries
   again later in the window (as built: a failed measurement is repeated after a minute, and the name lookup has
   its own 10 s limit, because the first lookup after a service restart took about 6 s on the speaker and the
   night was skipped as "clock not synced").
+- **Silent at night** (an auto-install must wake no one): download, install, restart and the 10-minute watch make
+  no sound and show no ring animation (no start chime, no "ready" or update sound, no announcement; ring off or
+  the dimmest standby). Checked on a speaker with a forced auto-install at a test time, recording every sound and
+  light; anything that cannot be silenced (a sound of the stock software at start) is reported before auto-install
+  ships.
+- **Jitter**: the 24-hour check and the night install each get a random offset (up to 60 minutes), so many
+  speakers do not ask GitHub at the same moment.
+- **Failure**: the existing 10-minute watch and rollback stay. `update_status` reports `installed <v>`,
+  `installing <v> failed: <reason>` (download, signature, space, apply), `rolled back from <v>: <reason>`, `check
+  failed: <reason>`; the web interface shows the same.
+- **release.yml**: builds the packages and a draft release; it never signs (section "No signing in CI"). Packages
+  and `manifest.json` are signed offline where the key is (`tools/sign-release.sh`, also for the manifest), then
+  uploaded and published. A plain `vX.Y.Z` tag is a normal release (becomes `latest`, stable) and moves `beta`
+  forward too; a tag with a suffix (`-beta.N`) is a prerelease and only updates the rolling `beta` release. Moving
+  `beta` never goes backwards.
+- Not copied: A/B slots (the Invoke has none; `.prev` plus the watch does that job), the rolled-back event entity
+  (the status sensor carries the same), manifest expiry (TECHO5 has the field but does not use it; can follow).
 
 **As built** (the design above, with these differences):
 
@@ -1012,6 +1643,32 @@ that take network input) could rename those away and put its own in their place.
 - The Go tests for SEC-7, SEC-8 and SEC-9 named new functions and constants, so before the change they did not build
   rather than fail an assertion.
 
+## Home Assistant review fixes (batch 2)
+
+### Rulings (decision, why, cost if wrong)
+
+- **HA sees `vX.Y.Z.N`, not git describe.** AwesomeVersion reads `v1.0.4-154-ga893433` as a pre-release and orders
+  no two test builds, so HA never offered one and `update.install` refused it. The update entity maps
+  `vX.Y.Z-N-gHASH` to `vX.Y.Z.N` (tags and anything else unchanged); the full string is in the title (installed)
+  and first in the summary (offered; the ESPHome integration shows it as the release notes, so it is only capped at
+  48 KiB, below the 64 KiB message limit). The plain form orders right on every HA version, also
+  without the ESPHome `_` strip that older HA lacks. The device's own comparison, `VERSION` and package names stay.
+  Tests: `TestHAVersion`, `TestFirmwareStateVersions`, `tests/homeassistant/test_version_order.py` (every pair with
+  HA's own comparison, both with and without the strip, and the counter-check that the raw strings misorder).
+- **One version source.** `tools/version.sh` (`--match 'v[0-9]*'`) for the program, `VERSION` and package names; the
+  build scripts had no `--match`, so the device registry showed a work tag. Test: `tests/version_source_test.sh`.
+- **Update checks: the schedule, plus HA's connect.** The 30 s state push no longer checks (it went through
+  `States()`); only HA's state subscription does, at most every 10 min and never while another check runs. Checks are
+  serialised, and only the scheduled one sets the next, so the 24 h plan runs. Status says "up to date (…)" after a
+  check without news, but keeps the startup notice (installed, rolled back) until there is news.
+- **Wake word reconnects only on a real change.** The device remembers the list it last sent HA; a passed recheck
+  after an update leaves it the same, so no reconnect (before: 1–2 per update).
+- **Follow-ups repeat the wake phrase**, at least 2.2 s after the run started (HA's duplicate-wake cooldown is 2 s
+  per phrase, global). `start_conversation` keeps the empty phrase.
+- **Pause/Stop act on every source.** Bluetooth via AVRCP, Cast pauses itself, Spotify/AirPlay/others (no control
+  path in this build) are muted until Play or until they start again, as the sleep timer does. A muted source is not
+  "playing" for HA.
+- **Timers after a reconnect: what HA can tell us.** The ESPHome API reports timers only as changes; HA sends nothing
   for the time the speaker was away and no list on connect. HA does let a device subscribe to entity states, so the
   speaker subscribes to `timer_list.<device>_timers` and reads the first state per connection. That state is only the
   number of running timers (no ids, no time left; the entity has no other attributes). HA keeps the list in memory
@@ -1022,9 +1679,14 @@ that take network input) could rename those away and put its own in their place.
   while offline cannot ring here). A timer leaves the speaker only on HA's own cancel or finish event while connected.
   HA's `timer_list.get_timers` service would give ids, but a device may call it only with the entry option "allow
   service calls" (off on the test entry; calling it anyway raises a Repairs issue in HA each time), so it is not used.
+  Ruling: that option stays off (it lets the device call any HA service, too broad for exact timer matching), and the
+  count-based keep-and-log is the final behaviour. Known limit: a timer cancelled or paused in HA while the speaker
+  was offline still rings on the speaker (dismiss it there); a timer set in HA while the speaker was offline does
+  not ring on it.
   Due timers ring as before (after a restart up to 15 min late). An early "finished" while connected rings at once
   (logged as early only when more than 2 s were left). Tests: `TestESPHomeTimersAfterReconnect`,
   `TestESPHomeTimerFinishedEarly`, `TestESPHomeTimerFinishedOnTime`, `TestESPHomeTimers` (cancel).
+
 - **HA update status with the release check off.** With `UPDATE_CHECK="off"` nothing set the status after a restart
   (the "installed …" notice shows once per version), so HA showed "unknown". The HA sensor now reads
   `release check off (<version>)` then; a start notice or check result still comes first. The web page is unchanged
@@ -1107,10 +1769,46 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 
 - **Stays the same on an installed speaker:** Cast and UPnP UUIDs (from the MAC), the Sendspin client id (its key
   moves with `/data/afterparty-sendspin`), the AirPlay, Spotify, Bluetooth and UPnP names (from `DEVICE_NAME`), API
+  keys, sessions (see the salt below), the update key and signature format, and Home Assistant's
   entity ids. Changed: the ESPHome node name becomes `afterparty-<last six MAC digits>` on every speaker. Home
   Assistant 2026.12 accepts that without a repair: it connects by address, the MAC still matches, and it stores the
   new name. The update entity's title reads "Afterparty …"; peer discovery uses `_afterparty._tcp`; MQTT ids, the
   default device name (empty `DEVICE_NAME`) and the integration's domain are `afterparty`.
+- **Session salt, in two steps.** `sessions.json` is bound to the password hash by a tag built with a salt; up to
+  release 5 the salt carried the former name. Release 6 accepts a file tagged with either salt and saves it with the
+  new one (`afterparty-sessions`) right away, so nobody is signed out. From release 7 on only the new salt counts: a
+  file still tagged with the old one (only possible when 6 was skipped, which the signature header prevents) ends
+  its sessions once.
+- **Kept on purpose:** MQTT: the retained discovery entries and the availability topic under
+  the former name are emptied on every connect, as they are for `invoke`, so Home Assistant removes those entities
+  instead of keeping them as orphans. Backups with `leuchtfeuerd.json` stay readable like those with `invoked.json`.
+- **Signature header, in two steps.** The first line of a package signature and of a channel signature is part of
+  the signed bytes, and installed speakers check exactly that line. Up to release 6 it carried the former name.
+  Release 6 (`v1.0.4-223-ge86b7cd` and its follow-up `v1.0.4-224-gf675ef4`) is the bridge: its verifier accepts the
+  old and the new line (`afterparty-release-v2`, `afterparty-channel-v1`), and it signed with the old one, so
+  release 5 installed it. From release 7 on, packages and channels are signed with the new line only. Release 5
+  refuses them, so a speaker cannot skip release 6: `tools/make-channel.sh` puts a package with the new line only
+  into a channel whose published manifest (`--after`) is at release 6 or later, or into a channel that was never
+  published (`--new-channel`; `tools/publish-beta.sh` uses that only when the beta release does not exist, not
+  when its manifest fails to download), and a speaker that is still on 5 needs release 6 installed by hand first
+  (`scripts/rollout.sh` or the web interface). Later, a separate decision: drop the old line from the verifier once
+  every known speaker runs release 7 or later. Key and checks are unchanged throughout. Tests:
+  `src/relsign/release/compat_test.go`, `tests/make_channel_test.sh`, `tests/publish_beta_test.sh`; each release package is also checked against
+  the verifier of the release before it and of release 5.
+- **The move on the speaker** (`device/afterparty/migrate.sh`) moves `/data/leuchtfeuer`, `-dns` and `-sendspin` to
+  their new names, with a launcher in `dnsmasq.conf` that finishes the move after a power cut at any step, and
+  renames the settings, logs, `/run` and the firewall chain; it takes over the running watchdog feeder. Release 5 did
+  this on an installed speaker. It stays: it is also how a speaker with upstream Leuchtfeuer switches to Afterparty
+  (`install.sh` runs it, and the settings file, the old program names in `.remove` and the old firewall chain are
+  handled for that). Why the launcher: an interrupted move must never leave a speaker without its only autostart.
+- **From release 6 on**, only what served our own way back is gone: `migrate.sh` has no reverse path any more
+  (rollback to release 4 or older after the move is not possible; `dnsmasq.conf.orig` stays in the launcher
+  directory as a manual aid until the next update), and an update over the network no longer moves: on a speaker
+  that still has `/data/leuchtfeuer` as a directory, `apply-update.sh` stops before changing anything and points to
+  `install.sh`, which still moves (`scripts/rollout.sh` checks the same). The first update after the move removes the
+  launcher directory `/data/.afterparty-migrate`. Also removed: the update lock and `LEUCHTFEUER_NO_PREV` handed
+  over by the old daemon, stopping processes by their old pid files, and browsing `_leuchtfeuer._tcp`.
+- **Still there for a while:** the links `/data/leuchtfeuer`, `-dns` and `-sendspin` (root, relative): the running
   dnsmasq reads the old name-server paths until it restarts. `migrate.sh dnsmasq-start` (dnsmasq itself starting
   `boot.sh`) removes them one dnsmasq start later than needed: the state at that moment does not say what this
   dnsmasq read (it may have read the old `dnsmasq.conf` just before a concurrent install or update finished the
@@ -1118,8 +1816,82 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
   with no old path left in `dnsmasq.conf`, only leaves a marker (`/data/afterparty/.links-drop-next`); the next start
   of dnsmasq necessarily began after it and read the new paths, and removes the links: only links of ours that point
   at the matching new directory. In `/run`, the old heartbeat names stay links for the watchdog feeder that
+  runs since boot; `/run` is empty after a restart. The `leuchtfeuer_session` cookie is accepted until the last
+  session from before the rename has expired (30 days after 22 December 2026); it goes in the first release after
+  that.
+- **Linux computers (generic package):** the move covered the Invoke only. On a Linux install from before the
+  rename, the web interface refuses the new package as a whole (it contains the new service file, which the old
+  version does not accept), so nothing is half installed. To change over: stop and disable the old service, install
+  the new package with `setup.sh`, and copy the settings file and `config` across.
 - **Leak check:** a new rule `name` reports the former name (any case) in any line or file name without an exception.
   The exceptions cover the thanks, upstream links, upstream history and the transition code above. The private
   pattern and exception files moved to `~/.config/afterparty/`.
+- Tests: `tests/rename_migrate_test.sh` (the move with a power cut after every step, `/run` and the watchdog feeder,
   links removed only at the second dnsmasq start after the move and only ours, the race with a concurrent move), `tests/rename_update_test.sh` (update refused on the old
+  layout without a change, launcher removed, pid files read without a helper program, watchdog kept informed),
+  `src/afterpartyd/sessions_bind_test.go` (sessions with the old salt carried over), `src/relsign/release/compat_test.go` (exact signed bytes for both header
+  lines, what release 5 accepts and refuses), plus cases in `rollout_test.sh`, `lockdown_test.sh`, `hook_test.sh`,
+  `leak_check_test.sh`, `fork_identity_test.sh` and the Go tests (session cookie, peer services, node name, MQTT
+  topics, backups).
+
+## Update and hook: no hung helper, watchdog kept informed (release 6)
+
+- **What happened:** during the update to release 5 the update script hung for about three minutes in
+  `p=$(cat …sendspin.pid)`. The `cat` process never opened its file (only descriptors 0 to 2), ran at full CPU almost
+  all in the kernel, and made no system call under strace. The page-fault counter rose by about 470 million in those
+  minutes (normal is a few hundred per second): a minor-fault loop in the kernel while starting the program, not
+  the file. The same night the watchdog feeder logged "no sign of life" three times (once for 60 s, nearly a
+  restart), and the hook logged steps of 5 to 17 s. The kernel log no longer reached back that far.
+- **Fix:** small files (pid, state, kernel values, `/proc/uptime`) are read with the shell's own `read`, without
+  starting a program: `rdv` in `hook.sh` and `targets/invoke/target.sh`, the same in `boot.sh`, `apply-update.sh` and
+  `migrate.sh`. Multi-line files and comparisons of whole files still use `cat`.
+- **Watchdog during an update:** while hook and services are stopped, `apply-update.sh` writes `<uptime> update`
+  to `afterparty-busy` every 5 s, so the feeder keeps feeding as it does for a ringing alarm (at most 10 minutes,
+  `wdMaxDefer`), instead of restarting the speaker in the middle of an update. It stops once the new hook writes a
+  fresh heartbeat, and after 300 s at the latest.
+- Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
+  `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
+
+## Playback and a hung daemon (release 7)
+
+- **Playback outlives no restart of afterpartyd** (C7). Before, `gst-launch` and `aplay` ran in their own process
+  group only: an update, Home Assistant's restart button or a crash while the radio played left a player that
+  neither the speaker nor Home Assistant could stop. Now every player child gets SIGTERM when afterpartyd ends
+  (`Pdeathsig`, also on a crash), and each running player is listed as "pid start-time" in
+  `/run/afterparty/players`; at its start afterpartyd ends what is still listed there and is still the same process
+  (start time from `/proc`), so a reused pid is left alone. Tests: `player_orphans_test.go` (a parent that exits
+  takes its player with it; the start sweep ends the previous run's player and spares a foreign process).
+- **A hung afterpartyd is restarted** (C8). The scheduler writes its tick to `/run/afterparty/alarm.tick` every
+  5 s. The hook remembers the tick's content and the uptime (`/proc/uptime`, not the clock, which can jump at boot)
+  when it last changed; unchanged for more than 60 s while afterpartyd runs means hung. The hook logs it, stops
+  afterpartyd (SIGTERM, SIGKILL after 5 s if needed) and counts it as a failure even after a long run, so repeated
+  hangs back off like crashes and three of them right after an update roll it back. Missed alarms within 10 minutes
+  are made up after the restart (REL-2). Tests: `tests/hook_test.sh` (40 s old: runs on; a new tick restarts the
+  measurement; a clock set back is a change, not a hang; 65 s: stopped, logged, counted, started again).
+
+## Project address
+
+The fork's address is `https://github.com/framefilter/afterparty` (private for now). Clone commands, issue
+links, the project page, the HACS address, the integration manifest, `install.sh --prebuilt` and the release check
+point there. The thanks in both READMEs, the original's history (`CHANGELOG.md`, the changes on the project page) and
+the note on its project page keep pointing at the original; `tests/fork_identity_test.sh` fails on any other link to
+it. CI lost the original's status reports to its own Gitea. The README's install section walks a factory-fresh
+Invoke to Home Assistant over ESPHome, switching from Leuchtfeuer and updating; the same test checks that every file
+and option it names exists, and that it says the first install on a factory-fresh Invoke has not been run yet (B14).
+`scripts/fetch.sh` now creates `firmware/`, which a fresh clone does not have.
+
+## Docs that described the original's process (release 8)
+
+- `RELEASE.md` is now this fork's procedure: build and sign offline, verify also with the verifier the speakers run,
+  install with `scripts/rollout.sh`, channel manifests by hand across the bridge; CI only builds a draft. Before, the
+  rename had turned the original's steps into claims that the original project publishes Afterparty and signs in
+  CI. `ROADMAP.md` (the original's plan, rewritten by the rename) is gone.
+- `docs/INVOKE.md` (EN and DE) no longer tells maintainers to store the signing key as a CI secret;
+  `tests/fork_identity_test.sh` fails if any doc names that secret again (the original's history in `CHANGELOG.md` aside).
+- `src/wakeword/NOTICE`: `hey_jarvis.tflite` is the model file shipped with pymicro-wakeword (commit 84d4747, the
+  same bytes), not a copy from the model collection; `speech.wav` comes from rhasspy/pymicro-features (commit
+  96bd69c), whose address resolves.
+
+## Sweep before publishing
+
 

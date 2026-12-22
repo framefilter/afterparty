@@ -47,6 +47,7 @@ step "Strukturgrenzen" sh -c 'if [ -n "${STRUCTURE_PY:-}" ]; then "$STRUCTURE_PY
 step "Keine Netz- oder Haushaltsangaben" bash tools/leak-check.sh
 step "Prüfung auf Netz- und Haushaltsangaben" sh tests/leak_check_test.sh
 step "GitHub-Workflows: kein Signieren, gepinnt, ohne gespeichertes Token" sh tests/workflows_test.sh
+step "Fork: Hinweis, kein Besucherzähler" sh tests/fork_identity_test.sh
 step "bluez-alsa ohne fdk-aac (Standard)" sh tests/bluez_build_aac_test.sh
 step "Programme anderer Projekte: Lizenzen, Quellen" sh tests/third_party_test.sh
 step "Zweig zum Veröffentlichen" sh tests/publish_branch_test.sh

@@ -13,8 +13,14 @@ model.go, ops.go, quant.go and shape_ops.go follow the reference kernels and
 quantization arithmetic of TensorFlow Lite (Apache License 2.0).
 
 testdata:
+- hey_jarvis.tflite: the model file shipped with pymicro-wakeword
+  (https://github.com/OHF-Voice/pymicro-wakeword, pymicro_wakeword/models/,
+  commit 84d4747), Apache License 2.0.
 - hey_jarvis_1.wav, hey_jarvis_3.wav, okay_nabu_1.wav: test samples of
+  pymicro-wakeword (same repository, tests/, commit 84d4747), Apache
   License 2.0.
 - speech.wav: test sample of pymicro-features
+  (https://github.com/rhasspy/pymicro-features, tests/, commit 96bd69c),
+  Apache License 2.0.
 - *.ref: reference values computed from these samples with pymicro-features
   and the reference kernels of LiteRT.
