@@ -10,6 +10,19 @@ if grep -n 'wget.*downloads\.xiph\.org' "$ROOT"/tools/build-*.sh; then
   echo "FEHLER: wget von downloads.xiph.org im Container (fetch_verified nutzen)"; exit 1
 fi
 
+# Jeder Download in einem Bauskript wird geprüft: wget/curl höchstens zwei Zeilen vor "sha256sum -c" (oder
+# fetch_verified), jedes "git clone" höchstens drei Zeilen vor dem Vergleich [ "$(git rev-parse HEAD)" = ... ] (Tag
+unchecked=$(awk '
+  /^[[:space:]]*#/ { next }
+  /git clone/ && !/folgt HEAD/ { g[FILENAME ":" FNR] = FNR; gf[FILENAME ":" FNR] = FILENAME }
+  /sha256sum -c/ { for (k in w) if (wf[k] == FILENAME && FNR - w[k] <= 2) delete w[k] }
+  /rev-parse HEAD\)" = / { for (k in g) if (gf[k] == FILENAME && FNR - g[k] <= 3) delete g[k] }
+  END { for (k in w) print "ungeprüfter Download " k; for (k in g) print "ungeprüfter Klon " k }
+' "$ROOT"/tools/build-*.sh)
+if [ -n "$unchecked" ]; then echo "$unchecked"; echo "FEHLER: Download ohne Prüfung"; exit 1; fi
+
+if [ -n "$unpinned" ]; then echo "$unpinned"; echo "FEHLER: Basis-Image ohne Digest"; exit 1; fi
+
 . "$ROOT/tools/docker-run.sh"
 echo payload > "$T/src"
 good=$(sha256sum "$T/src" | cut -d' ' -f1)

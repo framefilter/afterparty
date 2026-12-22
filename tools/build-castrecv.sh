@@ -5,5 +5,5 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$here/build/castrecv"
 cd "$here/src/castrecv"
-CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o "$here/build/castrecv/castrecv" .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$here/build/castrecv/castrecv" .
 file "$here/build/castrecv/castrecv"

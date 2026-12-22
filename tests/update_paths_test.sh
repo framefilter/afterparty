@@ -6,7 +6,6 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/repo"
-cp -r "$ROOT/scripts" "$ROOT/device" "$ROOT/targets" "$T/repo/"
 cd "$T/repo"
 touch_x(){ for f in "$@"; do mkdir -p "$(dirname "$f")"; echo x > "$f"; done; }
 touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender \

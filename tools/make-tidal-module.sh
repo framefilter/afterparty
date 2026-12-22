@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -x build/tidal-generic/bin/tidal_connect_application ] || tools/build-tidal-bundle.sh generic
-ver=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+ver=$(sh tools/version.sh)
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
 cp -a targets/generic/modules/tidal/. "$S/"
 mkdir -p "$S/tidal" && cp -a build/tidal-generic/bin build/tidal-generic/cert build/tidal-generic/lib build/tidal-generic/SYSTEM-LIBS "$S/tidal/"

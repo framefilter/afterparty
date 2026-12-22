@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Baut den Sendspin-Player (sendspin-go) für den Invoke: Go + cgo gegen glibc 2.23 armhf
 # (Xenial-Cross). miniaudio lädt libasound.so.2 des Geräts zur Laufzeit; libopus statisch.
-#   tools/build-sendspin.sh [tag]   -> build/sendspin/sendspin-player
+#   tools/build-sendspin.sh [tag commit]   -> build/sendspin/sendspin-player
 # Die Prüfsummen unten sind gegen die veröffentlichten Werte geprüft (Go: Liste auf go.dev/dl, opus: SHA256SUMS.txt
 # von xiph). Bei neuen Versionen Version und Prüfsumme zusammen anpassen und die Herkunft erneut kontrollieren.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 tag=${1:-v1.8.2}
+# Commit des Tags (git ls-remote), bei einem anderen Tag als zweites Argument angeben
+commit=${2:-830294f67f2a19607a7cdab0e11a3a3f71bd2749}
 out=$here/build/sendspin
 GO_VER=1.27.1
 GO_SHA=63d339f0da5ab53635a56f2490a7984dfe12dfcff22ad749f63edaf590168445
@@ -16,7 +18,6 @@ OPUS_SHA=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
 mkdir -p "$out" "$here/build/go-cache"
 # downloads.xiph.org: Zertifikat im Xenial-Container unbekannt, darum auf dem Host laden und prüfen
 fetch_verified "https://downloads.xiph.org/releases/opus/opus-$OPUS_VER.tar.gz" $OPUS_SHA "$here/build/dl/opus-$OPUS_VER.tar.gz"
-drun -v "$out:/out" -v "$here/build/go-cache:/root/go" -v "$here/build/dl:/dl:ro" -e TAG="$tag" \
   -e GO_VER=$GO_VER -e GO_SHA=$GO_SHA -e OPUS_VER=$OPUS_VER -e OPUS_SHA=$OPUS_SHA invoke-xenial-armhf bash -euc '
   cd /tmp && wget -q https://go.dev/dl/go$GO_VER.linux-amd64.tar.gz
   echo "$GO_SHA  go$GO_VER.linux-amd64.tar.gz" | sha256sum -c --quiet

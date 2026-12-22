@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Baut shairport-sync (AirPlay-1-Empfänger) für den Invoke: glibc 2.23 armhf (Xenial-Cross), popt/libconfig/mbedTLS und
 # Apples ALAC-Dekoder (mikebrady/alac) statisch eingebunden, ALSA aus dem Gerät, mDNS über das eingebaute tinysvcmdns (kein avahi nötig).
-#   tools/build-shairport.sh [tag]   -> build/shairport/shairport-sync
+#   tools/build-shairport.sh [tag commit]   -> build/shairport/shairport-sync
 #
 # TLS: mbedTLS (LTS, statisch) statt des OpenSSL 1.0.2 aus Xenial. Xenials libssl/libcrypto sind seit 2019 ohne
 # Sicherheitsunterhalt; shairport-sync 5.x unterstützt mbedTLS 3.x (und 4.x).
@@ -16,6 +16,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 tag=${1:-5.6.3}
+# Commit des Tags (git ls-remote), bei einem anderen Tag als zweites Argument angeben
+commit=${2:-7ce90d89529dd760488f20592a7cbff626672f6c}
 out=$here/build/shairport
 MBED_VER=3.6.7
 MBED_SHA=a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
@@ -27,7 +29,7 @@ docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 && \
   ! drun invoke-xenial-armhf-bt test -e /usr/include/popt.h 2>/dev/null && docker rmi invoke-xenial-armhf-bt >/dev/null
 docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf-bt -f "$here/tools/docker/xenial-armhf-bt.Dockerfile" "$here/tools/docker"
-drun -v "$out:/out" -e TAG="$tag" -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA invoke-xenial-armhf-bt bash -euc '
+drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA invoke-xenial-armhf-bt bash -euc '
   H=arm-linux-gnueabihf; M=/opt/mbed
   export PKG_CONFIG_LIBDIR=/usr/lib/$H/pkgconfig:/usr/share/pkgconfig
   cd /tmp
@@ -39,8 +41,11 @@ drun -v "$out:/out" -e TAG="$tag" -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA in
   make -s -C library CC=$H-gcc AR=$H-ar CFLAGS="-O2 -fPIC -DMBEDTLS_PLATFORM_DEV_RANDOM=\\\"/dev/urandom\\\"" static >/dev/null
   mkdir -p $M/lib && cp library/*.a $M/lib/ && cp -r include $M/
   cd /tmp
-  # Apple-ALAC-Dekoder (der eingebaute von shairport-sync stürzt bei manchen Strömen ab)
-  git clone -q --depth 1 https://github.com/mikebrady/alac.git && (cd alac && autoreconf -fi >/dev/null 2>&1 \
+  # Apple-ALAC-Dekoder (der eingebaute von shairport-sync stürzt bei manchen Strömen ab). alac hat keine Tags: folgt HEAD
+  # (festnageln ist eine offene Entscheidung, FORK_NOTES.md); der gebaute Commit steht in alac.commit.
+  git clone -q --depth 1 https://github.com/mikebrady/alac.git # folgt HEAD
+  git -C alac rev-parse HEAD > /out/alac.commit
+  (cd alac && autoreconf -fi >/dev/null 2>&1 \
      && ./configure -q --host=$H --prefix=/opt/alac --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   export PKG_CONFIG_PATH=/opt/alac/lib/pkgconfig
   git clone -q --depth 1 --branch "$TAG" https://github.com/mikebrady/shairport-sync.git && cd shairport-sync

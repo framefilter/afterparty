@@ -11,7 +11,10 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 out=$here/build/ffmpeg34
 mkdir -p "$out"
 drun -v "$out:/out" invoke-xenial-armhf bash -euc '
-  cd /tmp && wget -q https://ffmpeg.org/releases/ffmpeg-3.4.13.tar.xz && sha256sum ffmpeg-3.4.13.tar.xz > /out/source.sha256
+  cd /tmp && wget -q https://ffmpeg.org/releases/ffmpeg-3.4.13.tar.xz
+  # GPG-Signatur des FFmpeg-Release-Schlüssels FCF986EA15E6E293A5644F10B4322F04D67658D8 geprüft
+  echo "fb6bb7f1cff858430343e449955f7c6b134fc7ffee4d1f8fcda7e686a9f2e05a  ffmpeg-3.4.13.tar.xz" | sha256sum -c --quiet
+  sha256sum ffmpeg-3.4.13.tar.xz > /out/source.sha256
   tar xJf ffmpeg-3.4.13.tar.xz && cd ffmpeg-3.4.13
   ./configure --enable-cross-compile --cross-prefix=arm-linux-gnueabihf- --arch=arm --cpu=cortex-a9 --target-os=linux \
     --enable-neon --enable-shared --disable-static --disable-programs --disable-doc \

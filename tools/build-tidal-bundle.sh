@@ -35,6 +35,7 @@ command -v patchelf >/dev/null || { echo "patchelf fehlt (>= 0.12)" >&2; exit 1;
 patchelf --help 2>&1 | grep -q clear-symbol-version || { echo "patchelf zu alt (--clear-symbol-version fehlt)" >&2; exit 1; }
 TC_COMMIT=690b76ff8c6596f2e66b347b875544e5607ca645
 TC_SHA=7e659a88c3c121e4efe35ba2852aec01eb38ba9f8ba30868ad6ca3e0d5b50930
+TC_CERT_SHA=f9d217ea728eefadfa9092280b688df62bae1fb0b8e0c5e4ab2fdf1816580f2c
 rm -rf "$out"; mkdir -p "$out"/{bin,cert,lib,debs}
 [ -f "$here/build/ffmpeg34/lib/libavcodec.so.57" ] || "$here/tools/build-ffmpeg34.sh"
 [ -f "$here/build/curl-tidal/libcurl.so.4" ] || "$here/tools/build-curl-tidal.sh"
@@ -43,6 +44,7 @@ raw=https://raw.githubusercontent.com/TonyTromp/tidal-connect-docker/$TC_COMMIT/
 curl -sfL -o "$out/bin/tidal_connect_application" "$raw/bin/tidal_connect_application"
 echo "$TC_SHA  $out/bin/tidal_connect_application" | sha256sum -c --quiet
 curl -sfL -o "$out/cert/IfiAudio_ZenStream.dat" "$raw/id_certificate/IfiAudio_ZenStream.dat"
+echo "$TC_CERT_SHA  $out/cert/IfiAudio_ZenStream.dat" | sha256sum -c --quiet
 chmod 755 "$out/bin/tidal_connect_application"
 
 fetch(){ # fetch <image> <sources.list-Zeilen> <pakete...>

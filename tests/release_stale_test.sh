@@ -1,6 +1,28 @@
+#!/bin/sh
+# make-release.sh nimmt fertige Programme aus build/ (build.sh überspringt vorhandene). Ein Go-Programm, das älter ist
+# als die letzte Änderung unter src/, käme unbemerkt alt ins Paket: das Release muss das ablehnen.
+#   sh tests/release_stale_test.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fail=0
+check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1   # ohne Signier- und Benutzereinstellungen des Rechners
+cd "$T" && git init -q . && git config user.email t@example.invalid && git config user.name test
+mkdir -p tools scripts src/afterpartyd build/afterpartyd build/castrecv build/btagent
+printf '#!/bin/sh\necho ASSEMBLE >&2; exit 3\n' > scripts/assemble.sh; chmod 755 scripts/assemble.sh tools/make-release.sh
+echo 'package main' > src/afterpartyd/main.go
+git add -A && git commit -q -m init && git tag v1.0.0
+for m in afterpartyd castrecv btagent; do echo bin > build/$m/$m; touch -d '2000-01-01' build/$m/$m; done
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "alter Bau abgelehnt" '[ $rc = 1 ] && grep -q "build/afterpartyd/afterpartyd is older than the last change in src/" out && ! grep -q ASSEMBLE out'
+for m in afterpartyd castrecv btagent; do touch build/$m/$m; done
+bash tools/make-release.sh > out 2>&1
+check "frischer Bau geht weiter" '! grep -q "older than" out && grep -q ASSEMBLE out'
 # Das Paket nennt nur root als Besitzer (auch als Nummer), egal wem die Dateien beim Bau gehören: sonst übernähme
 # ein Entpacken als root die Nummer des Bau-Rechners
 printf '#!/bin/sh\nmkdir -p "$1/bin" && echo x > "$1/bin/prog" && echo v1.0.0 > "$1/VERSION"\n' > scripts/assemble.sh
 bash tools/make-release.sh > out 2>&1
 pkg=$(ls dist/*.tar.gz 2>/dev/null | head -n 1)
 check "Paket: nur root als Besitzer" '[ -n "$pkg" ] && [ -z "$(tar -tvzf "$pkg" --numeric-owner | awk "\$2 != \"0/0\"")" ] && [ -z "$(tar -tvzf "$pkg" | awk "\$2 != \"root/root\"")" ]'
+[ $fail = 0 ] && echo "Alle Prüfungen bestanden." || exit 1

@@ -15,7 +15,7 @@ case $arch in
 esac
 out=$here/build/generic-$arch
 mkdir -p "$out"
-ver=$(git -C "$here" describe --tags --always --dirty 2>/dev/null || echo dev)
+ver=$(sh "$here/tools/version.sh")
 for m in afterpartyd castrecv btagent; do
   (cd "$here/src/$m" && CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=7 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "$out/$m" .)
 done

@@ -18,6 +18,8 @@ step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-te
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
 step "Hook" sh tests/hook_test.sh
 step "Härtung je Lautsprecher" sh tests/lockdown_test.sh
+step "Release: kein veralteter Bau" sh tests/release_stale_test.sh
+step "Bau: gleiche Quellen, gleiche Datei" sh tests/build_reproducible_test.sh
 step "adb bleibt nach der Installation aus" sh tests/adb_test.sh
 step "apply-update.sh" sh tests/apply_update_test.sh
 step "Updates: eines zur Zeit, Unterbrechung zurückgenommen" sh tests/update_lock_test.sh
@@ -27,6 +29,7 @@ step "Umzug älterer Installationen" sh tests/migrate_test.sh
 step "Module (setup.sh --module)" sh tests/module_test.sh
 step "Paketdateien für Updates erlaubt" sh tests/update_paths_test.sh
 step "Release-Signatur vor der Installation" sh tests/verify_release_test.sh
+step "Version aus einer Quelle (nur v-Tags)" sh tests/version_source_test.sh
 step "Build: Quellen vom Host laden und prüfen" bash tests/build_fetch_test.sh
 step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
 if command -v curl >/dev/null && command -v cc >/dev/null; then

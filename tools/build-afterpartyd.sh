@@ -7,7 +7,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$here/build/afterpartyd"
-ver=$(git -C "$here" describe --tags --always --dirty 2>/dev/null || echo dev)
+ver=$(sh "$here/tools/version.sh")
 cd "$here/src/afterpartyd"
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "$here/build/afterpartyd/afterpartyd" .
 if grep -aq "AFTERPARTY-DEMO-BUILD" "$here/build/afterpartyd/afterpartyd"; then

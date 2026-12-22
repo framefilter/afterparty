@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # Baut ein statisches dropbear (armv7, musl) für den Invoke. Das mitgelieferte
 # dropbear 2016.72 kann kein ed25519. Toolchain: tools/docker/armv7-musl.Dockerfile.
-#   tools/build-dropbear.sh [tag]   -> build/dropbear/dropbearmulti
+#   tools/build-dropbear.sh [tag sha256]   -> build/dropbear/dropbearmulti
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 tag=${1:-DROPBEAR_2026.94}
+# SHA-256 des GitHub-Archivs zum Tag; bei einem anderen Tag als zweites Argument angeben
+sha=${2:-827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84}
 out=$here/build/dropbear
 mkdir -p "$out"
 docker image inspect invoke-armv7-musl >/dev/null 2>&1 || \
   docker build -q -t invoke-armv7-musl -f "$here/tools/docker/armv7-musl.Dockerfile" "$here/tools/docker"
-drun -v "$out:/out" -e TAG="$tag" invoke-armv7-musl sh -euc '
+drun -v "$out:/out" -e TAG="$tag" -e SHA="$sha" invoke-armv7-musl sh -euc '
   cd /tmp
   wget -q -O db.tar.gz "https://github.com/mkj/dropbear/archive/refs/tags/$TAG.tar.gz"
+  echo "$SHA  db.tar.gz" | sha256sum -c --quiet
   sha256sum db.tar.gz > /out/source.sha256
   tar xzf db.tar.gz && cd dropbear-*
   cat > localoptions.h <<EOF

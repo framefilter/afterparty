@@ -5,5 +5,5 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$here/build/btagent"
 cd "$here/src/btagent"
-CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o "$here/build/btagent/btagent" .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$here/build/btagent/btagent" .
 file "$here/build/btagent/btagent"

@@ -19,18 +19,19 @@ out=$here/build/bluez
 BLUEZ_VER=5.87
 BLUEZ_SHA=26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f
 BA_TAG=v3.1.0
+BA_COMMIT=b09f373ea7dbc6e3ecbcb74d7299f5230cdc6e59    # Commits der Tags (git ls-remote)
+FDK_COMMIT=716f4394641d53f0d79c9ddac3fa93b03a49f278   # fdk-aac v2.0.3
 mkdir -p "$out"
 docker image inspect invoke-xenial-armhf >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf -f "$here/tools/docker/xenial-armhf.Dockerfile" "$here/tools/docker"
 docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf-bt -f "$here/tools/docker/xenial-armhf-bt.Dockerfile" "$here/tools/docker"
-drun -v "$out:/out" -e BLUEZ_VER=$BLUEZ_VER -e BLUEZ_SHA=$BLUEZ_SHA -e BA_TAG=$BA_TAG \
+drun -v "$out:/out" -e BLUEZ_VER=$BLUEZ_VER -e BLUEZ_SHA=$BLUEZ_SHA -e BA_TAG=$BA_TAG -e BA_COMMIT=$BA_COMMIT -e FDK_COMMIT=$FDK_COMMIT \
   invoke-xenial-armhf-bt bash -euc '
   H=arm-linux-gnueabihf; P=/opt/bt; R=/data/afterparty/bluez
   export PKG_CONFIG_LIBDIR=/usr/lib/$H/pkgconfig:/usr/share/pkgconfig:$P/lib/pkgconfig
   cd /tmp
   # AAC-Codec (fdk-aac), statisch: iPhones und viele Android-Geräte senden damit besser als mit SBC
-  git clone -q --depth 1 --branch v2.0.3 https://github.com/mstorsjo/fdk-aac.git && (cd fdk-aac && autoreconf -fi >/dev/null 2>&1 \
      && ./configure -q --host=$H --prefix=$P --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   # BlueZ (--disable-health/--disable-sap gibt es seit 5.5x nicht mehr: die Plugins sind entfallen)
   wget -q https://www.kernel.org/pub/linux/bluetooth/bluez-$BLUEZ_VER.tar.xz

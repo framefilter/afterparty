@@ -3,7 +3,7 @@
 # Datei-Player auf stdout, das aplay des Geräts spielt sie über "afterparty_snapcast" ab (services/snapclient.sh).
 # Codecs: FLAC (Standard von snapserver) und PCM; libFLAC, OpenSSL und alsa-lib statisch (snapcast verlangt
 # beide beim Bauen; abgespielt wird trotzdem über den Datei-Player), Boost nur als Header.
-#   tools/build-snapclient.sh [tag]   -> build/snapclient/snapclient
+#   tools/build-snapclient.sh [tag commit]   -> build/snapclient/snapclient
 # Die Prüfsummen unten sind gegen die veröffentlichten Werte der Projekte geprüft (OpenSSL: .sha256 des Releases,
 # FLAC: SHA256SUMS.txt von xiph, alsa-lib: GPG-Signatur des ALSA Release Teams). Bei neuen Versionen Version und
 # Prüfsumme zusammen anpassen und die Herkunft erneut kontrollieren.
@@ -11,6 +11,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 tag=${1:-v0.35.0}
+# Commit des Tags (git ls-remote), bei einem anderen Tag als zweites Argument angeben
+commit=${2:-f12373479243e93a97237592d6a3703539ec41d5}
 out=$here/build/snapclient
 FLAC_VER=1.5.0
 FLAC_SHA=f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920
@@ -23,7 +25,7 @@ mkdir -p "$out"
 fetch_verified "https://downloads.xiph.org/releases/flac/flac-$FLAC_VER.tar.xz" $FLAC_SHA "$here/build/dl/flac-$FLAC_VER.tar.xz"
 docker image inspect invoke-armv7-musl >/dev/null 2>&1 || \
   docker build -q -t invoke-armv7-musl -f "$here/tools/docker/armv7-musl.Dockerfile" "$here/tools/docker"
-drun -v "$out:/out" -v "$here/build/dl:/dl:ro" -e TAG="$tag" \
+drun -v "$out:/out" -v "$here/build/dl:/dl:ro" -e TAG="$tag" -e COMMIT="$commit" \
   -e FLAC_VER=$FLAC_VER -e FLAC_SHA=$FLAC_SHA -e ALSA_VER=$ALSA_VER -e ALSA_SHA=$ALSA_SHA \
   -e SSL_VER=$SSL_VER -e SSL_SHA=$SSL_SHA invoke-armv7-musl bash -euc '
   apk add --no-cache -q cmake git boost-dev xz >/dev/null

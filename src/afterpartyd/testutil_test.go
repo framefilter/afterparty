@@ -98,6 +98,7 @@ type testApp struct {
 	pl  *fakePlayer
 	led *fakeLED
 	now time.Time
+	clk sync.Mutex // at() während Goroutinen der Uhr folgen (Dienste im Test)
 }
 
 // newTestApp: afterpartyd-Kern mit Nachbildungen und einer beweglichen Uhr (Europe/Berlin).
@@ -118,7 +119,11 @@ func newTestApp(t *testing.T, start string) *testApp {
 	a.out = newOutputMgr(a)
 	a.out.confFile = func() string { return filepath.Join(t.TempDir(), "output.conf") }
 	a.out.restart = func() {}
-	a.clock = func() time.Time { return ta.now }
+	a.clock = func() time.Time {
+		ta.clk.Lock()
+		defer ta.clk.Unlock()
+		return ta.now
+	}
 	a.vol, a.pl, a.led = ta.vol, ta.pl, ta.led
 	a.src = newSourceHub(a)
 	a.src.procRoot = filepath.Join(dir, "proc")
@@ -131,5 +136,7 @@ func newTestApp(t *testing.T, start string) *testApp {
 
 func (ta *testApp) at(s string) {
 	loc, _ := time.LoadLocation("Europe/Berlin")
+	ta.clk.Lock()
 	ta.now, _ = time.ParseInLocation("2006-01-02 15:04:05", s, loc)
+	ta.clk.Unlock()
 }

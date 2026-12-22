@@ -18,8 +18,18 @@ while [ $# -gt 0 ]; do
     *) echo "unbekannte Option: $1" >&2; exit 2 ;;
   esac
 done
-ver=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+ver=$(sh tools/version.sh)
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
+# Die Go-Programme aus src/ kommen fertig aus build/ (./build.sh überspringt vorhandene Ergebnisse). Ist eines älter
+# als die letzte Änderung unter src/ (gemeinsame Module), käme es unbemerkt alt ins Paket: dann abbrechen.
+if [ "$TARGET" = invoke ]; then
+  src_time=$(git log -1 --format=%ct -- src 2>/dev/null || echo 0)
+  for m in afterpartyd castrecv btagent; do
+    b=build/$m/$m
+    [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${src_time:-0}" ] \
+      && { echo "$b is older than the last change in src/: run tools/build-$m.sh" >&2; exit 1; }
+  done
+fi
 if [ "$TARGET" = generic ]; then
   scripts/assemble.sh "$stage/data" --target generic ${ARCH:+--arch "$ARCH"}
   name=generic-$(cat "$stage/data/ARCH")

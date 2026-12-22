@@ -1,0 +1,2 @@
+# erster Schritt aus einem frischen Klon: firmware/ ist nicht im Git, scripts/fetch.sh legt es an
+check "scripts/fetch.sh in einem frischen Klon" 'T=$(mktemp -d) && mkdir -p "$T/r/scripts" "$T/bin" && cp "$ROOT/scripts/fetch.sh" "$T/r/scripts/" && printf "#!/bin/sh\nwhile [ \$# -gt 0 ]; do [ \"\$1\" = -O ] && : > \"\$2\"; shift; done\n" > "$T/bin/gh" && printf "#!/bin/sh\nexit 0\n" > "$T/bin/unzip" && chmod +x "$T/bin/gh" "$T/bin/unzip" && PATH="$T/bin:$PATH" bash "$T/r/scripts/fetch.sh" > /dev/null 2>&1 && [ -f "$T/r/firmware/83_IMAGE" ]; r=$?; rm -rf "$T"; [ $r = 0 ]'

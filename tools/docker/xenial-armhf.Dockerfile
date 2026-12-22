@@ -1,7 +1,7 @@
 # Crossbuild gegen die glibc 2.23 des Invoke (Ubuntu 16.04 = glibc 2.23), armhf.
 # Header aus Xenial-armhf-Paketen; gelinkt wird gegen die Bibliotheken des Geräts
 # (Sysroot /sysroot, beim Build eingehängt), damit nur vorhandene Symbole benutzt werden.
-FROM ubuntu:16.04
+FROM ubuntu:16.04@sha256:1f1a2d56de1d604801a9671f301190704c25d604a416f59e03c04f5c6ffee0d6
 RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list \
  && echo 'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports xenial main universe' > /etc/apt/sources.list.d/armhf.list \
  && echo 'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports xenial-updates main universe' >> /etc/apt/sources.list.d/armhf.list \

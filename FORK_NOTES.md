@@ -39,6 +39,21 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in
   use. The rest of the vendor stack stays: it is needed (light ring, buttons, audio) or unknown, and memory is ample.
+## Unchanged programs stay unchanged in an update
+
+- **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs
+  sendspin-cli's 2 MB plus 8 MB reserve, 9 MB left). An update stages only the files that differ from the
+  installed ones (`update_stage.go`), but castrecv and btagent differed in every release although their sources had
+  not changed: Go writes the commit into the program (`vcs.revision`). So each update re-staged about 15 MB more
+  than needed, on a /data with about 39 MB free once the update is installed.
+- **Fix:** `tools/build-castrecv.sh` and `tools/build-btagent.sh` build with `-buildvcs=false` (afterpartyd carries
+  its version anyway, `-X main.version`). Test `tests/build_reproducible_test.sh` (builds both, makes an empty
+  commit, builds again, compares) failed before for both.
+- **Transition:** the installed programs still carry their commit, so the first release with stamp-free builds
+  stages them once more. The release with the Sendspin volume option shipped castrecv and btagent built at the
+  installed release's commit instead (same sources, byte-identical to the installed files, so not staged); the
+  switch to the stamp-free builds comes with a release that does not also replace sendspin-cli.
+
 - **Restart after an update cannot be stopped by an optional step.** On the speaker a manual install of an
   update that changed `podium.conf` stopped the hook and all services and then ended: the quiet restart looks
   for the start sound in logcat, after hours of uptime the buffer no longer held one, `grep` found nothing, and
