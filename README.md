@@ -35,8 +35,8 @@ The sound can also go to another sound card (HDMI, USB) or a **Bluetooth speaker
 
 ## Web interface
 
-Port 80 on the Invoke, 8080 elsewhere; optional HTTPS, [Kante](https://github.com/shrippen/Kante) design, English/German,
-live updates. A **setup assistant** asks for name, time zone, place, stations and Home Assistant on the first start.
+Port 80 on the Invoke, 8080 elsewhere; optional HTTPS, light and dark design, English/German,
+live updates. On the first start, a **setup card** asks for a password, how Home Assistant connects, and the name and room.
 
 - **Now playing** (title and artist from Spotify, AirPlay, Bluetooth, Cast, web radio) and volume
 - **Web radio** with a **station search** (radio-browser.info) and favourites on buttons

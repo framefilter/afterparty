@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: UPnP/DLNA
+# title-en: UPnP/DLNA
 # group: upnp
 # process: gmediarender
 # ports: tcp 49494, udp 1900

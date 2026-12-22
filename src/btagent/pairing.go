@@ -45,6 +45,7 @@ type pairingWindow struct {
 	always  bool
 	open    bool
 	until   time.Time
+	window  time.Duration   // Länge des Fensters (-pairing-window), steht im Zustand für die Weboberfläche
 	known   map[string]bool // beim Öffnen gekoppelte oder verbundene Geräte
 	settled time.Time       // Zeitpunkt einer Verbindung (Fenster schließt kurz danach)
 }
@@ -98,8 +99,9 @@ func (p *pairingWindow) writeState() {
 	if !p.open {
 		until = 0
 	}
+	win := int64(p.window.Seconds())
 	p.mu.Unlock()
-	b, _ := json.Marshal(map[string]any{"open": open, "until": until})
+	b, _ := json.Marshal(map[string]any{"open": open, "until": until, "window": win})
 	run := os.Getenv("AFTERPARTY_RUN")
 	if run == "" {
 		run = "/run"
@@ -151,6 +153,7 @@ func (p *pairingWindow) toggle(window time.Duration) {
 		known[d.addr] = d.paired || d.connected
 	}
 	p.mu.Lock()
+	p.open, p.until, p.known, p.settled, p.window = true, now().Add(window), known, time.Time{}, window
 	p.mu.Unlock()
 	log.Printf("Pairing window open for %s", window)
 	cue(cuePairing, true)

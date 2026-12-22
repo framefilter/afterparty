@@ -152,7 +152,7 @@ func main() {
 	if err := bus.Export(agent{}, agentPath, "org.bluez.Agent1"); err != nil {
 		log.Fatal(err)
 	}
-	pw.always = *pairing == "always"
+	pw.always, pw.window = *pairing == "always", *window
 	log.Printf("Bluetooth pairing: %s", *pairing)
 	setupBus()
 	go stopOnSignal()

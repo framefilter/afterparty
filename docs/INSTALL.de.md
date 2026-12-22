@@ -87,8 +87,9 @@ sich nicht aktualisieren; es lauscht im Netz auf Port 2019/tcp.
 
 ## 4. Erster Start
 
-`http://<gerät>:8080/` öffnen und anmelden. Eine frische Installation beginnt mit dem **Einrichtungsassistenten**: Name,
-Zeitzone und Feiertage, Ort für das Wetter, ein paar Webradio-Sender und ob du Home Assistant nutzt. Danach erscheint das
+`http://<gerät>:8080/` öffnen und anmelden. Eine frische Installation beginnt mit einer kurzen **Einrichtung** auf der Startseite:
+eigenes Web-Passwort, Anbindung an Home Assistant (ESPHome, Afterparty-Integration oder keine), Name und Raum.
+Zeitzone, Feiertage, Wetter und Sender stehen unter *Hören*. Danach erscheint das
 Gerät unter seinem Namen in Spotify, AirPlay, UPnP-Apps und Music Assistant.
 
 ## Einstellungen

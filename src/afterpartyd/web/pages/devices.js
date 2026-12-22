@@ -1,7 +1,8 @@
 'use strict';
-// Seite „devices“ der Weboberfläche: Aufbau, Bedienung und laufende Aktualisierung; trägt sich unten in PAGES ein.
+// Teil „devices“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
 let peersData = null, peersAt = 0;
+const COPY_SECTIONS = { radio: ['Stations', 'Sender'], alarms: ['Alarms', 'Wecker'], buttons: ['Buttons', 'Tasten'], viz: ['Light ring', 'Leuchtring'], sources: ['Sources', 'Quellen'], eq: ['Sound', 'Klang'], holidays: ['Holidays', 'Feiertage'], timezone: ['Time zone', 'Zeitzone'], briefing: ['Briefing', 'Briefing'], syslog: ['Syslog', 'Syslog'], wifi: ['Wi-Fi guard', 'WLAN-Wächter'] };
 function peersHTML() {
   if (!peersData) return `<p>${T('Loading …', 'Lädt …')}</p>`;
   return peersData.peers.map((p, i) => `<div class="item"><div><div class="t">${esc(p.name)} <span class="pill" data-state="${p.online ? 'applied' : 'pending'}">${p.online ? T('online', 'erreichbar') : T('offline', 'nicht erreichbar')}</span></div>
@@ -13,13 +14,11 @@ function peersHTML() {
 function viewDevices() {
   const found = peersData ? peersData.found.filter(f => !f.known) : [];
   return `<div class="grid">
-  <div class="card" data-tier="yellow"><h3>${T('Speakers', 'Lautsprecher')}</h3>
-    <p>${T('Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: System > Access, scope "full").', 'Andere Afterparty im Netz: Zustand auf einen Blick, Einstellungen kopieren, Updates anstoßen. Eingetragen wird jedes mit einem seiner API-Schlüssel (dort: System > Zugang, Umfang „voll“).')}</p>
+  <div class="card" data-tier="yellow">${head('Speakers', 'Lautsprecher', ['Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: Home Assistant > API keys, scope "full").', 'Andere Afterparty im Netz: Zustand auf einen Blick, Einstellungen kopieren, Updates anstoßen. Eingetragen wird jedes mit einem seiner API-Schlüssel (dort: Home Assistant > API-Schlüssel, Umfang „voll“).'])}
     <div class="list" id="pe-list">${peersHTML()}</div>
     <div class="row"><button class="btn btn-outline btn-sm" id="pe-upd-all" ${peersData && peersData.peers.some(p => p.online) ? '' : 'disabled'}>${ico('down')}${T('Update all', 'Alle aktualisieren')}</button></div></div>
-  <div class="card" data-tier="cyan"><h3>${T('Copy settings', 'Einstellungen kopieren')}</h3>
-    <p>${T('Copies the chosen sections of this speaker to the others (device name, password and voice assistant stay).', 'Kopiert die gewählten Bereiche dieses Lautsprechers auf die anderen (Gerätename, Passwort und Sprachassistent bleiben).')}</p>
-    <div class="chips">${(CFG.copySections || []).map(k => `<button type="button" class="chip is-filter pe-sec" data-s="${k}" aria-pressed="${['radio', 'alarms', 'eq'].includes(k)}">${T(...(SECTIONS[k] || [k, k]))}</button>`).join('')}</div>
+  <div class="card" data-tier="cyan">${head('Copy settings', 'Einstellungen kopieren', ['Copies the chosen sections of this speaker to the others (device name, password and voice assistant stay).', 'Kopiert die gewählten Bereiche dieses Lautsprechers auf die anderen (Gerätename, Passwort und Sprachassistent bleiben).'])}
+    <div class="chips">${(CFG.copySections || []).map(k => `<button class="chip is-filter pe-sec" data-s="${k}" aria-pressed="${['radio', 'alarms', 'eq'].includes(k)}">${T(...(COPY_SECTIONS[k] || [k, k]))}</button>`).join('')}</div>
     <div class="field"><label for="pe-target">${T('To', 'Nach')}</label><select class="select" id="pe-target"><option value="*">${tt('all online speakers', 'alle erreichbaren Lautsprecher')}</option>${peersData ? peersData.peers.map(p => `<option value="${esc(p.url)}">${esc(p.name)}</option>`).join('') : ''}</select></div>
     <div class="row"><button class="btn btn-accent btn-sm" id="pe-copy">${ico('copy')}${T('Copy', 'Kopieren')}</button></div></div>
   <div class="card"><h3>${T('Add speaker', 'Lautsprecher eintragen')}</h3>
@@ -32,15 +31,16 @@ async function loadPeers(force) {
   if (!force && peersData && Date.now() - peersAt < 15000) return;
   const before = JSON.stringify(peersData);
   try { peersData = await api('/api/peers'); peersAt = Date.now(); } catch (e) { toast(e.message, 'error'); peersData = { peers: [], found: [] }; }
+  if (!inFormFocus() && (force || JSON.stringify(peersData) !== before)) render('devices');
 }
 function bindDevices() {
   if (!peersData) loadPeers(true);
   $$('.pe-sec').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
   const P = () => (peersData ? peersData.peers : []);
   $$('[data-pstop]').forEach(b => b.onclick = () => act(() => api('/api/peers/action', 'POST', { url: P()[+b.dataset.pstop].url, action: 'stop_all' })));
-  $$('[data-pupd]').forEach(b => b.onclick = () => { if (confirm(tt('Start the update on this speaker?', 'Update auf diesem Lautsprecher starten?'))) act(() => api('/api/peers/update', 'POST', { url: P()[+b.dataset.pupd].url }), tt('Update started', 'Update gestartet')); });
-  $$('[data-pdel]').forEach(b => b.onclick = () => act(async () => { await api('/api/peers/delete', 'POST', { url: P()[+b.dataset.pdel].url }); await loadPeers(true); }));
-  $('#pe-upd-all').onclick = () => { if (confirm(tt('Start the update on all reachable speakers?', 'Update auf allen erreichbaren Lautsprechern starten?'))) act(async () => { for (const p of P().filter(x => x.online)) await api('/api/peers/update', 'POST', { url: p.url }); }, tt('Updates started', 'Updates gestartet')); };
+  $$('[data-pupd]').forEach(b => b.onclick = async () => { if (await ask(tt('Start the update on this speaker? Its services restart.', 'Update auf diesem Lautsprecher starten? Seine Dienste starten neu.'), tt('Start update', 'Update starten'))) act(() => api('/api/peers/update', 'POST', { url: P()[+b.dataset.pupd].url }), tt('Update started', 'Update gestartet')); });
+  $$('[data-pdel]').forEach(b => b.onclick = async () => (await ask(tt('Remove this speaker from the list? The speaker itself is not changed.', 'Diesen Lautsprecher aus der Liste entfernen? Am Lautsprecher selbst ändert sich nichts.'), tt('Remove', 'Entfernen'), true)) && act(async () => { await api('/api/peers/delete', 'POST', { url: P()[+b.dataset.pdel].url }); await loadPeers(true); }));
+  $('#pe-upd-all').onclick = async () => { if (await ask(tt('Start the update on all reachable speakers? Their services restart.', 'Update auf allen erreichbaren Lautsprechern starten? Ihre Dienste starten neu.'), tt('Update all', 'Alle aktualisieren'))) act(async () => { for (const p of P().filter(x => x.online)) await api('/api/peers/update', 'POST', { url: p.url }); }, tt('Updates started', 'Updates gestartet')); };
   $('#pe-copy').onclick = () => {
     const sections = $$('.pe-sec[aria-pressed="true"]').map(b => b.dataset.s), to = $('#pe-target').value;
     if (!sections.length) { toast(tt('Choose at least one section', 'Mindestens einen Bereich wählen'), 'error'); return; }

@@ -1,6 +1,6 @@
 'use strict';
-// Weboberfläche von afterpartyd. Gestaltung: Kante (kante/shrippen.css), keine eigenen Farben.
-// Alle sichtbaren Texte gibt es zweisprachig (lang="en" / lang="de"), der Umschalter kommt von Kante.
+// Weboberfläche von afterpartyd. Gestaltung: app.css (Bausteine und Farben, docs/web-ui-design.md).
+// Alle sichtbaren Texte gibt es zweisprachig (lang="en" / lang="de"), den Umschalter setzt boot.js.
 
 const $ = (s, e = document) => e.querySelector(s);
 const $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -9,6 +9,13 @@ const T = (en, de) => `<span lang="en">${en}</span><span lang="de">${de}</span>`
 const tt = (en, de) => (document.documentElement.lang === 'de' ? de : en);
 // Text eines Statusfelds in der Sprache der Oberfläche: der Dienst schickt zu Feld "x" die englische Fassung als "xEn"
 const say = (o, k) => (o ? tt(o[k + 'En'] || o[k] || '', o[k] || '') : '');
+// Schieberegler: gefüllter Teil der Spur über --p (app.css). Beim Zeichnen steht er im Markup (rangeFill), beim Ziehen
+// setzt ihn das input-Ereignis (app.js); wer value von Hand setzt, ruft fillRange.
+const rangePct = (v, min, max) => Math.max(0, Math.min(100, Math.round((v - min) * 100 / (max - min)))) + '%';
+const rangeFill = (v, min, max) => `style="--p:${rangePct(+v || 0, min, max)}"`;
+const fillRange = el => el.style.setProperty('--p', rangePct(+el.value, +el.min, +el.max));
+// dasselbe als Markup in beiden Sprachen (maskiert): folgt dem Umschalter ohne neues Zeichnen
+const sayT = (o, k) => (o ? T(esc(o[k + 'En'] || o[k] || ''), esc(o[k] || '')) : '');
 
 const ICON = {
   play: '<path d="M7 5v14l12-7z"/>', stop: '<rect x="6" y="6" width="12" height="12"/>',
@@ -16,44 +23,93 @@ const ICON = {
   bt: '<path d="M7 7l10 10-5 4V3l5 4L7 17"/>', save: '<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/>',
   snooze: '<path d="M5 6h6L5 12h6M13 9h5l-5 5h5"/>', test: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
   restart: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/>', pause: '<path d="M8 5v14M16 5v14"/>', next: '<path d="M6 5l9 7-9 7zM18 5v14"/>',
-  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>', moon: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>',
-  down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>', skip: '<path d="M5 5l14 14M12 3a9 9 0 1 0 0 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>', down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>', skip: '<path d="M5 5l14 14M12 3a9 9 0 1 0 0 18"/>',
   sun: '<circle cx="12" cy="13" r="4"/><path d="M12 3v3M4.9 6.9l2.1 2.1M19.1 6.9 17 9M2 13h3M19 13h3M3 19h18"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
   copy: '<rect x="9" y="9" width="11" height="11"/><path d="M5 15V4h11"/>', arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>', arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   wave: '<path d="M3 12h3l2-6 4 12 3-9 2 3h4"/>',
-  home: '<path d="M4 11l8-7 8 7v9H4z"/>', radio: '<circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
-  clock: '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2"/>', cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  home: '<path d="M4 11l8-7 8 7v9H4z"/>', radio: '<circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  speaker: '<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7h.01"/>',
+  ring: '<circle cx="12" cy="12" r="8" stroke-dasharray="2.2 2"/><circle cx="12" cy="12" r="2.5"/>',
+  buttons: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4M9 15h6"/>',
+  ha: '<path d="M4 11l8-7 8 7v9H4z"/><circle cx="12" cy="13" r="1.6"/><path d="M12 14.6V20M9 17l3-2 3 2"/>',
+  wifi: '<path d="M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r=".8"/>',
+  update: '<path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 16v4h16v-4"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>', mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
+  music: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
 };
-const ico = n => `<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ''}</svg>`;
+const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ''}</svg>`;
 
-// Verzeichnis der Seiten: jede Datei in pages/ trägt sich ein. view() liefert das HTML, bind() hängt die Bedienung an,
-// tick(), falls vorhanden, führt laufende Anzeigen bei jedem Status nach, enter(sub) läuft beim Öffnen der Seite,
-// leave(nächste) bei jedem Seitenwechsel.
+// Teile: pages/ trägt sie ein. view() HTML, bind() Bedienung, tick() je Status, leave(nächster Bereich)
 const PAGES = {};
 
-const TABS = [
-  ['overview', 'Overview', 'Übersicht'], ['radio', 'Radio', 'Radio'], ['alarms', 'Alarms & timers', 'Wecker & Timer'], ['briefing', 'Briefing', 'Briefing'],
-  ['settings', 'Settings', 'Einstellungen'], ['ha', 'Home Assistant', 'Home Assistant'], ['network', 'Network', 'Netzwerk'],
-  ['buttons', 'Buttons', 'Tasten'], ['devices', 'Speakers', 'Geräte'], ['system', 'System', 'System'],
+// Bereiche: [Route, Symbol, en, de, Teile]; Teil: [Anker, PAGES-Name, en, de, Fähigkeit]
+const SECTIONS = [
+  ['', 'home', 'Home', 'Start', [['', 'overview', 'Home', 'Start']]],
+  ['listen', 'radio', 'Listen', 'Hören', [['radio', 'radio', 'Radio', 'Radio'], ['alarms', 'alarms', 'Alarms & timers', 'Wecker & Timer'], ['briefing', 'briefing', 'Briefing', 'Briefing']]],
+  ['speaker', 'speaker', 'Speaker', 'Lautsprecher', [['sound', 'sound', 'Sound', 'Klang'], ['sounds', 'sounds', 'Sounds', 'Klänge'], ['ring', 'ring', 'Light ring', 'Leuchtring', 'ring'],
+    ['buttons', 'buttons', 'Buttons', 'Tasten', 'buttons'], ['output', 'output', 'Output & Bluetooth', 'Ausgabe & Bluetooth']]],
+  ['ha', 'ha', 'Home Assistant', 'Home Assistant', [['', 'ha', 'Home Assistant', 'Home Assistant']]],
+  ['network', 'wifi', 'Network', 'Netzwerk', [['wifi', 'network', 'Wi-Fi & network', 'WLAN & Netzwerk'], ['speakers', 'devices', 'Speakers', 'Lautsprecher']]],
+  ['system', 'shield', 'System', 'System', [['services', 'services', 'Services', 'Dienste'], ['maint', 'maint', 'Backup & update', 'Sicherung & Update'], ['access', 'system', 'Access & logs', 'Zugang & Protokolle']]],
 ];
+// wozu ein Teil da ist (Hinweis an der Überschrift)
+const PART_INFO = {
+  overview: ['What is playing and whether everything is connected.', 'Was gerade läuft und ob alles verbunden ist.'],
+  radio: ['Your stations, and a search to find new ones.', 'Deine Sender und eine Suche nach neuen.'],
+  alarms: ['Timers, alarms and the time zone they use.', 'Timer, Wecker und die Zeitzone, nach der sie gehen.'],
+  briefing: ['A spoken summary of your day: weather, calendar, news and more.', 'Ein gesprochener Überblick über den Tag: Wetter, Kalender, Nachrichten und mehr.'],
+  sound: ['Tone, room correction and how loud each source may play.', 'Klang, Raumkorrektur und wie laut jede Quelle spielen darf.'],
+  output: ['The speaker name, Bluetooth pairing and where the sound comes out.', 'Name des Lautsprechers, Bluetooth-Kopplung und wo der Ton herauskommt.'],
+  ring: ['What the light ring shows while music plays.', 'Was der Leuchtring zeigt, während Musik läuft.'],
+  sounds: ['Alarm tones, chimes and the sounds of the speaker itself.', 'Wecktöne, Gongs und die Klänge des Lautsprechers selbst.'],
+  buttons: ['What each button on the speaker does.', 'Was jede Taste am Lautsprecher tut.'],
+  ha: ['Home Assistant, the voice assistant and wake words.', 'Home Assistant, Sprachassistent und Aktivierungswörter.'],
+  network: ['Wi-Fi quality, the Wi-Fi guard and how the speaker is found.', 'WLAN-Qualität, der WLAN-Wächter und wie der Lautsprecher gefunden wird.'],
+  devices: ['Other Afterparty speakers: status, updates and copying settings.', 'Weitere Afterparty-Lautsprecher: Zustand, Updates und Einstellungen kopieren.'],
+  services: ['Switch receivers on or off, restart them and read their logs.', 'Empfänger ein- und ausschalten, neu starten und ihre Protokolle lesen.'],
+  maint: ['Updates, backups and a diagnostics package for bug reports.', 'Updates, Sicherungen und ein Diagnosepaket für Fehlerberichte.'],
+  system: ['Keys, password, HTTPS, monitoring and the live log.', 'Schlüssel, Passwort, HTTPS, Überwachung und das Live-Protokoll.'],
+};
+// alte Lesezeichen
+const OLD_ROUTES = {
+  radio: 'listen/radio', alarms: 'listen/alarms', briefing: 'listen/briefing', settings: 'speaker/sound', 'settings/sound': 'speaker/sound',
+  'settings/output': 'speaker/output', 'settings/ring': 'speaker/ring', 'settings/sounds': 'speaker/sounds', buttons: 'speaker/buttons',
+  network: 'network/wifi', devices: 'network/speakers', 'settings/services': 'system/services', 'settings/maint': 'system/maint', system: 'system/access', setup: '',
+};
+// resolveRoute('#/alarms') -> { sec: 'listen', slug: 'alarms', to: 'listen/alarms' }
+function resolveRoute(h) {
+  h = String(h || '').replace(/^#?\/?/, '').replace(/\/$/, '');
+  let to = OLD_ROUTES[h];
+  if (to === undefined && h.startsWith('settings/')) to = 'speaker/sound';
+  const [sec, slug = ''] = (to ?? h).split('/');
+  const s = SECTIONS.find(x => x[0] === sec);
+  if (!s) return { sec: '', slug: '', to: '', setup: false };
+  return { sec, slug: s[4].some(p => p[0] === slug) ? slug : '', to, setup: h === 'setup' };
+}
+const sectionOf = sec => SECTIONS.find(x => x[0] === sec) || SECTIONS[0];
+const partsOf = sec => sectionOf(sec)[4].filter(p => !p[4] || can(p[4]));
 
 let S = null;        // Status
 // Fähigkeiten des Zielgeräts (Status device.capabilities: buttons, ring, vendorSounds, vendorVolume). Ohne Angabe
 // (ältere Version) gilt alles als vorhanden.
 const can = c => !S || !S.device || (S.device.capabilities || []).includes(c);
 let CFG = null;      // Einstellungen
-let route = 'overview';
-let setSub = 'sound'; // Unterseite der Einstellungen (#/settings/<sub>); der Rahmen vergleicht sie beim Wechsel
+let route = null;     // offener Bereich ('' = Start)
+const shown = page => route !== null && partsOf(route).some(p => p[1] === page);
 let draft = {};      // ungespeicherte Änderungen je Ansicht
 let dragging = false;
 let dirty = false;   // ungespeicherte Eingaben in der aktuellen Ansicht: dann nichts von außen überschreiben
 let cfgSig = '';
 
+// api(pfad, methode, inhalt, frist, roh): Frist (ms) für Abfragen im Hintergrund, sonst hängen sie im Netzausfall
+// minutenlang und belegen die wenigen Verbindungen des Browsers. roh: Datei (ihr Content-Type) oder FormData (true)
+async function api(path, method = 'GET', body, waitMs, raw) {
   const ctl = waitMs ? new AbortController() : null;
   const t = ctl && setTimeout(() => ctl.abort(), waitMs);
   try {
+    const r = await fetch(path, { method, headers: raw === true ? undefined : { 'Content-Type': raw || 'application/json' }, body: raw || body === undefined ? body : JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
     const j = await r.json().catch(() => ({}));
     if (sessionGone(r, j) && path !== '/api/login') { throw signedOut(); }
     if (!r.ok) throw new Error(tt(j.errorEn || j.error, j.error) || r.statusText);
@@ -63,6 +119,7 @@ let cfgSig = '';
 // Sitzung abgelaufen: das sagt nur der Lautsprecher selbst (401 mit {"error":"login"}). Ein 401 von anderswo (Proxy,
 // WLAN-Portal während eines Ausfalls) beendet nichts.
 const sessionGone = (r, j) => r.status === 401 && j.error === 'login';
+// Zur Anmeldung neu laden, außer bei Ungespeichertem: dann sagt der Fehler (signedOut), was zu tun ist.
 function signedOut() {
   if (!editing()) location.reload();
   const e = new Error(tt('Signed out: your changes are not saved. Sign in again in another tab, then save here.',
@@ -85,6 +142,22 @@ function toast(msg, kind, action) {
   $('#toasts').appendChild(d);
   setTimeout(() => d.remove(), action ? 9000 : 4500);
 }
+// ask(frage, knopf, gefährlich): Bestätigung im eigenen Dialog (#ask); der Knopf nennt die Aktion. Ohne <dialog>
+// (alte Browser, Tests) die Rückfrage des Browsers.
+function ask(msg, yes, danger) {
+  const d = $('#ask');
+  if (!d || typeof d.showModal !== 'function') return Promise.resolve(confirm(msg));
+  $('#ask-msg').textContent = msg;
+  const y = $('#ask-yes'), n = $('#ask-no');
+  y.textContent = yes || tt('OK', 'OK'); y.className = 'btn ' + (danger ? 'btn-danger' : 'btn-accent');
+  n.textContent = tt('Cancel', 'Abbrechen');
+  return new Promise(res => {
+    const done = v => { d.onclose = null; if (d.open) d.close(); res(v); };
+    y.onclick = () => done(true); n.onclick = () => done(false);
+    d.onclose = () => res(false); // Esc
+    d.showModal(); (danger ? n : y).focus();
+  });
+}
 // Fehlermeldungen mit Lösungsweg: bekannte Ursachen erklären, die Originalmeldung bleibt in Klammern
 const ERRHINTS = [
   [/\b401\b|unauthori[sz]ed/i, ['The key or token was refused: check it (Home Assistant: profile > security > long-lived access token).', 'Schlüssel oder Token wurde abgelehnt: bitte prüfen (Home Assistant: Profil > Sicherheit > langlebiges Zugriffstoken).']],
@@ -103,12 +176,12 @@ async function act(fn, okMsg) {
 }
 // Löschen mit Rückgängig: list.splice(i, 1), Hinweis mit Knopf, der den Eintrag zurücklegt
 function removeWithUndo(list, i, what, sid) {
-  const [item] = list.splice(i, 1);
+  const [item] = list.splice(i, 1), part = partHint;
   markDirtyIds(sid ? [sid] : currentSavers());
-  render();
-  toast(tt(`${what} removed`, `${what} entfernt`), 'ok', { label: tt('Undo', 'Rückgängig'), fn: () => { list.splice(i, 0, item); render(); } });
+  render(part);
+  toast(tt(`${what} removed`, `${what} entfernt`), 'ok', { label: tt('Undo', 'Rückgängig'), fn: () => { list.splice(i, 0, item); render(part); } });
 }
-// Ziehen zum Sortieren (Kante .is-picked / .drop-gap): Griff [data-grip] in einem Eintrag [data-di]; die Pfeile bleiben
+// Ziehen zum Sortieren (.is-picked / .drop-gap): Griff [data-grip] in einem Eintrag [data-di]; die Pfeile bleiben
 // für Tastatur und Touch. before() sammelt die Eingaben ein, getList() liefert die Liste, after() zeichnet neu.
 function bindDrag(box, before, getList, sid) {
   if (!box) return;
@@ -165,10 +238,23 @@ const GLOSS = {
   loss: ['Share of packets that never arrive. Above a few percent music starts to drop out.', 'Anteil der Pakete, die nie ankommen. Ab wenigen Prozent setzt Musik aus.'],
   loudness: ['Loudness adds bass and treble the quieter the speaker plays, as our hearing loses them at low volume.', 'Loudness hebt Bass und Höhen an, je leiser der Lautsprecher spielt, weil das Gehör sie leise schlechter wahrnimmt.'],
   night: ['Night mode evens out loud and quiet passages (compressor), so dialogue stays understandable without waking anyone.', 'Der Nachtmodus gleicht laute und leise Stellen an (Kompressor), damit Sprache verständlich bleibt, ohne jemanden zu wecken.'],
+  devname: ['This is how the speaker shows up in Spotify, AirPlay, Cast, UPnP and Bluetooth.', 'So erscheint der Lautsprecher in Spotify, AirPlay, Cast, UPnP und Bluetooth.'],
   apikey: ['A key for programs (Home Assistant, scripts, other speakers): "full" may change settings, "read" only read.', 'Ein Schlüssel für Programme (Home Assistant, Skripte, andere Lautsprecher): „voll“ darf Einstellungen ändern, „lesen“ nur lesen.'],
 };
-const hp = (k, right) => GLOSS[k] ? `<details class="help${right ? ' is-right' : ''}"><summary aria-label="${tt('Explain', 'Erklären')}">?</summary><div class="help-text">${T(...GLOSS[k])}</div></details>` : '';
-const fld = (id, en, de, val, extra = '', help = '') => `<div class="field"><label for="${id}">${T(en, de)}${hp(help)}</label><input class="input" id="${id}" value="${esc(val)}" ${extra}></div>`;
+// Erklärung hinter „?“ (popover). tt: einsprachig für aria-describedby; Kennung aus dem Text, Wiederholung -2, -3 …
+const popSeen = new Map();
+const popId = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; const id = 'pop-' + (h >>> 0).toString(36), n = (popSeen.get(id) || 0) + 1; popSeen.set(id, n); return n > 1 ? id + '-' + n : id; };
+function info(en, de, about) {
+  const id = popId(en);
+  return `<button class="info" popovertarget="${id}" aria-controls="${id}" aria-describedby="${id}" aria-label="${esc(about ? tt('About ', 'Zu ') + about : tt('Explain', 'Erklären'))}">?</button><span class="pop" id="${id}" popover>${tt(en, de)}</span>`;
+}
+// help: GLOSS-Schlüssel oder [en, de]
+const hp = (help, about) => { const h = typeof help === 'string' ? GLOSS[help] : help; return h ? info(h[0], h[1], about) : ''; };
+const head = (en, de, help) => `<h3>${T(en, de)}${hp(help, tt(en, de))}</h3>`;
+const hint = (en, de) => `<p class="hint">${T(en, de)}</p>`;
+const lab = (id, en, de, help) => `<div class="lab"><label for="${id}">${T(en, de)}</label>${hp(help, tt(en, de))}</div>`;
+const fld = (id, en, de, val, extra = '', help = '') => `<div class="field">${lab(id, en, de, help)}<input class="input" id="${id}" value="${esc(val)}" ${extra}></div>`;
+const saveBtn = (id, extra = '') => `<button class="btn btn-accent btn-sm" id="${id}"${extra}>${ico('save')}${T('Save', 'Speichern')}</button>`;
 const kpi = (v, en, de) => `<div class="kpi"><b>${v}</b><span>${T(en, de)}</span></div>`;
 function seg(id, opts, val) {
   return `<div class="seg" id="${id}" role="group">${opts.map(([v, en, de]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${T(en, de)}</button>`).join('')}</div>`;
@@ -190,11 +276,11 @@ const band = f => (f > 4000 ? '5 GHz' : f ? '2.4 GHz' : '–');
 const fmtTime = iso => iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 
 // ---------------------------------------------------------------- Speichern-Leiste
-// Statt eines Knopfs je Karte sammelt eine Leiste unten alle ungespeicherten Änderungen der Ansicht. Jede Karte meldet
-// ihre Speicher-Funktion mit saver(id, fn) an; Bereich ist die Karte des Knopfs oder data-scope (Selektor). Was
-// geändert wurde, steht in dirtySavers (bleibt beim Neuzeichnen erhalten), bis gespeichert oder verworfen ist.
+// Eine Leiste sammelt alle ungespeicherten Änderungen. Karten melden sich mit saver(id, fn) an; Bereich ist die Karte
+// des Knopfs oder data-scope. Geändertes steht in dirtySavers, bis gespeichert oder verworfen ist.
 let SAVERS = [];
 const dirtySavers = new Set();
+// Frist je Speicherung: im WLAN-Ausfall käme sonst nie eine Meldung; erneutes Speichern schadet nicht.
 const SAVE_WAIT_MS = 20000;
 function inTime(p) {
   let t;
@@ -204,8 +290,9 @@ function inTime(p) {
   });
   return Promise.race([p, late]).finally(() => clearTimeout(t));
 }
-function saver(id, fn, okMsg) {
+function saver(id, fn, okMsg = tt('Saved', 'Gespeichert')) {
   const b = $('#' + id); if (!b) return;
+  SAVERS = SAVERS.filter(x => x.id !== id);
   b.classList.add('card-save');
   b.onclick = () => act(async () => { await inTime(fn()); dirtySavers.delete(id); showSavebar(); }, okMsg);
   SAVERS.push({ id, b, fn });
@@ -232,10 +319,11 @@ async function saveAll() {
       dirtySavers.delete(id);
     }
     toast(tt('Saved', 'Gespeichert'), 'ok');
+    dirty = false; draft = {}; await refresh().catch(() => {}); renderAll(); // gespeichert bleibt gespeichert, auch ohne neuen Status
   } catch (e) { toast(friendly(e.message), 'error'); }
   btn.classList.remove('is-busy'); showSavebar();
 }
-function discardAll() { dirtySavers.clear(); dirty = false; draft = {}; render(); }
+function discardAll() { dirtySavers.clear(); dirty = false; draft = {}; renderAll(); }
 const unsaved = () => [...dirtySavers].some(id => SAVERS.some(s => s.id === id));
 // Eingaben in der Ansicht, die noch nicht gespeichert sind: dann nichts von außen neu zeichnen. dirty allein reicht nicht,
 // jede gelungene Speicherung setzt es zurück, auch wenn ein weiterer Bereich danach scheitert.
@@ -283,7 +371,7 @@ const restartSvcs = () => (S.sys.services || []).filter(v => v.running && (v.use
 function renderRestart() {
   const box = $('#restart'), list = needRestart.length ? restartSvcs() : [];
   if (!list.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="callout callout-warn"><b>${T('Restart needed', 'Neustart nötig')}:</b> ${T('the change applies after restarting', 'die Änderung gilt nach dem Neustart von')} ${list.map(v => esc(v.title)).join(', ')}.
+  box.innerHTML = `<div class="callout callout-warn"><b>${T('Restart needed', 'Neustart nötig')}:</b> ${T('the change applies after restarting', 'die Änderung gilt nach dem Neustart von')} ${list.map(v => sayT(v, 'title')).join(', ')}.
     <div class="row" style="margin-top:.6rem"><button class="btn btn-accent btn-sm" id="rs-go">${ico('restart')}${T('Restart now', 'Jetzt neu starten')}</button><button class="btn btn-quiet btn-sm" id="rs-later">${T('Later', 'Später')}</button></div></div>`;
   $('#rs-go').onclick = () => act(async () => { for (const v of list) await api('/api/services/restart', 'POST', { name: v.name }); needRestart = []; renderRestart(); }, tt('Restarting, back within 30 s', 'Startet neu, in 30 s wieder da'));
   $('#rs-later').onclick = () => { needRestart = []; renderRestart(); };

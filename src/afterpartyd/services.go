@@ -11,7 +11,7 @@ import (
 )
 
 // Dienste: Die Kopfzeilen der Dienstskripte (/data/afterparty/services/<name>.sh) sind die eine Quelle für Hook und
-// afterpartyd: "# title:", "# group:", "# process:", "# ports:", "# requires:", "# default:". Eine Gruppe (spotify, bluetooth, tidal ...)
+// afterpartyd: "# title:" (deutsch), "# title-en:", "# group:", "# process:", "# ports:", "# requires:", "# default:". Eine Gruppe (spotify, bluetooth, tidal ...)
 // wird mit SERVICE_<GRUPPE>="on|off" in der Shell-Konfiguration geschaltet; der Hook startet nur eingeschaltete
 // Dienste und öffnet nur deren Ports. Zustand je Dienst schreibt der Hook nach /run/afterparty-svc-<name>.state.
 
@@ -19,7 +19,8 @@ import (
 
 type serviceDef struct {
 	Name    string `json:"name"`
-	Title   string `json:"title"`
+	Title   string `json:"title"`   // deutsch ("# title:")
+	TitleEn string `json:"titleEn"` // englisch ("# title-en:"), sonst wie Title
 	Group   string `json:"group"`
 	Process string `json:"process"`
 	Ports   string `json:"ports"`
@@ -54,6 +55,8 @@ func parseServiceHeader(name string, r *bufio.Scanner) serviceDef {
 		switch k {
 		case "title":
 			d.Title = v
+		case "title-en":
+			d.TitleEn = v
 		case "group":
 			d.Group = v
 		case "process":
@@ -67,6 +70,9 @@ func parseServiceHeader(name string, r *bufio.Scanner) serviceDef {
 		case "uses":
 			d.Uses = v
 		}
+	}
+	if d.TitleEn == "" {
+		d.TitleEn = d.Title
 	}
 	return d
 }

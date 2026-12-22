@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Cast
+# title-en: Cast
 # group: cast
 # process: castrecv
 # ports: tcp 8009, tcp 8008, tcp 8443

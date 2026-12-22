@@ -3,32 +3,60 @@
 // Die Seiten selbst stehen in pages/, Gemeinsames in core.js.
 
 // ---------------------------------------------------------------- Rahmen
-function renderTabs() {
-  // Die Reiter stehen fest in index.html (Kante setzt dort einen gleitenden Indikator ein): nur Auswahl umschalten.
-  const t = $(`#tabs [data-r="${route}"]`);
-  if (t && t.getAttribute('aria-selected') !== 'true') t.click(); // Kantes Handler verschiebt den Indikator
-  $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.r === route));
+// Seitenleiste: Bereiche, je zum ersten Teil (#/system allein wäre die alte Seite „Zugang & Protokolle“)
+const secHref = (sec, slug) => '#/' + [sec, slug].filter(Boolean).join('/');
+const secTop = sec => secHref(sec, (partsOf(sec)[0] || [])[0]);
+function renderNav() {
+  $('#nav').innerHTML = SECTIONS.map(([sec, ic, en, de]) => `<a class="navitem" href="${secTop(sec)}" ${sec === route ? 'aria-current="page"' : ''}>${ico(ic)}${T(en, de)}</a>`).join('');
+  const s = sectionOf(route), one = s[4].length === 1 && PART_INFO[s[4][0][1]];
+  $('#phead').innerHTML = `<h1>${T(s[2], s[3])}</h1>${one ? `<p>${T(...one)}</p>` : ''}`;
 }
-function render() {
-  if (!S || !CFG) return;
-  renderTabs();
-  const page = PAGES[route];
-  SAVERS = [];
+function partHTML([slug, page, en, de], many) {
+  const inf = PART_INFO[page];
+  return `<section class="part" id="part-${slug || page}" aria-label="${esc(tt(en, de))}">${many ? `<h2 class="part-head">${T(en, de)}${inf ? info(inf[0], inf[1], tt(en, de)) : ''}</h2>` : ''}
+    <div data-part="${page}">${PAGES[page].view()}</div></section>`;
+}
+function subnavHTML(parts) {
+  return parts.length < 2 ? '' : `<nav class="subnav" aria-label="${tt('On this page', 'Auf dieser Seite')}">${parts.map(([slug, , en, de]) => `<a href="${secHref(route, slug)}" ${partNow === slug ? 'aria-current="location"' : ''}>${T(en, de)}</a>`).join('')}</nav>`;
+}
+function renderAll() {
+  if (!S || !CFG || route === null) return;
+  const parts = partsOf(route);
+  SAVERS = []; popSeen.clear();
+  renderNav();
   renderRestart();
-  $('#view').innerHTML = page.view();
-  page.bind();
+  $('#view').innerHTML = subnavHTML(parts) + parts.map(p => partHTML(p, parts.length > 1)).join('');
+  parts.forEach(p => PAGES[p[1]].bind());
   showSavebar();
   renderBottomNav();
+  layoutGrids();
 }
-// Kopfzeile und die laufende Aktualisierung der offenen Seite
+// Einen Teil neu zeichnen, Eingaben in den anderen bleiben; ohne Angabe der zuletzt bediente
+let partHint = '';
+function render(page) {
+  const p = page || partHint;
+  if (!p || route === null) { renderAll(); return; }
+  if (!shown(p)) { if (!page) renderAll(); return; }
+  const box = $(`#view [data-part="${p}"]`);
+  if (!box) { renderAll(); return; }
+  $$('.pop', box).forEach(x => popSeen.delete(x.id.replace(/-\d+$/, '')));
+  box.innerHTML = PAGES[p].view();
+  PAGES[p].bind();
+  showSavebar();
+  layoutGrids();
+}
+['click', 'input', 'change', 'keydown'].forEach(k => $('#view').addEventListener(k, e => { const b = e.target.closest && e.target.closest('[data-part]'); partHint = b ? b.dataset.part : ''; }, true));
 function tick() {
   if (!S) return;
   const link = S.device ? S.device.link : 'audio-ui';
-  $$('#tabs [data-r="buttons"]').forEach(b => b.classList.toggle('hidden', !can('buttons')));
-  if (route === 'buttons' && !can('buttons')) location.hash = '#/';
-  $('#brand').textContent = S.name;
+  const conn = offline ? T(...STATES.reconnecting) : !link ? esc(S.device.model || '') : S.wamp ? T('connected', 'verbunden') : T(`${link} not reachable`, `${link} nicht erreichbar`);
+  const cst = offline ? 'wait' : !link || S.wamp ? 'ok' : 'bad';
+  ['#conn', '#conn-m'].forEach(id => { const c = $(id); patch(c, conn); c.dataset.state = cst; });
+  $('#brand').textContent = S.name; $('#brand-m').textContent = S.name;
   document.title = S.name;
-  if (PAGES[route].tick) PAGES[route].tick();
+  if (route === null) return;
+  popSeen.clear();
+  partsOf(route).forEach(p => { if (PAGES[p[1]].tick) PAGES[p[1]].tick(); });
 }
 const cfgSigOf = c => JSON.stringify({ ...c, settings: { ...c.settings, timers: 0 } });
 const inFormFocus = () => { const e = document.activeElement; return !!e && $('#view').contains(e) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName); };
@@ -38,12 +66,15 @@ async function loadCfg() { CFG = await api('/api/settings'); cfgSig = cfgSigOf(C
 async function pollCfg() {
   const c = await api('/api/settings'), sig = cfgSigOf(c);
   if (sig === cfgSig) return;
+  if (route !== '' && (editing() || inFormFocus())) return; // später erneut versuchen
   cfgSig = sig; CFG = c;
-  if (route !== 'overview') { draft = {}; render(); }
+  if (route !== '') { draft = {}; renderAll(); }
 }
 $('#view').addEventListener('input', e => { if (e.target.id !== 'vol' && e.target.id !== 'vol2') { dirty = true; markDirty(e.target); } });
 $('#view').addEventListener('change', e => { if (e.target.id !== 'vol' && e.target.id !== 'vol2') { dirty = true; markDirty(e.target); } });
 $('#view').addEventListener('click', e => { const t = e.target.closest('.switch, .seg button, .a-day, .chip[data-set], [data-del], [data-adel], [data-bdel], #r-add, #a-add, #b-add, [data-bdel2], [data-bmv], #bi-add, [data-mv], #rq-add, [data-rbdel], [data-rsadd], [data-geo], .ring-pick [data-led]'); if (t) markDirty(t); }, true);
+// gefüllte Spur der Schieberegler folgt dem Ziehen (nur bei Eingaben, keine Schleife)
+document.addEventListener('input', e => { if (e.target.type === 'range') fillRange(e.target); });
 $('#sb-save').onclick = saveAll;
 $('#sb-discard').onclick = discardAll;
 async function refresh(waitMs) { S = await api('/api/status', 'GET', undefined, waitMs); tick(); }
@@ -95,37 +126,54 @@ setInterval(() => {
 }, 1000);
 async function start() {
   try { await loadCfg(); await refresh(); } catch (e) { toast(friendly(e.message), 'error'); return; }
-  // frische Installation: erst der Einrichtungsassistent
-  if (CFG.settings.setupDone === false && !location.hash.startsWith('#/setup')) history.replaceState(null, '', '#/setup');
   onHash(); connectEvents();
 }
-let lastHash = location.hash;
+// #/<bereich>/<teil>; alte Adressen (#/alarms) werden ersetzt. Im selben Bereich nur springen.
+let lastHash = location.hash, partNow = '';
 function onHash() {
-  const [r, sub] = (location.hash.replace(/^#\/?/, '') || 'overview').split('/');
-  const nr = PAGES[r] ? r : 'overview';
-  if (unsaved() && (nr !== route || (sub || '') !== (setSub || '')) && !confirm(tt('There are unsaved changes. Leave without saving?', 'Es gibt ungespeicherte Änderungen. Ohne Speichern verlassen?'))) {
-    history.replaceState(null, '', lastHash || '#/'); return;
+  const want = location.hash, r = resolveRoute(want);
+  if (r.to !== undefined) history.replaceState(null, '', secHref(...r.to.split('/')));
+  if (r.sec === route && !r.setup) { partNow = r.slug; renderSubnav(); toPart(); lastHash = location.hash; return; }
+  if (unsaved() && r.sec !== route) {
+    history.replaceState(null, '', lastHash || '#/');
+    ask(tt('There are unsaved changes on this page. Leave without saving them?', 'Auf dieser Seite gibt es ungespeicherte Änderungen. Ohne Speichern verlassen?'), tt('Leave without saving', 'Ohne Speichern verlassen'), true)
+      .then(y => { if (y) { dirtySavers.clear(); dirty = false; location.hash = want; } });
+    return;
   }
+  if (r.setup) firstRunOpen(true);
   lastHash = location.hash;
   dirtySavers.clear();
-  Object.values(PAGES).forEach(p => p.leave && p.leave(nr));
-  if (PAGES[nr].enter) PAGES[nr].enter(sub);
-  route = nr; draft = {}; dirty = false; render();
-  window.scrollTo(0, 0);
+  Object.values(PAGES).forEach(p => p.leave && p.leave(r.sec));
+  route = r.sec; partNow = r.slug; partHint = ''; draft = {}; dirty = false; renderAll();
+  toPart();
 }
-$$('#tabs button').forEach(b => b.addEventListener('click', () => { const h = '#/' + (b.dataset.r === 'overview' ? '' : b.dataset.r); if (location.hash.split('/').slice(0, 2).join('/') !== h) location.hash = h; }));
-// Handy: Leiste unten mit den täglichen Seiten, der Rest unter „Mehr“ (Kante .bottom-nav, nur unter 640 px sichtbar)
-const NAV_MAIN = [['overview', 'home', 'Overview', 'Übersicht'], ['radio', 'radio', 'Radio', 'Radio'], ['alarms', 'clock', 'Alarms', 'Wecker'], ['settings', 'cog', 'Settings', 'Einstellung']];
+function renderSubnav() { const n = $('#view .subnav'); if (n) n.outerHTML = subnavHTML(partsOf(route)); }
+function toPart() {
+  const el = partNow && $('#part-' + partNow);
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
+}
+// Handy: Leiste unten; „Menü“ öffnet alle Bereiche (#side) als Blatt
+const NAV_MAIN = SECTIONS.slice(0, 3);
 function renderBottomNav() {
-  const more = TABS.filter(([r]) => !NAV_MAIN.some(n => n[0] === r) && (r !== 'buttons' || can('buttons')));
-  $('#bnav').innerHTML = NAV_MAIN.map(([r, ic, en, de]) => `<a href="#/${r === 'overview' ? '' : r}" ${route === r ? 'aria-current="page"' : ''}>${ico(ic)}${T(en, de)}</a>`).join('')
-    + `<details class="dropdown"><summary ${more.some(([r]) => r === route) ? 'aria-current="page"' : ''}>${ico('more')}${T('More', 'Mehr')}</summary><ul class="menu">${more.map(([r, en, de]) => `<li><a href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${T(en, de)}</a></li>`).join('')}</ul></details>`;
-  $$('#bnav .menu a').forEach(a => a.addEventListener('click', () => $('#bnav details').removeAttribute('open')));
+  const inMain = NAV_MAIN.some(n => n[0] === route);
+  $('#bnav').innerHTML = NAV_MAIN.map(([r, ic, en, de]) => `<a href="${secTop(r)}" ${route === r ? 'aria-current="page"' : ''}>${ico(ic)}${T(en, de)}</a>`).join('')
+    + `<button type="button" id="menu-btn" aria-controls="side" aria-expanded="${menuOpen()}" ${inMain ? '' : 'aria-current="page"'}>${ico('menu')}${T('Menu', 'Menü')}</button>`;
+  $('#menu-btn').onclick = () => menu(true);
 }
-// offene Hilfen schließen, wenn woanders geklickt wird
-document.addEventListener('click', e => $$('details.help[open], #bnav details[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); }));
+// Blatt öffnen/schließen; Esc, Tippen daneben oder eine Seite wählen schließt es, der Fokus kehrt zum Knopf zurück
+const menuOpen = () => !!document.body && document.body.classList.contains('menu-open');
+function menu(open) {
+  document.body.classList.toggle('menu-open', open);
+  $('#scrim').hidden = !open;
+  const b = $('#menu-btn'); if (b) b.setAttribute('aria-expanded', open);
+  if (open) { const a = $('#side [aria-current="page"]') || $('#side a'); if (a) a.focus(); } else if (b && $('#side').contains(document.activeElement)) b.focus();
+}
+$('#scrim').addEventListener('click', () => menu(false));
+$('#side').addEventListener('click', e => { if (e.target.closest('a')) menu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) menu(false); });
 window.addEventListener('hashchange', onHash);
 // Sprache gewechselt: neu zeichnen, aber nicht über ungespeicherte Eingaben hinweg (Texte folgen nach dem Speichern)
+new MutationObserver(() => { if (!editing()) renderAll(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 // Kachel-Seiten: jede Kachel in die jeweils kürzeste Spalte. CSS-Spalten balancieren nur die Höhen und lassen eine Spalte
 // leer, sobald eine Kachel so hoch ist wie die übrigen zusammen (Briefing, Einstellungen). Spaltenzahl nach Breite (je 300 px).
 let laying = false, laidWidth = 0;

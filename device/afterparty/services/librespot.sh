@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Spotify Connect
+# title-en: Spotify Connect
 # group: spotify
 # process: librespot
 # ports: tcp 57500

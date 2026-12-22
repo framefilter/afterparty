@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Bluetooth-Wiedergabe
+# title-en: Bluetooth playback
 # group: bluetooth
 # process: bluealsa-aplay
 # ports:

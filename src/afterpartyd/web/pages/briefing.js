@@ -1,5 +1,5 @@
 'use strict';
-// Seite „briefing“ der Weboberfläche: Aufbau, Bedienung und laufende Aktualisierung; trägt sich unten in PAGES ein.
+// Teil „briefing“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
 const BTYPES = {
   greeting: ['Greeting, date, holiday', 'Begrüßung, Datum, Feiertag'], weather: ['Weather (Open-Meteo)', 'Wetter (Open-Meteo)'],
@@ -43,13 +43,12 @@ function viewBriefing() {
   const H = CFG.settings.homeAssistant || {};
   const radios = CFG.settings.radio;
   return `<div class="grid">
-  <div class="card" data-tier="yellow"><h3>${T('Briefing', 'Briefing')}</h3>
-    <p>${T('A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action "Play briefing"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).', 'Ein kurzer Überblick am Morgen: Begrüßung, Wetter, Warnungen, Termine, Nachrichten. Er spielt per Taste (Aktion „Briefing abspielen“), von hier, aus Home Assistant oder als Weckton (Wecker > Ton > Briefing).')}</p>
+  <div class="card" data-tier="yellow">${head('Briefing', 'Briefing', ['A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action "Play briefing"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).', 'Ein kurzer Überblick am Morgen: Begrüßung, Wetter, Warnungen, Termine, Nachrichten. Er spielt per Taste (Aktion „Briefing abspielen“), von hier, aus Home Assistant oder als Weckton (Wecker > Ton > Briefing).'])}
     ${B.items.length ? '' : `<div class="empty"><p>${T('The briefing is empty. Add parts below, e.g. greeting and weather.', 'Das Briefing ist leer. Unten Bausteine hinzufügen, z. B. Begrüßung und Wetter.')}</p></div>`}
     <div class="list" id="bi-list">${B.items.map((it, i) => briefItemHTML(it, i, B.items.length)).join('')}</div>
     <div class="row" data-for="bi-save"><label class="sr-only" for="bi-new">${tt('Kind of part', 'Art des Bausteins')}</label><select class="select" id="bi-new" style="max-width:16rem">${Object.keys(BTYPES).map(k => `<option value="${k}">${tt(...BTYPES[k])}</option>`).join('')}</select>
       <button class="btn btn-outline btn-sm" id="bi-add">${ico('plus')}${T('Add', 'Hinzufügen')}</button></div>
-    <div class="row"><button class="btn btn-accent btn-sm" id="bi-save" data-scope="#view .card">${ico('save')}${T('Save', 'Speichern')}</button>
+    <div class="row">${saveBtn('bi-save', ' data-scope="#part-briefing .card"')}
       <button class="btn btn-outline btn-sm" id="bi-play">${ico('play')}${T('Play now', 'Jetzt abspielen')}</button>
       <button class="btn btn-outline btn-sm" id="bi-stop">${ico('stop')}${T('Stop', 'Stopp')}</button></div></div>
   <div class="stack" style="gap:1.2rem" data-for="bi-save">
@@ -59,19 +58,17 @@ function viewBriefing() {
     <div class="list" id="bi-geo-list"></div>
     <div class="field"><span class="field-label">${T('Language', 'Sprache')}</span>${seg('bi-lang', [['de', 'German', 'Deutsch'], ['en', 'English', 'Englisch']], B.lang || 'de')}</div>
     <div class="field"><label for="bi-then">${T('Afterwards', 'Danach')}</label><select class="select" id="bi-then"><option value="">${tt('Nothing', 'Nichts')}</option>${radios.map((r, k) => `<option value="radio:${k}" ${B.then === 'radio:' + k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
-  <div class="card"><h3>${T('Speech', 'Sprachausgabe')}</h3>
-    <p>${T('Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.', 'Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau.')}</p>
+  <div class="card">${head('Speech', 'Sprachausgabe', ['Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.', 'Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau.'])}
     ${B.items.length ? '' : ''}${seg('bi-tts', [['', 'None', 'Keine'], ['ha', 'Home Assistant', 'Home Assistant'], ['url', 'Own address', 'Eigene Adresse']], B.tts || '')}
     <p class="small ${B.tts === 'ha' ? '' : 'hidden'}" id="bi-tts-ha">${H.url && H.ttsEngine ? T('Uses ', 'Nutzt ') + esc(H.ttsEngine) + ' @ ' + esc(H.url) : T('Set address, token and TTS entity under Home Assistant.', 'Adresse, Token und TTS-Entität unter Home Assistant eintragen.')}</p>
     <div class="field ${B.tts === 'url' ? '' : 'hidden'}" id="bi-tts-urlf"><label for="bi-tts-url">${T('Address with {text} (and {lang})', 'Adresse mit {text} (und {lang})')}</label><input class="input" id="bi-tts-url" value="${esc(B.ttsUrl || '')}" placeholder="http://piper.lan:5000/?text={text}"></div></div>
-  <div class="card"><h3>${T('Preview', 'Vorschau')}</h3>
-    <p>${T('What the briefing would say right now (data is fetched fresh).', 'Was das Briefing jetzt sagen würde (Daten werden frisch geholt).')}</p>
+  <div class="card">${head('Preview', 'Vorschau', ['What the briefing would say right now (data is fetched fresh).', 'Was das Briefing jetzt sagen würde (Daten werden frisch geholt).'])}
     <div class="row"><button class="btn btn-outline btn-sm" id="bi-prev">${ico('test')}${T('Show preview', 'Vorschau zeigen')}</button></div>
     <div class="list" id="bi-prev-list"></div></div></div></div>`;
 }
 function collectBriefing() {
   const B = draft.briefing;
-  B.items = $$('#view [data-bi2]').map(el => {
+  B.items = $$('#part-briefing [data-bi2]').map(el => {
     const i = +el.dataset.bi2, it = { ...B.items[i] };
     it.on = swVal('bi-on-' + i);
     const v = id => { const e = $(`#${id}-${i}`); return e ? e.value : undefined; };
@@ -92,7 +89,7 @@ async function loadPollenRegions() {
 function bindBriefing() {
   bindSw($('#view')); bindSeg($('#view'));
   const keep = () => collectBriefing();
-  $('#bi-add').onclick = () => { keep(); markDirtyIds(['bi-save']); const t = $('#bi-new').value; draft.briefing.items.push({ type: t, on: true, name: t === 'calendar' ? tt('Calendar', 'Kalender') : '', url: t === 'podcast' ? CFG.podcasts[0].url : '', days: 0, text: '', region: 0 }); dirty = true; render(); };
+  $('#bi-add').onclick = () => { keep(); markDirtyIds(['bi-save']); const t = $('#bi-new').value; draft.briefing.items.push({ type: t, on: true, name: t === 'calendar' ? tt('Calendar', 'Kalender') : '', url: t === 'podcast' ? CFG.podcasts[0].url : '', days: 0, text: '', region: 0 }); dirty = true; render('briefing'); };
   $$('[data-bdel2]').forEach(b => b.onclick = () => { keep(); removeWithUndo(draft.briefing.items, +b.dataset.bdel2, tt('Part', 'Baustein'), 'bi-save'); });
   bindDrag($('#bi-list'), keep, () => draft.briefing.items, 'bi-save');
   $$('[data-calhelp]').forEach(b => b.onclick = () => { const h = CALHELP[b.dataset.k], p = $('#bi-calhelp-' + b.dataset.calhelp); p.innerHTML = T(h[1], h[2]); p.classList.remove('hidden'); $$(`[data-calhelp="${b.dataset.calhelp}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); });
@@ -113,11 +110,11 @@ function bindBriefing() {
     sel.value = ''; markDirtyIds(['bi-save']);
   });
   if ($('.bi-sens')) loadHAOptions();
-  $$('[data-bmv]').forEach(b => b.onclick = () => { keep(); const L = draft.briefing.items, i = +b.dataset.bmv, j = i + +b.dataset.d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; dirty = true; render(); });
+  $$('[data-bmv]').forEach(b => b.onclick = () => { keep(); const L = draft.briefing.items, i = +b.dataset.bmv, j = i + +b.dataset.d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; dirty = true; render('briefing'); });
   $$('.bi-pre').forEach(sel => sel.onchange = () => $('#bi-urlf-' + sel.dataset.i).classList.toggle('hidden', sel.value !== ''));
   $('#bi-tts').addEventListener('change', () => { const v = segVal('bi-tts'); $('#bi-tts-ha').classList.toggle('hidden', v !== 'ha'); $('#bi-tts-urlf').classList.toggle('hidden', v !== 'url'); });
   const save = async () => { await api('/api/settings/briefing', 'PUT', keep()); delete draft.briefing; await loadCfg(); };
-  saver('bi-save', save, tt('Saved', 'Gespeichert'));
+  saver('bi-save', save);
   $('#bi-play').onclick = () => act(async () => { if (dirty) await save(); await api('/api/briefing/start', 'POST', {}); }, tt('Briefing starts', 'Briefing beginnt'));
   $('#bi-stop').onclick = () => act(() => api('/api/briefing/stop', 'POST', {}));
   const geo = async () => {
@@ -125,7 +122,7 @@ function bindBriefing() {
     try {
       const r = await api('/api/briefing/geocode?lang=' + document.documentElement.lang + '&q=' + encodeURIComponent($('#bi-geo').value));
       box.innerHTML = r.map((p, i) => `<div class="item"><div><div class="t">${esc(p.name)}</div><div class="s">${esc([p.admin, p.country].filter(Boolean).join(', '))}</div></div><button class="btn btn-outline btn-sm" data-geo="${i}">${T('Choose', 'Wählen')}</button></div>`).join('') || `<p>${T('Nothing found.', 'Nichts gefunden.')}</p>`;
-      $$('[data-geo]', box).forEach(b => b.onclick = () => { keep(); const p = r[+b.dataset.geo]; Object.assign(draft.briefing, { place: p.name, lat: p.lat, lon: p.lon }); markDirtyIds(['bi-save']); render(); });
+      $$('[data-geo]', box).forEach(b => b.onclick = () => { keep(); const p = r[+b.dataset.geo]; Object.assign(draft.briefing, { place: p.name, lat: p.lat, lon: p.lon }); markDirtyIds(['bi-save']); render('briefing'); });
     } catch (e) { box.innerHTML = ''; toast(e.message, 'error'); }
   };
   $('#bi-geo-go').onclick = geo;

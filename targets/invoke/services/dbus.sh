@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: D-Bus (Systembus)
+# title-en: D-Bus (system bus)
 # group: core
 # process: dbus-daemon
 # ports:

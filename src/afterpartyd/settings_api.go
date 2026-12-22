@@ -80,6 +80,7 @@ var putHASettings = section((*HASettings).check, func(s *Settings, v HASettings)
 	if v.Link == "" { // nicht geschickt = unverändert
 		v.Link = s.HA.Link
 	}
+	v.TokenSet = false // nur Anzeige (store.Redacted)
 	s.HA = v
 })
 

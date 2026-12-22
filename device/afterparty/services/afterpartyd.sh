@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Weboberfläche (afterpartyd)
+# title-en: Web interface (afterpartyd)
 # group: core
 # process: afterpartyd
 # ports:

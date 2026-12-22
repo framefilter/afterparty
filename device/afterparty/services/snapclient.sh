@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Snapcast
+# title-en: Snapcast
 # group: snapcast
 # process: snapclient
 # ports:

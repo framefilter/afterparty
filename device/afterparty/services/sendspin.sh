@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Sendspin
+# title-en: Sendspin
 # group: sendspin
 # process: sendspin-cli
 # ports:

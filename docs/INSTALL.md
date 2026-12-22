@@ -86,8 +86,9 @@ stays off), FFmpeg 3.4.13 is built without network and TLS. The program itself c
 
 ## 4. First start
 
-Open `http://<device>:8080/` and sign in. A fresh installation starts with the **setup assistant**: name, time zone and
-public holidays, the place for the weather, a few web radio stations and whether you use Home Assistant. After that the
+Open `http://<device>:8080/` and sign in. A fresh installation starts with a short **setup card** on the home page: your
+own web password, how Home Assistant connects (ESPHome, the Afterparty integration or none), and the name and room.
+Time zone, holidays, weather and stations are under *Listen*. After that the
 device appears under its name in Spotify, AirPlay, UPnP apps and Music Assistant.
 
 ## Settings

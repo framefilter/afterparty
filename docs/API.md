@@ -172,8 +172,8 @@ part of the copyable settings sections.
 ## Settings
 
 `GET /api/settings` returns `{settings, device, actions, holidayRegions, sourceNames, services, groups, podcasts,
-copySections, buttonNames, version}`. `settings.setupDone` is false only on a fresh installation (the web interface then opens its setup assistant); `services[].uses` lists the config keys a service reads only at start (`DEVICE_NAME`, `SENDSPIN_SERVER`). Secrets come back empty: the MQTT password, the Home Assistant token and the keys of other
-speakers.
+copySections, buttonNames, version}`. `settings.setupDone` is false only on a fresh installation (the web interface then shows its setup card); `services[].uses` lists the config keys a service reads only at start (`DEVICE_NAME`, `SENDSPIN_SERVER`). Secrets come back empty: the MQTT password, the Home Assistant token and the keys of other
+speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (never the token).
 
 `PUT /api/settings/<section>` replaces one section. Sending a secret empty keeps the stored one.
 
@@ -194,7 +194,7 @@ speakers.
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
 | `holidays` | `{region: ""\|"DE"\|"DE-BY"…}` |
 | `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
-| `setup` | `{done: true}`: the setup assistant is finished or skipped |
+| `setup` | `{done: true}`: the setup card is finished or skipped |
 | `update` | `{url}` (release page, https) |
 | `device` | `{name, dhcpHostname, sendspinServer, bluetoothPairing, startSound?, webPassword?}`. Fields left out stay unchanged; an empty `sendspinServer` means find Music Assistant automatically. `startSound` (only where the target has a vendor start sound): `chime`, `original`, `off` or `own` (the one uploaded under Sounds); `GET /api/settings` reports it in `device.startSound`, with `device.startSoundOwn` when an own one is uploaded. Session only. |
 | `https` | `{mode ""\|"on"\|"acme", port 443, domain, email, dns "cloudflare"\|"hetzner"\|"desec"\|"netcup"\|"gandi"\|"porkbun"\|"namecheap"\|"acmedns", alias (CNAME target for the challenge, optional), staging, token?, netcupCustomer, netcupPassword?, user (Namecheap, ACME-DNS), server and subdomain (ACME-DNS), secret? (Porkbun)}`. `GET /api/settings` returns it as `https` (secrets only as `tokenSet`, `netcupPasswordSet`, `secretSet`) together with `dnsProviders` (a list of `{id, name, fields: [{id, secret}]}`: the providers and the extra fields each one requires). Saving restarts the web interface. Session only. |

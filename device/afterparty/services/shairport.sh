@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: AirPlay
+# title-en: AirPlay
 # group: airplay
 # process: shairport-sync
 # ports: tcp 5000, udp 6001:6011

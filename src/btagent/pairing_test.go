@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -94,6 +96,24 @@ func TestPairingStopClosesTheWindow(t *testing.T) {
 	p.stop()
 	if p.isOpen() || f.cues[len(f.cues)-1] != "bt_closed" {
 		t.Fatalf("offen %v, %v", p.isOpen(), f.cues)
+	}
+}
+
+// Der Zustand nennt die Länge des Fensters, auch wenn es zu ist: die Weboberfläche zeigt sie auf dem Knopf.
+func TestPairingStateNamesTheWindow(t *testing.T) {
+	p, _ := pairSetup(t)
+	p.window = 5 * time.Minute
+	p.writeState()
+	b, err := os.ReadFile(os.Getenv("AFTERPARTY_RUN") + "/afterparty-bt-state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Open   bool  `json:"open"`
+		Window int64 `json:"window"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil || s.Open || s.Window != 300 {
+		t.Fatalf("Zustand %s (%v)", b, err)
 	}
 }
 

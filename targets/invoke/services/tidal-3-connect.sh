@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Tidal Connect
+# title-en: Tidal Connect
 # group: tidal
 # process: tidal_connect_a
 # ports: tcp 2019

@@ -336,6 +336,7 @@ func runDemo(listen string) {
 		s.SetupDone = true // der Assistent ist über #/setup erreichbar
 		s.HA = HASettings{URL: sp.HA.URL, Token: sp.HA.Token, TTSEngine: sp.HA.TTSEngine}
 		v := sp.Voice
+		s.Voice = VoiceSettings{Enabled: true, Port: v.Port, Mic: v.Mic, Mode: v.Mode, Area: v.Area.in(lang), DuckDB: v.DuckDB, Allow: "192.0.2.10"}
 		s.Eq = EqSettings{Version: sp.Eq.Version, Bass: sp.Eq.Bass, Loudness: sp.Eq.Loudness, RoomOn: sp.Eq.RoomOn}
 		for _, b := range sp.Eq.Room {
 			s.Eq.Room = append(s.Eq.Room, PEQBand{Hz: b.Hz, DB: b.DB, Q: b.Q})
@@ -397,9 +398,9 @@ func runDemo(listen string) {
 	a.wifiFn = func() wifiStatus {
 		return wifiStatus{SSID: fmt.Sprint(wr["ssid"]), BSSID: fmt.Sprint(wr["bssid"]), FreqMHz: wamp.ToInt(wr["freq"]), RSSI: wamp.ToInt(wr["rssi"]), LinkMbps: wamp.ToInt(wr["link_mbps"]),
 			State: "COMPLETED", Gateway: fmt.Sprint(wr["gateway"]), LossPct: wamp.ToInt(wr["loss_pct"]), RttMs: float64(wamp.ToInt(wr["rtt_ms"])), Good: true,
-			LastCheck: now, Log: toStrings(wr["log"])}
+			LastCheck: now, Log: toStrings(wr["log"]), LogEn: toStrings(wr["log_en"])}
 	}
-	a.btFn = func() btState { return btState{} }
+	a.btFn = func() btState { return btState{Window: 300} }
 	// Ausgabe: zwei Soundkarten und zwei Bluetooth-Lautsprecher (einer gekoppelt)
 	a.out.cardsFile = filepath.Join(dir, "cards")
 	var cards strings.Builder

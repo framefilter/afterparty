@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Bluetooth (bluetoothd)
+# title-en: Bluetooth (bluetoothd)
 # group: bluetooth
 # process: bluetoothd
 # ports:

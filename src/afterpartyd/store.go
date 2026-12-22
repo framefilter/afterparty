@@ -289,7 +289,7 @@ func (st *store) VizTimers() (VizSettings, []Timer) {
 func (st *store) Redacted() Settings {
 	s := st.Snapshot()
 	s.MQTT.Pass = ""
-	s.HA.Token = ""
+	s.HA.TokenSet, s.HA.Token = s.HA.Token != "", ""
 	for i := range s.Peers {
 		s.Peers[i].Token = ""
 	}

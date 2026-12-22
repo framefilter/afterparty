@@ -1,0 +1,942 @@
+{
+ "controls": {
+  "legacy": [
+   "a-add",
+   "a-en-0",
+   "a-en-1",
+   "a-en-2",
+   "a-fade-0",
+   "a-fade-1",
+   "a-fade-2",
+   "a-hol-0",
+   "a-hol-1",
+   "a-hol-2",
+   "a-max-0",
+   "a-max-1",
+   "a-max-2",
+   "a-name-0",
+   "a-name-1",
+   "a-name-2",
+   "a-ramp-0",
+   "a-ramp-1",
+   "a-ramp-2",
+   "a-save",
+   "a-snz-0",
+   "a-snz-1",
+   "a-snz-2",
+   "a-src-0",
+   "a-src-1",
+   "a-src-2",
+   "a-sun-0",
+   "a-sun-1",
+   "a-sun-2",
+   "a-url-0",
+   "a-url-1",
+   "a-url-2",
+   "a-vol-0",
+   "a-vol-1",
+   "a-vol-2",
+   "b-add",
+   "b-file",
+   "b-learn-new",
+   "b-save",
+   "bi-add",
+   "bi-geo",
+   "bi-geo-go",
+   "bi-lang",
+   "bi-new",
+   "bi-play",
+   "bi-prev",
+   "bi-save",
+   "bi-stop",
+   "bi-then",
+   "bi-tts",
+   "bi-tts-url",
+   "br-go",
+   "bt-toggle",
+   "d-host",
+   "d-save",
+   "d-ss",
+   "d-ss-find",
+   "e-bass",
+   "e-loud",
+   "e-night",
+   "e-prev",
+   "e-treb",
+   "esp-key",
+   "esp-show",
+   "g-airplay",
+   "g-bluetooth",
+   "g-cast",
+   "g-sendspin",
+   "g-snapcast",
+   "g-spotify",
+   "g-tidal",
+   "g-upnp",
+   "ha-find",
+   "ha-link",
+   "ha-save",
+   "ha-test",
+   "ha-tok",
+   "ha-tts",
+   "ha-url",
+   "hol",
+   "hol-save",
+   "hs-alias",
+   "hs-dns",
+   "hs-domain",
+   "hs-email",
+   "hs-f-netcupCustomer",
+   "hs-f-netcupPassword",
+   "hs-f-secret",
+   "hs-f-server",
+   "hs-f-subdomain",
+   "hs-f-user",
+   "hs-mode",
+   "hs-port",
+   "hs-save",
+   "hs-staging",
+   "hs-token",
+   "l-test",
+   "lg-clear",
+   "lg-filter",
+   "lg-svc",
+   "link-save",
+   "logout",
+   "m-disc",
+   "m-en",
+   "m-find",
+   "m-host",
+   "m-ins",
+   "m-pass",
+   "m-port",
+   "m-save",
+   "m-tls",
+   "m-user",
+   "menu-btn",
+   "mic-chk",
+   "mute",
+   "p-stop",
+   "pe-add",
+   "pe-copy",
+   "pe-name",
+   "pe-target",
+   "pe-tok",
+   "pe-upd-all",
+   "pe-url",
+   "pw",
+   "pw-save",
+   "q-duck",
+   "q-lmax-airplay",
+   "q-lmax-bluetooth",
+   "q-lmax-cast",
+   "q-lmax-radio",
+   "q-lmax-sendspin",
+   "q-lmax-snapcast",
+   "q-lmax-spotify",
+   "q-lmax-tidal",
+   "q-lmax-upnp",
+   "q-lst-airplay",
+   "q-lst-bluetooth",
+   "q-lst-cast",
+   "q-lst-radio",
+   "q-lst-sendspin",
+   "q-lst-snapcast",
+   "q-lst-spotify",
+   "q-lst-tidal",
+   "q-lst-upnp",
+   "q-max",
+   "q-pol",
+   "q-save",
+   "q-trim-airplay",
+   "q-trim-bluetooth",
+   "q-trim-cast",
+   "q-trim-radio",
+   "q-trim-sendspin",
+   "q-trim-snapcast",
+   "q-trim-spotify",
+   "q-trim-tidal",
+   "q-trim-upnp",
+   "r-add",
+   "r-name-0",
+   "r-name-1",
+   "r-name-2",
+   "r-save",
+   "r-stop",
+   "r-url-0",
+   "r-url-1",
+   "r-url-2",
+   "rb-db-0",
+   "rb-db-1",
+   "rb-hz-0",
+   "rb-hz-1",
+   "rb-q-0",
+   "rb-q-1",
+   "rq-add",
+   "rq-measure",
+   "rq-on",
+   "rq-save",
+   "rs-c",
+   "rs-go",
+   "rs-q",
+   "s-bt",
+   "s-name",
+   "s-save",
+   "sl-en",
+   "sl-host",
+   "sl-port",
+   "sl-proto",
+   "sl-save",
+   "sn-scan",
+   "ssh-add",
+   "ssh-new",
+   "t-min",
+   "t-name",
+   "t-start",
+   "tk-add",
+   "tk-name",
+   "tk-scope",
+   "tz",
+   "tz-mine",
+   "tz-save",
+   "u-back",
+   "v-bri",
+   "v-col",
+   "v-mode",
+   "v-rgb",
+   "v-rot",
+   "v-save",
+   "v-timer",
+   "vm",
+   "vo-allow",
+   "vo-allow-ha",
+   "vo-area",
+   "vo-duck",
+   "vo-en",
+   "vo-go",
+   "vo-listen",
+   "vo-mic",
+   "vo-mic-x",
+   "vo-mode",
+   "vo-mute",
+   "vo-port",
+   "vo-save",
+   "vo-ww",
+   "vo-ww2",
+   "vol",
+   "vp",
+   "w-5",
+   "w-dry",
+   "w-en",
+   "w-int",
+   "w-loss",
+   "w-lvl",
+   "w-pen",
+   "w-rtt",
+   "w-save",
+   "w-scan",
+   "ww-cut",
+   "ww-fetch",
+   "ww-json",
+   "ww-model",
+   "ww-phrase",
+   "ww-sha",
+   "ww-up",
+   "ww-url",
+   "ww-win",
+   "wz-name",
+   "wz-next",
+   "wz-skip"
+  ],
+  "esphome": [
+   "a-add",
+   "a-en-0",
+   "a-en-1",
+   "a-en-2",
+   "a-fade-0",
+   "a-fade-1",
+   "a-fade-2",
+   "a-hol-0",
+   "a-hol-1",
+   "a-hol-2",
+   "a-max-0",
+   "a-max-1",
+   "a-max-2",
+   "a-name-0",
+   "a-name-1",
+   "a-name-2",
+   "a-ramp-0",
+   "a-ramp-1",
+   "a-ramp-2",
+   "a-save",
+   "a-snz-0",
+   "a-snz-1",
+   "a-snz-2",
+   "a-src-0",
+   "a-src-1",
+   "a-src-2",
+   "a-sun-0",
+   "a-sun-1",
+   "a-sun-2",
+   "a-url-0",
+   "a-url-1",
+   "a-url-2",
+   "a-vol-0",
+   "a-vol-1",
+   "a-vol-2",
+   "b-add",
+   "b-file",
+   "b-learn-new",
+   "b-save",
+   "bi-add",
+   "bi-geo",
+   "bi-geo-go",
+   "bi-lang",
+   "bi-new",
+   "bi-play",
+   "bi-prev",
+   "bi-save",
+   "bi-stop",
+   "bi-then",
+   "bi-tts",
+   "bi-tts-url",
+   "br-go",
+   "bt-toggle",
+   "d-host",
+   "d-save",
+   "d-ss",
+   "d-ss-find",
+   "e-bass",
+   "e-loud",
+   "e-night",
+   "e-prev",
+   "e-treb",
+   "esp-key",
+   "esp-show",
+   "g-airplay",
+   "g-bluetooth",
+   "g-cast",
+   "g-sendspin",
+   "g-snapcast",
+   "g-spotify",
+   "g-tidal",
+   "g-upnp",
+   "ha-find",
+   "ha-link",
+   "ha-save",
+   "ha-test",
+   "ha-tok",
+   "ha-tts",
+   "ha-url",
+   "hol",
+   "hol-save",
+   "hs-alias",
+   "hs-dns",
+   "hs-domain",
+   "hs-email",
+   "hs-f-netcupCustomer",
+   "hs-f-netcupPassword",
+   "hs-f-secret",
+   "hs-f-server",
+   "hs-f-subdomain",
+   "hs-f-user",
+   "hs-mode",
+   "hs-port",
+   "hs-save",
+   "hs-staging",
+   "hs-token",
+   "l-test",
+   "lg-clear",
+   "lg-filter",
+   "lg-svc",
+   "link-save",
+   "logout",
+   "m-disc",
+   "m-en",
+   "m-find",
+   "m-host",
+   "m-ins",
+   "m-pass",
+   "m-port",
+   "m-save",
+   "m-tls",
+   "m-user",
+   "menu-btn",
+   "mic-chk",
+   "mute",
+   "p-stop",
+   "pe-add",
+   "pe-copy",
+   "pe-name",
+   "pe-target",
+   "pe-tok",
+   "pe-upd-all",
+   "pe-url",
+   "pw",
+   "pw-save",
+   "q-duck",
+   "q-lmax-airplay",
+   "q-lmax-bluetooth",
+   "q-lmax-cast",
+   "q-lmax-radio",
+   "q-lmax-sendspin",
+   "q-lmax-snapcast",
+   "q-lmax-spotify",
+   "q-lmax-tidal",
+   "q-lmax-upnp",
+   "q-lst-airplay",
+   "q-lst-bluetooth",
+   "q-lst-cast",
+   "q-lst-radio",
+   "q-lst-sendspin",
+   "q-lst-snapcast",
+   "q-lst-spotify",
+   "q-lst-tidal",
+   "q-lst-upnp",
+   "q-max",
+   "q-pol",
+   "q-save",
+   "q-trim-airplay",
+   "q-trim-bluetooth",
+   "q-trim-cast",
+   "q-trim-radio",
+   "q-trim-sendspin",
+   "q-trim-snapcast",
+   "q-trim-spotify",
+   "q-trim-tidal",
+   "q-trim-upnp",
+   "r-add",
+   "r-name-0",
+   "r-name-1",
+   "r-name-2",
+   "r-save",
+   "r-stop",
+   "r-url-0",
+   "r-url-1",
+   "r-url-2",
+   "rb-db-0",
+   "rb-db-1",
+   "rb-hz-0",
+   "rb-hz-1",
+   "rb-q-0",
+   "rb-q-1",
+   "rq-add",
+   "rq-measure",
+   "rq-on",
+   "rq-save",
+   "rs-c",
+   "rs-go",
+   "rs-q",
+   "s-bt",
+   "s-name",
+   "s-save",
+   "sl-en",
+   "sl-host",
+   "sl-port",
+   "sl-proto",
+   "sl-save",
+   "sn-scan",
+   "ssh-add",
+   "ssh-new",
+   "t-min",
+   "t-name",
+   "t-start",
+   "tk-add",
+   "tk-name",
+   "tk-scope",
+   "tz",
+   "tz-mine",
+   "tz-save",
+   "u-back",
+   "v-bri",
+   "v-col",
+   "v-mode",
+   "v-rgb",
+   "v-rot",
+   "v-save",
+   "v-timer",
+   "vm",
+   "vo-allow",
+   "vo-allow-ha",
+   "vo-area",
+   "vo-duck",
+   "vo-en",
+   "vo-go",
+   "vo-listen",
+   "vo-mic",
+   "vo-mic-x",
+   "vo-mode",
+   "vo-mute",
+   "vo-port",
+   "vo-save",
+   "vo-ww",
+   "vo-ww2",
+   "vol",
+   "vp",
+   "w-5",
+   "w-dry",
+   "w-en",
+   "w-int",
+   "w-loss",
+   "w-lvl",
+   "w-pen",
+   "w-rtt",
+   "w-save",
+   "w-scan",
+   "ww-cut",
+   "ww-fetch",
+   "ww-json",
+   "ww-model",
+   "ww-phrase",
+   "ww-sha",
+   "ww-up",
+   "ww-url",
+   "ww-win",
+   "wz-name",
+   "wz-next",
+   "wz-skip"
+  ]
+ },
+ "help": [
+  [
+   "\"double\" and \"triple\" are counted by this program: once one of them is mapped, a short press waits a moment for more.",
+   "„double“ und „triple“ zählt dieses Programm selbst: Ist eins davon belegt, wartet ein kurzer Druck einen Moment auf weitere."
+  ],
+  [
+   "1. Usual listening volume. 2. Phone at ear height at your seat, room quiet. 3. Measure; 2 or 3 positions make it more reliable.",
+   "1. Übliche Lautstärke. 2. Handy in Ohrhöhe am Sitzplatz, Raum ruhig. 3. Messen; 2 oder 3 Positionen machen es verlässlicher."
+  ],
+  [
+   "A Home Assistant template: text with {{ states('sensor.name') }} for current values. Pick a sensor to insert it.",
+   "Eine Home-Assistant-Vorlage: Text mit {{ states('sensor.name') }} für aktuelle Werte. Sensor auswählen, dann wird er eingefügt."
+  ],
+  [
+   "A key for programs (Home Assistant, scripts, other speakers): \"full\" may change settings, \"read\" only read.",
+   "Ein Schlüssel für Programme (Home Assistant, Skripte, andere Lautsprecher): „voll“ darf Einstellungen ändern, „lesen“ nur lesen."
+  ],
+  [
+   "A long-lived access token: in Home Assistant click your profile > Security > Long-lived access tokens > Create. For templates and lists it must belong to an administrator.",
+   "Ein langlebiges Zugriffstoken: in Home Assistant aufs Profil klicken > Sicherheit > Langlebige Zugriffstoken > Erstellen. Für Vorlagen und Auswahllisten muss es einem Administrator gehören."
+  ],
+  [
+   "A name in a domain you manage at the DNS provider, e.g. speaker.example.com. In your own network it must point to the speaker (router, Pi-hole or local DNS); a public entry is not needed.",
+   "Ein Name in einer Domain, die du beim DNS-Anbieter verwaltest, z. B. lautsprecher.example.de. Im eigenen Netz muss er auf den Lautsprecher zeigen (Router, Pi-hole oder eigener DNS); ein öffentlicher Eintrag ist nicht nötig."
+  ],
+  [
+   "A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).",
+   "Ein kurzer Überblick am Morgen: Begrüßung, Wetter, Warnungen, Termine, Nachrichten. Er spielt per Taste (Aktion „Briefing abspielen“), von hier, aus Home Assistant oder als Weckton (Wecker > Ton > Briefing)."
+  ],
+  [
+   "A spoken summary of your day: weather, calendar, news and more.",
+   "Ein gesprochener Überblick über den Tag: Wetter, Kalender, Nachrichten und mehr."
+  ],
+  [
+   "Alarm tones, chimes and the sounds of the speaker itself.",
+   "Wecktöne, Gongs und die Klänge des Lautsprechers selbst."
+  ],
+  [
+   "Alarms, timers and the briefing use this time zone, whatever the system clock of the device is set to.",
+   "Wecker, Timer und Briefing nutzen diese Zeitzone, egal worauf die Systemuhr des Geräts eingestellt ist."
+  ],
+  [
+   "Also offered: the light ring as a light (colour, brightness, effects), announcements (text entity: audio address or chime / bell / beep), sleep timer, now playing, briefing and voice buttons.",
+   "Außerdem: der Leuchtring als Licht (Farbe, Helligkeit, Effekte), Durchsagen (Text-Entität: Audio-Adresse oder chime / bell / beep), Schlummertimer, „Läuft gerade“, Knöpfe für Briefing und Sprachassistent."
+  ],
+  [
+   "Applies to every source and takes effect at once.",
+   "Gilt für alle Quellen und wirkt sofort."
+  ],
+  [
+   "At least 6 characters. Stored only as a salted hash. Changing it signs out every browser.",
+   "Mindestens 6 Zeichen. Wird nur als gesalzener Hash gespeichert. Ein Wechsel meldet alle Browser ab."
+  ],
+  [
+   "Briefing (chime, briefing, then station)",
+   "Briefing (Gong, Briefing, danach Sender)"
+  ],
+  [
+   "Challenge domain (CNAME target, optional)",
+   "Challenge-Domain (CNAME-Ziel, optional)"
+  ],
+  [
+   "Copies the chosen sections of this speaker to the others (device name, password and voice assistant stay).",
+   "Kopiert die gewählten Bereiche dieses Lautsprechers auf die anderen (Gerätename, Passwort und Sprachassistent bleiben)."
+  ],
+  [
+   "DHCP host name (router lists it as name.lan)",
+   "DHCP-Hostname (der Router führt ihn als name.lan)"
+  ],
+  [
+   "Decibel: +6 dB is roughly twice as loud, −6 dB half as loud.",
+   "Dezibel: +6 dB ist etwa doppelt so laut, −6 dB halb so laut."
+  ],
+  [
+   "ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. API keys and Wyoming are off meanwhile; the allowed Home Assistant address below applies.",
+   "ESPHome: Home Assistant fügt den Lautsprecher wie seine anderen Sprachgeräte hinzu (Einstellungen > Geräte > Integration hinzufügen > ESPHome, Port 6053, Schlüssel unten). Mediaplayer, Sprachassistent mit dem Aktivierungswort auf dem Lautsprecher, Leuchtring, Sensoren und Knöpfe. API-Schlüssel und Wyoming sind dann aus; es gilt die erlaubte Adresse von Home Assistant unten."
+  ],
+  [
+   "Enter the broker that Home Assistant uses (Mosquitto add-on). The speaker then shows up automatically as a device with volume, mute, web radio, Bluetooth pairing, timers, alarm buttons, sensors (temperature, Wi-Fi, uptime) and button events.",
+   "Trage den Broker ein, den Home Assistant nutzt (Mosquitto-Add-on). Der Lautsprecher erscheint dann automatisch als Gerät mit Lautstärke, Stumm, Webradio, Bluetooth-Kopplung, Timern, Wecker-Tasten, Sensoren (Temperatur, WLAN, Laufzeit) und Tasten-Ereignissen."
+  ],
+  [
+   "For Home Assistant, scripts, other speakers and Prometheus: header \"Authorization: Bearer &lt;key&gt;\". \"read\" may only read (status, metrics). Keys cannot manage access. See docs/API.md.",
+   "Für Home Assistant, Skripte, andere Lautsprecher und Prometheus: Kopfzeile „Authorization: Bearer &lt;Schlüssel&gt;“. „lesen“ darf nur lesen (Status, Metriken). Schlüssel können den Zugang nicht verwalten. Siehe docs/API.md."
+  ],
+  [
+   "For a bug report: status, settings without secrets and the logs.",
+   "Für einen Fehlerbericht: Status, Einstellungen ohne Geheimnisse und die Protokolle."
+  ],
+  [
+   "Found on the speaker (WAV). Which one is the start or the error sound: listen. They take effect when the vendor software plays them next; at the latest after a restart.",
+   "Auf dem Lautsprecher gefunden (WAV). Welcher der Start- oder Fehlerton ist: anhören. Sie gelten, sobald die Hersteller-Software sie das nächste Mal spielt, spätestens nach einem Neustart."
+  ],
+  [
+   "Go through the first steps again (name, time zone, place, stations, Home Assistant).",
+   "Die ersten Schritte noch einmal durchgehen (Name, Zeitzone, Ort, Sender, Home Assistant)."
+  ],
+  [
+   "Hidden. Press the Bluetooth button on the speaker or open pairing here.",
+   "Unsichtbar. Bluetooth-Taste am Lautsprecher drücken oder hier die Kopplung öffnen."
+  ],
+  [
+   "Home Assistant, the voice assistant and wake words.",
+   "Home Assistant, Sprachassistent und Aktivierungswörter."
+  ],
+  [
+   "How Home Assistant talks to the speaker. ESPHome is the way of Home Assistant's own voice devices and needs no extra integration; the Afterparty integration with Wyoming is the older way.",
+   "Wie Home Assistant mit dem Lautsprecher spricht. ESPHome ist der Weg der eigenen Sprachgeräte von Home Assistant und braucht keine zusätzliche Integration; die Afterparty-Integration mit Wyoming ist der ältere Weg."
+  ],
+  [
+   "How much quieter the music gets meanwhile (in dB). 20 dB is clearly quieter, 40 dB almost silent.",
+   "Wie viel leiser die Musik solange wird (in dB). 20 dB ist deutlich leiser, 40 dB fast stumm."
+  ],
+  [
+   "If a station does not start within 15 s or stops early, the built-in alarm tone rings instead.",
+   "Startet ein Sender nicht binnen 15 s oder bricht er ab, klingelt stattdessen der eingebaute Weckton."
+  ],
+  [
+   "In Home Assistant each wake word can start its own assistant. With no wake word the speaker listens only after a button press.",
+   "In Home Assistant kann jedes Aktivierungswort einen eigenen Assistenten starten. Ohne Aktivierungswort hört der Lautsprecher nur nach einem Tastendruck zu."
+  ],
+  [
+   "Keys, password, HTTPS, monitoring and the live log.",
+   "Schlüssel, Passwort, HTTPS, Überwachung und das Live-Protokoll."
+  ],
+  [
+   "Let's Encrypt test service: browsers do not trust its certificates, but its limits are generous. Use it to check the settings, then switch it off.",
+   "Testdienst von Let's Encrypt: Browser vertrauen seinen Zertifikaten nicht, dafür sind die Grenzen großzügig. Zum Prüfen der Angaben, danach ausschalten."
+  ],
+  [
+   "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (Access & logs, scope \"full\"); voice runs over Wyoming (card below).",
+   "Afterparty-Integration (custom_components/afterparty, auch über HACS): findet den Lautsprecher von selbst, braucht einen API-Schlüssel (Zugang & Protokolle, Umfang „voll“); Sprache läuft über Wyoming (Karte unten)."
+  ],
+  [
+   "Link to the description (.json); the model is loaded from next to it",
+   "Link auf die Beschreibung (.json); das Modell wird daneben geladen"
+  ],
+  [
+   "Loudness adds bass and treble the quieter the speaker plays, as our hearing loses them at low volume.",
+   "Loudness hebt Bass und Höhen an, je leiser der Lautsprecher spielt, weil das Gehör sie leise schlechter wahrnimmt."
+  ],
+  [
+   "Makes a source that is always too loud quieter, in dB (e.g. Bluetooth from a phone).",
+   "Macht eine Quelle, die immer zu laut ist, leiser, in dB (z. B. Bluetooth vom Handy)."
+  ],
+  [
+   "Measures the real quality to the router. If it stays poor, the speaker switches to another access point of the same network and avoids the poor one for a while.",
+   "Misst die tatsächliche Qualität zum Router. Bleibt sie schlecht, wechselt der Lautsprecher zu einem anderen Access Point desselben Netzes und meidet den schlechten eine Weile."
+  ],
+  [
+   "Measuring needs the microphone, and browsers allow it only over HTTPS: switch it on under System > HTTPS. Filters can still be entered by hand.",
+   "Messen braucht das Mikrofon, und Browser geben es nur über HTTPS frei: unter System > HTTPS einschalten. Filter lassen sich auch von Hand eintragen."
+  ],
+  [
+   "Music Assistant for Sendspin (host:8927, empty = find automatically)",
+   "Music Assistant für Sendspin (host:8927, leer = automatisch finden)"
+  ],
+  [
+   "Name (Spotify, UPnP, Cast, AirPlay, Bluetooth)",
+   "Name (Spotify, UPnP, Cast, AirPlay, Bluetooth)"
+  ],
+  [
+   "Name or genre, e.g. jazz – empty = most popular",
+   "Name oder Richtung, z. B. Jazz – leer = beliebteste"
+  ],
+  [
+   "Night mode evens out loud and quiet passages (compressor), so dialogue stays understandable without waking anyone.",
+   "Der Nachtmodus gleicht laute und leise Stellen an (Kompressor), damit Sprache verständlich bleibt, ohne jemanden zu wecken."
+  ],
+  [
+   "No echo cancellation: while it answers, the microphone sends silence. Map the action \"Voice assistant: listen\" to a button for push-to-talk.",
+   "Keine Echounterdrückung: Während der Antwort schickt das Mikrofon Stille. Für Drücken-und-Sprechen die Aktion „Sprachassistent: zuhören“ auf eine Taste legen."
+  ],
+  [
+   "None found automatically (the router may not pass mDNS on). Enter the address by hand.",
+   "Keiner automatisch gefunden (der Router reicht mDNS evtl. nicht weiter). Adresse von Hand eintragen."
+  ],
+  [
+   "Only this address may connect: the voice protocol has no login. Left empty, the address from the Home Assistant URL below is used; without either the voice assistant stays off. While the microphone sends sound, one LED of the light ring is lit.",
+   "Nur diese Adresse darf sich verbinden: Das Sprachprotokoll kennt keine Anmeldung. Ohne Eintrag gilt die Adresse aus der URL von Home Assistant unten; ohne beides bleibt der Sprachassistent aus. Solange das Mikrofon Ton schickt, leuchtet eine LED des Rings."
+  ],
+  [
+   "Opening it disconnects a connected phone; paired phones reconnect by themselves.",
+   "Das Öffnen trennt ein verbundenes Handy; gekoppelte Handys verbinden sich selbst wieder."
+  ],
+  [
+   "Optional. Keeps the access data on the speaker small: point _acme-challenge of your domain by CNAME to a name in another zone (e.g. a free deSEC zone) and enter that name here. The speaker then only needs a token for that zone, not for your domain - important with netcup, whose API key may change every zone of the account. The DNS provider above is then the one of that zone.",
+   "Optional. Hält die Zugangsdaten auf dem Lautsprecher klein: _acme-challenge deiner Domain per CNAME auf einen Namen in einer anderen Zone zeigen lassen (z. B. eine kostenlose deSEC-Zone) und diesen Namen hier eintragen. Der Lautsprecher braucht dann nur ein Token für diese Zone, nicht für deine Domain - wichtig bei netcup, dessen API-Schlüssel alle Zonen des Kontos ändern darf. Der DNS-Anbieter oben ist dann der dieser Zone."
+  ],
+  [
+   "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: System > Access, scope \"full\").",
+   "Andere Afterparty im Netz: Zustand auf einen Blick, Einstellungen kopieren, Updates anstoßen. Eingetragen wird jedes mit einem seiner API-Schlüssel (dort: System > Zugang, Umfang „voll“)."
+  ],
+  [
+   "Other Afterparty speakers: status, updates and copying settings.",
+   "Weitere Afterparty-Lautsprecher: Zustand, Updates und Einstellungen kopieren."
+  ],
+  [
+   "Own certificate: encrypted at once, the browser warns on the first visit. Let's Encrypt: a trusted certificate for a domain of yours, fetched over the DNS challenge - the speaker does not have to be reachable from the internet.",
+   "Eigenes Zertifikat: sofort verschlüsselt, der Browser warnt beim ersten Besuch. Let's Encrypt: ein vertrauenswürdiges Zertifikat für eine eigene Domain, abgeholt über die DNS-Challenge - der Lautsprecher muss dafür nicht aus dem Internet erreichbar sein."
+  ],
+  [
+   "Per source: highest volume, the volume it starts with (0 = no rule) and how much quieter it plays. When a source takes over, the others fade out instead of stopping hard.",
+   "Je Quelle: höchste Lautstärke, Lautstärke beim Start (0 = keine Regel) und wie viel leiser sie spielt. Übernimmt eine Quelle, blenden die anderen aus, statt hart zu verstummen."
+  ],
+  [
+   "Plays over the music, which is lowered meanwhile. Home Assistant can also send speech or any audio address.",
+   "Spielt über die Musik, die solange leiser wird. Home Assistant kann auch Sprache oder jede Audio-Adresse schicken."
+  ],
+  [
+   "Poor from loss % (failed sends, router check)",
+   "Schlecht ab Verlust % (Sendefehler, Router-Prüfung)"
+  ],
+  [
+   "Prometheus metrics at /metrics (temperature, Wi-Fi, CPU, services, restarts, audio dropouts, volume …), with a \"read\" key:",
+   "Prometheus-Metriken unter /metrics (Temperatur, WLAN, CPU, Dienste, Neustarts, Tonaussetzer, Lautstärke …), mit einem Schlüssel „lesen“:"
+  ],
+  [
+   "Public keys that may log in as root (ed25519, ECDSA or RSA). Active within 30 seconds. The last key stays, so access is never lost.",
+   "Öffentliche Schlüssel, die sich als root anmelden dürfen (ed25519, ECDSA oder RSA). Gilt binnen 30 Sekunden. Der letzte Schlüssel bleibt, damit der Zugang nie verloren geht."
+  ],
+  [
+   "Q is the width of a filter: higher = narrower. Room modes need about 3 to 6.",
+   "Q ist die Breite eines Filters: höher = schmaler. Für Raummoden etwa 3 bis 6."
+  ],
+  [
+   "Replace the speaker's own sounds (start, error, pairing … of the vendor software) and the tones of Afterparty with your own files. Uploads are converted to the format of the original; \"Original\" brings it back.",
+   "Die Klänge des Lautsprechers (Start, Fehler, Kopplung … der Hersteller-Software) und die Töne von Afterparty durch eigene Dateien ersetzen. Hochgeladenes wird ins Format des Originals gewandelt; „Original“ stellt es wieder her."
+  ],
+  [
+   "Replace with a file (WAV, MP3, OGG, FLAC)",
+   "Durch eine Datei ersetzen (WAV, MP3, OGG, FLAC)"
+  ],
+  [
+   "Restarting stops a service; the supervisor starts it again within 30 seconds.",
+   "Neustart beendet einen Dienst; der Überwacher startet ihn binnen 30 Sekunden neu."
+  ],
+  [
+   "Rooms boost single bass notes (room modes): they boom. Measure with your phone at the listening place; the speaker plays pink noise and the page suggests filters that only cut.",
+   "Räume verstärken einzelne Basstöne (Raummoden): es dröhnt. Miss mit dem Handy am Hörplatz; der Lautsprecher spielt rosa Rauschen, die Seite schlägt Filter vor, die nur absenken."
+  ],
+  [
+   "Round trip: how long a packet takes to the router and back. Under 30 ms is good in Wi-Fi.",
+   "Laufzeit: wie lange ein Paket zum Router und zurück braucht. Unter 30 ms ist im WLAN gut."
+  ],
+  [
+   "Saving restarts the web interface; the page then opens at the new address.",
+   "Speichern startet die Weboberfläche neu; die Seite öffnet sich danach unter der neuen Adresse."
+  ],
+  [
+   "Search the free directory radio-browser.info (only stations that worked at the last check). Listen first, then add.",
+   "Sucht im freien Verzeichnis radio-browser.info (nur Sender, die bei der letzten Prüfung liefen). Erst anhören, dann hinzufügen."
+  ],
+  [
+   "Send all logs to a syslog server (RFC 5424):",
+   "Alle Protokolle an einen Syslog-Server schicken (RFC 5424):"
+  ],
+  [
+   "Sendspin is how Music Assistant streams to speakers. Leave empty to find it automatically; if that fails (router blocks multicast), pick it here.",
+   "Sendspin ist der Weg, auf dem Music Assistant an Lautsprecher streamt. Leer lassen = automatisch finden; klappt das nicht (Router sperrt Multicast), hier auswählen."
+  ],
+  [
+   "Share of packets that never arrive. Above a few percent music starts to drop out.",
+   "Anteil der Pakete, die nie ankommen. Ab wenigen Prozent setzt Musik aus."
+  ],
+  [
+   "Show the remaining time of a timer on the ring",
+   "Restzeit eines Timers auf dem Ring zeigen"
+  ],
+  [
+   "So that the briefing can speak (text-to-speech) and read templates, the speaker needs the address of Home Assistant and a long-lived access token (profile > security). Recommended: the token of a separate user without administrator rights; speech works, templates and the selection lists need an administrator. A new address needs the token again.",
+   "Damit das Briefing sprechen (Sprachausgabe) und Vorlagen lesen kann, braucht der Lautsprecher die Adresse von Home Assistant und ein langlebiges Zugriffstoken (Profil > Sicherheit). Empfohlen: das Token eines eigenen Benutzers ohne Administratorrechte; Sprachausgabe geht, Vorlagen und Auswahllisten brauchen einen Administrator. Eine neue Adresse braucht das Token erneut."
+  ],
+  [
+   "Start LED (click where the display should begin)",
+   "Start-LED (dort klicken, wo die Anzeige beginnen soll)"
+  ],
+  [
+   "Stations are plain stream addresses (MP3/AAC over http or https). The first five are favourites for the buttons (actions \"Favourite 1 … 5\"). If a stream breaks off, the speaker reconnects by itself.",
+   "Sender sind einfache Stream-Adressen (MP3/AAC über http oder https). Die ersten fünf sind Lieblingssender für die Tasten (Aktionen „Lieblingssender 1 … 5“). Bricht ein Stream ab, verbindet sich der Lautsprecher von selbst neu."
+  ],
+  [
+   "Suggested room when Home Assistant adds the voice satellite.",
+   "Vorgeschlagener Raum, wenn Home Assistant den Sprach-Satelliten hinzufügt."
+  ],
+  [
+   "Switch receivers on or off, restart them and read their logs.",
+   "Empfänger ein- und ausschalten, neu starten und ihre Protokolle lesen."
+  ],
+  [
+   "Switch the speaker on and put it into pairing mode, then search. The speaker is paired and connected with one click; afterwards it appears above and reconnects by itself.",
+   "Lautsprecher einschalten und in den Kopplungsmodus bringen, dann suchen. Mit einem Klick wird er gekoppelt und verbunden; danach erscheint er oben und verbindet sich von selbst wieder."
+  ],
+  [
+   "Switched-off services are not started and their network ports stay closed.",
+   "Ausgeschaltete Dienste werden nicht gestartet, ihre Netzwerk-Ports bleiben zu."
+  ],
+  [
+   "Text-to-speech entity in Home Assistant, e.g. tts.piper (local) or tts.home_assistant_cloud.",
+   "Sprachausgabe-Entität in Home Assistant, z. B. tts.piper (lokal) oder tts.home_assistant_cloud."
+  ],
+  [
+   "Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.",
+   "Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau."
+  ],
+  [
+   "The MQTT server, usually the Mosquitto add-on of Home Assistant: then the address of Home Assistant.",
+   "Der MQTT-Server, meist das Mosquitto-Add-on von Home Assistant: dann die Adresse von Home Assistant."
+  ],
+  [
+   "The address of a calendar in iCalendar format (.ics or webcal://). Most calendars offer a \"secret address\" or \"subscribe\" link.",
+   "Die Adresse eines Kalenders im iCalendar-Format (.ics oder webcal://). Die meisten Kalender bieten eine „geheime Adresse“ oder einen Abo-Link."
+  ],
+  [
+   "The backup holds the settings, Bluetooth pairings, Spotify login and SSH keys. It contains secrets: keep it safe.",
+   "Die Sicherung enthält Einstellungen, Bluetooth-Kopplungen, Spotify-Anmeldung und SSH-Schlüssel. Sie enthält Geheimnisse: sicher aufbewahren."
+  ],
+  [
+   "The briefing is empty. Add parts below, e.g. greeting and weather.",
+   "Das Briefing ist leer. Unten Bausteine hinzufügen, z. B. Begrüßung und Wetter."
+  ],
+  [
+   "The name the speaker gives the router. Most routers then reach it as name.lan or name.fritz.box.",
+   "Der Name, den der Lautsprecher dem Router nennt. Die meisten Router erreichen ihn dann als name.lan oder name.fritz.box."
+  ],
+  [
+   "The ring can follow the music of all receivers or glow as a lamp. Volume knob, mute, alarm, timer and buttons keep showing their own animations.",
+   "Der Ring kann der Musik aller Empfänger folgen oder als Lampe leuchten. Drehrad, Stumm, Wecker, Timer und Tasten zeigen weiter ihre eigenen Animationen."
+  ],
+  [
+   "The speaker becomes a voice satellite for Home Assistant. Speech recognition and answers come from Home Assistant; the wake word is detected on the speaker or by Home Assistant.",
+   "Der Lautsprecher wird ein Sprach-Satellit für Home Assistant. Spracherkennung und Antworten kommen von Home Assistant; das Aktivierungswort erkennt der Lautsprecher selbst oder Home Assistant."
+  ],
+  [
+   "The speaker name, Bluetooth pairing and where the sound comes out.",
+   "Name des Lautsprechers, Bluetooth-Kopplung und wo der Ton herauskommt."
+  ],
+  [
+   "The speaker reports button presses to this program. Press a button and watch the log on the right to learn its name and value, then assign an action. The volume knob and the Bluetooth button keep their own function (their presses are only logged and sent to Home Assistant).",
+   "Der Lautsprecher meldet Tastendrücke an dieses Programm. Drücke eine Taste und sieh rechts im Protokoll ihren Namen und Wert, dann ordne eine Aktion zu. Drehrad und Bluetooth-Knopf behalten ihre eigene Funktion (ihre Ereignisse werden nur protokolliert und an Home Assistant gesendet)."
+  ],
+  [
+   "The words the speaker listens for (microWakeWord, version 2). Wake words offered by Home Assistant appear in its wake word list and download when chosen there. Each new model is checked first: it must load within the limits, stay silent on silence, other speech and noise, and be fast enough.",
+   "Die Wörter, auf die der Lautsprecher hört (microWakeWord, Version 2). Aktivierungswörter, die Home Assistant anbietet, stehen in seiner Liste und werden geladen, sobald sie dort gewählt sind. Jedes neue Modell wird zuerst geprüft: Es muss in den Grenzen laden, bei Stille, anderer Sprache und Rauschen still bleiben und schnell genug sein."
+  ],
+  [
+   "This is how the speaker shows up in Spotify, AirPlay, Cast, UPnP and Bluetooth.",
+   "So erscheint der Lautsprecher in Spotify, AirPlay, Cast, UPnP und Bluetooth."
+  ],
+  [
+   "Timers, alarms and the time zone they use.",
+   "Timer, Wecker und die Zeitzone, nach der sie gehen."
+  ],
+  [
+   "Tone, room correction and how loud each source may play.",
+   "Klang, Raumkorrektur und wie laut jede Quelle spielen darf."
+  ],
+  [
+   "Topic prefix under which Home Assistant looks for new devices. Keep \"homeassistant\" unless you changed it in the MQTT integration.",
+   "Themen-Präfix, unter dem Home Assistant neue Geräte sucht. „homeassistant“ lassen, außer du hast es in der MQTT-Integration geändert."
+  ],
+  [
+   "Updates from here need the release signing key (UPDATE_PUBKEY in the config file, see README). Until then update with ./install.sh.",
+   "Updates von hier brauchen den Signaturschlüssel der Releases (UPDATE_PUBKEY in der Datei config, siehe README). Bis dahin mit ./install.sh aktualisieren."
+  ],
+  [
+   "Updates, backups and a diagnostics package for bug reports.",
+   "Updates, Sicherungen und ein Diagnosepaket für Fehlerberichte."
+  ],
+  [
+   "Upload a model file, or load it from a link.",
+   "Modelldatei hochladen oder über einen Link laden."
+  ],
+  [
+   "What is playing and whether everything is connected.",
+   "Was gerade läuft und ob alles verbunden ist."
+  ],
+  [
+   "What the briefing would say right now (data is fetched fresh).",
+   "Was das Briefing jetzt sagen würde (Daten werden frisch geholt)."
+  ],
+  [
+   "What the light ring shows while music plays.",
+   "Was der Leuchtring zeigt, während Musik läuft."
+  ],
+  [
+   "Where the sound comes out: the built-in output, another sound card of the hardware or a Bluetooth speaker. Switching restarts the receivers (Spotify, AirPlay …) for a moment.",
+   "Wo der Ton herauskommt: die eingebaute Ausgabe, eine andere Soundkarte der Hardware oder ein Bluetooth-Lautsprecher. Beim Wechsel starten die Empfänger (Spotify, AirPlay …) kurz neu."
+  ],
+  [
+   "Wi-Fi quality, the Wi-Fi guard and how the speaker is found.",
+   "WLAN-Qualität, der WLAN-Wächter und wie der Lautsprecher gefunden wird."
+  ],
+  [
+   "Wyoming is the protocol Home Assistant uses for voice satellites. Home Assistant finds the speaker by itself (Settings > Devices > Wyoming).",
+   "Wyoming ist das Protokoll, mit dem Home Assistant Sprach-Satelliten anbindet. Home Assistant findet den Lautsprecher von selbst (Einstellungen > Geräte > Wyoming)."
+  ],
+  [
+   "Your stations, and a search to find new ones.",
+   "Deine Sender und eine Suche nach neuen."
+  ]
+ ],
+ "replaced": {
+  "wz-name": "s-name",
+  "wz-next": "fr-next",
+  "wz-skip": "fr-close"
+ },
+ "retired": {},
+ "modeOnly": {
+  "esp-key": "esphome",
+  "esp-show": "esphome"
+ },
+ "reworded": {
+  "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (Access & logs, scope \"full\"); voice runs over Wyoming (card below).": "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (card \"API keys\" below, scope \"full\"); voice runs over Wyoming (card below).",
+  "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: System > Access, scope \"full\").": "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: Home Assistant > API keys, scope \"full\").",
+  "Go through the first steps again (name, time zone, place, stations, Home Assistant).": "Go through the first steps again: password, connection, name and room."
+ },
+ "notes": {
+  "replaced": "old control id -> new id (setup wizard became the first-run flow on Home)",
+  "modeOnly": "shown only in this Home Assistant mode (the ESPHome key means nothing without ESPHome)",
+  "reworded": "old help text -> new text: it named a place that moved or steps that changed",
+  "folded": "in this Home Assistant mode under \"Other ways to connect\" (still reachable): API keys, MQTT, and Wyoming with what only the integration uses (port, listening mode, wake-word slots, which Home Assistant picks over ESPHome)"
+ },
+ "folded": {
+  "tk-name": "esphome",
+  "tk-scope": "esphome",
+  "tk-add": "esphome",
+  "vo-mode": "esphome",
+  "vo-ww": "esphome",
+  "vo-ww2": "esphome",
+  "vo-port": "esphome",
+  "m-en": "esphome",
+  "m-find": "esphome",
+  "m-host": "esphome",
+  "m-port": "esphome",
+  "m-user": "esphome",
+  "m-pass": "esphome",
+  "m-disc": "esphome",
+  "m-tls": "esphome",
+  "m-ins": "esphome",
+  "m-save": "esphome"
+ }
+}

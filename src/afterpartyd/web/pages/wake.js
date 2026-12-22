@@ -1,4 +1,5 @@
 'use strict';
+// Aktivierungswörter (Bereich Home Assistant): zwei Plätze wie in Home Assistant, eingebaute und eigene Modelle (hochgeladen, per
 // Link, aus Home Assistant), Ausblenden, Löschen, Probe. Liste von GET /api/voice/wake-words.
 
 let wakeList = null;
@@ -13,10 +14,12 @@ const wakeSlotsOf = V => V.wakeOff ? [] : (V.wakeWords && V.wakeWords.length ? V
 function wakeFieldHTML(V) {
   const slots = wakeSlotsOf(V), off = wakeOffered();
   const list = off.length ? off : slots.map(n => ({ name: n, phrase: n }));
+  const sel = (id, cur, label, help) => `<div class="field"><div class="lab"><label for="${id}">${label}</label>${hp(help)}</div><select class="select" id="${id}">
       <option value="" ${cur ? '' : 'selected'}>${tt('No wake word', 'Kein Aktivierungswort')}</option>
       ${list.map(x => `<option value="${esc(x.name)}" ${x.name === cur ? 'selected' : ''}>${esc(x.phrase)}</option>`).join('')}</select></div>`;
   const prob = wakeList && wakeList.problem ? `<p class="small" data-state="warn">${esc(tt(wakeList.problem, wakeList.problemDe))}</p>` : '';
   return `<div class="${V.mode === 'local' ? '' : 'hidden'}" id="vo-wwf">${sel('vo-ww', slots[0] || '', T('Wake word', 'Aktivierungswort'))}
+    ${sel('vo-ww2', slots[1] || '', T('Second wake word', 'Zweites Aktivierungswort'), ['In Home Assistant each wake word can start its own assistant. With no wake word the speaker listens only after a button press.', 'In Home Assistant kann jedes Aktivierungswort einen eigenen Assistenten starten. Ohne Aktivierungswort hört der Lautsprecher nur nach einem Tastendruck zu.'])}${prob}</div>`;
 }
 // wakeChoice: beide Plätze als Felder des Sprachbereichs (wakeWord ergänzt der Lautsprecher für ältere Versionen)
 function wakeChoice() {
@@ -51,8 +54,11 @@ function wakeListHTML() {
     <p class="small">${T(`Own models: ${L.count} of ${L.maxCount}, ${kb(L.bytes)} of ${kb(L.maxBytes)}.`, `Eigene Modelle: ${L.count} von ${L.maxCount}, ${kb(L.bytes)} von ${kb(L.maxBytes)}.`)}</p>`;
 }
 function wakeCardHTML() {
+  return `<div class="card" data-tier="cyan">${head('Wake words', 'Aktivierungswörter', ['The words the speaker listens for (microWakeWord, version 2). Wake words offered by Home Assistant appear in its wake word list and download when chosen there. Each new model is checked first: it must load within the limits, stay silent on silence, other speech and noise, and be fast enough.', 'Die Wörter, auf die der Lautsprecher hört (microWakeWord, Version 2). Aktivierungswörter, die Home Assistant anbietet, stehen in seiner Liste und werden geladen, sobald sie dort gewählt sind. Jedes neue Modell wird zuerst geprüft: Es muss in den Grenzen laden, bei Stille, anderer Sprache und Rauschen still bleiben und schnell genug sein.'])}
     <div id="ww-test">${wakeTestHTML()}</div>
     <div id="ww-list">${wakeListHTML()}</div>
+    <details class="more" data-nodirty><summary>${T('Add your own model', 'Eigenes Modell hinzufügen')}</summary>
+      <p class="small">${T('Upload a model file, or load it from a link.', 'Modelldatei hochladen oder über einen Link laden.')}</p>
       <div class="field wide"><label for="ww-model">${T('Model file (.tflite)', 'Modelldatei (.tflite)')}</label><input class="input" type="file" id="ww-model" accept=".tflite"></div>
       <div class="field wide"><label for="ww-json">${T('Description (.json, optional)', 'Beschreibung (.json, freiwillig)')}</label><input class="input" type="file" id="ww-json" accept=".json,application/json"></div>
       <div class="alarm">${fld('ww-phrase', 'Wake word (without description)', 'Aktivierungswort (ohne Beschreibung)', '', 'maxlength="40" placeholder="Hey Computer"')}
@@ -62,6 +68,7 @@ function wakeCardHTML() {
       <div class="field wide"><label for="ww-url">${T('Link to the description (.json); the model is loaded from next to it', 'Link auf die Beschreibung (.json); das Modell wird daneben geladen')}</label><input class="input" id="ww-url" placeholder="https://…/hey_computer.json"></div>
       <div class="field wide"><label for="ww-sha">${T('SHA-256 of the model (optional)', 'SHA-256 des Modells (freiwillig)')}</label><input class="input mono" id="ww-sha" maxlength="64"></div>
       <div class="row"><button type="button" class="btn btn-outline btn-sm" id="ww-fetch">${T('Load and check', 'Laden und prüfen')}</button></div>
+      <p class="mono small" id="ww-res" role="status"></p></details></div>`;
 }
 async function loadWakeList() {
   try { wakeList = await api('/api/voice/wake-words'); } catch (e) { wakeList = wakeList || null; }
@@ -69,12 +76,14 @@ async function loadWakeList() {
 // nach einer Änderung: Liste neu, Karte und Plätze neu zeichnen (Eingaben der Plätze bleiben, wenn ungespeichert)
 async function wakeRefresh() {
   await loadWakeList();
+  if (!shown('ha')) return;
   patch($('#ww-list'), wakeListHTML());
   bindWakeItems();
   if (!inFormFocus() && !dirty) { const V = CFG.settings.voice || {}; $('#vo-wwf').outerHTML = wakeFieldHTML(V); }
 }
 async function wakeAct(m, act) {
   const p = '/api/voice/wake-words/' + encodeURIComponent(m);
+  if (act === 'delete' && !await ask(tt(`Delete the wake word ${m}?`, `Aktivierungswort ${m} löschen?`), tt('Delete', 'Löschen'), true)) return;
   try {
     if (act === 'delete') await api(p, 'DELETE');
     else if (act === 'hide' || act === 'show') await api(p + '/hidden', 'PUT', { hidden: act === 'hide' });
@@ -100,6 +109,7 @@ function bindWake() {
     if (j) fd.append('manifest', j);
     fd.append('phrase', $('#ww-phrase').value.trim()); fd.append('cutoff', $('#ww-cut').value); fd.append('window', $('#ww-win').value);
     $('#ww-res').textContent = tt('Checking …', 'Prüfe …');
+    try { wakeDone(await api('/api/voice/wake-words/upload', 'POST', fd, 0, true)); } catch (e) { $('#ww-res').textContent = friendly(e.message); }
   };
   $('#ww-fetch').onclick = async () => {
     $('#ww-res').textContent = tt('Loading and checking …', 'Lade und prüfe …');

@@ -36,8 +36,8 @@ Der Ton kann auch an eine andere Soundkarte (HDMI, USB) oder einen **Bluetooth-L
 
 ## Weboberfläche
 
-Port 80 auf dem Invoke, sonst 8080; optional HTTPS, Design [Kante](https://github.com/shrippen/Kante), Englisch/Deutsch, live
-aktualisiert. Beim ersten Start fragt ein **Einrichtungsassistent** nach Name, Zeitzone, Ort, Sendern und Home Assistant.
+Port 80 auf dem Invoke, sonst 8080; optional HTTPS, helles und dunkles Design, Englisch/Deutsch, live
+aktualisiert. Beim ersten Start fragt eine **Einrichtung** nach Passwort, Anbindung an Home Assistant, Name und Raum.
 
 - **Läuft gerade** (Titel und Interpret von Spotify, AirPlay, Bluetooth, Cast, Webradio) und Lautstärke
 - **Webradio** mit **Sendersuche** (radio-browser.info) und Lieblingssendern auf Tasten

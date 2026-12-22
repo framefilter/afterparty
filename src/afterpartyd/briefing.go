@@ -53,6 +53,8 @@ type HASettings struct {
 	// und Wyoming-Satellit. "esphome": Integration ESPHome über die ESPHome-API (esphome.go); dann sind Wyoming und
 	// API-Schlüssel aus.
 	Link string `json:"link,omitempty"`
+	// TokenSet: nur für die Oberfläche (store.Redacted), ob ein Token hinterlegt ist; nie gespeichert, nie vom Browser.
+	TokenSet bool `json:"tokenSet,omitempty"`
 }
 
 func defaultBriefing() BriefingSettings {

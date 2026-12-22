@@ -9,8 +9,9 @@ import (
 // Befehle über das WAMP-Thema "afterparty.bt.pairing" entgegen ("toggle" | "open" | "close").
 
 type btState struct {
-	Open  bool  `json:"open"`
-	Until int64 `json:"until"`
+	Open   bool  `json:"open"`
+	Until  int64 `json:"until"`  // Ende des offenen Fensters (Unix-Zeit), 0 = zu oder immer offen
+	Window int64 `json:"window"` // Länge des Fensters in Sekunden (btagent -pairing-window), 0 = unbekannt
 }
 
 func readBT() btState {

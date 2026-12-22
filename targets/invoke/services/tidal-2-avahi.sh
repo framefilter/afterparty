@@ -1,5 +1,6 @@
 #!/bin/sh
 # title: Tidal: avahi
+# title-en: Tidal: avahi
 # group: tidal
 # process: avahi-daemon
 # ports:

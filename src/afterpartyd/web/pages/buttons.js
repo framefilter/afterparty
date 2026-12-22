@@ -1,5 +1,5 @@
 'use strict';
-// Seite „buttons“ der Weboberfläche: Aufbau, Bedienung und laufende Aktualisierung; trägt sich unten in PAGES ein.
+// Teil „buttons“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
 function actionLabel(a) {
   const m = { sleep_toggle: ['Sleep timer 30 min on/off', 'Schlummertimer 30 Min. an/aus'], chime: ['Chime', 'Gong'], none: ['Nothing', 'Nichts'], smart: ['Smart: snooze alarm / end timer / mute', 'Smart: Wecker schlummern / Timer beenden / Stumm'], mute_toggle: ['Toggle mute', 'Stumm umschalten'], volume_up: ['Volume +5', 'Lauter +5'], volume_down: ['Volume −5', 'Leiser −5'], radio_toggle: ['Radio on/off', 'Radio an/aus'], radio_next: ['Next station', 'Nächster Sender'], alarm_stop: ['Stop alarm', 'Wecker stoppen'], alarm_snooze: ['Snooze alarm', 'Wecker schlummern'], timer_dismiss: ['End ringing timer', 'Klingelnden Timer beenden'], timers_cancel: ['Cancel all timers', 'Alle Timer abbrechen'], stop_all: ['Stop everything', 'Alles stoppen'], bt_pairing: ['Bluetooth pairing window', 'Bluetooth-Kopplungsfenster'],
@@ -29,14 +29,12 @@ function viewButtons() {
       <div class="field"><label for="b-act-${i}">${T('Action', 'Aktion')}</label><select class="select b-act" id="b-act-${i}">${CFG.actions.map(a => `<option value="${a}" ${a === r.a ? 'selected' : ''}>${esc(actionLabel(a))}</option>`).join('')}</select></div></div>
       <div class="stack"><button class="btn btn-outline btn-sm" data-learn="${i}">${learn && learn.i === i ? T('Press the button …', 'Taste drücken …') : ico('test') + T('Learn', 'Anlernen')}</button>
       <button class="btn btn-outline btn-sm" data-bdel="${i}" aria-label="${tt('Delete', 'Löschen')}">${ico('trash')}</button></div></div>`;
-  return `<div class="grid"><div class="card" data-tier="yellow"><h3>${T('Button mapping', 'Tastenbelegung')}</h3>
-    <p>${T('The speaker reports button presses to this program. Press a button and watch the log on the right to learn its name and value, then assign an action. The volume knob and the Bluetooth button keep their own function (their presses are only logged and sent to Home Assistant).', 'Der Lautsprecher meldet Tastendrücke an dieses Programm. Drücke eine Taste und sieh rechts im Protokoll ihren Namen und Wert, dann ordne eine Aktion zu. Drehrad und Bluetooth-Knopf behalten ihre eigene Funktion (ihre Ereignisse werden nur protokolliert und an Home Assistant gesendet).')}</p>
+  return `<div class="grid"><div class="card" data-tier="yellow">${head('Button mapping', 'Tastenbelegung', ['The speaker reports button presses to this program. Press a button and watch the log on the right to learn its name and value, then assign an action. The volume knob and the Bluetooth button keep their own function (their presses are only logged and sent to Home Assistant).', 'Der Lautsprecher meldet Tastendrücke an dieses Programm. Drücke eine Taste und sieh rechts im Protokoll ihren Namen und Wert, dann ordne eine Aktion zu. Drehrad und Bluetooth-Knopf behalten ihre eigene Funktion (ihre Ereignisse werden nur protokolliert und an Home Assistant gesendet).'])}
     ${rows.length ? `<div class="list" id="b-list">${rows.map((r, i) => r.edit ? editRow(r, i) : showRow(r, i)).join('')}</div>`
       : `<div class="empty"><p>${T('No button is mapped yet.', 'Noch keine Taste belegt.')}</p></div>`}
     <datalist id="b-seen">${[...new Set([...(CFG.buttonNames || []), ...seen])].map(n => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="b-press">${PRESSES.map(([v, en, de]) => `<option value="${v}" label="${esc(tt(en, de))}">`).join('')}</datalist>
-    <p class="small">${T('"double" and "triple" are counted by this program: once one of them is mapped, a short press waits a moment for more.', '„double“ und „triple“ zählt dieses Programm selbst: Ist eins davon belegt, wartet ein kurzer Druck einen Moment auf weitere.')}</p>
-    <div class="row"><button class="btn btn-accent btn-sm" id="b-learn-new" data-for="b-save">${ico('test')}${T('Press a button to map it', 'Taste drücken und belegen')}</button><button class="btn btn-outline btn-sm" id="b-add">${ico('plus')}${T('Add mapping', 'Belegung hinzufügen')}</button>
-      <button class="btn btn-accent btn-sm" id="b-save">${ico('save')}${T('Save', 'Speichern')}</button></div></div>
+    <div class="row"><button class="btn btn-accent btn-sm" id="b-learn-new" data-for="b-save">${ico('test')}${T('Press a button to map it', 'Taste drücken und belegen')}</button><button class="btn btn-outline btn-sm" id="b-add">${ico('plus')}${T('Add mapping', 'Belegung hinzufügen')}</button>${hp(['"double" and "triple" are counted by this program: once one of them is mapped, a short press waits a moment for more.', '„double“ und „triple“ zählt dieses Programm selbst: Ist eins davon belegt, wartet ein kurzer Druck einen Moment auf weitere.'], 'double / triple')}
+      ${saveBtn('b-save')}</div></div>
     <div class="card"><h3>${T('Recent button events', 'Letzte Tasten-Ereignisse')}</h3>
       <div class="list" id="ev-list">${evListHTML()}</div></div></div>`;
 }
@@ -50,26 +48,26 @@ function learnTick() {
   learn = null;
   if (!it) return;
   $('.b-name', it).value = e.name; $('.b-press', it).value = e.value;
-  draft.buttons = collectButtons(); markDirtyIds(['b-save']); render();
+  draft.buttons = collectButtons(); markDirtyIds(['b-save']); render('buttons');
   toast(tt(`Learned: ${e.name} / ${e.value}`, `Angelernt: ${e.name} / ${e.value}`), 'ok');
 }
 function collectButtons() {
   return (draft.buttons || []).map((r, i) => {
-    const it = $(`#view [data-bi="${i}"][data-bform]`);
+    const it = $(`#part-buttons [data-bi="${i}"][data-bform]`);
     return it ? { b: $('.b-name', it).value.trim(), p: $('.b-press', it).value.trim() || 'short', a: $('.b-act', it).value, edit: true } : r;
   });
 }
 function bindButtons() {
   const keep = () => { draft.buttons = collectButtons(); };
-  $('#b-add').onclick = () => { keep(); draft.buttons.push({ b: '', p: 'short', a: 'none', edit: true }); render(); };
-  $$('[data-bedit]').forEach(b => b.onclick = () => { keep(); draft.buttons[+b.dataset.bedit].edit = true; render(); });
+  $('#b-add').onclick = () => { keep(); draft.buttons.push({ b: '', p: 'short', a: 'none', edit: true }); render('buttons'); };
+  $$('[data-bedit]').forEach(b => b.onclick = () => { keep(); draft.buttons[+b.dataset.bedit].edit = true; render('buttons'); });
   saver('b-save', async () => {
     keep(); const o = {}; draft.buttons.filter(r => r.b).forEach(r => { (o[r.b] = o[r.b] || {})[r.p] = r.a; });
     await api('/api/settings/buttons', 'PUT', o); delete draft.buttons; await loadCfg();
-  }, tt('Saved', 'Gespeichert'));
+  });
   $$('[data-bdel]').forEach(b => b.onclick = () => { keep(); removeWithUndo(draft.buttons, +b.dataset.bdel, tt('Mapping', 'Belegung'), 'b-save'); });
-  $$('[data-learn]').forEach(b => b.onclick = () => { keep(); learn = { i: +b.dataset.learn, since: Date.now() }; render(); });
-  $('#b-learn-new').onclick = () => { keep(); draft.buttons.push({ b: '', p: 'short', a: 'none', edit: true }); learn = { i: draft.buttons.length - 1, since: Date.now() }; markDirtyIds(['b-save']); render(); };
+  $$('[data-learn]').forEach(b => b.onclick = () => { keep(); learn = { i: +b.dataset.learn, since: Date.now() }; render('buttons'); });
+  $('#b-learn-new').onclick = () => { keep(); draft.buttons.push({ b: '', p: 'short', a: 'none', edit: true }); learn = { i: draft.buttons.length - 1, since: Date.now() }; markDirtyIds(['b-save']); render('buttons'); };
 }
 
 function tickButtons() {

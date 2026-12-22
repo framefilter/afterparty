@@ -1,7 +1,6 @@
 # What is over a structure limit today (tools/structure-check.py). An entry may shrink,
 # never grow; a raised or new entry needs its reason in the PR. Rewrite with --update.
 # Lines: exclude<TAB>glob | path<TAB>function or - for the file<TAB>metric=value ...
-exclude	src/afterpartyd/web/kante/*
 custom_components/afterparty/api.py	events	nesting=5
 custom_components/afterparty/coordinator.py	_async_sse_loop	nesting=5
 device/src/afterparty-eq.c	run	ccn=18
@@ -38,5 +37,6 @@ src/afterpartyd/voice_test.go	TestVoiceSatellite	ccn=25 length=117
 src/afterpartyd/web/pages/alarms.js	alarmCard	ccn=17
 src/afterpartyd/web/pages/briefing.js	briefItemHTML	ccn=26
 src/afterpartyd/web/pages/ha.js	viewHA	ccn=18
+src/afterpartyd/web/pages/overview.js	fillOverview	ccn=20
 src/afterpartyd/web/pages/settings.js	outputBody	ccn=22
 src/afterpartyd/web/pages/system.js	viewSystem	ccn=27

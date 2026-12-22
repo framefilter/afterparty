@@ -3,37 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <title>Afterparty</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="kante/shrippen.css">
-  <link rel="stylesheet" href="kante/fonts.css">
   <link rel="stylesheet" href="app.css">
-  <script src="kante/shrippen.js"></script>
+  <script src="boot.js"></script>
 </head>
-<body>
-  <nav class="nav brand-on">
-    <div class="nav-inner">
-      <a class="nav-brand" href="/login.html"><img class="brand-logo" src="favicon.svg" alt="Afterparty" width="22" height="22"><span>Afterparty</span></a>
-      <div class="nav-links">
-        <div class="lang" role="group" aria-label="Language">
-          <button type="button" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" data-lang="de" aria-pressed="false">DE</button>
-        </div>
-      </div>
-    </div>
-  </nav>
+<body class="login-page">
   <main class="login">
+    <div class="brand"><img class="brand-mark" src="favicon.svg" alt="" width="56" height="56"><h1>Afterparty</h1></div>
     <form class="card" id="f" autocomplete="on">
-      <h3><span lang="en">Sign in</span><span lang="de">Anmelden</span></h3>
-      <p><span lang="en">Enter the password of this speaker.</span><span lang="de">Gib das Passwort dieses Lautsprechers ein.</span></p>
+      <h2><span lang="en">Sign in</span><span lang="de">Anmelden</span></h2>
+      <p><span lang="en">Enter the web password of this speaker.</span><span lang="de">Gib das Web-Passwort dieses Lautsprechers ein.</span></p>
       <input type="text" name="username" value="admin" autocomplete="username" hidden>
       <div class="field">
         <label for="pw"><span lang="en">Password</span><span lang="de">Passwort</span></label>
-        <input class="input" id="pw" name="password" type="password" autocomplete="current-password" autofocus required>
+        <input class="input" id="pw" name="password" type="password" autocomplete="current-password" autofocus required aria-describedby="err">
       </div>
       <p id="err" class="login-err" role="alert" hidden></p>
-      <div class="row"><button class="btn btn-accent" type="submit" id="go"><span lang="en">Sign in</span><span lang="de">Anmelden</span></button></div>
+      <button class="btn btn-accent" type="submit" id="go"><span lang="en">Sign in</span><span lang="de">Anmelden</span></button>
     </form>
+    <div class="lang" role="group" aria-label="Language / Sprache"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="de" aria-pressed="false">DE</button></div>
   </main>
   <script src="login.js"></script>
 </body>
