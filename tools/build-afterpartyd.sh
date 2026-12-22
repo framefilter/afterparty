@@ -2,7 +2,7 @@
 # Baut afterpartyd (src/afterpartyd: Weboberfläche, WLAN-Wächter, Webradio, Wecker, Timer, Tastenbelegung, Home-Assistant-
 # Anbindung) für den Invoke (ARMv7, reines Go ohne cgo).
 #   tools/build-afterpartyd.sh   -> build/afterpartyd/afterpartyd
-# Prüft, dass kein Demo-Code im Programm steckt: Der Demo-Modus (nur Screenshots, Build-Tag "demo") darf nie
+# Prüft, dass kein Demo-Code im Programm steckt: Der Demo-Modus (Screenshots und Tests der Weboberfläche, Build-Tag "demo") darf nie
 # ausgeliefert werden; steht seine Marke im Ergebnis, wird es gelöscht und der Build bricht ab.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)

@@ -90,7 +90,7 @@ PC
   $H-strip /out/* 2>/dev/null || true
   for f in /out/bluetoothd /out/bluealsa /out/bluealsa-aplay; do echo "== $f"; $H-readelf -d $f | grep NEEDED; done > /out/needed.txt
   # Undefinierte Symbole festhalten: das Gerät hat GLib 2.46.2, der Bau-Container 2.48. Ruft BlueZ etwas Neueres
-  # auf, fehlt es erst auf dem Gerät. tests/bluez_symbols_test.sh prüft die Liste gegen die Bibliotheken des Geräts.
+  # auf, fehlt es erst auf dem Gerät. Die Liste ist zum Vergleich von Hand mit den Bibliotheken des Geräts.
   for f in /out/bluetoothd /out/bluealsa /out/bluealsa-aplay; do $H-objdump -T $f | awk "/UND/{print \$NF}"; done | sort -u > /out/undefined.txt
 '
 # libsbc.so.1 (Xenial) zur Laufzeit auf dem Gerät: bluealsa bindet sie dynamisch

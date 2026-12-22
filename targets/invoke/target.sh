@@ -169,7 +169,7 @@ target_fw_rules(){
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
 }
 
-# dnsmasq des Herstellers fragt den Router und 8.8.8.8. Für lokale Namen (z. B. ploetze.lan) antwortet 8.8.8.8 mit
+# dnsmasq des Herstellers fragt den Router und 8.8.8.8. Für lokale Namen (z. B. nas.lan) antwortet 8.8.8.8 mit
 # NXDOMAIN, und dnsmasq nimmt mitunter diese Antwort: der Name ist dann nur per IPv6 (oder gar nicht) auflösbar und
 # Sendspin, UPnP-Server usw. sind unerreichbar. strict-order fragt die Server der Reihe nach (Router zuerst); gilt ab
 # dem nächsten Start von dnsmasq. Die Deinstallation stellt dnsmasq.conf.orig wieder her.

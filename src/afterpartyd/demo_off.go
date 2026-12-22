@@ -2,7 +2,7 @@
 
 package main
 
-// Der Demo-Modus (nur zum Erstellen von Screenshots) ist im normalen Build nicht enthalten.
+// Der Demo-Modus (für Screenshots und die Tests der Weboberfläche) ist im normalen Build nicht enthalten.
 const demoMode = false
 
 func demoRequested() bool { return false }

@@ -1,6 +1,6 @@
 # Afterparty auf einem beliebigen Linux (Zielgerät "generic"). Der Hook startet und überwacht die Dienste
 # (Weboberfläche, Spotify, AirPlay, Cast ...); alles läuft in dieser Unit und endet mit ihr.
-# Installiert von targets/generic/install.sh nach /etc/systemd/system/afterparty.service.
+# Installiert von targets/generic/setup.sh nach /etc/systemd/system/afterparty.service.
 [Unit]
 Description=Afterparty (Musikempfänger und Weboberfläche)
 Wants=network-online.target sound.target
