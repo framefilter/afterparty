@@ -139,6 +139,7 @@ func newTestApp(t *testing.T, start string) *testApp {
 	a.mix = newMixSync(&fakeMixer{ctl: map[string]int{}})
 	a.ann = newAnnouncer(a, "null")
 	a.sch = newScheduler(a)
+	a.sch.tickFile = filepath.Join(dir, "alarm.tick")
 	ta.app = a
 	return ta
 }

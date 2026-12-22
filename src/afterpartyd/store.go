@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -113,23 +114,74 @@ func defaultSettings() Settings {
 }
 
 type store struct {
-	mu   sync.Mutex
-	path string
-	S    Settings
+	mu       sync.Mutex
+	path     string
+	S        Settings
+	now      func() time.Time
+	prevSave time.Time // letzte Kopie nach <path>.prev
 }
 
+// prevEvery: so oft höchstens wird die letzte gute Kopie (<path>.prev) beim Speichern nachgezogen
+const prevEvery = 10 * time.Minute
+
+// loadStore liest die Einstellungen. Eine Datei, die sich nicht lesen lässt, wird nie still durch Vorgaben ersetzt
+// (das kostete alle Wecker): sie bleibt als <path>.bad erhalten, die letzte gute Kopie <path>.prev springt ein, und
+// beides steht im Protokoll. Ein einzelnes Feld mit falschem Typ (etwa nach einem Rückfall auf eine ältere Version)
+// kostet nur dieses Feld.
 func loadStore(path string) *store {
-	st := &store{path: path, S: defaultSettings()}
-	if b, err := os.ReadFile(path); err == nil {
-		var s Settings
-		if json.Unmarshal(b, &s) == nil {
-			if !bytes.Contains(b, []byte(`"setupDone"`)) {
-				s.SetupDone = true // vorhandene Installation: schon eingerichtet, kein Assistent
-			}
-			st.S = mergeDefaults(s)
+	st := &store{path: path, S: defaultSettings(), now: time.Now}
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return st
+	}
+	if err == nil {
+		if s, ok := decodeSettings(b, path); ok {
+			st.S = s
+			st.copyPrev(b)
+			return st
+		}
+	} else {
+		logf("Settings %s unreadable: %v", path, err)
+	}
+	if err := os.Rename(path, path+".bad"); err == nil {
+		logf("Settings: unreadable file kept as %s.bad", path)
+	}
+	if pb, err := os.ReadFile(path + ".prev"); err == nil {
+		if s, ok := decodeSettings(pb, path+".prev"); ok {
+			logf("Settings: using the last good copy %s.prev", path)
+			st.S = s
+			return st
 		}
 	}
+	logf("ERROR: Settings: no good copy, starting with defaults (alarms and links are empty)")
 	return st
+}
+
+// decodeSettings: false bei kaputtem JSON; falsche Feldtypen nur protokolliert
+func decodeSettings(b []byte, name string) (Settings, bool) {
+	var s Settings
+	err := json.Unmarshal(b, &s)
+	var te *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &te):
+		logf("Settings %s: field %s has the wrong type (%v), its default is used", name, te.Field, te.Value)
+	case err != nil:
+		logf("Settings %s unreadable: %v", name, err)
+		return s, false
+	}
+	if !bytes.Contains(b, []byte(`"setupDone"`)) {
+		s.SetupDone = true // vorhandene Installation: schon eingerichtet, kein Assistent
+	}
+	return mergeDefaults(s), true
+}
+
+// copyPrev: letzte gute Kopie schreiben
+func (st *store) copyPrev(b []byte) {
+	if err := writePrivate(st.path+".prev", b); err != nil {
+		logf("Settings: copy %s.prev: %v", st.path, err)
+		return
+	}
+	st.prevSave = st.now()
 }
 
 // mergeDefaults füllt Lücken einer älteren Datei mit Standardwerten.
@@ -184,6 +236,13 @@ func (st *store) Update(f func(s *Settings)) error {
 	if err != nil {
 		return err
 	}
+	if err := writePrivate(st.path, b); err != nil {
+		return err
+	}
+	if st.prevSave.IsZero() || st.now().Sub(st.prevSave) >= prevEvery {
+		st.copyPrev(b)
+	}
+	return nil
 }
 
 // logSave protokolliert einen Fehler beim Speichern, den der Aufrufer nicht weitergeben kann.

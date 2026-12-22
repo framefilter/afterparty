@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,12 +28,19 @@ type alarmRun struct {
 const alarmStreamWait = 15 * time.Second
 
 type scheduler struct {
-	app    *app
-	mu     sync.Mutex
-	fired  map[string]string // Wecker-ID -> "Datum Uhrzeit" der letzten Auslösung
-	run    *alarmRun
-	tdone  map[string]bool
-	tlocal *time.Location
+	app   *app
+	mu    sync.Mutex
+	fired map[string]string // Wecker-ID -> "Datum Uhrzeit" der letzten Auslösung
+	run   *alarmRun
+	tdone map[string]bool
+	theld map[string]bool // Timer, die auf das Ende eines klingelnden Weckers warten (nur fürs Protokoll)
+
+	// Zustand über einen Neustart (alarm_state.go)
+	stateFile    string
+	tickFile     string
+	lastTickNote time.Time
+	saveMu       sync.Mutex
+	tlocal       *time.Location
 
 	// Schlummertimer: zu diesem Zeitpunkt leiser werden und alles anhalten
 	sleepEnd  time.Time
@@ -40,7 +48,9 @@ type scheduler struct {
 }
 
 func newScheduler(a *app) *scheduler {
-	return &scheduler{app: a, fired: map[string]string{}, tdone: map[string]bool{}}
+	return &scheduler{app: a, fired: map[string]string{}, tdone: map[string]bool{}, theld: map[string]bool{},
+		stateFile: filepath.Join(filepath.Dir(a.st.path), "alarm-state.json"),
+		tickFile:  filepath.Join(runDir, "afterparty", "alarm.tick")}
 }
 
 func (s *scheduler) location() *time.Location {
@@ -58,6 +68,34 @@ func (s *scheduler) location() *time.Location {
 }
 
 func (s *scheduler) Now() time.Time { return s.app.clock().In(s.location()) }
+
+// alarmAt: Zeitpunkt, zu dem ein Wecker mit der Zeit h:m am Tag (y, mo, d) klingelt. Gibt es die Zeit an diesem Tag
+// nicht (Umstellung auf Sommerzeit: die Uhr springt etwa von 02:00 auf 03:00), die erste Minute danach (REL-16).
+func alarmAt(y int, mo time.Month, d, h, m int, loc *time.Location) time.Time {
+	t := time.Date(y, mo, d, h, m, 0, 0, loc)
+	if t.Hour() == h && t.Minute() == m {
+		return t
+	}
+	// Go verschiebt die fehlende Zeit um den Sprung nach hinten: zurück bis zum Ende der Lücke
+	_, off := t.Zone()
+	for i := 0; i < 180; i++ {
+		u := t.Add(-time.Minute)
+		if _, o := u.Zone(); o != off {
+			break
+		}
+		t = u
+	}
+	return t
+}
+
+// ringMinute: Minute ("15:04"), zu der ein Wecker mit der Zeit hm am Tag von now klingelt (alarmAt)
+func ringMinute(hm string, now time.Time) string {
+	var h, m int
+	if _, err := fmt.Sscanf(hm, "%d:%d", &h, &m); err != nil {
+		return hm
+	}
+	return alarmAt(now.Year(), now.Month(), now.Day(), h, m, now.Location()).Format("15:04")
+}
 
 func dayMatch(days []int, wd time.Weekday) bool {
 	if len(days) == 0 {
@@ -80,6 +118,7 @@ func (s *scheduler) Run() {
 
 func (s *scheduler) tick() {
 	now := s.Now()
+	s.noteTick(s.app.clock())
 	set := s.app.st.Snapshot()
 	key := now.Format("2006-01-02 15:04")
 	hm := now.Format("15:04")
@@ -108,7 +147,7 @@ func (s *scheduler) tick() {
 				}
 			}))
 		}
-		if !a.Enabled || a.Time != hm || !s.ringsOn(a, now) {
+		if !a.Enabled || ringMinute(a.Time, now) != hm || !s.ringsOn(a, now) {
 			continue
 		}
 		s.mu.Lock()
@@ -129,10 +168,26 @@ func (s *scheduler) tick() {
 	if sleepDue {
 		go s.sleepNow()
 	}
-	// Timer
+	s.tickTimers(set)
+}
+
+// tickTimers: abgelaufene Timer klingeln lassen; während ein Wecker klingelt, warten sie (Alarm und Timer teilen einen
+// Spieler: der Timer-Ton würde den Wecker beenden). Sie klingeln, sobald der Wecker gestoppt ist oder schlummert.
+func (s *scheduler) tickTimers(set Settings) {
+	s.mu.Lock()
+	alarmRings := s.run != nil && s.run.Ringing
+	s.mu.Unlock()
 	for _, tm := range set.Timers {
 		if !tm.End.After(s.app.clock()) {
 			s.mu.Lock()
+			if alarmRings {
+				if !s.theld[tm.ID] {
+					logf("Timer %q finished while an alarm rings: it rings after the alarm", tm.Name)
+				}
+				s.theld[tm.ID] = true
+				s.mu.Unlock()
+				continue
+			}
 			done := s.tdone[tm.ID]
 			s.tdone[tm.ID] = true
 			s.mu.Unlock()
@@ -190,6 +245,7 @@ func (s *scheduler) ring(a Alarm, resume bool) {
 	}
 	s.app.led.Animate("alarm", true)
 	s.app.emit("alarm", map[string]any{"name": a.Name, "state": "ringing"})
+	s.saveAlarms()
 }
 
 // checkAlarmStream: Ersatzton, wenn der Weck-Stream nicht startet oder vorzeitig endet.
@@ -300,6 +356,7 @@ func (s *scheduler) endRun(restore bool) *alarmRun {
 	if restore && r.Volume > 0 && r.prevVol > 0 {
 		s.app.vol.SetVolume(r.prevVol)
 	}
+	s.saveAlarms()
 	return r
 }
 
@@ -382,6 +439,7 @@ func (s *scheduler) Snooze() bool {
 	s.app.led.Off()
 	s.app.src.Update("alarm", "idle", nil)
 	s.app.emit("alarm", map[string]any{"name": r.Name, "state": "snoozed"})
+	s.saveAlarms()
 	return true
 }
 
@@ -428,7 +486,7 @@ func (s *scheduler) nextOccurrence(a Alarm, now time.Time) time.Time {
 	h, _ := strconv.Atoi(hm[0])
 	m, _ := strconv.Atoi(hm[1])
 	for d := 0; d < 15; d++ {
-		t := time.Date(now.Year(), now.Month(), now.Day()+d, h, m, 0, 0, now.Location())
+		t := alarmAt(now.Year(), now.Month(), now.Day()+d, h, m, now.Location())
 		if t.After(now) && s.ringsOn(a, t) {
 			return t
 		}
@@ -554,6 +612,37 @@ func (s *scheduler) sleepNow() {
 }
 
 // ---- Timer ----
+
+// lateTimerGrace: so lange nach seinem Ende klingelt ein Timer, der während eines Neustarts ablief, noch nach.
+const lateTimerGrace = 15 * time.Minute
+
+// restartTimers (beim Start): Ein gespeicherter Timer, dessen Ende vorbei ist, hat nie geklingelt (fireTimer nimmt ihn
+// beim Klingeln aus der Liste). Bis lateTimerGrace zu spät bleibt er für den ersten Takt; ältere fallen weg und werden
+// gemeldet (Protokoll, Ereignis "missed"), statt zur Unzeit zu klingeln.
+func (s *scheduler) restartTimers() {
+	now := s.app.clock()
+	var missed []Timer
+	logSave("timer", s.app.st.Update(func(st *Settings) {
+		var keep []Timer
+		for _, t := range st.Timers {
+			late := now.Sub(t.End)
+			switch {
+			case late <= 0:
+				keep = append(keep, t)
+			case late <= lateTimerGrace:
+				logf("Timer %q ended during a restart (%s ago), ringing late", t.Name, late.Round(time.Second))
+				keep = append(keep, t)
+			default:
+				missed = append(missed, t)
+			}
+		}
+		st.Timers = keep
+	}))
+	for _, t := range missed {
+		logf("Timer %q ended %s ago during a restart: not rung, too late", t.Name, now.Sub(t.End).Round(time.Minute))
+		s.app.emit("timer", map[string]any{"name": t.Name, "state": "missed"})
+	}
+}
 
 func newID() string { return fmt.Sprintf("%x", time.Now().UnixNano()&0xffffffffff) }
 

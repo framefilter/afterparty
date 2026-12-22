@@ -687,6 +687,44 @@ that take network input) could rename those away and put its own in their place.
   about 1 s between DHCP and `boot.sh`, which firmware cannot reach (there is no earlier hook). Tests:
   `tests/lockdown_test.sh` (vendor ports before ESTABLISHED, `--firewall` sets the chain without starting a hook,
   a failed rule leaves the chain unhooked, `boot.sh` order; all failed before).
+- **A timer that ends during a restart still rings.** At start the daemon deleted every timer whose end had passed,
+  and a stored timer whose end has passed is one that never rang (it is removed when it rings), so a cooking timer
+  that ended while the daemon restarted stayed silent. Now a timer that ended at most 15 minutes ago rings on the
+  first tick (`Timer "x" ended during a restart (…), ringing late`); an older one is removed, logged as not rung and
+  reported as a timer event `missed`, rather than ringing at an odd hour. Home Assistant does not re-deliver a timer
+  to a device that was away, so the speaker's own copy is the only one left. Test: `TestTimerEndedDuringRestart`
+  (failed before).
+- **A timer never silences an alarm.** Alarm and timer tones share one player. A timer that finished while a tone
+  alarm rang replaced the alarm tone and stopped itself after 60 s: silence, while Home Assistant still showed the
+  alarm as ringing; with a stream alarm the timer was cut off after a second and already deleted. Now a timer that
+  ends while an alarm rings waits (logged once) and rings as soon as the alarm is stopped or snoozed. A separate
+  player for timers would let both sound at once, but every place that asks the player whether a timer rings (stop,
+  dismiss, ring light, Home Assistant state, update busy check) would have to change; waiting keeps the change in
+  the scheduler. Test: `TestTimerNeverSilencesAlarm` (failed before).
+- **Alarms survive a restart of the daemon.** Which alarm minute already fired, and a ringing or snoozed alarm,
+  were kept in memory only: a snoozed alarm never came back after a restart, a ringing one ended if the daemon came
+  back after its minute, an alarm whose minute fell entirely into a restart (a reboot, a crash loop, a rollback)
+  never rang, and a restart inside the alarm minute rang an alarm again that someone had just stopped. Now
+  `alarm-state.json` beside the settings holds the fired minutes and the running alarm; it is written only when an
+  alarm rings, is snoozed or stops, so the flash sees a few writes a day. The time of the last scheduler tick goes
+  to `/run/afterparty/alarm.tick` every 5 s (memory, root only). At start, before the first tick: a ringing alarm
+  rings on (its maximum duration still counts from the first ring) if it started at most 10 minutes ago or within
+  its maximum duration; a snoozed one stays snoozed, or rings at once if its snooze ended at most 10 minutes ago;
+  an alarm minute after the last tick that did not fire rings if it is at most 10 minutes late. Anything later is
+  logged as not rung (`... not rung, too late`), never rung at an odd time. After a reboot there is no tick file,
+  and the device's start time minus 2 minutes stands in for the last tick. The first start after installing this
+  version knows no fired minutes, so it makes nothing up. Tests: `TestAlarmMissedDuringRestart`,
+  `TestAlarmSnoozeSurvivesRestart`, `TestAlarmRingingSurvivesRestart`, `TestStoppedAlarmNotReRungAfterRestart`
+  (all failed before).
+- **An unreadable settings file never silently costs the alarms.** Any read or parse error used to start with
+  defaults (no alarms, setup wizard, no Home Assistant link), and the first save wrote them over the file. Even
+  valid JSON with one field of the wrong type did that, which a rollback to an older version could cause. Now an
+  unreadable file is kept as `afterpartyd.json.bad`, the last good copy `afterpartyd.json.prev` takes over, and
+  both are logged; only with no good copy does the daemon start with defaults (`ERROR: Settings: no good copy`). A
+  wrong field type costs only that field (logged). The copy is written at every good start and after a save at most
+  every 10 minutes, to spare the flash. No fsync was added: a file torn by a power loss is now caught by the same
+  fallback. Tests: `TestSettingsUnreadableKeepsAlarms`, `TestSettingsWrongFieldTypeKeepsTheRest`,
+  `TestSettingsPrevFollowsSaves` (all failed before).
   keys move once to `/data/afterparty-sendspin/home` (owned by that user, same identity in Music Assistant) inside
   a directory only root can change (0711; a symlink or anything else there is moved aside). Root never works inside
   a directory that user controls: the control socket lives in a root-owned directory the user may only add to

@@ -92,7 +92,6 @@ func main() {
 		hw.start(a)
 	}
 	go a.bus.Serve(busSock)
-	go a.sch.Run()
 	go a.wifi.Run()
 	go a.mq.Run()
 	go a.src.Run()
@@ -107,15 +106,10 @@ func main() {
 		a.led = holdLED{ledAPI: a.led, v: a.viz}
 		go a.viz.Run()
 	}
-	// abgelaufene Timer nach Neustart nicht erneut klingeln lassen
-		var keep []Timer
-		for _, t := range s.Timers {
-			if t.End.After(time.Now()) {
-				keep = append(keep, t)
-			}
-		}
-		s.Timers = keep
-	}))
+	// vor dem ersten Takt: Timer und Wecker aus der Zeit vor dem Neustart
+	a.sch.restartTimers()
+	a.sch.restoreAlarms()
+	go a.sch.Run()
 	a.logs = newLogHub(a)
 	go a.logs.Run()
 	a.brief = newBriefing(a)

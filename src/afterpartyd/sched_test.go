@@ -204,3 +204,38 @@ func TestSleepTimerFadesAndStops(t *testing.T) {
 		t.Fatal("Schlummertimer nicht beendet")
 	}
 }
+
+// REL-16: am Tag der Umstellung auf Sommerzeit gibt es 02:00 bis 02:59 nicht (Europe/Berlin, 28.03.2027: 02:00 ->
+// 03:00). Ein Wecker zu so einer Zeit klingelt in der ersten Minute danach (03:00), einmal; am nächsten Tag wieder
+// zu seiner Zeit.
+func TestAlarmInSkippedHourRingsAfterIt(t *testing.T) {
+	for _, hm := range []string{"02:00", "02:30", "02:59"} {
+		ta := newTestApp(t, "2027-03-28 01:59:30")
+		addAlarm(ta, Alarm{ID: "a", Name: "Früh", Time: hm, Enabled: true, Source: "tone"})
+		if next, _ := ta.sch.NextAlarm(); next.Format("2006-01-02 15:04") != "2027-03-28 03:00" {
+			t.Fatalf("%s: nächster Wecker %v", hm, next)
+		}
+		ta.sch.tick()
+		if ta.pl.plays != 0 {
+			t.Fatalf("%s: zu früh geklingelt", hm)
+		}
+		ta.at("2027-03-28 03:00:05")
+		ta.sch.tick()
+		if ta.pl.plays != 1 {
+			t.Fatalf("%s: um 03:00 nicht geklingelt (%d)", hm, ta.pl.plays)
+		}
+		ta.sch.StopAlarm()
+		ta.at("2027-03-28 03:00:40")
+		ta.sch.tick()
+		ta.at("2027-03-28 03:30:00")
+		ta.sch.tick()
+		if ta.pl.plays != 1 {
+			t.Fatalf("%s: noch einmal geklingelt (%d)", hm, ta.pl.plays)
+		}
+		ta.at("2027-03-29 " + hm + ":00")
+		ta.sch.tick()
+		if ta.pl.plays != 2 {
+			t.Fatalf("%s: am nächsten Tag nicht zu seiner Zeit (%d)", hm, ta.pl.plays)
+		}
+	}
+}
