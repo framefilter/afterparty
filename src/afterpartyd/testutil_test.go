@@ -44,6 +44,7 @@ type fakePlayer struct {
 	mu                       sync.Mutex
 	kind, name, state, title string
 	url                      string
+	fetched                  string // letzte Adresse über PlayFetched
 	plays                    int
 }
 
@@ -58,6 +59,13 @@ func (p *fakePlayer) PlayURL(kind, name, url string) {
 	p.plays++
 	p.mu.Unlock()
 }
+func (p *fakePlayer) PlayFetched(kind, name, url string) {
+	p.PlayURL(kind, name, url)
+	p.mu.Lock()
+	p.fetched = url
+	p.mu.Unlock()
+}
+func (p *fakePlayer) lastFetched() string { p.mu.Lock(); defer p.mu.Unlock(); return p.fetched }
 func (p *fakePlayer) PlayTone(kind, name string, _ []note, _ bool) {
 	p.mu.Lock()
 	p.kind, p.name, p.state, p.url = kind, name, "playing", ""

@@ -45,6 +45,7 @@ var sections = map[string]sectionFn{
 	"briefing":      putBriefing,
 	"homeAssistant": putHA,
 	"voice":         putVoice,
+	"haLink":        putHALink,
 	"holidays":      section((*holidayReq).check, func(s *Settings, v holidayReq) { s.Holidays = v.Region }),
 	"update":        section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
 	"syslog":        section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
@@ -76,6 +77,9 @@ var putHASettings = section((*HASettings).check, func(s *Settings, v HASettings)
 	if v.Token == "" && v.URL == s.HA.URL { // leer = unverändert, nur bei derselben Adresse samt Schema
 		v.Token = s.HA.Token
 	}
+	if v.Link == "" { // nicht geschickt = unverändert
+		v.Link = s.HA.Link
+	}
 	s.HA = v
 })
 
@@ -86,6 +90,31 @@ func putHA(w *webServer, r *http.Request) error {
 	}
 	if w.app.voice != nil {
 		go w.app.voice.Apply()
+	}
+	return nil
+}
+
+// haLinkReq: Anbindung an Home Assistant (legacy: Afterparty-Integration und Wyoming; esphome: ESPHome-API).
+type haLinkReq struct {
+	Link string `json:"link"`
+}
+
+func (v *haLinkReq) check() error {
+	if v.Link != "legacy" && v.Link != "esphome" {
+		return uiErrorf("connection: legacy or esphome", "Anbindung: legacy oder esphome")
+	}
+	return nil
+}
+
+var putHALinkSettings = section((*haLinkReq).check, func(s *Settings, v haLinkReq) { s.HA.Link = v.Link })
+
+// putHALink: speichern und anwenden (Wyoming und ESPHome-API starten bzw. stoppen).
+func putHALink(w *webServer, r *http.Request) error {
+	if err := putHALinkSettings(w, r); err != nil {
+		return err
+	}
+	if w.app.voice != nil {
+		w.app.voice.Apply()
 	}
 	return nil
 }

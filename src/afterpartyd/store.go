@@ -208,6 +208,13 @@ func (st *store) Voice() VoiceSettings {
 	return st.S.Voice
 }
 
+// VoiceLink: Einstellungen des Sprachassistenten und die Anbindung an Home Assistant (HA.Link).
+func (st *store) VoiceLink() (VoiceSettings, string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.S.Voice, st.S.HA.Link
+}
+
 // VizTimers: Ring-Einstellungen und Timer (für die Timer-Anzeige des Rings, 25-mal je Sekunde).
 func (st *store) VizTimers() (VizSettings, []Timer) {
 	st.mu.Lock()

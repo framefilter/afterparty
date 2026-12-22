@@ -72,6 +72,21 @@ Integration braucht keinen Broker und bringt einen echten `media_player`: TTS un
 Medienbrowser, Senderauswahl und die Media-Karte im Dashboard. Wer beides nutzt, bekommt zwei Geräte für denselben
 Lautsprecher.
 
+## ESPHome statt Integration und Wyoming
+
+Alternativ bindet Home Assistant den Lautsprecher wie seine eigenen Sprachgeräte über die Integration **ESPHome** an
+(Bereich Home Assistant > Karte *Anbindung* > *Home Assistant nutzt*: ESPHome). Der Lautsprecher spricht dann die ESPHome-API
+(Port 6053, nur verschlüsselt) und meldet sich per Zeroconf als `_esphomelib._tcp`. In Home Assistant das gefundene
+Gerät hinzufügen (oder von Hand: Adresse des Lautsprechers, Port 6053) und den Schlüssel eintragen, den *ESPHome-Schlüssel
+zeigen* anzeigt. Es gilt dieselbe erlaubte Adresse von Home Assistant wie unten; ohne sie bleibt der Port zu.
+
+Das Gerät bringt: Mediaplayer (Lautstärke, Stumm, Play/Pause/Stop, Medien und Durchsagen; Home Assistant liefert sie als
+FLAC), Sprachassistent (Aktivierungswort immer auf dem Lautsprecher, Auswahl „Aktivierungswort“ in Home Assistant,
+Sensoren (WLAN-Signal, Temperatur, aktive Quelle, nächster Wecker) und Knöpfe (Briefing, Alles stoppen, Gong, Zuhören,
+Wecker aus/schlummern, Timer aus, Neustart). Solange ESPHome gewählt ist, sind die Afterparty-Integration (API-Schlüssel)
+und Wyoming aus; MQTT bleibt. Erst das ESPHome-Gerät in Home Assistant einrichten, dann die alten Integrationen
+entfernen.
+
 Antworten und Durchsagen spielen nacheinander, nie gleichzeitig: Eine Durchsage während der Antwort folgt ihr (Gong und
 Text zusammen). Das Ende jeder Ausgabe meldet der Lautsprecher wie ein ESPHome-Gerät, der Satellit geht dann von
 „antwortet“ auf „bereit“. Das Aktivierungswort während einer Durchsage beendet sie und hört zu; während ein Timer

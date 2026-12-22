@@ -1,5 +1,189 @@
+package esphomeapi
+
+// Server der ESPHome-API (Gerät). Er beantwortet selbst, was jedes ESPHome-Gerät gleich beantwortet (Gruß, Ping,
+// Abmelden, Geräteinfo, Liste der Entitäten, Zustände, Uhrzeit) und reicht alles andere an den Handler weiter.
+// Nur verschlüsselt (Noise); erlaubt sind nur Adressen, die Allow zulässt (Schutz zusätzlich zur Verschlüsselung).
+
+import (
+	"errors"
+	"log"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+)
+
+const (
+	APIVersionMajor = 1
+)
+
+// Handler: was das Gerät ausmacht.
+type Handler interface {
+	DeviceInfo() DeviceInfoResponse
+	Entities() []Message // ListEntities…Response, ohne Done
+	States() []Message   // aktuelle Zustände aller Entitäten
+	Handle(c *Conn, m Message)
+	Closed(c *Conn)
+}
+
+// Server: Name und MAC (12 Hexziffern, klein) erscheinen im Gruß vor dem Handschlag.
+type Server struct {
+	Name    string
+	MAC     string
+	Handler Handler
+	Allow   func(netip.Addr) bool
+	Logf    func(format string, args ...any)
+
+	mu        sync.Mutex
+	psk       noiseResponder
+	conns     map[*Conn]bool
+	pingAfter time.Duration // so lange ohne Nachricht von Home Assistant: selbst einen Ping schicken
+	idle      time.Duration // so lange ohne Nachricht: Verbindung tot, trennen
+}
+
+// NewServer: psk ist der gemeinsame Schlüssel (32 Byte).
+func NewServer(name, mac string, psk []byte, h Handler) (*Server, error) {
+	r, err := newResponder(psk)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{Name: name, MAC: mac, Handler: h, psk: r, conns: map[*Conn]bool{}, pingAfter: pingAfter, idle: idleTimeout}, nil
+}
+
+func (s *Server) logf(format string, args ...any) {
+	if s.Logf != nil {
+		s.Logf(format, args...)
+	} else {
+		log.Printf(format, args...)
+	}
+}
+
+// Serve nimmt Verbindungen an, bis der Listener schließt.
+func (s *Server) Serve(ln net.Listener) error {
+	for {
+		nc, err := ln.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		go s.serveConn(nc)
+	}
+}
+
+func (s *Server) serveConn(nc net.Conn) {
+	c := newConn(nc)
+	if s.Allow != nil && !s.Allow(c.Remote) {
 		s.logf("ESPHome API: connection from %s refused (not Home Assistant)", nc.RemoteAddr())
+		nc.Close()
+		return
+	}
+	if err := c.handshake(s.psk, s.Name, s.MAC); err != nil {
 		s.logf("ESPHome API: handshake with %s failed (%v)", nc.RemoteAddr(), err)
+		c.Close()
+		return
+	}
+	s.mu.Lock()
+	s.conns[c] = true
+	pingAfter, idle := s.pingAfter, s.idle
+	s.mu.Unlock()
+	// Home Assistant pingt nur, solange vom Gerät nichts kommt; schickt das Gerät laufend Zustände, schweigt es. Wie
+	// ESPHome fragt das Gerät darum nach pingAfter ohne Nachricht selbst nach; die Antwort hält die Verbindung offen.
+	ping := time.AfterFunc(pingAfter, func() { c.Send(&PingRequest{}) })
+	defer ping.Stop()
+	defer func() {
+		if r := recover(); r != nil { // ein Fehler im Gerät trennt nur diese Verbindung
 			s.logf("ESPHome API: error with %s: %v", nc.RemoteAddr(), r)
+		}
+		s.mu.Lock()
+		delete(s.conns, c)
+		s.mu.Unlock()
+		c.Close()
+		s.Handler.Closed(c)
+	}()
+	for {
+		typ, data, err := c.readMessage(idle)
+		if err != nil {
+			// Grund festhalten: Gegenseite zu (EOF), Netz weg (Zeitüberschreitung, Reset) oder kaputter Rahmen
+			s.logf("ESPHome API: connection from %s ended (%v)", nc.RemoteAddr(), err)
+			return
+		}
+		ping.Reset(pingAfter)
+		mk, ok := incoming[typ]
+		if !ok {
+			continue
+		}
+		m := mk()
+		if Unmarshal(data, m) != nil {
 			s.logf("ESPHome API: invalid message %d from %s", typ, nc.RemoteAddr())
+			return
+		}
+		if !s.builtin(c, m) {
+			return
+		}
+	}
+}
+
+// builtin beantwortet die allgemeinen Nachrichten; false: Verbindung beenden.
+func (s *Server) builtin(c *Conn, m Message) bool {
+	switch m.(type) {
+	case *HelloRequest:
+		c.Send(&HelloResponse{APIVersionMajor: APIVersionMajor, APIVersionMinor: APIVersionMinor,
+			ServerInfo: "afterparty", Name: s.Name})
+	case *AuthenticationRequest:
+		c.Send(&AuthenticationResponse{}) // kein Passwort: geschützt durch die Verschlüsselung
+	case *DisconnectRequest:
+		s.logf("ESPHome API: %s asked to disconnect", c.Remote)
+		c.Send(&DisconnectResponse{})
+		return false
+	case *DisconnectResponse:
+		return false
+	case *PingRequest:
+		c.Send(&PingResponse{})
+	case *PingResponse:
+	case *DeviceInfoRequest:
+		di := s.Handler.DeviceInfo()
+		di.APIEncryptionSupported = true
+		c.Send(&di)
+	case *ListEntitiesRequest:
+		c.Send(append(s.Handler.Entities(), &ListEntitiesDoneResponse{})...)
+	case *SubscribeStatesRequest:
+		c.Subscribe("states", true)
+		c.Send(s.Handler.States()...)
 	case *SubscribeLogsRequest: // SubscribeHomeAssistantStatesRequest beantwortet der Handler (Abonnements)
+	case *SubscribeHomeassistantServicesRequest:
+		c.Send(&GetTimeRequest{})
+	default:
+		s.Handler.Handle(c, m)
+	}
+	return true
+}
+
+// Broadcast schickt Nachrichten an alle Clients mit dem Abo topic.
+func (s *Server) Broadcast(topic string, msgs ...Message) {
+	for _, c := range s.Conns() {
+		if c.Subscribed(topic) {
+			c.Send(msgs...)
+		}
+	}
+}
+
+// Conns: alle verbundenen Clients.
+func (s *Server) Conns() []*Conn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]*Conn, 0, len(s.conns))
+	for c := range s.conns {
+		out = append(out, c)
+	}
+	return out
+}
+
+// CloseAll trennt alle Clients (etwa nach einem neuen Schlüssel).
+func (s *Server) CloseAll() {
+	for _, c := range s.Conns() {
+		c.Close()
+	}
+}

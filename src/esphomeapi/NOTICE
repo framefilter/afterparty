@@ -1,0 +1,10 @@
+Message numbers, field numbers and field names in messages.go follow
+ESPHome's api.proto (https://github.com/esphome/esphome, the API's protocol
+definition; ESPHome publishes everything except its C/C++ runtime under the
+MIT License, Copyright (c) 2019 ESPHome). No ESPHome code is included.
+
+The framing and handshake follow ESPHome's API server and the public Noise
+Protocol Framework specification (revision 34, public domain). The code is
+written for this project; aioesphomeapi (MIT) and the Linux Voice Assistant of
+the Open Home Foundation (Apache-2.0) served only as references and as the
+test client.

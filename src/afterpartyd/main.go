@@ -122,14 +122,11 @@ func main() {
 		go a.peers.Announce(p, https != nil)
 	}
 	go a.peers.Browse()
+	startVoice(a)
 	if webUIOff(cfg) {
 		logf("Web interface off (WEB_UI=\"off\"): no web port")
 		select {}
 	}
-	a.voice = newVoice(a)
-	a.voice.zc = a.peers.WyomingZeroconf
-	a.voice.Apply()
-	go a.voice.Run()
 	w := &webServer{app: a, login: newLoginState(hash), tokens: loadTokens(filepath.Join(dataDir, "tokens.json")), https: https}
 	w.login.load(*sessPath)
 	go w.login.janitor()
@@ -140,6 +137,7 @@ func main() {
 	}()
 	w.Run(*listen)
 }
+
 // webUIOff: WEB_UI="off" - afterpartyd ohne Weboberfläche: kein Port, keine Ankündigung, kein HTTPS; die Firewall
 // lässt ihre Ports zu (hook.sh). Alles andere (Wecker, Timer, ESPHome, Sprachassistent, Dienste) läuft weiter.
 func webUIOff(cfg *shellConfig) bool { return cfg.Get("WEB_UI", "") == "off" }
@@ -156,8 +154,17 @@ func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
 	return p
 }
 
+// startVoice: Sprachassistent (Wyoming) und ESPHome-API; Apply startet beide nach den Einstellungen.
+func startVoice(a *app) {
 	sweepWakeCrashes() // vor dem ersten Laden eines eigenen Aktivierungsworts
+	a.voice = newVoice(a)
+	a.voice.zc = a.peers.WyomingZeroconf
+	a.esphome = newESPHome(a)
+	a.esphome.zc = a.peers.ESPHomeZeroconf
+	a.voice.Apply()
+	go a.voice.Run()
 	a.startWakeRecheck()
+}
 
 // oneShot: Aufrufe, die nur eine Aufgabe erledigen und enden (Watchdog, Passwort, Update aus einer Datei).
 func oneShot(cfgPath string, setPass bool, updFile string, noRollback bool, wdAlive, wdDev string) bool {

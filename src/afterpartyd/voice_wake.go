@@ -20,6 +20,7 @@ var wakeDir = filepath.Join(dataDir, "share", "wake")
 
 // maxWakeWords: Wörter zugleich, wie die zwei Plätze in Home Assistant (wake_word, wake_word_2).
 const maxWakeWords = 2
+
 func wakeWordOf(set VoiceSettings) string {
 	if set.WakeWord == "" {
 		return defaultWakeWord

@@ -84,6 +84,7 @@ type statusResp struct {
 	Update     updateInfo      `json:"update"`
 	Holiday    string          `json:"holiday"` // heute Feiertag (Name) in der eingestellten Region
 	Voice      voiceStatus     `json:"voice"`
+	ESPHome    esphomeStatus   `json:"esphome"`
 	Briefing   bool            `json:"briefing"` // Briefing läuft
 	HTTPS      httpsStatus     `json:"https"`
 }
@@ -128,6 +129,9 @@ func (w *webServer) status() statusResp {
 	}
 	if a.brief != nil {
 		s.Briefing = a.brief.Running()
+	}
+	if a.esphome != nil {
+		s.ESPHome = a.esphome.Status()
 	}
 	if a.viz != nil {
 		s.Viz = a.viz.Status()
@@ -395,6 +399,7 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 	getJ("/api/discover", func(r *http.Request) (any, error) { return discover(r.URL.Query().Get("kind")) })
 	getJ("/api/audio/level", func(r *http.Request) (any, error) { return a.micLevel(r.URL.Query().Get("dev")) })
 	getJ("/api/voice/wake-words", func(r *http.Request) (any, error) { return a.wakeList(), nil })
+	getJ("/api/esphome/key", func(r *http.Request) (any, error) { return a.esphomeKeyInfo() })
 	mux.HandleFunc("/api/ha/test", func(rw http.ResponseWriter, r *http.Request) {
 		var v struct{ URL, Token string }
 		if r.Method != http.MethodPost || decode(r, &v) != nil {

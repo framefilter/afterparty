@@ -63,5 +63,8 @@ func (v *HASettings) check() error {
 	if v.URL != "" && !isHTTPURL(v.URL) {
 		return uiErrorf("Home Assistant: address with http:// or https://", "Home Assistant: Adresse mit http:// oder https://")
 	}
+	if v.Link != "" && v.Link != "legacy" && v.Link != "esphome" {
+		return uiErrorf("connection: legacy or esphome", "Anbindung: legacy oder esphome")
+	}
 	return nil
 }

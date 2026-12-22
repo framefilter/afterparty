@@ -43,6 +43,7 @@ type player struct {
 	URL      string
 	State    string // idle | buffering | playing | reconnecting
 	Title    string
+	last     string // Ausgang der letzten beendeten Wiedergabe: eos | error (LastResult)
 	onChange func()
 
 	// austauschbar für Tests
@@ -94,6 +95,13 @@ func (p *player) Info() (kind, name, state, title string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.Kind, p.Name, p.State, p.Title
+}
+
+// LastResult: wie die letzte Wiedergabe endete ("eos" = zu Ende gespielt, "error" = Fehler oder abgelehnt).
+func (p *player) LastResult() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.last
 }
 
 func (p *player) changed() {
@@ -149,7 +157,8 @@ func (p *player) play(kind, name, url string, fetch bool) {
 	s := &playSession{stop: make(chan struct{}), fetch: fetch}
 	p.sess = s
 	p.Kind, p.Name, p.URL, p.State, p.Title = kind, name, url, "buffering", ""
-	retry := p.retries[kind]
+	retry := p.retries[kind] && !fetch // geladene Medien (Home Assistant) enden am Ende, kein neuer Versuch
+	p.last = ""
 	p.mu.Unlock()
 	p.changed()
 	go p.runURL(s, kind, url, retry)
@@ -160,6 +169,7 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 	if err := mediaurl.Check(url); err != nil {
 		logf("Playback refused: %v", err)
 		p.set(s, func() {
+			p.sess, p.cmd, p.last = nil, nil, "error"
 			p.Kind, p.Name, p.URL, p.State, p.Title = "", "", "", "idle", ""
 		})
 		return
@@ -182,7 +192,7 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 				logf("Web radio %s: gave up after %d attempts", url, fails-1)
 			}
 			p.set(s, func() {
-				p.sess, p.cmd = nil, nil
+				p.sess, p.cmd, p.last = nil, nil, res
 				p.Kind, p.Name, p.URL, p.State, p.Title = "", "", "", "idle", ""
 			})
 			return

@@ -2,13 +2,13 @@
 // Seite „ha“ der Weboberfläche: Aufbau, Bedienung und laufende Aktualisierung; trägt sich unten in PAGES ein.
 
 const mqttHTML = () => S.mqtt ? T('Connected to the MQTT broker.', 'Mit dem MQTT-Broker verbunden.') : T('Not connected.', 'Nicht verbunden.');
+function linkCardHTML(H) {
+    <div class="field"><span class="field-label">${T('Home Assistant uses', 'Home Assistant nutzt')}</span>${seg('ha-link', [['legacy', 'Afterparty integration and Wyoming', 'Afterparty-Integration und Wyoming'], ['esphome', 'ESPHome', 'ESPHome']], H.link || 'legacy')}</div>
+    <p class="small">${T('ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. API keys and Wyoming are off meanwhile; the allowed Home Assistant address below applies.', 'ESPHome: Home Assistant fügt den Lautsprecher wie seine anderen Sprachgeräte hinzu (Einstellungen > Geräte > Integration hinzufügen > ESPHome, Port 6053, Schlüssel unten). Mediaplayer, Sprachassistent mit dem Aktivierungswort auf dem Lautsprecher, Leuchtring, Sensoren und Knöpfe. API-Schlüssel und Wyoming sind dann aus; es gilt die erlaubte Adresse von Home Assistant unten.')}</p>
+}
 function viewHA() {
   const m = CFG.settings.mqtt, H = CFG.settings.homeAssistant || {}, V = CFG.settings.voice || {};
   return `<div class="grid">
-  <div class="card" data-tier="yellow"><h3>${T('Integration', 'Integration')}</h3>
-    <p>${T('The Afterparty integration for Home Assistant (folder custom_components/afterparty, also via HACS) finds the speaker by itself and offers a real media player, buttons and sensors. It needs an API key (System > Access, scope "full").', 'Die Afterparty-Integration für Home Assistant (Ordner custom_components/afterparty, auch über HACS) findet den Lautsprecher von selbst und bietet einen echten Mediaplayer, Knöpfe und Sensoren. Sie braucht einen API-Schlüssel (System > Zugang, Umfang „voll“).')}</p>
-    <p>${T('MQTT (below) keeps working in addition.', 'MQTT (unten) funktioniert weiterhin zusätzlich.')}</p>
-    <div class="row"><a class="btn btn-outline btn-sm" href="#/system">${ico('key')}${T('Create API key', 'API-Schlüssel anlegen')}</a></div></div>
   <div class="card" data-tier="cyan"><h3>${T('Voice assistant (Assist)', 'Sprachassistent (Assist)')}${hp('wyoming')}</h3>
     <div id="vo-st">${voiceHTML(false)}</div>
     ${sw('vo-en', V.enabled, 'Enabled', 'Aktiv')}${sw('vo-mute', V.muted, 'Microphone off', 'Mikrofon aus')}
@@ -109,6 +109,7 @@ function bindHA() {
     await loadCfg();
   }, tt('Saved', 'Gespeichert'));
   $('#vo-listen').onclick = () => act(() => api('/api/voice/listen', 'POST', {}));
+  // Schlüssel nur auf Wunsch zeigen (die Antwort geht nur an eine angemeldete Sitzung)
   // Name in der URL: einmal auflösen und anzeigen; gilt erst nach Speichern (afterpartyd löst selbst nie auf)
   $('#vo-allow-ha').onclick = () => act(async () => { const r = await api('/api/voice/ha-address', 'POST', {}); $('#vo-allow').value = r.addresses; markDirtyIds(['vo-save']); }, tt('Check the address, then save', 'Adresse prüfen, dann speichern'));
 }

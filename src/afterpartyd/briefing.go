@@ -49,6 +49,10 @@ type HASettings struct {
 	URL       string `json:"url"`       // http://homeassistant.local:8123
 	Token     string `json:"token"`     // langlebiges Zugriffstoken (für Vorlagen: Administrator)
 	TTSEngine string `json:"ttsEngine"` // z. B. tts.piper oder tts.home_assistant_cloud
+	// Link: wie Home Assistant den Lautsprecher einbindet. "legacy" (leer): Afterparty-Integration mit API-Schlüssel
+	// und Wyoming-Satellit. "esphome": Integration ESPHome über die ESPHome-API (esphome.go); dann sind Wyoming und
+	// API-Schlüssel aus.
+	Link string `json:"link,omitempty"`
 }
 
 func defaultBriefing() BriefingSettings {

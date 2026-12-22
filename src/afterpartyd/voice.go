@@ -27,6 +27,7 @@ import (
 // Die Antwort spielt über "afterparty_announce"; die Musik wird solange abgesenkt, das Mikrofon schickt währenddessen
 // Stille (keine Echounterdrückung: sonst hörte sich der Lautsprecher selbst). Der Leuchtring zeigt Zuhören (blau,
 // pulsierend), Nachdenken (kreisend) und Sprechen.
+// Mit der ESPHome-API (HA.Link "esphome") spricht derselbe Satellit über esphome_voice.go statt Wyoming (voiceLink).
 //
 // Welches ALSA-Gerät die Mikrofone liefert, ist am Gerät zu prüfen (scripts/smoke.sh listet und misst die
 // Aufnahmegeräte); ohne Eintrag (Voice.Mic) bleibt der Satellit aus.
@@ -79,25 +80,13 @@ type voiceStatus struct {
 	WakeTest *wakeTestStatus `json:"wakeTest,omitempty"` // Probe eines Aktivierungsworts (wake_live.go)
 }
 
-type wyConn struct {
-	c  net.Conn
-	mu sync.Mutex
-}
-
-func (w *wyConn) send(typ string, data map[string]any, payload []byte) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	return writeWyoming(w.c, typ, data, payload)
-}
-
 type voiceSat struct {
 	a  *app
 	mu sync.Mutex
 
 	ln       net.Listener
 	port     int
-	active   *wyConn
+	active   voiceLink
 	stream   bool // Modus wake: dauernd schicken
 	local    bool // Modus local: Mikrofon läuft, Ton bleibt auf dem Gerät (keine LED)
 	dets     []*wakeword.Detector
@@ -146,6 +135,15 @@ func newVoice(a *app) *voiceSat {
 	return v
 }
 
+// settings: Mit der ESPHome-API erkennt immer der Lautsprecher das Aktivierungswort (Modus wake wird local): Ton geht
+// erst nach dem Wort an Home Assistant.
+func (v *voiceSat) settings() VoiceSettings {
+	set, link := v.a.st.VoiceLink()
+	if link == "esphome" && set.Mode == "wake" {
+		set.Mode = "local"
+	}
+	return set
+}
 
 // Apply startet oder stoppt den Satelliten nach den Einstellungen (beim Start und nach jeder Änderung).
 func (v *voiceSat) Apply() {
@@ -153,6 +151,8 @@ func (v *voiceSat) Apply() {
 	defer v.applyMu.Unlock()
 	v.refreshAllow()
 	set := v.settings()
+	_, link := v.a.st.VoiceLink()
+	on := v.ready(set) && link != "esphome" // Wyoming nur in der alten Anbindung
 	v.mu.Lock()
 	running, port := v.ln != nil, v.port
 	v.mu.Unlock()
@@ -179,8 +179,11 @@ func (v *voiceSat) Apply() {
 		v.setErr(uiErrorf("voice needs Home Assistant's address: enter it as allowed address, or set the Home Assistant URL",
 			"Der Sprachassistent braucht die Adresse von Home Assistant: als erlaubte Adresse eintragen oder die URL von Home Assistant setzen"))
 	}
-	v.writePorts()
+	v.a.writePorts()
 	v.wake()
+	if v.a.esphome != nil {
+		v.a.esphome.Apply() // erlaubte Adressen und Sprachfunktionen gelten auch dort
+	}
 }
 
 func (v *voiceSat) shutdown() {
@@ -192,13 +195,23 @@ func (v *voiceSat) shutdown() {
 		ln.Close()
 	}
 	if act != nil {
-		act.c.Close()
+		act.close()
 	}
 	if unzc != nil {
 		unzc()
 	}
 	v.endInteraction(false)
 	v.wake()
+}
+
+// listenPort: Port des Wyoming-Satelliten, solange er lauscht (sonst 0).
+func (v *voiceSat) listenPort() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.ln == nil {
+		return 0
+	}
+	return v.port
 }
 
 func (v *voiceSat) setErr(err error) {
@@ -257,7 +270,9 @@ func (v *voiceSat) accept(ln net.Listener) {
 func (v *voiceSat) claim(w *wyConn) bool {
 	set := v.settings()
 	v.mu.Lock()
+	var old voiceLink
 	if v.active != nil && v.active != w {
+		if cur, ok := v.active.(*wyConn); !ok || !sameHost(cur.c.RemoteAddr(), w.c.RemoteAddr()) {
 			v.mu.Unlock()
 			logf("Voice assistant: second client %s refused, Home Assistant is connected", w.c.RemoteAddr())
 			return false
@@ -267,9 +282,11 @@ func (v *voiceSat) claim(w *wyConn) bool {
 	v.active, v.stream, v.errText, v.errEn = w, set.Mode == "wake", "", ""
 	v.mu.Unlock()
 	if old != nil {
+		old.close()
 	}
 	logf("Voice assistant: Home Assistant connected (%s)", w.c.RemoteAddr())
 	if set.Mode == "wake" {
+		runPipeline(w, "wake")
 	}
 	v.setState("idle")
 	v.wake()
@@ -300,7 +317,7 @@ func (v *voiceSat) info() map[string]any {
 	}
 }
 
-func (v *voiceSat) runPipeline(w *wyConn, start string) error {
+func runPipeline(w *wyConn, start string) error {
 	restart := start == "wake"
 	return w.send("run-pipeline", map[string]any{"start_stage": start, "end_stage": "tts", "restart_on_end": restart}, nil)
 }
@@ -406,8 +423,11 @@ func (v *voiceSat) endInteraction(restartWake bool) {
 	if ducked && v.a.mix != nil {
 		v.a.mix.Duck(0)
 	}
-	if restartWake && ptt && stream && w != nil {
-		v.runPipeline(w, "wake")
+	if w != nil {
+		w.endRun()
+	}
+	if wy, ok := w.(*wyConn); ok && restartWake && ptt && stream {
+		runPipeline(wy, "wake")
 	}
 	if v.Status().State != "off" {
 		v.setState("idle")
@@ -498,17 +518,19 @@ func (v *voiceSat) PushToTalk() error {
 	if w == nil {
 		return uiErrorf("Home Assistant is not connected", "Home Assistant ist nicht verbunden")
 	}
+	return v.listen(w, "")
 }
 
 // listen: Pipeline ab der Spracherkennung, Ton bis zum erkannten Text (höchstens 20 s); Taste oder Aktivierungswort.
+func (v *voiceSat) listen(w voiceLink, phrase string) error {
 	v.mu.Lock()
 	v.ptt, v.pttRun = time.Now().Add(20*time.Second), true
 	prev := v.state
 	v.mu.Unlock()
 	// Zustand vor der Anfrage: Home Assistant kann antworten (erkannter Text -> "thinking"), bevor startRun zurückkommt
 	v.setState("listening")
+	if err := w.startRun(phrase); err != nil {
 		v.setState(prev)
-	if err := v.runPipeline(w, "asr"); err != nil {
 		return err
 	}
 	v.beginInteraction()
@@ -525,7 +547,7 @@ func (v *voiceSat) ToggleMute() error {
 }
 
 // micWanted: soll das Mikrofon gerade laufen?
-func (v *voiceSat) micWanted() (*wyConn, bool) {
+func (v *voiceSat) micWanted() (voiceLink, bool) {
 	set := v.settings()
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -565,7 +587,7 @@ func (v *voiceSat) Run() {
 }
 
 // capture läuft, solange das Mikrofon gebraucht wird.
-func (v *voiceSat) capture(w *wyConn) {
+func (v *voiceSat) capture(w voiceLink) {
 	set := v.settings()
 	cmd := v.arecord(set.Mic)
 	setPgid(cmd)
@@ -634,8 +656,8 @@ func (v *voiceSat) capture(w *wyConn) {
 			data = zero // eigene Antwort nicht aufnehmen
 		}
 		ts := time.Since(start).Milliseconds()
-		if err := w.send("audio-chunk", map[string]any{"rate": micRate, "width": 2, "channels": 1, "timestamp": ts}, data); err != nil {
-			w.c.Close()
+		if err := w.sendAudio(data, ts); err != nil {
+			w.close()
 			return
 		}
 	}
@@ -727,28 +749,6 @@ func (a *app) micScene(now time.Time, fr *ringFrame) bool {
 	}
 	*fr = ringFrame{}
 	return true
-}
-
-// ---- Ports für den Hook ----
-
-// writePorts: zusätzliche Ports, die afterpartyd braucht (Sprachassistent), für die Firewall des Hooks
-// (/data/afterparty/ports.afterpartyd, gleiches Format wie ports.local).
-
-func (v *voiceSat) writePorts() {
-	var lines []string
-		lines = append(lines, fmt.Sprintf("tcp %d sprachassistent", set.Port))
-	}
-	body := "# von afterpartyd geschrieben (Sprachassistent), nicht von Hand ändern\n" + strings.Join(lines, "\n")
-	if len(lines) > 0 {
-		body += "\n"
-	}
-	if b, err := os.ReadFile(portsFile); err == nil && string(b) == body {
-		return
-	}
-	tmp := portsFile + ".new"
-	if os.WriteFile(tmp, []byte(body), 0o644) == nil {
-		os.Rename(tmp, portsFile)
-	}
 }
 
 // check setzt Standardwerte, hält Zahlen in Grenzen und verlangt einen schlichten ALSA-Namen.

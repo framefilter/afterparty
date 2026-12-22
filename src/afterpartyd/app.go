@@ -27,6 +27,7 @@ type audioCtl interface {
 type playerCtl interface {
 	Info() (kind, name, state, title string)
 	PlayURL(kind, name, url string)
+	PlayFetched(kind, name, url string) // lädt selbst, die Adresse erreicht gst-launch nie (mediafetch.go)
 	PlayTone(kind, name string, seq []note, repeat bool)
 	Stop()
 }
@@ -57,6 +58,7 @@ type app struct {
 	meas    *measurer   // Raum einmessen (measure.go)
 	sounds  *soundStore // Klänge austauschen (sounds.go)
 	voice   *voiceSat   // Sprachassistent (voice.go)
+	esphome *esphomeSvc // ESPHome-API für Home Assistant (esphome.go)
 	peers   *peerHub    // andere Afterparty (peers.go)
 	logs    *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
 	started time.Time

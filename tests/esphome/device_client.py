@@ -1,3 +1,24 @@
+"""Prüft den Lautsprecher im ESPHome-Modus mit aioesphomeapi, so wie Home Assistant ihn anspricht.
+
+Aufruf (vom Go-Test TestESPHomeWithAioesphomeapi): python device_client.py <host> <port> <Schlüssel base64> <Antwort-URL>
+Das Mikrofon des Tests liefert nach 2 s "Hey Jarvis". Ausgabe: eine Zeile je Prüfung; Rückgabewert 0, wenn alles stimmt.
+"""
+
+import asyncio
+import sys
+
+from aioesphomeapi import (
+    APIClient,
+    LightInfo,
+    MediaPlayerInfo,
+    MediaPlayerState,
+    SelectInfo,
+    SwitchInfo,
+    VoiceAssistantEventType,
+    VoiceAssistantFeature,
+)
+
+
 def voice_config_ok(cfg, check):
     """Aktivierungswörter: Hey Jarvis zuerst und aktiv, zwei Plätze wie in Home Assistant."""
     check("Aktivierungswörter", [w.wake_word for w in cfg.available_wake_words][:1] == ["Hey Jarvis"]
@@ -15,5 +36,75 @@ async def check_timer_list(cli: APIClient, check) -> None:
         cli.send_home_assistant_state(e, None, "0")
 
 
+async def main(host: str, port: int, key: str, answer_url: str) -> int:
+    ok = True
+
+    def check(name: str, cond: bool, detail: object = "") -> None:
+        nonlocal ok
+        print(("ok    " if cond else "FEHLER ") + name + (f" ({detail})" if detail and not cond else ""))
+        ok = ok and cond
+
+    cli = APIClient(host, port, None, noise_psk=key, client_info="afterparty-test")
+    await cli.connect(login=True)
+    info = await cli.device_info()
+    flags = info.voice_assistant_feature_flags_compat(cli.api_version)
+    check("Geräteinfo", info.name.startswith("afterparty-") and info.mac_address != "", info)
+    check("Sprachfunktionen", bool(flags & VoiceAssistantFeature.API_AUDIO) and bool(flags & VoiceAssistantFeature.TIMERS)
+          and not flags & VoiceAssistantFeature.SPEAKER, flags)
+    entities, _ = await cli.list_entities_services()
+    by_id = {e.object_id: e for e in entities}
+    player = by_id.get("speaker")
+    check("Mediaplayer", isinstance(player, MediaPlayerInfo) and any(f.format == "flac" for f in player.supported_formats), player)
+    check("Mikrofon-Schalter", isinstance(by_id.get("microphone"), SwitchInfo))
+    check("Sender-Auswahl", isinstance(by_id.get("radio_station"), SelectInfo))
+    check("Leuchtring", isinstance(by_id.get("light_ring"), LightInfo))
+
+    states = {}
+    cli.subscribe_states(lambda s: states.__setitem__(s.key, s))
+    await asyncio.sleep(0.3)
+    check("Zustand Mediaplayer", player.key in states and states[player.key].state == MediaPlayerState.IDLE, states.get(player.key))
+    cli.media_player_command(player.key, volume=0.42)
+
     voice_config_ok(await cli.get_voice_assistant_configuration(5), check)
     await check_timer_list(cli, check)
+
+    started = asyncio.Event()
+    audio = []
+    phrase = {}
+
+    async def handle_start(conversation_id, flags, audio_settings, wake_word_phrase):
+        phrase["p"] = wake_word_phrase
+        phrase["vol"] = audio_settings.volume_multiplier
+        started.set()
+        return 0
+
+    async def handle_audio(data, data2=None):
+        audio.append(data)
+
+    async def handle_stop(abort):
+        pass
+
+    unsub = cli.subscribe_voice_assistant(handle_start=handle_start, handle_stop=handle_stop, handle_audio=handle_audio)
+    await asyncio.sleep(1.0)
+    check("kein Ton vor dem Aktivierungswort", not audio, len(audio))
+    await asyncio.wait_for(started.wait(), 10)
+    check("Anfrage nach dem Wort", phrase.get("p") == "Hey Jarvis" and phrase.get("vol") == 1.0, phrase)
+    await asyncio.sleep(0.5)
+    check("Ton nach dem Wort", len(audio) > 0, len(audio))
+    cli.send_voice_assistant_event(VoiceAssistantEventType.VOICE_ASSISTANT_RUN_START, None)
+    cli.send_voice_assistant_event(VoiceAssistantEventType.VOICE_ASSISTANT_STT_END, {"text": "wie spät ist es"})
+    await asyncio.sleep(0.3)
+    n = len(audio)
+    await asyncio.sleep(0.5)
+    check("kein Ton nach dem Text", len(audio) == n, len(audio) - n)
+    cli.send_voice_assistant_event(VoiceAssistantEventType.VOICE_ASSISTANT_TTS_END, {"url": answer_url})
+    cli.send_voice_assistant_event(VoiceAssistantEventType.VOICE_ASSISTANT_RUN_END, None)
+    done = await cli.send_voice_assistant_announcement_await_response(answer_url, 10, text="Test")
+    check("Durchsage", done.success, done)
+    unsub()
+    await cli.disconnect()
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main(sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4])))

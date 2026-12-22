@@ -181,6 +181,10 @@ defaults (plain HTTP, watchdog off, a vendor polling loop) were left from earlie
   afterpartyd and sendspin would have been refused everywhere. The swap-proof guarantee stays: what is staged is
   exactly what was hashed, whatever happens to the source meanwhile. Cost: a package that turns out to be modified is
   noticed only at the end of the read (the stage is then discarded).
+- **The Wi-Fi signal is reported to Home Assistant only on a change of 3 dB or more, or every 5 minutes.** A missing
+  value is reported at once. Why: the signal moves by 1-2 dB at almost every 30-second check, and each report is a row
+  in Home Assistant's database (up to about 2,900 per speaker and day). Other states were already sent on change only.
+  Cost: the graph is coarser.
   `https://<speaker>:80/` once, or clear its cache).
 - **Status, MQTT and ESPHome answer "unknown" while a status source is missing** (`orZero` in `web.go`): the status
   sources (Wi-Fi, system, Bluetooth, clock, MQTT, services) are function fields of the app. `newApp` sets them all
@@ -200,6 +204,13 @@ pressed play again. The same run showed two short drops of the Home Assistant co
 explain, and a log that a browser tab filled within about an hour.
 - **The ESPHome API logs why a connection ended:** "asked to disconnect" for Home Assistant's own goodbye, otherwise
   the read error (EOF, timeout, reset). A drop used to leave only "voice assistant disconnected".
+- **The speaker pings a quiet Home Assistant.** With that log in place, the next soak showed the cause of such drops:
+  "i/o timeout". The speaker closed a connection after 90 s without a message, on the assumption that Home Assistant
+  pings every 20 s. But aioesphomeapi pings only while the device is silent (any message from the device cancels
+  the due ping). A speaker that sends states often enough therefore got no pings, cut a healthy connection and
+  dropped a voice request in progress. Now, as in ESPHome firmware, the speaker sends its own ping after 30 s
+  without a message. Home Assistant answers it, and the 90 s limit only ends connections that really are dead.
+  Cost if wrong: one small message per 30 s on a quiet connection.
 - **Spotify keeps no audio on flash.** librespot ran with `--cache` and no size limit, so every track it played
   stayed on /data (126 MB of flash on the Invoke, about 37 MB free with all programs installed). An update stages
   the changed programs next to the old ones (about 30 MB when all three Go programs change, plus 8 MB reserve), and

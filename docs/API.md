@@ -9,14 +9,15 @@ and Prometheus can do through it as well.
 | Way | How | Allowed |
 |---|---|---|
 | Session | `POST /api/login {"password": "..."}` sets the cookie `afterparty_session` (HttpOnly, SameSite=Strict, 30 days) | everything |
+| API key | header `Authorization: Bearer lf_<64 hex>`; create one in the web interface in the **Home Assistant** section (card *API keys*) | `/api/*` and `/metrics`, except access management; refused (`403`) while Home Assistant is connected over ESPHome (`homeAssistant.link` `esphome`) |
 | API key, scope `read` | as above | only `GET`/`HEAD` of `/metrics`, `/api/status` and `/api/settings`, the last two in a reduced view built from an allow-list (volume, state, names, times, numbers; no addresses, hosts, network names, place, credentials or content of private sources); everything else `403` |
-| API key | header `Authorization: Bearer lf_<64 hex>`; create one in the web interface under **System > Access** | `/api/*` and `/metrics`, except access management |
 
 - Keys are shown once when they are created. The speaker stores only their SHA-256 (`/data/afterparty/tokens.json`).
 - Access management needs a session and never works with a key. This covers API keys (`/api/tokens*`), SSH keys
   (`/api/ssh-keys*`), other speakers (`/api/peers*`), the device section with the web password
   (`PUT /api/settings/device`), backup and restore.
 - Credentials for other services, the microphone and updates need a session too: `PUT /api/settings/homeAssistant`,
+  `.../haLink`, `.../mqtt`, `.../voice`, `.../update`, `GET /api/esphome/key`, `POST /api/ha/test`, `/api/update/upload` and `/api/update/rollback`. A stolen
   key can then neither redirect the Home Assistant token or MQTT password, nor send the microphone elsewhere, nor roll
   back an update. Copying settings to other speakers leaves out `homeAssistant` and `mqtt` for the same reason.
 - **Cross-origin protection:** a request with a session cookie that changes something (`POST`, `PUT`) must come from
@@ -185,6 +186,8 @@ speakers.
 | `eq` | `{bass, treble, loudness, night, roomOn, room [{hz, db, q}]}`, room filters: up to 6, -15…+6 dB, Q 0.3…10 |
 | `viz` | light ring `{mode, color, rgb, brightness, rotate, timerRing}` (only meaningful with capability `ring`) |
 | `briefing` | `{lang "de"\|"en", place, lat, lon, items [{type, on, name, url, days, text, region}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather warnings pollen calendar podcast ha text`. With an API key the `ha` templates and `tts`/`ttsUrl` must stay as they are (only a session changes them, since templates run with the Home Assistant admin token); the rest can change. |
+| `haLink` | `{link "legacy"\|"esphome"}`: how Home Assistant connects. `legacy` (default): the Afterparty integration (API key) and the Wyoming satellite. `esphome`: Home Assistant's own ESPHome integration over the ESPHome native API (port 6053, Noise encryption only; key from `GET /api/esphome/key` → `{key, node, port}`, session only, created on first use); Wyoming and API keys are then off. The allowed addresses of `voice.allow` apply to it as well. The wake word is always detected on the speaker in this mode. |
+| `homeAssistant` | `{url, token, ttsEngine, link}` (`link` as in `haLink`; left out = unchanged). Used by the briefing for speech (`/api/tts_get_url`) and templates (`/api/template`, admin token). An empty `token` keeps the stored one only if `url` (including the scheme) stays the same; a new address without a token clears it. Recommended: the token of a separate Home Assistant user without admin rights (speech works; templates and the selection lists need admin). |
 | `voice` | `{enabled, port 10700, mic "afterparty_mic" (or "plughw:X,Y"), mode "local"\|"wake"\|"button", wakeWords, wakeOff, hiddenWakeWords, wakeWord, area, duckDB, muted, allow}`; `mode`: `local` detects the wake word on the speaker (`wakeWords`: up to 2 installed models from `GET /api/voice/wake-words`, default `hey_jarvis`; `wakeOff`: none, listen only after a button press; `wakeWord`: the single field of older versions, kept for a rollback) and sends sound only after it, `wake` streams all the time and leaves the wake word to Home Assistant, `button` listens only after the action `voice`; `allow`: IP address(es) of Home Assistant, comma-separated; only they may connect. Without one, the host of `homeAssistant.url` is used if it is an IP address (names are never resolved for this; `POST /api/voice/ha-address` looks one up for the user to confirm; loopback, link-local, multicast and unspecified addresses do not count); without either the satellite stays off. Only a browser session can set either, never an API key |
 | `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}`. An empty `pass` keeps the stored one only if `host`, `port`, `user`, `tls` and `insecure` all stay the same. |
 | `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}`; `lossPct` applies to failed transmissions and to the router check |
@@ -285,4 +288,8 @@ curl --unix-socket /run/afterparty-bus.sock -N http://bus/events
 ## Discovery (mDNS)
 
 - **`_afterparty._tcp`:** the web interface. TXT `name`, `version`, `id` (Wi-Fi MAC without colons), `scheme`.
-- **`_wyoming._tcp`:** the voice assistant (Home Assistant finds it in the Wyoming integration), when it is switched on.
+- **`_wyoming._tcp`:** the voice assistant (Home Assistant finds it in the Wyoming integration), when it is switched on
+  and `haLink` is `legacy`.
+- **`_esphomelib._tcp`:** the ESPHome native API (port 6053) when `haLink` is `esphome`. Instance name
+  `afterparty-<last 6 hex digits of the Wi-Fi MAC>`; TXT `friendly_name`, `version`, `mac`, `platform`, `board`,
+  `network`, `api_encryption` (no secrets).

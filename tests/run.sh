@@ -8,6 +8,7 @@ cd "$ROOT"
 fail=0
 step(){ printf '\n== %s\n' "$1"; shift; "$@" || { echo "FEHLER: $*"; fail=1; }; }
 step "Strukturgrenzen" pipx run tools/structure-check.py
+for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv relsign; do
   [ -d src/$m ] || continue
   step "go vet $m" sh -c "cd src/$m && go vet ./..."
   step "gofmt $m" sh -c "cd src/$m && test -z \"\$(gofmt -l .)\" || { gofmt -l .; exit 1; }"

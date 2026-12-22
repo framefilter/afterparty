@@ -257,6 +257,7 @@ func (p *demoPlayer) PlayURL(kind, name, url string) {
 	p.kind, p.name, p.state, p.title = kind, name, "playing", ""
 	p.mu.Unlock()
 }
+func (p *demoPlayer) PlayFetched(kind, name, url string) { p.PlayURL(kind, name, url) }
 func (p *demoPlayer) PlayTone(kind, name string, _ []note, _ bool) {
 	p.mu.Lock()
 	p.kind, p.name, p.state, p.title = kind, name, "playing", ""

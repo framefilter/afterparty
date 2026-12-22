@@ -16,6 +16,7 @@ require (
 	github.com/mholt/acmez/v3 v3.1.7
 	github.com/miekg/dns v1.1.73
 	go.uber.org/zap v1.28.0
+	afterparty/esphomeapi v0.0.0
 	afterparty/mediaurl v0.0.0
 	afterparty/wakeword v0.0.0
 	afterparty/wamp v0.0.0
@@ -47,3 +48,5 @@ replace afterparty/mediaurl => ../mediaurl
 replace relsign => ../relsign
 
 replace afterparty/wakeword => ../wakeword
+
+replace afterparty/esphomeapi => ../esphomeapi

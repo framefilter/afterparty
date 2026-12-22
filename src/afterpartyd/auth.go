@@ -373,9 +373,25 @@ func securityHeaders(h http.Header) {
 	h.Set("Permissions-Policy", "microphone=(self), geolocation=(self), camera=()")
 }
 
+// keyAuth: Anfrage mit API-Schlüssel.
+func (w *webServer) keyAuth(rw http.ResponseWriter, r *http.Request, tok string, next http.Handler) {
+	p := r.URL.Path
+	scope := w.tokens.Check(tok)
+	switch {
+	case scope == "":
+		fail(rw, http.StatusUnauthorized, uiErrorf("invalid API key", "API-Schlüssel ungültig"))
+	case w.app.esphomeLink():
+		fail(rw, http.StatusForbidden, uiErrorf("API keys are off: Home Assistant uses ESPHome", "API-Schlüssel sind aus: Home Assistant nutzt ESPHome"))
+	case !(strings.HasPrefix(p, "/api/") || p == "/metrics") || sessionOnly(p) || p == "/api/login" || p == "/api/logout":
+		fail(rw, http.StatusForbidden, uiErrorf("not allowed with an API key", "mit API-Schlüssel nicht erlaubt"))
 	case scope == "read" && (!readOnlyOK(r) || !readKeyRoutes[p]):
+		fail(rw, http.StatusForbidden, uiErrorf("read-only key", "Schlüssel darf nur lesen"))
+	default:
 		markAuthed(r)
 		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), keyScopeCtx{}, scope)))
+	}
+}
+
 type keyScopeCtx struct{}
 
 // keyScope: Umfang des API-Schlüssels der Anfrage ("read", "full"); "" bei einer angemeldeten Sitzung.
@@ -385,20 +401,14 @@ func keyScope(r *http.Request) string {
 }
 
 // auth lässt nur die Anmeldeseite samt Gestaltung ohne Sitzung durch; die API antwortet mit 401, Seiten leiten um.
-// API-Schlüssel (Authorization: Bearer) gelten nur für /api/ und /metrics, nicht für die Zugangsverwaltung.
+// API-Schlüssel (Authorization: Bearer) gelten nur für /api/ und /metrics, nicht für die Zugangsverwaltung, und nicht,
+// solange Home Assistant über ESPHome angebunden ist (die Afterparty-Integration ist dann ersetzt).
 func (w *webServer) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		securityHeaders(rw.Header())
 		p := r.URL.Path
 		if tok := bearer(r); tok != "" && w.tokens != nil {
-			scope := w.tokens.Check(tok)
-			switch {
-			case scope == "":
-			case !(strings.HasPrefix(p, "/api/") || p == "/metrics") || sessionOnly(p) || p == "/api/login" || p == "/api/logout":
-			case scope == "read" && !readOnlyOK(r):
-			default:
-				next.ServeHTTP(rw, r)
-			}
+			w.keyAuth(rw, r, tok, next)
 			return
 		}
 		if !sameOrigin(r) {

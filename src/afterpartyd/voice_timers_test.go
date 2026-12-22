@@ -65,6 +65,7 @@ func TestVoiceSameHostReconnect(t *testing.T) {
 	writeWyoming(c2, "run-satellite", nil, nil)
 	time.Sleep(100 * time.Millisecond)
 	v.mu.Lock()
+	ok := v.active != nil && v.active.String() == c2.LocalAddr().String()
 	v.mu.Unlock()
 	if !ok || !closed(c1) {
 		t.Fatal("Neuverbindung derselben Adresse nicht übernommen")

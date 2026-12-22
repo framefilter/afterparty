@@ -333,7 +333,16 @@ func (h *peerHub) Announce(port int, tlsOn bool) {
 	h.mu.Unlock()
 }
 
+// ESPHomeZeroconf: Anmeldung der ESPHome-API (für esphomeSvc.zc), so findet Home Assistant das Gerät.
+func (h *peerHub) ESPHomeZeroconf(node string, port int, txt []string) func() {
+	srv, err := zeroconf.Register(node, "_esphomelib._tcp", "local.", port, txt, mdnsIfaces())
+	if err != nil {
 		logf("mDNS (_esphomelib._tcp): %v", err)
+		return func() {}
+	}
+	return srv.Shutdown
+}
+
 // WyomingZeroconf: Anmeldung des Sprachassistenten (für voiceSat.zc).
 func (h *peerHub) WyomingZeroconf(port int) func() {
 	srv, err := zeroconf.Register(h.id, "_wyoming._tcp", "local.", port, nil, mdnsIfaces())

@@ -15,6 +15,7 @@ import (
 
 type announceReq struct {
 	file   string // eigene WAV-Datei (nur intern: Klang anhören)
+	fetch  bool   // afterpartyd lädt die Adresse selbst (ESPHome-API, PlayFetched)
 	URL    string `json:"url"`
 	Tone   string `json:"tone"`   // chime | bell | beep (statt URL)
 	Volume int    `json:"volume"` // % des Reglerbereichs für diese Durchsage, 0 = wie das Gerät
@@ -117,7 +118,11 @@ func (an *announcer) Play(r announceReq) error {
 	return nil
 }
 
+// PlayWait spielt die Durchsage und wartet ihr Ende ab; Fehler auch, wenn sie nicht zu Ende spielte.
+func (an *announcer) PlayWait(r announceReq) error {
 	return an.PlaySeq(r)[0]
+}
+
 // PlaySeq spielt mehrere Durchsagen ohne andere Ausgabe dazwischen (Gong, dann Text) und wartet ihr Ende ab; je
 // Durchsage ein Fehler, wenn sie nicht zu Ende spielte.
 func (an *announcer) PlaySeq(rs ...announceReq) []error {
@@ -142,7 +147,6 @@ func (an *announcer) PlaySeq(rs ...announceReq) []error {
 
 // seq spielt rs nacheinander; nach einer Unterbrechung seit gen entfallen die übrigen.
 func (an *announcer) seq(gen uint64, rs []announceReq) []string {
-func (an *announcer) run(r announceReq) {
 	an.mu.Lock()
 	defer an.mu.Unlock()
 	res := make([]string, len(rs))
@@ -177,6 +181,8 @@ func (an *announcer) run(r announceReq, gen uint64) string {
 	a.src.Update("announce", "playing", map[string]string{"title": name})
 	if r.file != "" {
 		an.pl.PlayFile("announce", name, r.file, false)
+	} else if r.URL != "" && r.fetch {
+		an.pl.PlayFetched("announce", name, r.URL)
 	} else if r.URL != "" {
 		an.pl.PlayURL("announce", name, r.URL)
 	} else {
@@ -190,12 +196,14 @@ func (an *announcer) run(r announceReq, gen uint64) string {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	res := an.pl.LastResult()
 	an.pl.Stop()
 	a.src.Update("announce", "idle", nil)
 	if a.mix != nil {
 		a.mix.SetAnnounceLevel(0)
 		a.mix.Duck(0)
 	}
+	return res
 }
 
 // oneLine: Text für eine Protokollzeile (eine Zeile, höchstens n Zeichen); Durchsagen von Home Assistant tragen oft den
