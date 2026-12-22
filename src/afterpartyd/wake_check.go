@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -69,6 +70,32 @@ type wakeManifest struct {
 		Window int     `json:"sliding_window_size"`
 		Step   int     `json:"feature_step_size"`
 	} `json:"micro"`
+}
+
+// Untergrenze für eigene Modelle (Messung in FORK_NOTES.md, "Wake word settings (measured)"): Die eingebauten Modelle blieben
+// über 21,6 Stunden Sprache, Musik und Geräusche erst ab Schwelle 0,95 mit Fenster 5 ohne falschen Treffer; ein
+// eigenes Modell mit 0,6 und Fenster 3 schlug gut siebenmal je Stunde an. Empfohlen: die Werte der eingebauten.
+const (
+	wakeFloorCutoff = 0.95
+	wakeFloorWindow = 5
+	wakeRecCutoff   = 0.97
+	wakeRecWindow   = 5
+)
+
+// wakeLoose: Warnung, wenn Schwelle oder Fenster lockerer als die Untergrenze sind (sonst leer). Das Modell bleibt
+// verwendbar; der Besitzer entscheidet.
+func wakeLoose(cutoff float64, window int) (en, de string) {
+	if cutoff <= 0 || cutoff >= wakeFloorCutoff && window >= wakeFloorWindow { // ohne Prüfvermerk keine Werte
+		return "", ""
+	}
+	comma := func(f float64) string { return strings.Replace(fmt.Sprintf("%.2f", f), ".", ",", 1) }
+	en = fmt.Sprintf("cutoff %.2f with window %d is looser than %.2f with %d: this model will likely wake on ordinary "+
+		"speech and noise. Recommended: cutoff %.2f, window %d (upload it again with these values)",
+		cutoff, window, wakeFloorCutoff, wakeFloorWindow, wakeRecCutoff, wakeRecWindow)
+	de = fmt.Sprintf("Schwelle %s mit Fenster %d ist lockerer als %s mit %d: Das Modell wacht wahrscheinlich bei "+
+		"gewöhnlicher Sprache und Geräuschen auf. Empfohlen: Schwelle %s, Fenster %d (mit diesen Werten erneut hochladen)",
+		comma(cutoff), window, comma(wakeFloorCutoff), wakeFloorWindow, comma(wakeRecCutoff), wakeRecWindow)
+	return en, de
 }
 
 func checkFail(en, de string) wakeCheck { return wakeCheck{Error: en, ErrorDe: de} }

@@ -140,8 +140,8 @@ The metrics, all prefixed `afterparty_`:
 | `GET /api/briefing/preview` | | the texts and audio addresses of the briefing right now: `[{type, text, audio, error, errorEn}]` |
 | `POST /api/voice/listen` | `{}` | voice assistant: listen now (push-to-talk) |
 | `POST /api/voice/mute` | `{"muted": true}` | voice assistant: microphone off (`true`) or on (`false`); sets the state, unlike the toggle action `voice_mute` |
-| `GET /api/voice/wake-words` | | wake words for mode `local`: `{models [{name, phrase, languages, author, website, source: builtin\|user\|ha, hidden, size, error, cutoff, window, …}], offered, slots, active, off, problem, count, maxCount, bytes, maxBytes}` (`slots`: the chosen words, at most 2) |
-| `POST /api/voice/wake-words/upload` | multipart `model` (.tflite, at most 512 KB) with `manifest` (.json) or the fields `phrase`, `cutoff`, `window` | add an own wake word model; session only, like the routes below |
+| `GET /api/voice/wake-words` | | wake words for mode `local`: `{models [{name, phrase, languages, author, website, source: builtin\|user\|ha, hidden, size, error, warning, cutoff, window, …}], offered, slots, active, off, problem, count, maxCount, bytes, maxBytes}` (`slots`: the chosen words, at most 2) |
+| `POST /api/voice/wake-words/upload` | multipart `model` (.tflite, at most 512 KB) with `manifest` (.json) or the fields `phrase`, `cutoff`, `window` | add an own wake word model; session only, like the routes below. `warning`/`warningDe` (also in the list): cutoff below 0.95 or window below 5, with the recommended 0.97 and 5; the model still works |
 | `POST /api/voice/wake-words/fetch` | `{"url": "…/name.json", "sha256": "…"}` | fetch a model from its description |
 | `DELETE /api/voice/wake-words/<name>`; `PUT …/<name>/hidden {"hidden": true}`; `POST …/<name>/check`, `…/<name>/test` | | delete an own model; hide a built-in one; check it again; a 20 s trial |
 | `POST /api/voice/wake-test` | `{"words": [...], "minutes": 30, "chime": false}` (`DELETE` ends it) | wake word test mode for up to two words; progress in `voice.wakeTest` |

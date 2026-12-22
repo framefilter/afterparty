@@ -114,8 +114,10 @@ func (a *app) installWake(source, id string, manifest, model []byte) (wakeModel,
 	}
 	logf("Voice assistant: wake word %s%s installed (%q, %.1f ms per step)", prefix, id, rec.Phrase, rec.MsPerStep)
 	a.wakeChanged()
-	return wakeModel{Name: prefix + id, Phrase: rec.Phrase, Source: source, Size: rec.Size, MsPerStep: rec.MsPerStep,
-		SHA256: rec.SHA256, Cutoff: rec.Cutoff, Window: rec.Window, Languages: rec.Languages, dir: dir, file: id}, nil
+	m := wakeModel{Name: prefix + id, Phrase: rec.Phrase, Source: source, Size: rec.Size, MsPerStep: rec.MsPerStep,
+		SHA256: rec.SHA256, Cutoff: rec.Cutoff, Window: rec.Window, Languages: rec.Languages, dir: dir, file: id}
+	m.Warning, m.WarningDe = wakeLoose(rec.Cutoff, rec.Window)
+	return m, nil
 }
 
 func writeNew(p string, b []byte) error {

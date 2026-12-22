@@ -293,3 +293,33 @@ func addTar(t *testing.T, b []byte, name string, data []byte) []byte {
 	zw.Close()
 	return out.Bytes()
 }
+
+// Ein eigenes Modell mit lockerer Schwelle oder kurzem Fenster bekommt beim Hochladen und in der Liste eine Warnung
+// mit den empfohlenen Werten (Messung in FORK_NOTES.md, "Wake word settings (measured)"); eines ab der Untergrenze nicht.
+func TestWakeLooseSettingWarns(t *testing.T) {
+	ta := wakeStoreSetup(t)
+	for _, c := range []struct {
+		id     string
+		cutoff float64
+		window int
+		warn   bool
+	}{{"loose", 0.6, 3, true}, {"short", 0.97, 3, true}, {"low", 0.9, 5, true}, {"floor", 0.95, 5, false}, {"sane", 0.97, 5, false}} {
+		m, err := ta.installWake("user", c.id, manifestOf("Wort "+c.id, c.cutoff, c.window), testModel(t))
+		if err != nil {
+			t.Fatalf("%s: %v", c.id, err)
+		}
+		got := wakeCatalog(nil, ta.version)
+		i := slices.IndexFunc(got, byName("user_"+c.id))
+		if i < 0 || (m.Warning != "") != c.warn || (m.WarningDe != "") != c.warn || got[i].Warning != m.Warning || got[i].WarningDe != m.WarningDe {
+			t.Fatalf("%s: beim Hochladen %q / %q, in der Liste %+v", c.id, m.Warning, m.WarningDe, got)
+		}
+		if c.warn && (!strings.Contains(m.Warning, "cutoff 0.97, window 5") || !strings.Contains(m.WarningDe, "Schwelle 0,97, Fenster 5")) {
+			t.Errorf("%s: keine Empfehlung: %q / %q", c.id, m.Warning, m.WarningDe)
+		}
+	}
+	for _, b := range wakeCatalog(nil, ta.version) {
+		if b.Source == "builtin" && b.Warning != "" {
+			t.Errorf("eingebautes Modell mit Warnung: %+v", b)
+		}
+	}
+}

@@ -410,6 +410,20 @@ reach the assistant, which may switch real devices) and for owners trying their 
 is not stored, so a restart or a forgotten test cannot leave the speaker deaf. Tests
 `TestWakeTestModeCountsWithoutAssistant`, `TestWakeTestModeLimits`, `TestWakeTestModeAPI` (did not compile before).
 
+Wake word settings (measured): an own model whose cutoff is below 0.95 or whose window is below 5 gets a warning in
+the card and in the upload result (`warning`, `warningDe`) with the recommended cutoff 0.97 and window 5; it stays
+usable, the owner decides. Where the floor comes from: the repository's detector over 21.6 h of audio without the
+wake word (LibriSpeech dev-clean speech 6.1 h, GTZAN music 8.4 h, ESC-50 sounds 3.1 h, synthetic workout-room noise
+2 h, television-like and workout-room mixes 2 h) and over Piper-synthesised positives (69 voices, 3 speeds, quiet
+and with noise at 20, 10 and 5 dB). Hey Jarvis and Okay Nabu had no false accept from cutoff 0.95 with window 5 on
+(one each at 0.90/5, 15 and 22 at 0.60/3). A custom model from a community trainer, shipped with 0.60/3, had 7.6
+false accepts per hour there, 1.3 at 0.97/5 and still 0.6 at 0.99/10: a model like that needs retraining, no
+setting fixes it. Window 3 gave more false accepts than 5 at every cutoff. On synthetic speech the recall barely
+changes between 0.60 and 0.99, so it says little about a real voice; the card's *Test* shows how high one's own
+voice gets. Each detection is logged with the window mean at the hit and the setting ("wake word detected
+(hey_jarvis, p=0.99, cutoff 0.97, window 5)"), so a false wake can be judged from the log. Tests `TestWakeHitInfo`,
+`TestWakeLooseSettingWarns`, `TestDetectorHeyJarvis`, `TestDecisionLikeESPHome`.
+
 Wake words from Home Assistant (ESPHome link), as linux-voice-assistant does it: microWakeWord models in Home
 Assistant's `config/custom_wake_words` (a `.json` with the `.tflite` next to it; Home Assistant reads the folder at
 start) come with every configuration request. Usable offers (type micro, size up to 512 KB, a SHA-256, an http(s) URL;

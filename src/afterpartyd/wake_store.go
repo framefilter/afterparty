@@ -34,6 +34,8 @@ type wakeModel struct {
 	SHA256    string   `json:"sha256,omitempty"`
 	Error     string   `json:"error,omitempty"`
 	ErrorDe   string   `json:"errorDe,omitempty"`
+	Warning   string   `json:"warning,omitempty"` // Schwelle/Fenster lockerer als die Untergrenze (wakeLoose)
+	WarningDe string   `json:"warningDe,omitempty"`
 	Cutoff    float64  `json:"cutoff"`
 	Window    int      `json:"window"`
 	dir, file string
@@ -166,6 +168,7 @@ func ownerWakeModels(source, prefix, dir, version string) []wakeModel {
 			m.Phrase = rec.Phrase
 		}
 		m.Languages, m.Size, m.MsPerStep, m.SHA256, m.Cutoff, m.Window = rec.Languages, rec.Size, rec.MsPerStep, rec.SHA256, rec.Cutoff, rec.Window
+		m.Warning, m.WarningDe = wakeLoose(rec.Cutoff, rec.Window)
 		out = append(out, m)
 	}
 	return out

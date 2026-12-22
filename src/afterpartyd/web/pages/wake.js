@@ -39,6 +39,7 @@ function wakeTestHTML() {
 }
 function wakeItemHTML(m, active) {
   const err = m.error ? `<div class="s" data-state="warn">${esc(tt(m.error, m.errorDe))}</div>` : '';
+  const loose = m.warning ? `<div class="s" data-state="warn">${esc(tt(m.warning, m.warningDe))}</div>` : '';
   const facts = [wakeSource(m), m.size ? kb(m.size) : '', m.msPerStep ? T(`${m.msPerStep.toFixed(1)} ms per step`, `${m.msPerStep.toFixed(1)} ms je Schritt`) : ''].filter(Boolean).join(' · ');
   const b = (act, label) => `<button type="button" class="btn btn-outline btn-sm" data-ww="${esc(m.name)}" data-act="${act}">${label}</button>`;
   const btns = [!m.error && !m.hidden ? b('test', T('Test', 'Probe')) : '',
@@ -46,7 +47,7 @@ function wakeItemHTML(m, active) {
     m.source !== 'builtin' && m.error ? b('check', T('Check again', 'Erneut prüfen')) : '',
     m.source !== 'builtin' ? b('delete', T('Delete', 'Löschen')) : ''].join('');
   return `<div class="item"><div><div class="t">${esc(m.phrase)} <span class="mono small">${esc(m.name)}</span>${active ? ` <span class="pill" data-state="applied">${T('in use', 'aktiv')}</span>` : ''}${m.hidden ? ` <span class="pill" data-state="off">${T('hidden', 'ausgeblendet')}</span>` : ''}</div>
-    <div class="s">${facts}</div>${err}</div><div class="row">${btns}</div></div>`;
+    <div class="s">${facts}</div>${err}${loose}</div><div class="row">${btns}</div></div>`;
 }
 function wakeListHTML() {
   const L = wakeList;
@@ -62,7 +63,7 @@ function wakeCardHTML() {
       <div class="field wide"><label for="ww-model">${T('Model file (.tflite)', 'Modelldatei (.tflite)')}</label><input class="input" type="file" id="ww-model" accept=".tflite"></div>
       <div class="field wide"><label for="ww-json">${T('Description (.json, optional)', 'Beschreibung (.json, freiwillig)')}</label><input class="input" type="file" id="ww-json" accept=".json,application/json"></div>
       <div class="alarm">${fld('ww-phrase', 'Wake word (without description)', 'Aktivierungswort (ohne Beschreibung)', '', 'maxlength="40" placeholder="Hey Computer"')}
-        ${fld('ww-cut', 'Probability cutoff', 'Schwelle', '0.9', 'type="number" min="0.01" max="0.995" step="0.01"')}
+        ${fld('ww-cut', 'Probability cutoff', 'Schwelle', '0.97', 'type="number" min="0.01" max="0.995" step="0.01"')}
         ${fld('ww-win', 'Sliding window', 'Fenster', '5', 'type="number" min="1" max="20"')}</div>
       <div class="row"><button type="button" class="btn btn-outline btn-sm" id="ww-up">${T('Upload and check', 'Hochladen und prüfen')}</button></div>
       <div class="field wide"><label for="ww-url">${T('Link to the description (.json); the model is loaded from next to it', 'Link auf die Beschreibung (.json); das Modell wird daneben geladen')}</label><input class="input" id="ww-url" placeholder="https://…/hey_computer.json"></div>
@@ -93,10 +94,12 @@ async function wakeAct(m, act) {
   wakeRefresh();
 }
 function bindWakeItems() { $$('#ww-list [data-ww]').forEach(b => { b.onclick = () => wakeAct(b.dataset.ww, b.dataset.act); }); }
-// Ergebnis des Prüfens zeigen (mit gemessener Prüfsumme: bei einem Link ohne Prüfsumme die einzige Bestätigung)
+// Ergebnis des Prüfens zeigen (mit gemessener Prüfsumme: bei einem Link ohne Prüfsumme die einzige Bestätigung), dazu
+// die Warnung bei zu lockerer Schwelle oder zu kurzem Fenster
 function wakeDone(r) {
   const m = r.model || {};
-  $('#ww-res').textContent = tt(`Installed: ${m.phrase} (${m.name}), SHA-256 ${m.sha256}`, `Installiert: ${m.phrase} (${m.name}), SHA-256 ${m.sha256}`);
+  const loose = m.warning ? ' ' + tt(`Warning: ${m.warning}.`, `Warnung: ${m.warningDe}.`) : '';
+  $('#ww-res').textContent = tt(`Installed: ${m.phrase} (${m.name}), SHA-256 ${m.sha256}.`, `Installiert: ${m.phrase} (${m.name}), SHA-256 ${m.sha256}.`) + loose;
   wakeRefresh();
 }
 function bindWake() {
