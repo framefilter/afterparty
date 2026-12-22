@@ -40,11 +40,12 @@ Linux).
 ## Layers
 
 ```
- browser (web/)   Home Assistant            castrecv, btagent   librespot, shairport
-      │           (integration)   (MQTT)         │ src/lfbus          │
-      ▼                │            │            ▼                    ▼
-   web.go: HTTP API ◄──┘         mqtt.go      bus.go             events.go
-      └───────────────────┬─────────┴────────────┴───────────────────┘
+ browser (web/)   Home Assistant                            castrecv, btagent   librespot, shairport
+      │           (integration)   (MQTT)   (ESPHome API)        │ src/lfbus          │
+      ▼                │            │            │              ▼                    ▼
+   web.go: HTTP API ◄──┘         mqtt.go    esphome*.go       bus.go             events.go
+      │                             │            │              │                    │
+      └───────────────────┬─────────┴────────────┴──────────────┴────────────────────┘
                           ▼
    the core: app.go (state, named actions) and one file per topic
                           │                         │
@@ -104,9 +105,9 @@ Linux).
 ## Known deviations
 
 - The setup help still uses the briefing's HTTP client and its calendar loader
-  (`options.go` through `a.brief`; `AUDIT.md`, finding 4).
+  (`options.go` through `a.brief`).
 - The MQTT light-ring command writes its settings without the section's check and
-  repeats its limits (`AUDIT.md`, finding 5).
-- Four HTTP handlers add steps of their own: `/api/briefing/stop` also stops the
+  repeats its limits.
+- Three HTTP handlers add steps of their own: `/api/briefing/stop` also stops the
   player, `/api/sounds/play` manages a temporary file, `/api/restore` restarts all
-  services, `/api/services/group` publishes the settings event (`AUDIT.md`, finding 1).
+  services.
