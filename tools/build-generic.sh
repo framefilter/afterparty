@@ -11,7 +11,7 @@ case $arch in
   amd64) goarch=amd64; cc=${CC:-cc}; cflags="" ;;
   arm64) goarch=arm64; cc=${CC:-aarch64-linux-gnu-gcc}; cflags="" ;;
   armv7) goarch=arm; cc=${CC:-arm-linux-gnueabihf-gcc}; cflags="-mfpu=neon" ;;
-  *) echo "Architektur $arch unbekannt (amd64, arm64, armv7)" >&2; exit 2 ;;
+  *) echo "unknown architecture $arch (amd64, arm64, armv7)" >&2; exit 2 ;;
 esac
 out=$here/build/generic-$arch
 mkdir -p "$out"
@@ -20,7 +20,7 @@ for m in afterpartyd castrecv btagent; do
   (cd "$here/src/$m" && CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=7 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "$out/$m" .)
 done
 if grep -aq "AFTERPARTY-DEMO-BUILD" "$out/afterpartyd"; then
-  rm -f "$out/afterpartyd"; echo "FEHLER: Demo-Code im Release-Programm - abgebrochen" >&2; exit 1
+  rm -f "$out/afterpartyd"; echo "ERROR: demo code in the release program - aborted" >&2; exit 1
 fi
 # shellcheck disable=SC2086
 "$cc" -shared -fPIC -O2 -Wall -Wextra -o "$out/afterparty-viz-tap.so" "$here/device/src/afterparty-viz-tap.c"

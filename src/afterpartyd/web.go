@@ -42,7 +42,7 @@ func writeJSON(rw http.ResponseWriter, v any) {
 func fail(rw http.ResponseWriter, code int, err error) {
 	rw.Header().Set("Content-Type", "application/json; charset=utf-8")
 	rw.WriteHeader(code)
-	json.NewEncoder(rw).Encode(map[string]string{"error": err.Error()})
+	json.NewEncoder(rw).Encode(map[string]string{"error": err.Error(), "errorEn": english(err)})
 }
 
 func decode(r *http.Request, v any) error {
@@ -209,7 +209,7 @@ func (w *webServer) newMux() *http.ServeMux {
 	})
 	mux.HandleFunc("/api/settings/", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
-			http.Error(rw, "PUT nötig", http.StatusMethodNotAllowed)
+			http.Error(rw, "PUT required", http.StatusMethodNotAllowed)
 			return
 		}
 		if err := w.putSettings(strings.TrimPrefix(r.URL.Path, "/api/settings/"), r); err != nil {
@@ -238,7 +238,7 @@ func postRoute(mux *http.ServeMux) func(string, func(*http.Request) error) {
 	return func(path string, f func(r *http.Request) error) {
 		mux.HandleFunc(path, func(rw http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
-				http.Error(rw, "POST nötig", http.StatusMethodNotAllowed)
+				http.Error(rw, "POST required", http.StatusMethodNotAllowed)
 				return
 			}
 			if err := f(r); err != nil {
@@ -282,7 +282,7 @@ func (w *webServer) playRoutes(mux *http.ServeMux) {
 		if v.Delta != nil {
 			return a.vol.Adjust(*v.Delta)
 		}
-		return fmt.Errorf("volume oder delta nötig")
+		return uiErrorf("volume or delta required", "volume oder delta nötig")
 	})
 	post("/api/mute", func(r *http.Request) error {
 		var v struct {
@@ -337,7 +337,7 @@ func (w *webServer) actionRoutes(mux *http.ServeMux) {
 			return err
 		}
 		if v.Seconds < 1 || v.Seconds > 24*3600 {
-			return fmt.Errorf("Dauer 1 s bis 24 h")
+			return uiErrorf("duration 1 s to 24 h", "Dauer 1 s bis 24 h")
 		}
 		a.sch.AddTimer(v.Name, v.Seconds)
 		return nil
@@ -404,12 +404,13 @@ func (w *webServer) optionRoutes(mux *http.ServeMux) {
 	})
 	post("/api/voice/listen", func(r *http.Request) error {
 		if a.voice == nil {
-			return fmt.Errorf("Sprachassistent nicht verfügbar")
+			return uiErrorf("voice assistant not available", "Sprachassistent nicht verfügbar")
 		}
 		return a.voice.PushToTalk()
 	})
 	mux.HandleFunc("/api/voice/ha-address", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			http.Error(rw, "POST required", http.StatusMethodNotAllowed)
 			return
 		}
 		ips, err := haAddresses(a.st.Snapshot().HA.URL, lookupHost)
@@ -427,7 +428,7 @@ func (w *webServer) deviceRoutes(mux *http.ServeMux) {
 	post := postRoute(mux)
 	mux.HandleFunc("/api/logs/stream", func(rw http.ResponseWriter, r *http.Request) {
 		if a.logs == nil {
-			fail(rw, 503, fmt.Errorf("Protokolle nicht verfügbar"))
+			fail(rw, 503, uiErrorf("logs not available", "Protokolle nicht verfügbar"))
 			return
 		}
 		a.logs.stream(rw, r)
@@ -517,7 +518,7 @@ func (w *webServer) cmdRoutes(mux *http.ServeMux) {
 			a.bus.Publish("bt-control", map[string]string{"action": v.Action})
 			return nil
 		}
-		return fmt.Errorf("play, pause, stop, next oder previous")
+		return uiErrorf("play, pause, stop, next or previous", "play, pause, stop, next oder previous")
 	})
 }
 
@@ -527,7 +528,7 @@ func (w *webServer) cmdRoutes(mux *http.ServeMux) {
 func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 	fl, ok := rw.(http.Flusher)
 	if !ok {
-		http.Error(rw, "kein Streaming", http.StatusInternalServerError)
+		http.Error(rw, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
 	rw.Header().Set("Content-Type", "text/event-stream")
@@ -593,7 +594,6 @@ func (w *webServer) Run(addr string) {
 		w.login.secure = true
 		go func() {
 			srv := &http.Server{Addr: addr, Handler: redirectHTTPS(port), ReadHeaderTimeout: 10 * time.Second}
-			log.Printf("HTTP auf %s leitet auf HTTPS um", addr)
 			log.Print(srv.ListenAndServe())
 		}()
 		w.https.Start(context.Background())
@@ -604,14 +604,13 @@ func (w *webServer) Run(addr string) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		srv := &http.Server{Addr: ":" + port, Handler: h, ReadHeaderTimeout: 10 * time.Second, TLSConfig: w.https.TLSConfig()}
+		logf("Web interface on :%s (HTTPS, %s)", port, map[string]string{"on": "self-signed certificate", "acme": "Let's Encrypt"}[w.https.mode])
 		log.Fatal(srv.ServeTLS(conns.listen(ln), "", ""))
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
-		log.Printf("Weboberfläche auf :%s (HTTPS, %s)", port, map[string]string{"on": "eigenes Zertifikat", "acme": "Let's Encrypt"}[w.https.mode])
 	}
+	logf("Web interface on %s", addr)
 	log.Fatal(newWebHTTPServer(h, conns).Serve(conns.listen(ln)))
-	log.Printf("Weboberfläche auf %s ", addr)
 }

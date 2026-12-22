@@ -55,6 +55,7 @@ Cflags: -I$P/include
 PC
   cd /tmp
   git clone -q --branch "$BA_TAG" https://github.com/arkq/bluez-alsa.git && cd bluez-alsa
+  [ "$(git rev-parse HEAD)" = "$BA_COMMIT" ] || { echo "ERROR: bluez-alsa $BA_TAG is not $BA_COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/bluez-alsa.commit
   autoreconf --install >/dev/null 2>&1
   ./configure -q --host=$H --prefix=$R --enable-aac --enable-aplay --disable-hcitop --disable-rfcomm --disable-manpages \

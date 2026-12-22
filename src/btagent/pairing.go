@@ -109,7 +109,6 @@ func (p *pairingWindow) toggle(window time.Duration) {
 	if p.open {
 		p.open = false
 		p.mu.Unlock()
-		log.Printf("Pairing-Fenster geschlossen")
 		led(ledClosed)
 		p.writeState()
 		return
@@ -119,7 +118,7 @@ func (p *pairingWindow) toggle(window time.Duration) {
 	p.mu.Lock()
 	p.open, p.until, p.known, p.settled = true, time.Now().Add(window), known, time.Time{}
 	p.mu.Unlock()
-	log.Printf("Pairing-Fenster geöffnet für %s", window)
+	log.Printf("Pairing window open for %s", window)
 	led(ledOpen)
 	p.writeState()
 }
@@ -139,7 +138,6 @@ func (p *pairingWindow) check() {
 		p.mu.Lock()
 		p.open = false
 		p.mu.Unlock()
-		log.Printf("Pairing-Fenster abgelaufen")
 		led(ledClosed)
 		p.writeState()
 		return
@@ -150,7 +148,6 @@ func (p *pairingWindow) check() {
 				p.mu.Lock()
 				p.settled = time.Now()
 				p.mu.Unlock()
-				log.Printf("Neues Gerät gekoppelt (%s): Fenster schließt in 5 s", a)
 				led(ledOpen)
 				return
 			}
@@ -159,7 +156,6 @@ func (p *pairingWindow) check() {
 		p.mu.Lock()
 		p.open = false
 		p.mu.Unlock()
-		log.Printf("Pairing-Fenster nach Kopplung geschlossen")
 		p.writeState()
 	}
 }

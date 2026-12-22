@@ -17,13 +17,11 @@ log(){ d=$NEW; [ -d "$d" ] || d=$OLD; [ -d "$d" ] || return 0; echo "$(date '+%Y
 # 1. Laufende alte Prozesse: Hook und Dienste beenden, dropbear behalten
 if [ -e "$R/invoke-hook.pid" ]; then
   p=$(cat "$R/invoke-hook.pid" 2>/dev/null)
-  [ -n "$p" ] && [ "$p" != "$$" ] && kill "$p" 2>/dev/null && log "alten Hook (pid $p) beendet"
   rm -f "$R/invoke-hook.pid"
 fi
 for pf in "$R"/invoke-svc-*.pid; do
   [ -f "$pf" ] || continue
   p=$(cat "$pf" 2>/dev/null)
-  [ -n "$p" ] && kill "$p" 2>/dev/null && log "alten Dienst $(basename "$pf" .pid) (pid $p) beendet"
   rm -f "$pf"
 done
 if [ -f "$R/invoke-dropbear.pid" ] && [ ! -e "$R/afterparty-dropbear.pid" ]; then
@@ -34,7 +32,7 @@ for f in "$R"/invoke-*; do [ -e "$f" ] && rm -f "$f"; done
 # 2. Verzeichnis
 if [ -d "$OLD" ] && [ ! -L "$OLD" ]; then
   if [ ! -e "$NEW" ]; then
-    mv "$OLD" "$NEW" && ln -s "$NEW" "$OLD" && log "$OLD -> $NEW verschoben (Verweis bleibt)"
+    mv "$OLD" "$NEW" && ln -s "$NEW" "$OLD" && log "$OLD -> $NEW moved (symlink kept)"
   else
     # beide vorhanden (z. B. Installer hat schon kopiert): was im neuen fehlt, aus dem alten übernehmen
     # (Konfiguration, Schlüssel, Kopplungen, Spotify-Anmeldung), dann das alte beiseite legen. Verschieben statt
@@ -43,7 +41,6 @@ if [ -d "$OLD" ] && [ ! -L "$OLD" ]; then
       { [ -e "$NEW/$f" ] || [ -L "$NEW/$f" ]; } && continue
       mkdir -p "$(dirname "$NEW/$f")" && mv "$OLD/$f" "$NEW/$f"
     done
-    rm -rf "$OLD.alt"; mv "$OLD" "$OLD.alt" && ln -s "$NEW" "$OLD" && log "$OLD in $NEW übernommen (Rest in $OLD.alt)"
   fi
 fi
 [ -d "$NEW" ] || exit 0
@@ -53,14 +50,12 @@ if [ -f "$NEW/invoked.json" ] && [ ! -e "$NEW/afterpartyd.json" ]; then
   mv "$NEW/invoked.json" "$NEW/afterpartyd.json" && log "invoked.json -> afterpartyd.json"
 fi
 for f in services/invoked.sh bin/invoked lib/ladspa/invoke-viz-tap.so lib/ladspa/invoke-eq.so; do
-  [ -e "$NEW/$f" ] && rm -f "$NEW/$f" && log "$f entfernt (heißt jetzt afterparty…)"
 done
 
 # 4. Autostart-Pfad
 if grep -q "dhcp-script=$OLD/boot.sh" "$CONF" 2>/dev/null; then
   sed -e "s#dhcp-script=$OLD/boot.sh#dhcp-script=$NEW/boot.sh#" -e "s#Autostart-Haken ($OLD/boot.sh)#Autostart-Haken ($NEW/boot.sh)#" \
       -e "s#Invoke-Hack: Autostart-Haken#Afterparty: Autostart-Haken#" "$CONF" > "$CONF.new" &&
-    grep -q "dhcp-script=$NEW/boot.sh" "$CONF.new" && cat "$CONF.new" > "$CONF" && log "Autostart-Pfad in $CONF angepasst"
   rm -f "$CONF.new"
 fi
 exit 0

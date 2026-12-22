@@ -19,7 +19,7 @@ import (
 // bluealsa läuft mit --a2dp-volume und dämpft nicht selbst. Das Gerät ist Master: verbindet sich ein
 // Handy, bekommt es den Wert des Geräts.
 
-var errNotConnected = errors.New("afterpartyd nicht verbunden")
+var errNotConnected = errors.New("afterpartyd not connected")
 
 // bluealsa (v3.1): Transport des Empfangs-PCM, Signale des Managers.
 const (
@@ -79,7 +79,7 @@ func setPhone(pcm dbus.ObjectPath, p int) {
 	err := bus.Object("org.bluealsa", pcm).Call("org.freedesktop.DBus.Properties.Set", 0,
 		"org.bluealsa.PCM1", "Volume", dbus.MakeVariant(packed)).Err
 	if err != nil {
-		log.Printf("Handy-Lautstärke setzen: %v", err)
+		log.Printf("Set phone volume: %v", err)
 	}
 }
 
@@ -179,10 +179,10 @@ func (s *volState) onVolume(n int) {
 	s.mu.Unlock()
 
 	if first {
-		log.Printf("Lautstärke %d %%", n)
+		log.Printf("Volume %d %%", n)
 	}
 	if push {
-		log.Printf("Gerät %d %% -> Handy %d/127", n, p)
+		log.Printf("Device %d %% -> phone %d/127", n, p)
 		s.toPhone(pcm, p)
 	}
 }
@@ -219,7 +219,7 @@ func (s *volState) onPhone(p int) {
 		return
 	}
 	if err := s.toDevice(target); err != nil {
-		log.Printf("Lautstärke setzen: %v", err)
+		log.Printf("Set volume: %v", err)
 
 		// Gerät hat den Wert nicht übernommen: alten Wert zurück, damit der Abgleich das Handy zurückholt.
 		s.mu.Lock()
@@ -229,7 +229,7 @@ func (s *volState) onPhone(p int) {
 		s.mu.Unlock()
 		return
 	}
-	log.Printf("Handy %d/127 -> Gerät %d %%", p, target)
+	log.Printf("Phone %d/127 -> device %d %%", p, target)
 }
 
 // onTick: Handy verbunden oder getrennt; nach Ruhe Handy auf den Wert des Geräts bringen (Gerät ist Master).
@@ -255,9 +255,9 @@ func (s *volState) onTick(pcm dbus.ObjectPath, now time.Time) {
 		return
 	}
 	if changed {
-		log.Printf("Handy verbunden (%s): Gerät %d %% -> Handy %d/127", pcm, cur, p)
+		log.Printf("Phone connected (%s): device %d %% -> phone %d/127", pcm, cur, p)
 	} else {
-		log.Printf("Abgleich: Gerät %d %% -> Handy %d/127", cur, p)
+		log.Printf("Sync: device %d %% -> phone %d/127", cur, p)
 	}
 	s.toPhone(pcm, p)
 }

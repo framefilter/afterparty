@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"log"
 	"os"
 	"strings"
 	"sync"
@@ -190,7 +188,7 @@ func (st *store) Update(f func(s *Settings)) error {
 // logSave protokolliert einen Fehler beim Speichern, den der Aufrufer nicht weitergeben kann.
 func logSave(what string, err error) {
 	if err != nil {
-		log.Printf("%s speichern: %v", what, err)
+		logf("Saving %s: %v", what, err)
 	}
 }
 
@@ -247,7 +245,7 @@ func checkRadio(list *[]Preset) error {
 	for i := range v {
 		v[i].Name, v[i].URL = strings.TrimSpace(v[i].Name), strings.TrimSpace(v[i].URL)
 		if v[i].Name == "" || !isMediaURL(v[i].URL) {
-			return fmt.Errorf("Sender %d: Name und http(s)-Adresse nötig", i+1)
+			return uiErrorf("station %d: name and http(s) address required", "Sender %d: Name und http(s)-Adresse nötig", i+1)
 		}
 	}
 	return nil
@@ -262,7 +260,7 @@ func checkButtons(m *map[string]map[string]string) error {
 	for b, presses := range *m {
 		for p, act := range presses {
 			if !known[act] {
-				return fmt.Errorf("Taste %s/%s: unbekannte Aktion %q", b, p, act)
+				return uiErrorf("button %s/%s: unknown action %q", "Taste %s/%s: unbekannte Aktion %q", b, p, act)
 			}
 		}
 	}
@@ -298,7 +296,7 @@ type timezoneReq struct {
 
 func (v *timezoneReq) check() error {
 	if _, err := time.LoadLocation(v.Timezone); err != nil {
-		return fmt.Errorf("Zeitzone %q unbekannt", v.Timezone)
+		return uiErrorf("unknown time zone %q", "Zeitzone %q unbekannt", v.Timezone)
 	}
 	return nil
 }

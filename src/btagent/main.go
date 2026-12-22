@@ -34,7 +34,7 @@ type agent struct{}
 
 func (agent) Release() *dbus.Error { return nil }
 func (agent) RequestPinCode(d dbus.ObjectPath) (string, *dbus.Error) {
-	log.Printf("PIN angefragt von %s", d)
+	log.Printf("PIN requested by %s", d)
 	return "0000", nil
 }
 func (agent) DisplayPinCode(d dbus.ObjectPath, pin string) *dbus.Error { return nil }
@@ -43,17 +43,17 @@ func (agent) DisplayPasskey(d dbus.ObjectPath, p uint32, e uint16) *dbus.Error {
 	return nil
 }
 func (agent) RequestConfirmation(d dbus.ObjectPath, p uint32) *dbus.Error {
-	log.Printf("Kopplung bestätigt: %s", d)
+	log.Printf("Pairing confirmed: %s", d)
 	trust(d)
 	return nil
 }
 func (agent) RequestAuthorization(d dbus.ObjectPath) *dbus.Error {
-	log.Printf("Kopplung autorisiert: %s", d)
+	log.Printf("Pairing authorized: %s", d)
 	trust(d)
 	return nil
 }
 func (agent) AuthorizeService(d dbus.ObjectPath, uuid string) *dbus.Error {
-	log.Printf("Dienst %s erlaubt für %s", uuid, d)
+	log.Printf("Service %s allowed for %s", uuid, d)
 	return nil
 }
 func (agent) Cancel() *dbus.Error { return nil }
@@ -80,7 +80,7 @@ func registerAgent() {
 		log.Printf("RequestDefaultAgent: %v", err)
 		return
 	}
-	log.Printf("Agent registriert (NoInputNoOutput)")
+	log.Printf("Agent registered (NoInputNoOutput)")
 }
 
 // tick gleicht Adapter-Einstellungen und Vertrauensliste ab.
@@ -102,7 +102,7 @@ func tick() {
 	for _, k := range []string{"Powered", "Alias", "Pairable", "PairableTimeout", "Discoverable", "DiscoverableTimeout"} {
 		if cur, ok := props[k]; !ok || cur.Value() != want[k] {
 			if err := setProp(path, "org.bluez.Adapter1", k, want[k]); err != nil {
-				log.Printf("%s setzen: %v", k, err)
+				log.Printf("Set %s: %v", k, err)
 			} else {
 				log.Printf("%s = %v", k, want[k])
 			}
@@ -119,7 +119,7 @@ func tick() {
 		}
 		if paired, _ := d["Paired"].Value().(bool); paired {
 			if tr, _ := d["Trusted"].Value().(bool); !tr {
-				log.Printf("Gerät %v vertraut", d["Address"].Value())
+				log.Printf("Device %v trusted", d["Address"].Value())
 				trust(p)
 			}
 		}
@@ -140,7 +140,7 @@ func main() {
 		log.Fatal(err)
 	}
 	pw.always = *pairing == "always"
-	log.Printf("Bluetooth-Kopplung: %s", *pairing)
+	log.Printf("Bluetooth pairing: %s", *pairing)
 	setupBus()
 	go volumeLoop()
 	for {

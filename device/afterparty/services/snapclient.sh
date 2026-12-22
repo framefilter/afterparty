@@ -13,7 +13,7 @@
 D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
 . $D/config 2>/dev/null
 if [ -z "$SNAPCAST_SERVER" ]; then
-  echo "SNAPCAST_SERVER ist nicht gesetzt (Einstellungen): Snapcast wartet"
+  echo "SNAPCAST_SERVER is not set (Settings): Snapcast waits"
   exec sleep 2147483647
 fi
 export ALSA_CONFIG=$D/asound-music.conf

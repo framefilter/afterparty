@@ -26,7 +26,7 @@ S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-ne
 REPORT=${REPORT:-smoke-$IP-$(date +%Y%m%d-%H%M).md}
 WEB="http://$IP"
 NOK=0; NWARN=0; NFAIL=0
-{ echo "# Afterparty-Gerätetest $IP"; echo; date '+%Y-%m-%d %H:%M'; echo; } > "$REPORT"
+{ echo "# Afterparty device test $IP"; echo; date '+%Y-%m-%d %H:%M'; echo; } > "$REPORT"
 rep(){ printf '%s\n' "$*" >> "$REPORT"; }
 pass(){ NOK=$((NOK + 1)); ok "$1" "${2:-}"; rep "- OK: $(t "$1" "${2:-}")"; }
 soft(){ NWARN=$((NWARN + 1)); printf '  %sWARN%s  %s\n' "$C_Y" "$C_N" "$(t "$1" "${2:-}")"; rep "- WARN: $(t "$1" "${2:-}")"; }
@@ -95,10 +95,10 @@ else
   S 'test -f /run/afterparty-ntp.ok' && pass "clock set by NTP since boot" "Uhr seit dem Start per NTP gestellt" || soft "clock not (yet) set by NTP" "Uhr (noch) nicht per NTP gestellt"
 fi
 dev=$(date -u +%s); spk=$(S 'date -u +%s'); d=$((spk - dev)); [ ${d#-} -le 3 ] && pass "clock deviation ${d} s (vs. this computer)" "Abweichung der Uhr ${d} s (zu diesem Rechner)" || soft "clock deviation ${d} s" "Abweichung der Uhr ${d} s"
-wd=$(S 'ls -l /dev/watchdog* 2>/dev/null; for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q watchdog && echo "offen von $(cat $p/comm 2>/dev/null) (pid ${p#/proc/})"; done')
+wd=$(S 'ls -l /dev/watchdog* 2>/dev/null; for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q watchdog && echo "open by $(cat $p/comm 2>/dev/null) (pid ${p#/proc/})"; done')
 if echo "$wd" | grep -q /dev/watchdog; then
   pass "hardware watchdog present" "Hardware-Watchdog vorhanden"; detail "$wd"
-  if echo "$wd" | grep -q "offen von" && ! echo "$wd" | grep -q "offen von afterpartyd"; then soft "watchdog is held by another process (WATCHDOG=on will not work)" "Watchdog ist von einem anderen Prozess belegt (WATCHDOG=on geht nicht)"; fi
+  if echo "$wd" | grep -q "open by" && ! echo "$wd" | grep -q "open by afterpartyd"; then soft "watchdog is held by another process (WATCHDOG=on will not work)" "Watchdog ist von einem anderen Prozess belegt (WATCHDOG=on geht nicht)"; fi
 else soft "no /dev/watchdog: WATCHDOG=on has no effect" "kein /dev/watchdog: WATCHDOG=on wirkt nicht"; fi
 
 section "Microphones" "Mikrofone"
@@ -113,7 +113,7 @@ import sys, struct, math
 ch = int(sys.argv[1])
 b = sys.stdin.buffer.read()
 n = len(b) // 2 // ch * ch
-if n == 0: print("leer"); sys.exit()
+if n == 0: print("empty"); sys.exit()
 s = struct.unpack("<%dh" % n, b[:2 * n])
 for c in range(ch):
     x = s[c::ch]
@@ -121,17 +121,17 @@ for c in range(ch):
     pk = max(abs(v) for v in x)
     r = 20 * math.log10(rms / 32768) if rms else -999
     p = 20 * math.log10(pk / 32768) if pk else -999
-    kind = "stumm" if pk == 0 else "muell" if p > -0.5 and r > -10 else "ok"
-    print("%s %s%d: RMS %.1f dBFS, Spitze %.1f dBFS" % (kind, "Kanal " if ch > 1 else "", c + 1, r, p))' "$1"; }
+    kind = "silent" if pk == 0 else "garbage" if p > -0.5 and r > -10 else "ok"
+    print("%s %s%d: RMS %.1f dBFS, peak %.1f dBFS" % (kind, "channel " if ch > 1 else "", c + 1, r, p))' "$1"; }
 # 1. das Mikrofon der Tonkette (afterparty_mic, Vorgabe für den Sprachassistenten), beide Kanäle einzeln
 [ "$LISTEN" = 1 ] && info "  afterparty_mic - $(t 'speak for 3 seconds now ...' 'jetzt 3 Sekunden sprechen ...')"
 r=$(S "$A arecord -q -D afterparty_mic -f S16_LE -r 16000 -c 2 -d 3 -t raw" 2>/dev/null | level 2)
-if [ -z "$r" ] || [ "$r" = leer ]; then bad "afterparty_mic records nothing" "afterparty_mic nimmt nichts auf"
+if [ -z "$r" ] || [ "$r" = empty ]; then bad "afterparty_mic records nothing" "afterparty_mic nimmt nichts auf"
 else
   while read -r kind txt; do
     case $kind in
       ok) pass "afterparty_mic $txt" "afterparty_mic $txt" ;;
-      stumm) soft "afterparty_mic $txt (only zeros)" "afterparty_mic $txt (nur Nullen)" ;;
+      silent) soft "afterparty_mic $txt (only zeros)" "afterparty_mic $txt (nur Nullen)" ;;
       *) bad "afterparty_mic $txt (constant full scale: wrong format?)" "afterparty_mic $txt (dauernd Vollausschlag: falsches Format?)" ;;
     esac
   done <<< "$r"

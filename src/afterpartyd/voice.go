@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net"
 	"net/netip"
@@ -62,6 +61,7 @@ type voiceStatus struct {
 	LastHeard  string `json:"lastHeard"`
 	LastAnswer string `json:"lastAnswer"`
 	Error      string `json:"error"`
+	ErrorEn    string `json:"errorEn"`
 	Muted      bool   `json:"muted"`
 }
 
@@ -93,6 +93,7 @@ type voiceSat struct {
 	heard    string
 	answer   string
 	errText  string
+	errEn    string
 	ducked   bool
 	micOn    bool
 	lvlRMS   float64 // Pegel des letzten Blocks (dBFS), für die Anzeige in der Oberfläche
@@ -143,16 +144,16 @@ func (v *voiceSat) Apply() {
 	if on && !running {
 		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", set.Port))
 		if err != nil {
-			v.setErr(fmt.Sprintf("Port %d: %v", set.Port, err))
+			v.setErr(uiErrorf("port %d: %v", "Port %d: %v", set.Port, err))
 			return
 		}
 		v.mu.Lock()
-		v.ln, v.port, v.state, v.errText = ln, set.Port, "idle", ""
+		v.ln, v.port, v.state, v.errText, v.errEn = ln, set.Port, "idle", "", ""
 		if v.zc != nil {
 			v.unzc = v.zc(set.Port)
 		}
 		v.mu.Unlock()
-		log.Printf("Sprachassistent: wartet auf Home Assistant (Port %d, Mikrofon %s, Modus %s)", set.Port, set.Mic, set.Mode)
+		logf("Voice assistant: waiting for Home Assistant (port %d, microphone %s, mode %s)", set.Port, set.Mic, set.Mode)
 		go v.accept(ln)
 	}
 	if set.Enabled && set.Mic != "" && len(v.allowList()) == 0 {
@@ -181,11 +182,11 @@ func (v *voiceSat) shutdown() {
 	v.wake()
 }
 
-func (v *voiceSat) setErr(e string) {
+func (v *voiceSat) setErr(err error) {
 	v.mu.Lock()
-	v.errText = e
+	v.errText, v.errEn = err.Error(), english(err)
 	v.mu.Unlock()
-	log.Printf("Sprachassistent: %s", e)
+	logf("Voice assistant: %v", err)
 	v.a.emit("voice", nil)
 }
 
@@ -205,7 +206,6 @@ func (v *voiceSat) Status() voiceStatus {
 		st = "off"
 	}
 	return voiceStatus{Enabled: set.Enabled, Connected: v.active != nil, State: st, Streaming: v.micOn,
-		LastHeard: v.heard, LastAnswer: v.answer, Error: v.errText, Muted: set.Muted}
 }
 
 func (v *voiceSat) setState(s string) {
@@ -225,6 +225,7 @@ func (v *voiceSat) accept(ln net.Listener) {
 			return
 		}
 		if !v.allowed(c.RemoteAddr()) {
+			logf("Voice assistant: connection from %s refused (not Home Assistant)", c.RemoteAddr())
 			c.Close()
 			continue
 		}
@@ -237,8 +238,10 @@ func (v *voiceSat) claim(w *wyConn) bool {
 	set := v.settings()
 	v.mu.Lock()
 	if v.active != nil && v.active != w {
+			logf("Voice assistant: second client %s refused, Home Assistant is connected", w.c.RemoteAddr())
 	}
 	v.mu.Unlock()
+	logf("Voice assistant: Home Assistant connected (%s)", w.c.RemoteAddr())
 	}
 	v.setState("idle")
 	v.wake()
@@ -284,7 +287,7 @@ func (v *voiceSat) serve(w *wyConn) {
 		}
 		v.mu.Unlock()
 		if was {
-			log.Printf("Sprachassistent: Home Assistant getrennt")
+			logf("Voice assistant: Home Assistant disconnected")
 			v.endInteraction(false)
 			v.wake()
 			v.a.emit("voice", nil)
@@ -342,10 +345,10 @@ func (v *voiceSat) serve(w *wyConn) {
 		case "audio-stop":
 			go v.finishOutput(w)
 		case "error":
-			v.setErr("Home Assistant: " + wyStr(ev.Data, "text"))
+			v.setErr(uiErrorf("Home Assistant: %s", "Home Assistant: %s", wyStr(ev.Data, "text")))
 			v.endInteraction(true)
 		case "timer-started", "timer-updated", "timer-cancelled", "timer-finished":
-			logf("Sprachassistent: %s %v", ev.Type, ev.Data)
+			logf("Voice assistant: %s %v", ev.Type, ev.Data)
 		}
 	}
 }
@@ -388,7 +391,7 @@ func (v *voiceSat) startOutput(rate, width, ch int) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
-		v.setErr("aplay für die Antwort startet nicht")
+		v.setErr(uiErrorf("aplay for the answer does not start", "aplay für die Antwort startet nicht"))
 		return
 	}
 	v.mu.Lock()
@@ -433,10 +436,10 @@ func (v *voiceSat) finishOutput(w *wyConn) {
 func (v *voiceSat) PushToTalk() error {
 	set := v.settings()
 	if !v.ready(set) {
-		return fmt.Errorf("Sprachassistent ist aus")
+		return uiErrorf("voice assistant is off", "Sprachassistent ist aus")
 	}
 	if set.Muted {
-		return fmt.Errorf("Mikrofon ist aus")
+		return uiErrorf("microphone is off", "Mikrofon ist aus")
 	}
 	v.mu.Lock()
 	w := v.active
@@ -445,7 +448,7 @@ func (v *voiceSat) PushToTalk() error {
 	}
 	v.mu.Unlock()
 	if w == nil {
-		return fmt.Errorf("Home Assistant ist nicht verbunden")
+		return uiErrorf("Home Assistant is not connected", "Home Assistant ist nicht verbunden")
 	}
 	if err := v.runPipeline(w, "asr"); err != nil {
 		return err
@@ -508,7 +511,7 @@ func (v *voiceSat) capture(w *wyConn) {
 		err = cmd.Start()
 	}
 	if err != nil {
-		v.setErr("Mikrofon " + set.Mic + ": " + err.Error())
+		v.setErr(uiErrorf("microphone %s: %v", "Mikrofon %s: %v", set.Mic, err))
 		time.Sleep(5 * time.Second)
 		return
 	}
@@ -529,7 +532,7 @@ func (v *voiceSat) capture(w *wyConn) {
 	start := time.Now()
 	for {
 		if _, err := io.ReadFull(out, buf); err != nil {
-			v.setErr("Mikrofon " + set.Mic + " liefert nichts mehr")
+			v.setErr(uiErrorf("microphone %s stopped delivering audio", "Mikrofon %s liefert nichts mehr", set.Mic))
 			time.Sleep(3 * time.Second)
 			return
 		}
@@ -673,11 +676,12 @@ func (v *VoiceSettings) check() error {
 	}
 	v.Mic = strings.TrimSpace(v.Mic)
 	if strings.ContainsAny(v.Mic, " \t'\"$`;|&") {
-		return fmt.Errorf("Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0")
+		return uiErrorf("microphone: ALSA device name like afterparty_mic or plughw:2,0", "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0")
 	}
 	allow := splitAllow(v.Allow)
 	for _, a := range allow {
 		if _, err := netip.ParseAddr(a); err != nil {
+			return uiErrorf("allowed address: IP address of Home Assistant like 192.168.1.10", "Erlaubte Adresse: IP-Adresse von Home Assistant wie 192.168.1.10")
 		}
 	}
 	v.Allow = strings.Join(allow, ", ")

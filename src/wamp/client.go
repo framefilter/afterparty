@@ -77,7 +77,7 @@ func Connect(addr string, onEvent func(string, []any)) (*Client, error) {
 	var hs [4]byte
 	if _, err := io.ReadFull(conn, hs[:]); err != nil || hs[0] != 0x7f || hs[1]&0x0f != 2 {
 		conn.Close()
-		return nil, fmt.Errorf("Rawsocket-Handshake fehlgeschlagen: %x %v", hs, err)
+		return nil, fmt.Errorf("rawsocket handshake failed: %x %v", hs, err)
 	}
 	roles := map[string]any{"caller": map[string]any{}, "subscriber": map[string]any{}, "publisher": map[string]any{}}
 	if err := c.send([]any{1, "default", map[string]any{"roles": roles}}); err != nil {
@@ -87,7 +87,7 @@ func Connect(addr string, onEvent func(string, []any)) (*Client, error) {
 	msg, err := c.read()
 	if err != nil || len(msg) == 0 || ToInt(msg[0]) != 2 {
 		conn.Close()
-		return nil, fmt.Errorf("kein WELCOME: %v %v", msg, err)
+		return nil, fmt.Errorf("no WELCOME: %v %v", msg, err)
 	}
 	conn.SetDeadline(time.Time{})
 	go c.loop()
@@ -241,10 +241,10 @@ func (c *Client) CallKw(proc string, kw map[string]any, args ...any) ([]any, map
 	select {
 	case m, ok := <-ch:
 		if !ok {
-			return nil, nil, errors.New("Verbindung geschlossen")
+			return nil, nil, errors.New("connection closed")
 		}
 		if ToInt(m[0]) == 8 {
-			return nil, nil, fmt.Errorf("WAMP-Fehler: %v", m)
+			return nil, nil, fmt.Errorf("WAMP error: %v", m)
 		}
 		var r []any
 		var k map[string]any
@@ -259,7 +259,7 @@ func (c *Client) CallKw(proc string, kw map[string]any, args ...any) ([]any, map
 		c.mu.Lock()
 		delete(c.pending, id)
 		c.mu.Unlock()
-		return nil, nil, errors.New("Zeitüberschreitung")
+		return nil, nil, errors.New("timeout")
 	}
 }
 

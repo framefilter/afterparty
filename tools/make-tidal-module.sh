@@ -14,7 +14,7 @@ S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
 cp -a targets/generic/modules/tidal/. "$S/"
 mkdir -p "$S/tidal" && cp -a build/tidal-generic/bin build/tidal-generic/cert build/tidal-generic/lib build/tidal-generic/SYSTEM-LIBS "$S/tidal/"
 printf 'name=tidal\nversion=%s\narch=armhf\ncheck=bin/tidal-connect --check\n' "$ver" > "$S/MODULE"
-find "$S" -type l | grep -q . && { echo "Symlinks im Modul" >&2; exit 1; }
+find "$S" -type l | grep -q . && { echo "symlinks in the module" >&2; exit 1; }
 mkdir -p dist
 pkg=dist/afterparty-tidal-$ver-armhf.tar.gz
 tar -C "$S" --owner=0 --group=0 -czf "$pkg" .

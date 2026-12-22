@@ -109,7 +109,7 @@ func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner) {
 		}
 	}
 	err := cmd.Wait()
-	log.Printf("gst-launch beendet: %v", err)
+	log.Printf("gst-launch exited: %v", err)
 	p.mu.Lock()
 	if p.cmd != cmd {
 		p.mu.Unlock()

@@ -1,0 +1,5 @@
+	logf("ESPHome API: waiting for Home Assistant (port %d, encrypted)", esphomePort)
+	logf("ESPHome API: off")
+		logf("ESPHome API: %v", err)
+		logf("ESPHome API: key file unusable, creating a new key")
+		logf("ESPHome API: entities changed, Home Assistant reconnects")

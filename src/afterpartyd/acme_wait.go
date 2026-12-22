@@ -66,16 +66,16 @@ func (s *nsWaitSolver) Wait(ctx context.Context, ch acme.Challenge) error {
 	for {
 		ok, n, err := s.propagated(ctx, dns.Fqdn(name), want)
 		if ok {
-			logf("HTTPS: Challenge-Eintrag nach %s auf allen %d Nameservern", time.Since(start).Round(time.Second), n)
+			logf("HTTPS: challenge record on all %[2]d name servers after %[1]s", time.Since(start).Round(time.Second), n)
 			return nil
 		}
 		if time.Since(lastLog) >= 5*time.Minute {
-			logf("HTTPS: warte auf Challenge-Eintrag: %v", err)
+			logf("HTTPS: waiting for challenge record: %v", err)
 			lastLog = time.Now()
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("Challenge-Eintrag %s nach %s nicht auf allen Nameservern: %v", name, s.timeout, err)
+			return uiErrorf("challenge record %s not on all name servers after %s: %v", "Challenge-Eintrag %s nach %s nicht auf allen Nameservern: %v", name, s.timeout, err)
 		case <-time.After(s.interval):
 		}
 	}
@@ -103,7 +103,7 @@ func (s *nsWaitSolver) propagated(ctx context.Context, fqdn, want string) (bool,
 		}
 	}
 	if len(missing) > 0 {
-		return false, len(ns), fmt.Errorf("fehlt noch bei %s", strings.Join(missing, ", "))
+		return false, len(ns), uiErrorf("still missing at %s", "fehlt noch bei %s", strings.Join(missing, ", "))
 	}
 	return true, len(ns), nil
 }
@@ -153,11 +153,11 @@ func (s *nsWaitSolver) authNS(ctx context.Context, fqdn string) ([]string, error
 			}
 		}
 		if len(addrs) == 0 {
-			return nil, fmt.Errorf("Nameserver von %s ohne Adresse", zone)
+			return nil, uiErrorf("name servers of %s have no address", "Nameserver von %s ohne Adresse", zone)
 		}
 		return addrs, nil
 	}
-	return nil, fmt.Errorf("keine Nameserver für %s gefunden", fqdn)
+	return nil, uiErrorf("no name servers found for %s", "keine Nameserver für %s gefunden", fqdn)
 }
 
 // ask fragt die Server der Reihe nach, bis einer antwortet (UDP, bei Abschneiden TCP).
@@ -185,7 +185,7 @@ func (s *nsWaitSolver) ask(ctx context.Context, name string, qtype uint16, serve
 		return r, nil
 	}
 	if last == nil {
-		last = fmt.Errorf("kein Resolver")
+		last = uiErrorf("no resolver", "kein Resolver")
 	}
 	return nil, last
 }

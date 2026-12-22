@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -202,7 +201,7 @@ func (h *sourceHub) yield(o string) {
 		// halten selbst an bzw. haben Vorrang
 	default:
 		if h.a.mix != nil {
-			logf("Quelle %s stumm (andere Quelle hat Vorrang)", o)
+			logf("Source %s muted (another source has priority)", o)
 			h.a.mix.SetMuted(o, true)
 		}
 	}
@@ -232,7 +231,7 @@ func (h *sourceHub) tick() {
 	h.mu.Unlock()
 	if rel && h.a.mix != nil {
 		for _, n := range h.a.mix.MutedList() {
-			logf("Quelle %s wieder frei", n)
+			logf("Source %s released", n)
 			h.a.mix.SetMuted(n, false)
 		}
 	}
@@ -270,7 +269,7 @@ func (h *sourceHub) EnforceMax() {
 		return
 	}
 	if v, _, known := h.a.vol.Get(); known && v > max {
-		logf("Lautstärke %d %% über der Grenze, auf %d %%", v, max)
+		logf("Volume %d %% above the limit, set to %d %%", v, max)
 		h.a.vol.SetVolume(max)
 	}
 }
@@ -435,7 +434,7 @@ func (h *sourceHub) Run() {
 // check prüft die Regel, hält Grenzen ein und lässt Quellen ohne Grenze weg.
 func (v *SourceSettings) check() error {
 	if v.Policy != "last" && v.Policy != "mix" {
-		return fmt.Errorf("Quellen-Regel last oder mix")
+		return uiErrorf("source rule last or mix", "Quellen-Regel last oder mix")
 	}
 	v.Max = clamp(v.Max, 0, 100)
 	v.DuckDB = clamp(v.DuckDB, 0, 40)

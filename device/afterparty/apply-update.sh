@@ -67,7 +67,7 @@ inplace(){ case $1 in ./podium.conf|./ca-certificates.crt) return 0 ;; esac; ret
 restart_all(){
   # generic: Hook und Dienste laufen in der systemd-Unit (dieses Skript auch) - systemd startet alles neu
   if [ ! -f $D/boot.sh ] && command -v systemctl >/dev/null 2>&1 && systemctl is-active -q afterparty.service 2>/dev/null; then
-    log "Neustart über systemd"; systemctl restart --no-block afterparty.service; return 0
+    log "Restart via systemd"; systemctl restart --no-block afterparty.service; return 0
   fi
   # Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), Hook neu starten
   # ab hier laufen Hook und Dienste nicht mehr: boot.sh init muss folgen (on_exit), was davor auch scheitert
@@ -89,9 +89,9 @@ removelist(){
   while read -r f; do
     case $f in
       "") continue ;;
-      /*|*..*|*./*|*//*) log "übersprungen (.remove): $f" >&2; continue ;;
+      /*|*..*|*./*|*//*) log "skipped (.remove): $f" >&2; continue ;;
       bin/*|lib/*|services/*|bluez/bin/*|bluez/lib/*|bluez/libexec/*|tidal/lib/*|tidal/dbus-system.conf) echo "./$f" ;;
-      *) log "übersprungen (.remove): $f" >&2 ;;
+      *) log "skipped (.remove): $f" >&2 ;;
     esac
   done < .remove
 }
@@ -112,7 +112,7 @@ backup(){
 
 apply(){
   S=$1
-  [ -d "$S" ] || { echo "Stufe $S fehlt" >&2; exit 1; }
+  [ -d "$S" ] || { echo "Staging dir $S missing" >&2; exit 1; }
   cd "$S"
   PHASE=backup
   # Bringt das Paket eine target.sh, gelten deren Funktionen (die installierte kann älter sein); sie bleiben im
@@ -141,12 +141,11 @@ apply(){
   cd $D; rm -rf "$S" || true
   if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
-  log "angewendet ($(cat $D/VERSION 2>/dev/null || echo '?'))"
+  log "applied ($(cat $D/VERSION 2>/dev/null || echo '?'))"
 }
 
 rollback(){
   [ -d "$P" ] || { log "no previous version (.prev)"; rm -f $D/update-pending $D/update-applying; exit 1; }
-  [ -d "$P" ] || { log "kein voriger Stand (.prev) vorhanden"; rm -f $D/update-pending; exit 1; }
   cd "$P"
   PHASE=rolling
   # Version, von der zurückgefallen wird: die nächtliche Installation nimmt sie nicht wieder (update_night.go)
@@ -175,7 +174,7 @@ rollback(){
     cp $R/afterparty-dropbear.pid $R/invoke-dropbear.pid
   fi
   PHASE=
-  log "zurückgenommen (${1:-ohne Grund}), voriger Stand wiederhergestellt"
+  log "rolled back (${1:-no reason}), previous version restored"
 }
 
 case ${1:-} in
@@ -184,6 +183,5 @@ case ${1:-} in
     for o in "${3:-}" "${4:-}"; do case $o in nowatch) WATCH=0 ;; norestart) RESTART=0 ;; esac; done
     lock; apply "${2:?staging dir missing}"; [ $RESTART = 0 ] || restart_all ;;
   rollback) lock; rollback "${2:-}"; restart_all ;;
-    apply "${2:?Stufe fehlt}"; [ $RESTART = 0 ] || restart_all ;;
   *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

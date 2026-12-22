@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io"
 )
 
@@ -32,10 +31,10 @@ func readWyoming(r *bufio.Reader) (wyEvent, error) {
 		PayloadLength int            `json:"payload_length"`
 	}
 	if err := json.Unmarshal(line, &hdr); err != nil {
-		return wyEvent{}, fmt.Errorf("Wyoming-Kopfzeile: %v", err)
+		return wyEvent{}, uiErrorf("Wyoming header: %v", "Wyoming-Kopfzeile: %v", err)
 	}
 	if hdr.DataLength < 0 || hdr.DataLength > 1<<20 || hdr.PayloadLength < 0 || hdr.PayloadLength > 4<<20 {
-		return wyEvent{}, fmt.Errorf("Wyoming: Länge außerhalb der Grenzen")
+		return wyEvent{}, uiErrorf("Wyoming: length out of bounds", "Wyoming: Länge außerhalb der Grenzen")
 	}
 	ev := wyEvent{Type: hdr.Type, Data: hdr.Data}
 	if ev.Data == nil {

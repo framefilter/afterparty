@@ -1,3 +1,29 @@
+## Fifth round: log output in English
+
+Everything the daemon, its helpers and the device scripts write to logs is English now: `afterpartyd.log`,
+`hook.log`, the service logs, the update and install scripts, the rotation note ("Log truncated") and errors that
+reach a log. The web interface keeps both languages; API errors still carry `error` (German) and `errorEn`.
+
+### Rulings (decision, why, cost if wrong)
+
+- **Logs are English only, no translation layer.** Why: logs are read when something is wrong, often together with
+  people who do not read German; a second language in logs doubles the text to maintain. Upstream is German-first, so
+  this lives in commits of its own that upstream can take or drop. Cost: German-speaking owners read English logs.
+- **One place turns errors English:** `logf` writes every error argument in its English version (`english(err)`), so
+  bilingual errors (`uiErrorf`) need no change at their call sites. `Error()` stays German because tests and the
+  API's `error` field use it.
+- **Prefixes translated once and kept stable** for grepping: "Voice assistant:", "ESPHome API:", "ESPHome: <what>",
+  "Wi-Fi:", "Announcement:", "Playback …", "Web radio …", "Alarm …", "Timer …", "HTTPS:", "Watchdog:", "Update:".
+- **Code comments stay German** (not user-facing); the test that finds untranslated errors now also refuses German
+  text in log calls (`logf`, `logErr`, `logSave`, `log.Printf`, …).
+- **Announcement names are logged on one line,** at most 80 characters (Home Assistant often passes the whole text).
+- **Syslog severity** still treats lines containing "fehler" as errors, so old lines in rotated logs keep their level.
+
+Done on the speaker: a 7-second announcement from Home Assistant took the satellite `idle` → `responding` → `idle` in one
+cycle, idle within milliseconds of the end. A second announcement sent while the first played was refused by Home
+Assistant itself (one announcement per satellite at a time), so it never reached the device. An announcement during a
+spoken reply (the original case) needs speech and is left to normal use.
+
 ## Space on /data during updates
 
 The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. During device testing it dropped to
@@ -45,12 +71,23 @@ The speaker's `/data` holds about 123 MB; the fork's binaries take most of it. D
   `SERVICEPORT="on"` keeps it; `start serviceport` brings it back until the next boot). It runs `ifconfig` for a
   wired factory service port once a second, forking three processes each time, on a speaker that has no such port in
   use. The rest of the vendor stack stays: it is needed (light ring, buttons, audio) or unknown, and memory is ample.
+- **Plain API errors and the signing tool are English** (`http.Error` texts such as "POST required", all `relsign`
+  messages). The language scan now also checks `http.Error` and the `relsign` module. Why: these texts reach logs,
+  scripts and (for signature errors) the update path, where the rest is English since the fifth round.
+## Soak follow-ups: Sendspin restarts, connection logs
+pressed play again. The same run showed two short drops of the Home Assistant connection that the log could not
+explain, and a log that a browser tab filled within about an hour.
+- **The ESPHome API logs why a connection ended:** "asked to disconnect" for Home Assistant's own goodbye, otherwise
+  the read error (EOF, timeout, reset). A drop used to leave only "voice assistant disconnected".
 - **Spotify keeps no audio on flash.** librespot ran with `--cache` and no size limit, so every track it played
   stayed on /data (126 MB of flash on the Invoke, about 37 MB free with all programs installed). An update stages
   the changed programs next to the old ones (about 30 MB when all three Go programs change, plus 8 MB reserve), and
   `--disable-audio-cache` (credentials and volume stay cached) and removes audio cached by earlier versions at start.
   Cost if wrong: a track played again is fetched again; a speaker that has run low may need its cache cleared once
   by hand before it can take the update that brings this.
+- **TLS handshake errors once per address and hour.** A browser that rejects the self-signed certificate retries
+  several times a minute; each attempt wrote a line, and the 1 MiB log rolled over in about an hour, taking older
+  messages with it (and writing to flash). The next line after the hour says how many were left out.
 ## Unchanged programs stay unchanged in an update
 
 - **Found when installing the Sendspin volume release:** the speaker refused it, "not enough space on /data" (needs

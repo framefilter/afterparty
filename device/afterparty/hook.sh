@@ -48,8 +48,6 @@ if [ $MODE = run ]; then
   [ -e $D/disable-hook ] && { log "disable-hook set – nothing to do"; exit 0; }
   log "hook started (pid $$)"
 fi
-[ -e $D/disable-hook ] && { log "disable-hook gesetzt – nichts zu tun"; exit 0; }
-log "hook gestartet (pid $$)"
 
 # Wert aus der Konfiguration (sh-Datei) lesen, ohne sie im Hook-Prozess zu laden
 cfg(){ (. $D/config 2>/dev/null; eval "printf '%s' \"\${$1:-}\""); }
@@ -197,7 +195,7 @@ firewall(){
     [ -f $R/afterparty-fw.rules ] || return 0
     while iptables -D INPUT -j AFTERPARTY 2>/dev/null; do :; done
     iptables -F AFTERPARTY 2>/dev/null; iptables -X AFTERPARTY 2>/dev/null
-    rm -f $R/afterparty-fw.rules; log "Firewall aus"
+    rm -f $R/afterparty-fw.rules; log "Firewall off"
     return 0
   fi
   want=$(fw_rules | fw_restrict | awk '!seen[$0]++')
@@ -227,7 +225,7 @@ EOF
   while iptables -D INPUT -j INVOKE 2>/dev/null; do :; done
   iptables -F INVOKE 2>/dev/null; iptables -X INVOKE 2>/dev/null
   echo "$want" > $R/afterparty-fw.rules
-  log "Firewall gesetzt ($(echo "$want" | grep -c dport) Ports)"
+  log "Firewall set ($(echo "$want" | grep -c dport) ports)"
 }
 
 # ---- Startkette und Laufzeit-Dateien schützen (immer, unabhängig von HARDEN_SYSCTL) ----
@@ -427,14 +425,14 @@ harden(){
 time_sync(){
   # eigener Zeitdienst des Geräts (sntpd: Harman-Firmware des Invoke)
   pidof ntpd chronyd systemd-timesyncd sntpd >/dev/null 2>&1 && return 0
-  busybox ntpd --help >/dev/null 2>&1 || { [ -e $R/afterparty-ntp.none ] || { log "kein busybox ntpd: Uhr wird nicht gestellt"; touch $R/afterparty-ntp.none; }; return 0; }
+  busybox ntpd --help >/dev/null 2>&1 || { [ -e $R/afterparty-ntp.none ] || { log "no busybox ntpd: clock is not set"; touch $R/afterparty-ntp.none; }; return 0; }
   s=$(cfg NTP_SERVER); s=${s:-pool.ntp.org}
   (
     busybox ntpd -n -q -p "$s" >/dev/null 2>&1 & p=$!
     i=0; while kill -0 $p 2>/dev/null && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
-    if kill -0 $p 2>/dev/null; then kill $p; log "NTP $s: keine Antwort"
-    elif wait $p; then date +%s > $R/afterparty-ntp.ok; log "Uhr per NTP ($s) gestellt"
-    else log "NTP $s: Fehler"; fi
+    if kill -0 $p 2>/dev/null; then kill $p; log "NTP $s: no answer"
+    elif wait $p; then date +%s > $R/afterparty-ntp.ok; log "Clock set by NTP ($s)"
+    else log "NTP $s: error"; fi
   ) &
 }
 
@@ -445,7 +443,7 @@ rotate_logs(){
     [ -f "$f" ] || continue
     [ "$(logsize "$f")" -gt 1048576 ] 2>/dev/null || continue
     tail -c 262144 "$f" > "$f.1" && : > "$f"
-    echo "$(date '+%Y-%m-%d %H:%M:%S') Protokoll gekürzt, Rest in $(basename "$f").1" >> "$f"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') Log truncated, rest in $(basename "$f").1" >> "$f"
   done
 }
 
@@ -461,12 +459,11 @@ services(){
     p=$(cat $pf 2>/dev/null)
     running=0; [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running=1
     if ! svc_on "$s"; then
-      if [ $running = 1 ]; then kill "$p" 2>/dev/null; log "Dienst $n ausgeschaltet"; fi
+      if [ $running = 1 ]; then kill "$p" 2>/dev/null; log "Service $n switched off"; fi
       rm -f $pf; echo "0 0 0 $restarts" > $sf; echo off > $R/afterparty-svc-$n.mode
       continue
     fi
     if ! svc_ready "$s"; then
-      [ "$(cat $R/afterparty-svc-$n.mode 2>/dev/null)" = missing ] || log "Dienst $n: Programm fehlt ($(head_val "$s" requires))"
       echo missing > $R/afterparty-svc-$n.mode
       continue
     fi
@@ -485,8 +482,8 @@ services(){
         [ "$fails" -ge 2 ] && { delay=30; i=2; while [ $i -lt "$fails" ] && [ $delay -lt 1800 ]; do delay=$((delay * 2)); i=$((i + 1)); done; }
         [ $delay -gt 1800 ] && delay=1800
         next=$((now + delay))
-        if [ $delay -gt 0 ]; then log "Dienst $n stirbt wiederholt ($fails x): nächster Versuch in $delay s"
-        else log "Dienst $n beendet"; fi
+        if [ $delay -gt 0 ]; then log "Service $n keeps dying ($fails x): next attempt in $delay s"
+        else log "Service $n exited"; fi
       fi
       started=0
     fi
@@ -496,7 +493,7 @@ services(){
     echo $! > $pf
     [ -f $sf ] && restarts=$((restarts + 1))
     echo "$fails 0 $now $restarts" > $sf
-    log "Dienst $n gestartet (pid $!)"
+    log "Service $n started (pid $!)"
   done
 }
 
@@ -525,16 +522,15 @@ update_watch(){
     read -r fails _ < "$sf"
     if [ "${fails:-0}" -ge 3 ]; then
       n=${sf#$R/afterparty-svc-}; n=${n%.state}
-      log "Update: Dienst $n fällt nach dem Update wiederholt aus – vorigen Stand wiederherstellen"
+      log "Update: service $n keeps failing after the update – restoring the previous version"
       [ -x $D/apply-update.sh ] && setsid sh $D/apply-update.sh rollback "$n" </dev/null >>$D/hook.log 2>&1 &
       return 0
     fi
   done
   if [ $((now - t)) -gt 600 ]; then
+    rm -f $D/update-pending; log "Update confirmed (10 minutes without failure)"
     # Die Rücknahme-Kopie (.prev) bleibt: ein Fehler, der erst Tage später auffällt, lässt sich so noch zurücknehmen
     # (apply-update.sh rollback). Braucht das nächste Update den Platz, entfernt afterpartyd sie beim Auspacken.
-    rm -f $D/update-pending; log "Update bestätigt (10 Minuten ohne Ausfall)"
-      rm -rf $D/.prev; log "Rücknahme-Kopie verworfen (wenig Platz: ${free} KB frei)"
   fi
 }
 
@@ -546,7 +542,7 @@ watchdog_ctl(){
   p=$(cat $pf 2>/dev/null); running=0
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running=1
   if [ "$(cfg WATCHDOG)" != on ] || [ ! -e "$WDDEV" ]; then
-    if [ $running = 1 ]; then kill "$p"; log "Watchdog aus"; fi
+    if [ $running = 1 ]; then kill "$p"; log "Watchdog off"; fi
     rm -f $pf; return 0
   fi
   if [ $running = 1 ]; then
@@ -557,7 +553,7 @@ watchdog_ctl(){
   n=$(cat $D/watchdog-unstable 2>/dev/null); n=${n:-0}
   case $n in ''|*[!0-9]*) n=0 ;; esac
   if [ "$n" -ge 3 ]; then
-    [ -e $R/afterparty-watchdog.blocked ] || { log "Watchdog: 3 Starts ohne stabile Laufzeit - bleibt aus (zurücksetzen: rm $D/watchdog-unstable)"; touch $R/afterparty-watchdog.blocked; }
+    [ -e $R/afterparty-watchdog.blocked ] || { log "Watchdog: 3 starts without stable uptime - stays off (reset: rm $D/watchdog-unstable)"; touch $R/afterparty-watchdog.blocked; }
     return 0
   fi
   [ -x $D/bin/afterpartyd ] || return 0
@@ -566,7 +562,7 @@ watchdog_ctl(){
   mkdir -p $D/log
   setsid $D/bin/afterpartyd -watchdog "$R/afterparty-hook.alive" -watchdog-dev "$WDDEV" >>$D/log/watchdog.log 2>&1 </dev/null &
   echo $! > $pf
-  log "Watchdog scharf (pid $!)"
+  log "Watchdog armed (pid $!)"
 }
 
 # ---- ersetzte Klänge der Hersteller-Software ----
@@ -577,14 +573,14 @@ sounds_mount(){
   while IFS="$tab" read -r orig file; do
     [ -n "$orig" ] && [ -f "$D/sounds/$file" ] && [ -f "$orig" ] || continue
     grep -q " $orig " /proc/mounts && continue
-    mount --bind "$D/sounds/$file" "$orig" && log "Klang $orig ersetzt" || log "FEHLER: Klang $orig nicht eingehängt"
+    mount --bind "$D/sounds/$file" "$orig" && log "Sound $orig replaced" || log "ERROR: sound $orig not mounted"
   done < "$m"
 }
 
 # Watchdog ordentlich schließen (Notbremse): SIGTERM -> "V" -> kein Neustart
 watchdog_stop(){
   p=$(cat $R/afterparty-watchdog.pid 2>/dev/null)
-  [ -n "$p" ] && kill "$p" 2>/dev/null && log "Watchdog geschlossen"
+  [ -n "$p" ] && kill "$p" 2>/dev/null && log "Watchdog closed"
   rm -f $R/afterparty-watchdog.pid
 }
 
@@ -594,7 +590,7 @@ asound_dir(){
   f=$D/asound-music.conf
   baked=$(sed -n '1s/^# afterparty-dir: *//p' "$f" 2>/dev/null)
   [ -n "$baked" ] && [ "$baked" != "$D" ] || return 0
-  sed -e "1s|.*|# afterparty-dir: $D|" -e "2,\$s|$baked/|$D/|g" "$f" > "$f.new" && mv "$f.new" "$f" && log "Tonkette: Pfad $baked -> $D"
+  sed -e "1s|.*|# afterparty-dir: $D|" -e "2,\$s|$baked/|$D/|g" "$f" > "$f.new" && mv "$f.new" "$f" && log "Audio chain: path $baked -> $D"
 }
 
 # ---- Zielgerät ----
@@ -634,7 +630,7 @@ target_init
 trap ':' USR1
 tick=0
 while :; do
-  [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook gesetzt – Ende"; exit 0; }
+  [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook set – exiting"; exit 0; }
   [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
   phase data_guard
   target_tick

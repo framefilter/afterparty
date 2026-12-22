@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -61,10 +60,10 @@ func (ts *tokenStore) saveLocked() error {
 func (ts *tokenStore) Create(name, scope string) (string, apiToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 60 {
-		return "", apiToken{}, fmt.Errorf("Name nötig (höchstens 60 Zeichen) / name required (max. 60 characters)")
+		return "", apiToken{}, uiErrorf("name required (at most 60 characters)", "Name nötig (höchstens 60 Zeichen)")
 	}
 	if scope != "read" && scope != "full" {
-		return "", apiToken{}, fmt.Errorf("Umfang read oder full")
+		return "", apiToken{}, uiErrorf("scope read or full", "Umfang read oder full")
 	}
 	b := make([]byte, 32)
 	rand.Read(b)
@@ -73,7 +72,7 @@ func (ts *tokenStore) Create(name, scope string) (string, apiToken, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	if len(ts.list) >= 50 {
-		return "", apiToken{}, fmt.Errorf("höchstens 50 Schlüssel")
+		return "", apiToken{}, uiErrorf("at most 50 keys", "höchstens 50 Schlüssel")
 	}
 	ts.list = append(ts.list, t)
 	if err := ts.saveLocked(); err != nil {
@@ -92,7 +91,7 @@ func (ts *tokenStore) Delete(id string) error {
 			return ts.saveLocked()
 		}
 	}
-	return fmt.Errorf("Schlüssel %q gibt es nicht", id)
+	return uiErrorf("key %q does not exist", "Schlüssel %q gibt es nicht", id)
 }
 
 // List liefert die Schlüssel ohne Hash.

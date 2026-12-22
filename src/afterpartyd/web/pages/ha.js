@@ -94,8 +94,8 @@ function bindHA() {
     const out = $('#ha-test-res'); out.textContent = tt('Testing …', 'Teste …');
     try {
       const r = await api('/api/ha/test', 'POST', { url: $('#ha-url').value, token: $('#ha-tok').value });
-      out.textContent = !r.ok ? friendly(r.message) : tt(`Connected to Home Assistant ${r.version}. `, `Verbunden mit Home Assistant ${r.version}. `)
-        + (r.admin ? tt(`Administrator token: templates and lists work (${r.tts} text-to-speech entities).`, `Administrator-Token: Vorlagen und Auswahllisten gehen (${r.tts} Sprachausgabe-Entitäten).`) : friendly(r.message || '403'));
+      out.textContent = !r.ok ? friendly(say(r, 'message')) : tt(`Connected to Home Assistant ${r.version}. `, `Verbunden mit Home Assistant ${r.version}. `)
+        + (r.admin ? tt(`Administrator token: templates and lists work (${r.tts} text-to-speech entities).`, `Administrator-Token: Vorlagen und Auswahllisten gehen (${r.tts} Sprachausgabe-Entitäten).`) : friendly(say(r, 'message') || '403'));
     } catch (e) { out.textContent = friendly(e.message); }
   };
   $('#m-tls').addEventListener('change', () => { const p = $('#m-port'); if (p.value === '1883' || p.value === '8883' || !p.value) p.value = swVal('m-tls') ? 8883 : 1883; });

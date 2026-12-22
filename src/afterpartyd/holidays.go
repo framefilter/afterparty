@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -103,5 +102,5 @@ func (v *holidayReq) check() error {
 			return nil
 		}
 	}
-	return fmt.Errorf("unbekannte Feiertags-Region %q", v.Region)
+	return uiErrorf("unknown holiday region %q", "unbekannte Feiertags-Region %q", v.Region)
 }

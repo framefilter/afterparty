@@ -64,7 +64,7 @@ func ensureCert(dir, host string) (tls.Certificate, error) {
 		return tls.Certificate{}, err
 	}
 	os.WriteFile(crt, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
-	logf("Weboberfläche: eigenes Zertifikat für %s erzeugt", host)
+	logf("Web interface: self-signed certificate for %s created", host)
 	return tls.LoadX509KeyPair(crt, key)
 }
 

@@ -67,7 +67,7 @@ func unmarshalCast(b []byte) (*castMessage, error) {
 		case 2:
 			l, n := readVarint(b)
 			if n == 0 || uint64(len(b)-n) < l {
-				return nil, errors.New("länge")
+				return nil, errors.New("length")
 			}
 			data := b[n : n+int(l)]
 			b = b[n+int(l):]
@@ -111,7 +111,7 @@ func readFrame(r io.Reader) (*castMessage, error) {
 	}
 	n := binary.BigEndian.Uint32(hdr[:])
 	if n > maxFrame {
-		return nil, errors.New("Nachricht zu groß")
+		return nil, errors.New("message too large")
 	}
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(r, buf); err != nil {

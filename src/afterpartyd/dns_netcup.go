@@ -77,7 +77,7 @@ func (p *netcupDNS) call(ctx context.Context, action string, param map[string]an
 		Data   json.RawMessage `json:"responsedata"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
-		return fmt.Errorf("netcup %s: Antwort unlesbar", action)
+		return uiErrorf("netcup %s: unreadable response", "netcup %s: Antwort unlesbar", action)
 	}
 	if r.Status != "success" {
 		msg := strings.TrimSpace(r.Short + " " + r.Long)
@@ -129,7 +129,7 @@ func ncHost(name string) string {
 func ncTXT(rec libdns.Record) (libdns.RR, error) {
 	rr := rec.RR()
 	if !strings.EqualFold(rr.Type, "TXT") {
-		return rr, fmt.Errorf("netcup: nur TXT-Einträge (DNS-Challenge), nicht %s", rr.Type)
+		return rr, uiErrorf("netcup: only TXT records (DNS challenge), not %s", "netcup: nur TXT-Einträge (DNS-Challenge), nicht %s", rr.Type)
 	}
 	return rr, nil
 }
@@ -165,7 +165,7 @@ func (p *netcupDNS) AppendRecords(ctx context.Context, zone string, recs []libdn
 			}
 		}
 		if n := len(change); n > 0 {
-			logf("HTTPS: netcup: %d alte Challenge-Einträge entfernt", n)
+			logf("HTTPS: netcup: %d old challenge records removed", n)
 		}
 		return p.update(ctx, sid, zone, append(change, add...))
 	})

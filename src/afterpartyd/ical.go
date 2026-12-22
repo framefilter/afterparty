@@ -151,7 +151,7 @@ func unfoldICS(data string) []string {
 func parseICS(data string, def *time.Location) ([]icsEvent, error) {
 	lines := unfoldICS(data)
 	if !strings.Contains(data, "BEGIN:VCALENDAR") {
-		return nil, fmt.Errorf("kein iCalendar (BEGIN:VCALENDAR fehlt)")
+		return nil, uiErrorf("not an iCalendar file (BEGIN:VCALENDAR missing)", "kein iCalendar (BEGIN:VCALENDAR fehlt)")
 	}
 	var out []icsEvent
 	var ev *icsEvent

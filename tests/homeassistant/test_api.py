@@ -93,7 +93,7 @@ async def test_events_401(hass, aioclient_mock) -> None:
 
 
 async def test_request_errors(hass, aioclient_mock) -> None:
-    aioclient_mock.post(f"{HOST}/api/action", status=403, json={"error": "read-only key"})
+    aioclient_mock.post(f"{HOST}/api/action", status=403, json={"error": "Schlüssel darf nur lesen", "errorEn": "read-only key"})
     aioclient_mock.get(f"{HOST}/api/status", exc=TimeoutError())
     aioclient_mock.post(f"{HOST}/api/announce", json={"ok": True})
     client = AfterpartyClient(async_get_clientsession(hass), HOST, KEY)

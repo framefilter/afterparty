@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -49,6 +48,7 @@ type btReport struct {
 	Scanning bool       `json:"scanning"`
 	Busy     string     `json:"busy,omitempty"`  // Adresse, mit der btagent gerade koppelt/verbindet
 	Error    string     `json:"error,omitempty"` // letzter Fehler
+	ErrorEn  string     `json:"errorEn,omitempty"`
 }
 
 type outputResp struct {
@@ -59,6 +59,7 @@ type outputResp struct {
 		Scanning  bool       `json:"scanning"`
 		Busy      string     `json:"busy,omitempty"`
 		Error     string     `json:"error,omitempty"`
+		ErrorEn   string     `json:"errorEn,omitempty"`
 		Devices   []btDevice `json:"devices"`
 	} `json:"bluetooth"`
 }
@@ -139,7 +140,7 @@ func (m *outputMgr) List() outputResp {
 	bt := m.bt
 	m.mu.Unlock()
 	r.Bluetooth.Available = m.btAvailable()
-	r.Bluetooth.Scanning, r.Bluetooth.Busy, r.Bluetooth.Error = bt.Scanning, bt.Busy, bt.Error
+	r.Bluetooth.Scanning, r.Bluetooth.Busy, r.Bluetooth.Error, r.Bluetooth.ErrorEn = bt.Scanning, bt.Busy, bt.Error, bt.ErrorEn
 	r.Bluetooth.Devices = bt.Devices
 	if r.Bluetooth.Devices == nil {
 		r.Bluetooth.Devices = []btDevice{}
@@ -212,12 +213,12 @@ func (m *outputMgr) Set(id string) error {
 			ok = ok || c.ID == id
 		}
 		if !ok {
-			return fmt.Errorf("Soundkarte nicht gefunden")
+			return uiErrorf("sound card not found", "Soundkarte nicht gefunden")
 		}
 	case strings.HasPrefix(id, "bt:"):
 		addr := strings.ToUpper(strings.TrimPrefix(id, "bt:"))
 		if !macRe.MatchString(addr) {
-			return fmt.Errorf("ungültige Bluetooth-Adresse")
+			return uiErrorf("invalid Bluetooth address", "ungültige Bluetooth-Adresse")
 		}
 		id = "bt:" + addr
 		found := false
@@ -229,10 +230,10 @@ func (m *outputMgr) Set(id string) error {
 		}
 		m.mu.Unlock()
 		if !found {
-			return fmt.Errorf("Lautsprecher nicht gekoppelt (erst suchen und koppeln)")
+			return uiErrorf("speaker not paired (search and pair first)", "Lautsprecher nicht gekoppelt (erst suchen und koppeln)")
 		}
 	default:
-		return fmt.Errorf("unbekannte Ausgabe")
+		return uiErrorf("unknown output", "unbekannte Ausgabe")
 	}
 	cur := m.a.st.Snapshot().Output
 	if cur.ID == id {
@@ -259,13 +260,13 @@ func (m *outputMgr) Bluetooth(action, addr string) error {
 	case "scan", "stop":
 	case "connect", "disconnect", "forget":
 		if !macRe.MatchString(addr) {
-			return fmt.Errorf("ungültige Bluetooth-Adresse")
+			return uiErrorf("invalid Bluetooth address", "ungültige Bluetooth-Adresse")
 		}
 	default:
-		return fmt.Errorf("unbekannte Aktion")
+		return uiErrorf("unknown action", "unbekannte Aktion")
 	}
 	if !m.btAvailable() {
-		return fmt.Errorf("Bluetooth ist nicht verfügbar (Dienst Bluetooth-Agent aus oder nicht installiert)")
+		return uiErrorf("Bluetooth is not available (Bluetooth agent service off or not installed)", "Bluetooth ist nicht verfügbar (Dienst Bluetooth-Agent aus oder nicht installiert)")
 	}
 	if action == "forget" && strings.EqualFold(m.a.st.Snapshot().Output.ID, "bt:"+addr) {
 		m.Set("default")
@@ -295,7 +296,6 @@ func (m *outputMgr) restartAudio() {
 			syscall.Kill(pid, syscall.SIGUSR1)
 		}
 	}
-	log.Printf("Ausgabe gewechselt: %d Audiodienste neu gestartet", n)
 }
 
 // ensureConf legt output.conf an (leer oder passend zur gespeicherten Wahl); asound-music.conf bindet sie ein.
@@ -303,7 +303,7 @@ func (m *outputMgr) ensureConf() {
 	want := confFor(m.a.st.Snapshot().Output.ID)
 	if b, err := os.ReadFile(m.confFile()); err != nil || string(b) != want {
 		if err := writeFileAtomic(m.confFile(), []byte(want)); err != nil {
-			log.Printf("output.conf: %v", err)
+			logf("output.conf: %v", err)
 		}
 	}
 }

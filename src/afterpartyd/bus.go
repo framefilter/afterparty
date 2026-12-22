@@ -70,7 +70,7 @@ func (b *localBus) handler() http.Handler {
 	post := func(path string, f func(r *http.Request) error) {
 		mux.HandleFunc(path, func(rw http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
-				http.Error(rw, "POST nötig", http.StatusMethodNotAllowed)
+				http.Error(rw, "POST required", http.StatusMethodNotAllowed)
 				return
 			}
 			if err := f(r); err != nil {
@@ -97,7 +97,7 @@ func (b *localBus) handler() http.Handler {
 		case v.Muted != nil:
 			return b.a.vol.SetMute(*v.Muted)
 		}
-		return fmt.Errorf("volume, delta oder muted nötig")
+		return uiErrorf("volume, delta or muted required", "volume, delta oder muted nötig")
 	})
 	post("/source", func(r *http.Request) error {
 		var v struct{ Name, State, Title, Artist, Album string }
@@ -105,7 +105,7 @@ func (b *localBus) handler() http.Handler {
 			return err
 		}
 		if v.Name == "" {
-			return fmt.Errorf("name nötig")
+			return uiErrorf("name required", "name nötig")
 		}
 		b.a.src.Update(v.Name, v.State, map[string]string{"title": v.Title, "artist": v.Artist, "album": v.Album})
 		return nil
@@ -113,7 +113,7 @@ func (b *localBus) handler() http.Handler {
 	// btagent meldet Bluetooth-Geräte (Ausgabe an einen Lautsprecher) und erfährt, mit welchem es verbunden sein soll
 	mux.HandleFunc("/bt", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			http.Error(rw, "POST nötig", http.StatusMethodNotAllowed)
+			http.Error(rw, "POST required", http.StatusMethodNotAllowed)
 			return
 		}
 		var v btReport
@@ -140,7 +140,7 @@ func (b *localBus) handler() http.Handler {
 func (b *localBus) events(rw http.ResponseWriter, r *http.Request) {
 	fl, ok := rw.(http.Flusher)
 	if !ok {
-		http.Error(rw, "kein Streaming", http.StatusInternalServerError)
+		http.Error(rw, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
 	rw.Header().Set("Content-Type", "text/event-stream")
@@ -187,11 +187,11 @@ func (b *localBus) Serve(path string) {
 	os.Remove(path)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
-		log.Printf("Bus %s: %v", path, err)
+		logf("Bus %s: %v", path, err)
 		return
 	}
 	os.Chmod(path, 0o600)
 	srv := &http.Server{Handler: b.handler(), ReadHeaderTimeout: 10 * time.Second}
-	log.Printf("Bus auf %s", path)
+	logf("Bus on %s", path)
 	log.Print(srv.Serve(ln))
 }

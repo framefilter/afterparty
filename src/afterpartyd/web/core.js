@@ -7,6 +7,8 @@ const $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = (en, de) => `<span lang="en">${en}</span><span lang="de">${de}</span>`;
 const tt = (en, de) => (document.documentElement.lang === 'de' ? de : en);
+// Text eines Statusfelds in der Sprache der Oberfläche: der Dienst schickt zu Feld "x" die englische Fassung als "xEn"
+const say = (o, k) => (o ? tt(o[k + 'En'] || o[k] || '', o[k] || '') : '');
 
 const ICON = {
   play: '<path d="M7 5v14l12-7z"/>', stop: '<rect x="6" y="6" width="12" height="12"/>',
@@ -67,7 +69,6 @@ function signedOut() {
     'Abgemeldet: Deine Änderungen sind nicht gespeichert. In einem anderen Tab neu anmelden, dann hier speichern.'));
   e.signedOut = true;
   return e;
-  if (!r.ok) throw new Error(j.error || r.statusText);
 }
 // toast(text, art, {label, fn}): mit Aktion (z. B. Rückgängig) bleibt er länger stehen
 function toast(msg, kind, action) {
@@ -251,7 +252,7 @@ function voiceHTML(head = true) {
   return `${head ? `<h3>${T('Voice assistant', 'Sprachassistent')}</h3>` : ''}
     <p class="mono">${v.state === 'off' ? T('off', 'aus') : v.connected ? st : T('Home Assistant not connected', 'Home Assistant nicht verbunden')}${v.muted ? ' · ' + T('microphone off', 'Mikrofon aus') : ''}</p>
     ${v.lastHeard ? `<p><b class="muted">${T('Heard', 'Gehört')}:</b> ${esc(v.lastHeard)}<br><b class="muted">${T('Answer', 'Antwort')}:</b> ${esc(v.lastAnswer || '–')}</p>` : ''}
-    ${v.error ? `<p class="small">${esc(v.error)}</p>` : ''}`;
+    ${v.error ? `<p class="small">${esc(say(v, 'error'))}</p>` : ''}`;
 }
 
 const COUNTRIES = ['DE', 'AT', 'CH', 'LU', 'BE', 'NL', 'DK', 'SE', 'NO', 'FI', 'PL', 'CZ', 'FR', 'IT', 'ES', 'PT', 'GB', 'IE', 'US', 'CA', 'AU'];

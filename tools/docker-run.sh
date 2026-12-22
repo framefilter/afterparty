@@ -14,7 +14,7 @@ drun() {
       --rm) shift ;;
       -v) mounts+=("$2"); shift 2 ;;
       -e|--user|-w|--platform) opts+=("$1" "$2"); shift 2 ;;
-      -*) echo "drun: Option $1 nicht unterstützt" >&2; return 2 ;;
+      -*) echo "drun: option $1 not supported" >&2; return 2 ;;
       *) break ;;
     esac
   done
@@ -45,6 +45,6 @@ fetch_verified() {
   mkdir -p "$(dirname "$dest")"
   if [ -f "$dest" ] && echo "$sha  $dest" | sha256sum -c --quiet 2>/dev/null; then return 0; fi
 
-  curl -fsSL -o "$dest" "$url" || { echo "Download fehlgeschlagen: $url" >&2; return 1; }
-  echo "$sha  $dest" | sha256sum -c --quiet || { echo "Pruefsumme falsch: $url" >&2; rm -f "$dest"; return 1; }
+  curl -fsSL -o "$dest" "$url" || { echo "download failed: $url" >&2; return 1; }
+  echo "$sha  $dest" | sha256sum -c --quiet || { echo "wrong checksum: $url" >&2; rm -f "$dest"; return 1; }
 }

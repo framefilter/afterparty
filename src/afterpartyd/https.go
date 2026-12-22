@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -44,6 +43,7 @@ type dnsField struct {
 	Key    string            `json:"-"`      // Schlüssel in der config
 	Secret bool              `json:"secret"` // verschlüsselt gespeichert, leer beim Speichern = behalten
 	Bad    string            `json:"-"`      // Fehlertext nach "<Anbieter>: ", wenn leer oder ungültig
+	BadEn  string            `json:"-"`      // dasselbe auf Englisch
 	Valid  func(string) bool `json:"-"`      // nil: nicht leer genügt
 }
 
@@ -53,15 +53,16 @@ type dnsDef struct {
 	Name   string     `json:"name"`
 	Fields []dnsField `json:"fields"`
 	Need   string     `json:"-"` // Fehlertext beim Verbinden, wenn ein Feld fehlt
+	NeedEn string     `json:"-"` // dasselbe auf Englisch
 }
 
 var (
-	fieldNetcupCustomer = dnsField{Form: "netcupCustomer", Key: "ACME_NETCUP_CUSTOMER", Bad: "Kundennummer fehlt"}
-	fieldNetcupPassword = dnsField{Form: "netcupPassword", Key: "ACME_NETCUP_PASSWORD", Secret: true, Bad: "API-Passwort fehlt"}
-	fieldSecret         = dnsField{Form: "secret", Key: "ACME_DNS_SECRET", Secret: true, Bad: "geheimer API-Schlüssel fehlt"}
-	fieldUser           = dnsField{Form: "user", Key: "ACME_DNS_USER", Bad: "Benutzer fehlt"}
-	fieldServer         = dnsField{Form: "server", Key: "ACME_DNS_SERVER", Bad: "Server-Adresse muss mit https:// beginnen", Valid: validHTTPSURL}
-	fieldSubdomain      = dnsField{Form: "subdomain", Key: "ACME_DNS_SUBDOMAIN", Bad: "Subdomain fehlt oder ungültig", Valid: validSubdomain}
+	fieldNetcupCustomer = dnsField{Form: "netcupCustomer", Key: "ACME_NETCUP_CUSTOMER", Bad: "Kundennummer fehlt", BadEn: "customer number missing"}
+	fieldNetcupPassword = dnsField{Form: "netcupPassword", Key: "ACME_NETCUP_PASSWORD", Secret: true, Bad: "API-Passwort fehlt", BadEn: "API password missing"}
+	fieldSecret         = dnsField{Form: "secret", Key: "ACME_DNS_SECRET", Secret: true, Bad: "geheimer API-Schlüssel fehlt", BadEn: "secret API key missing"}
+	fieldUser           = dnsField{Form: "user", Key: "ACME_DNS_USER", Bad: "Benutzer fehlt", BadEn: "user missing"}
+	fieldServer         = dnsField{Form: "server", Key: "ACME_DNS_SERVER", Bad: "Server-Adresse muss mit https:// beginnen", BadEn: "server address must start with https://", Valid: validHTTPSURL}
+	fieldSubdomain      = dnsField{Form: "subdomain", Key: "ACME_DNS_SUBDOMAIN", Bad: "Subdomain fehlt oder ungültig", BadEn: "subdomain missing or invalid", Valid: validSubdomain}
 )
 
 // noFields: leere Liste statt nil, sonst sendet JSON null und die Oberfläche bricht.
@@ -72,13 +73,17 @@ var dnsProviders = []dnsDef{
 	{ID: "hetzner", Name: "Hetzner (Hetzner Console)", Fields: noFields},
 	{ID: "desec", Name: "deSEC", Fields: noFields},
 	{ID: "netcup", Name: "netcup", Fields: []dnsField{fieldNetcupCustomer, fieldNetcupPassword},
-		Need: "netcup braucht Kundennummer, API-Schlüssel und API-Passwort"},
+		Need:   "netcup braucht Kundennummer, API-Schlüssel und API-Passwort",
+		NeedEn: "netcup needs customer number, API key and API password"},
 	{ID: "gandi", Name: "Gandi", Fields: noFields},
 	{ID: "porkbun", Name: "Porkbun", Fields: []dnsField{fieldSecret},
-		Need: "Porkbun braucht API-Schlüssel und geheimen API-Schlüssel"},
-	{ID: "namecheap", Name: "Namecheap", Fields: []dnsField{fieldUser}, Need: "Namecheap braucht den API-Benutzer"},
+		Need:   "Porkbun braucht API-Schlüssel und geheimen API-Schlüssel",
+		NeedEn: "Porkbun needs API key and secret API key"},
+	{ID: "namecheap", Name: "Namecheap", Fields: []dnsField{fieldUser}, Need: "Namecheap braucht den API-Benutzer",
+		NeedEn: "Namecheap needs the API user"},
 	{ID: "acmedns", Name: "ACME-DNS", Fields: []dnsField{fieldUser, fieldServer, fieldSubdomain},
-		Need: "ACME-DNS braucht Server, Benutzer, Passwort und Subdomain"},
+		Need:   "ACME-DNS braucht Server, Benutzer, Passwort und Subdomain",
+		NeedEn: "ACME-DNS needs server, user, password and subdomain"},
 }
 
 func validHTTPSURL(v string) bool {
@@ -109,6 +114,7 @@ type httpsStatus struct {
 	Domain   string `json:"domain,omitempty"`   // ACME_DOMAIN
 	State    string `json:"state,omitempty"`    // acme: obtaining | ok | error
 	Error    string `json:"error,omitempty"`    // letzter Fehler beim Abholen oder Erneuern
+	ErrorEn  string `json:"errorEn,omitempty"`  // derselbe auf Englisch
 	Issuer   string `json:"issuer,omitempty"`   // Aussteller des Let's-Encrypt-Zertifikats
 	NotAfter string `json:"notAfter,omitempty"` // gültig bis (RFC 3339)
 	Staging  bool   `json:"staging,omitempty"`  // Test-CA von Let's Encrypt
@@ -124,7 +130,7 @@ type httpsMgr struct {
 
 	mu       sync.Mutex
 	state    string
-	err      string
+	err      error
 	notAfter time.Time // des Let's-Encrypt-Zertifikats, gemerkt bei cert_obtained / cached_managed_cert
 	issuer   string
 }
@@ -137,7 +143,7 @@ func dnsProvider(c *shellConfig, dir string) (certmagic.DNSProvider, error) {
 	}
 	def, ok := findDNS(c.Get("ACME_DNS", ""))
 	if !ok {
-		return nil, fmt.Errorf("DNS-Anbieter %q unbekannt", c.Get("ACME_DNS", ""))
+		return nil, uiErrorf("unknown DNS provider %q", "DNS-Anbieter %q unbekannt", c.Get("ACME_DNS", ""))
 	}
 
 	// Felder des Anbieters lesen, Geheimnisse entschlüsselt
@@ -154,10 +160,10 @@ func dnsProvider(c *shellConfig, dir string) (certmagic.DNSProvider, error) {
 		missing = missing || v == ""
 	}
 	if missing {
-		return nil, fmt.Errorf("%s", def.Need)
+		return nil, uiText(def.NeedEn, def.Need)
 	}
 	if tok == "" {
-		return nil, fmt.Errorf("Zugangsdaten des DNS-Anbieters fehlen")
+		return nil, uiErrorf("DNS provider credentials missing", "Zugangsdaten des DNS-Anbieters fehlen")
 	}
 	return newDNSProvider(def.ID, tok, vals)
 }
@@ -182,7 +188,7 @@ func newDNSProvider(id, tok string, vals map[string]string) (certmagic.DNSProvid
 	case "acmedns":
 		return &acmedns.Provider{ServerURL: vals["server"], Username: vals["user"], Password: tok, Subdomain: vals["subdomain"]}, nil
 	}
-	return nil, fmt.Errorf("DNS-Anbieter %q ohne Konstruktor", id)
+	return nil, uiErrorf("DNS provider %q has no constructor", "DNS-Anbieter %q ohne Konstruktor", id)
 }
 
 // newHTTPS liest WEB_TLS; nil, wenn HTTPS aus ist. Fehler beim eigenen Zertifikat schalten HTTPS ab (Aufrufer fällt auf HTTP zurück).
@@ -204,15 +210,15 @@ func newHTTPS(c *shellConfig, dir string) (*httpsMgr, error) {
 	m.staging = c.Get("ACME_STAGING", "") == "on"
 	if err := m.setupACME(c, dir); err != nil {
 		// ohne gültige Angaben bleibt es beim eigenen Zertifikat, die Oberfläche zeigt den Fehler
-		m.state, m.err = "error", err.Error()
-		logf("HTTPS: Let's Encrypt nicht möglich: %v - eigenes Zertifikat", err)
+		m.state, m.err = "error", err
+		logf("HTTPS: Let's Encrypt not possible: %v - self-signed certificate", err)
 	}
 	return m, nil
 }
 
 func (m *httpsMgr) setupACME(c *shellConfig, dir string) error {
 	if !domainRe.MatchString(m.domain) {
-		return fmt.Errorf("Name %q ist kein gültiger Domainname", m.domain)
+		return uiErrorf("%q is not a valid domain name", "Name %q ist kein gültiger Domainname", m.domain)
 	}
 	prov, err := dnsProvider(c, dir)
 	if err != nil {
@@ -220,7 +226,7 @@ func (m *httpsMgr) setupACME(c *shellConfig, dir string) error {
 	}
 	alias := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(c.Get("ACME_DNS_ALIAS", "")), "."))
 	if alias != "" && !aliasRe.MatchString(alias) {
-		return fmt.Errorf("Challenge-Domain %q ungültig", alias)
+		return uiErrorf("invalid challenge domain %q", "Challenge-Domain %q ungültig", alias)
 	}
 	// bis alle Nameserver den Challenge-Eintrag kennen; netcup verteilt Änderungen erst nach bis zu 15 Minuten
 	timeout := 10 * time.Minute
@@ -251,9 +257,9 @@ func (m *httpsMgr) Start(ctx context.Context) {
 	if m == nil || m.magic == nil {
 		return
 	}
-	m.setState("obtaining", "")
+	m.setState("obtaining", nil)
 	if err := m.magic.ManageAsync(ctx, []string{m.domain}); err != nil {
-		m.setState("error", err.Error())
+		m.setState("error", err)
 	}
 }
 
@@ -275,7 +281,7 @@ func (m *httpsMgr) remember() {
 	m.mu.Unlock()
 }
 
-func (m *httpsMgr) setState(state, err string) {
+func (m *httpsMgr) setState(state string, err error) {
 	m.mu.Lock()
 	m.state, m.err = state, err
 	m.mu.Unlock()
@@ -290,15 +296,15 @@ func (m *httpsMgr) onEvent(_ context.Context, event string, data map[string]any)
 		}
 		m.mu.Unlock()
 	case "cert_obtained", "cached_managed_cert":
-		m.setState("ok", "")
+		m.setState("ok", nil)
 		go m.remember()
 		if event == "cert_obtained" {
-			logf("HTTPS: Zertifikat von Let's Encrypt für %s erhalten", m.domain)
+			logf("HTTPS: certificate from Let's Encrypt for %s received", m.domain)
 		}
 	case "cert_failed":
-		msg := "unbekannter Fehler"
+		msg := uiErrorf("unknown error", "unbekannter Fehler")
 		if e, ok := data["error"].(error); ok {
-			msg = e.Error()
+			msg = e
 		}
 		m.mu.Lock()
 		// eine gescheiterte Erneuerung lässt das gültige Zertifikat in Betrieb
@@ -307,7 +313,7 @@ func (m *httpsMgr) onEvent(_ context.Context, event string, data map[string]any)
 		}
 		m.err = msg
 		m.mu.Unlock()
-		logf("HTTPS: Let's Encrypt für %s gescheitert: %s", m.domain, msg)
+		logf("HTTPS: Let's Encrypt for %s failed: %v", m.domain, msg)
 	}
 	return nil
 }
@@ -340,7 +346,10 @@ func (m *httpsMgr) Status() httpsStatus {
 		return s
 	}
 	m.mu.Lock()
-	s.State, s.Error, s.Issuer = m.state, m.err, m.issuer
+	s.State, s.Issuer = m.state, m.issuer
+	if m.err != nil {
+		s.Error, s.ErrorEn = m.err.Error(), english(m.err)
+	}
 	if !m.notAfter.IsZero() {
 		s.NotAfter = m.notAfter.Format(time.RFC3339)
 	}
@@ -420,10 +429,10 @@ func httpsConfig(v httpsSettings, old httpsSettings) (map[string]string, error) 
 	case "on", "acme":
 		kv["WEB_TLS"] = v.Mode
 	default:
-		return nil, fmt.Errorf("HTTPS-Art %q unbekannt", v.Mode)
+		return nil, uiErrorf("unknown HTTPS mode %q", "HTTPS-Art %q unbekannt", v.Mode)
 	}
 	if v.Port < 1 || v.Port > 65535 {
-		return nil, fmt.Errorf("Port %d ungültig", v.Port)
+		return nil, uiErrorf("invalid port %d", "Port %d ungültig", v.Port)
 	}
 	kv["WEB_TLS_PORT"] = strconv.Itoa(v.Port)
 	if v.Mode == "on" {
@@ -431,17 +440,17 @@ func httpsConfig(v httpsSettings, old httpsSettings) (map[string]string, error) 
 	}
 	v.Domain = strings.ToLower(strings.TrimSpace(v.Domain))
 	if !domainRe.MatchString(v.Domain) {
-		return nil, fmt.Errorf("Name %q ist kein gültiger Domainname (z. B. lautsprecher.example.de)", v.Domain)
+		return nil, uiErrorf("%q is not a valid domain name (e.g. speaker.example.com)", "Name %q ist kein gültiger Domainname (z. B. lautsprecher.example.de)", v.Domain)
 	}
 	def, ok := findDNS(v.DNS)
 	if !ok {
-		return nil, fmt.Errorf("DNS-Anbieter wählen")
+		return nil, uiErrorf("choose a DNS provider", "DNS-Anbieter wählen")
 	}
 	if email := strings.TrimSpace(v.Email); email != "" && (!strings.Contains(email, "@") || strings.ContainsAny(email, " \"'")) {
-		return nil, fmt.Errorf("E-Mail-Adresse %q ungültig", email)
+		return nil, uiErrorf("invalid email address %q", "E-Mail-Adresse %q ungültig", email)
 	}
 	if v.Token == "" && !(old.TokenSet && old.DNS == v.DNS) {
-		return nil, fmt.Errorf("Zugangsdaten (Token bzw. API-Schlüssel) des DNS-Anbieters fehlen")
+		return nil, uiErrorf("DNS provider credentials (token or API key) missing", "Zugangsdaten (Token bzw. API-Schlüssel) des DNS-Anbieters fehlen")
 	}
 	for _, f := range def.Fields {
 		val, keep := v.formValue(f.Form), old.DNS == v.DNS && old.formSet(f.Form)
@@ -453,13 +462,13 @@ func httpsConfig(v httpsSettings, old httpsSettings) (map[string]string, error) 
 			continue
 		}
 		if val == "" || (f.Valid != nil && !f.Valid(val)) {
-			return nil, fmt.Errorf("%s: %s", def.Name, f.Bad)
+			return nil, uiErrorf("%s: %s", "%s: %s", def.Name, uiText(f.BadEn, f.Bad))
 		}
 		kv[f.Key] = val
 	}
 	alias := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(v.Alias), "."))
 	if alias != "" && (!aliasRe.MatchString(alias) || alias == v.Domain || alias == "_acme-challenge."+v.Domain) {
-		return nil, fmt.Errorf("Challenge-Domain %q ungültig (das Ziel des CNAME, z. B. lautsprecher.acme.example.org)", v.Alias)
+		return nil, uiErrorf("invalid challenge domain %q (the CNAME target, e.g. speaker.acme.example.org)", "Challenge-Domain %q ungültig (das Ziel des CNAME, z. B. lautsprecher.acme.example.org)", v.Alias)
 	}
 	kv["ACME_DNS_ALIAS"] = alias
 	kv["ACME_DOMAIN"], kv["ACME_EMAIL"], kv["ACME_DNS"] = v.Domain, strings.TrimSpace(v.Email), v.DNS

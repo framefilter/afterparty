@@ -35,8 +35,8 @@ st=$(curl -fs -b "$T/jar" "$web/api/status")
 j(){ printf '%s' "$st" | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 check "Zielgerät generic, keine Erweiterungen" '[ "$(j "d[\"device\"][\"id\"], d[\"device\"][\"capabilities\"]")" = "generic []" ]'
 check "Name aus der Konfiguration" '[ "$(j "d[\"name\"]")" = Testraum ]'
-check "Hook gibt Umgebung weiter (Prozess unter $D)" 'grep -q "Bus auf $R/afterparty-bus.sock" "$D/log/afterpartyd.log"'
-check "Dienst ohne Programm: missing" '[ "$(cat "$R/afterparty-svc-librespot.mode" 2>/dev/null)" = missing ] && grep -q "librespot: Programm fehlt" "$D/hook.log"'
+check "Hook gibt Umgebung weiter (Prozess unter $D)" 'grep -q "Bus on $R/afterparty-bus.sock" "$D/log/afterpartyd.log"'
+check "Dienst ohne Programm: missing" '[ "$(cat "$R/afterparty-svc-librespot.mode" 2>/dev/null)" = missing ] && grep -q "librespot: program missing" "$D/hook.log"'
 check "ausgeschaltete Dienste: off" '[ "$(cat "$R/afterparty-svc-castrecv.mode" 2>/dev/null)" = off ] && [ "$(cat "$R/afterparty-svc-bluetooth-2-agent.mode" 2>/dev/null)" = off ]'
 bus(){ curl -fs --unix-socket "$R/afterparty-bus.sock" "$@"; }
 check "Bus: Lautstärke bekannt" 'bus http://bus/state | grep -q "\"known\":true"'

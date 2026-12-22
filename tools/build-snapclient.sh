@@ -39,18 +39,19 @@ drun -v "$out:/out" -v "$here/build/dl:/dl:ro" -e TAG="$tag" -e COMMIT="$commit"
   (cd flac-$FLAC_VER && ./configure -q --host=$H --prefix=$P --enable-static --disable-shared --disable-cpplibs --disable-programs \
      --disable-examples --disable-doxygen-docs --disable-ogg >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   wget -q https://www.alsa-project.org/files/pub/lib/alsa-lib-$ALSA_VER.tar.bz2
-  echo "$ALSA_SHA  alsa-lib-$ALSA_VER.tar.bz2" | sha256sum -cs || { echo "Pruefsumme falsch: alsa-lib-$ALSA_VER.tar.bz2" >&2; exit 1; }
+  echo "$ALSA_SHA  alsa-lib-$ALSA_VER.tar.bz2" | sha256sum -cs || { echo "wrong checksum: alsa-lib-$ALSA_VER.tar.bz2" >&2; exit 1; }
   tar xf alsa-lib-$ALSA_VER.tar.bz2
   (cd alsa-lib-$ALSA_VER && ./configure -q --host=$H --prefix=$P --enable-static --disable-shared --disable-python \
      --disable-ucm --disable-topology >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   wget -q https://github.com/openssl/openssl/releases/download/openssl-$SSL_VER/openssl-$SSL_VER.tar.gz
-  echo "$SSL_SHA  openssl-$SSL_VER.tar.gz" | sha256sum -cs || { echo "Pruefsumme falsch: openssl-$SSL_VER.tar.gz" >&2; exit 1; }
+  echo "$SSL_SHA  openssl-$SSL_VER.tar.gz" | sha256sum -cs || { echo "wrong checksum: openssl-$SSL_VER.tar.gz" >&2; exit 1; }
   tar xf openssl-$SSL_VER.tar.gz
   (cd openssl-$SSL_VER && ./Configure linux-armv4 no-shared no-tests --prefix=$P --libdir=lib >/dev/null \
      && make -s -j$(nproc) build_libs >/dev/null && make -s install_dev >/dev/null)
   { echo "flac $FLAC_VER $FLAC_SHA"; echo "alsa-lib $ALSA_VER $ALSA_SHA"; echo "openssl $SSL_VER $SSL_SHA"; } > /out/deps.sha256
   export PKG_CONFIG_PATH=$P/lib/pkgconfig PKG_CONFIG_LIBDIR=$P/lib/pkgconfig
   git clone -q --depth 1 --branch "$TAG" https://github.com/badaix/snapcast.git && cd snapcast
+  [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "ERROR: $TAG is not commit $COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/source.commit
   mkdir build && cd build
   cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \

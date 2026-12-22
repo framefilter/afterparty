@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"net/http"
 )
 
@@ -20,7 +19,7 @@ func (w *webServer) backupRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		log.Printf("Sicherung zurückgespielt (%d Dateien), Dienste starten neu", n)
+		logf("Backup restored (%d files), services restarting", n)
 		restartAllServices()
 		return nil
 	})

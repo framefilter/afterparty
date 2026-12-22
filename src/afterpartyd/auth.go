@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -80,7 +81,7 @@ func verifyPassword(pw, stored string) bool {
 
 func checkNewPassword(pw string) error {
 	if len([]rune(pw)) < minPassLen {
-		return fmt.Errorf("Passwort: mindestens %d Zeichen / password: at least %d characters", minPassLen, minPassLen)
+		return uiErrorf("password: at least %d characters", "Passwort: mindestens %d Zeichen", minPassLen)
 	}
 	return nil
 }
@@ -279,10 +280,9 @@ func clientIP(r *http.Request) string {
 
 func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(rw, "POST nötig", http.StatusMethodNotAllowed)
+		http.Error(rw, "POST required", http.StatusMethodNotAllowed)
 		return
 	}
-		fail(rw, http.StatusTooManyRequests, fmt.Errorf("zu viele Versuche, bitte %d s warten / too many attempts, wait %d s", wait, wait))
 	var v struct {
 		Password string `json:"password"`
 	}
@@ -307,7 +307,7 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 	}
 	if !l.check(v.Password, hash) {
 		time.Sleep(failDelay)
-		fail(rw, http.StatusUnauthorized, fmt.Errorf("falsches Passwort / wrong password"))
+		fail(rw, http.StatusUnauthorized, uiErrorf("wrong password", "falsches Passwort"))
 		return
 	}
 	tok := make([]byte, 32)
@@ -390,27 +390,19 @@ func (w *webServer) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		securityHeaders(rw.Header())
 		p := r.URL.Path
-		deny := func(code int, msg string) {
-			rw.Header().Set("Content-Type", "application/json; charset=utf-8")
-			rw.WriteHeader(code)
-			json.NewEncoder(rw).Encode(map[string]string{"error": msg})
-		}
 		if tok := bearer(r); tok != "" && w.tokens != nil {
 			scope := w.tokens.Check(tok)
 			switch {
 			case scope == "":
-				deny(http.StatusUnauthorized, "API-Schlüssel ungültig / invalid API key")
 			case !(strings.HasPrefix(p, "/api/") || p == "/metrics") || sessionOnly(p) || p == "/api/login" || p == "/api/logout":
-				deny(http.StatusForbidden, "mit API-Schlüssel nicht erlaubt / not allowed with an API key")
 			case scope == "read" && !readOnlyOK(r):
-				deny(http.StatusForbidden, "Schlüssel darf nur lesen / read-only key")
 			default:
 				next.ServeHTTP(rw, r)
 			}
 			return
 		}
 		if !sameOrigin(r) {
-			deny(http.StatusForbidden, "fremde Herkunft / cross-origin request")
+			fail(rw, http.StatusForbidden, uiErrorf("cross-origin request", "fremde Herkunft"))
 			return
 		}
 		switch {
@@ -429,7 +421,7 @@ func (w *webServer) auth(next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(p, "/api/") || p == "/metrics" {
-			deny(http.StatusUnauthorized, "login")
+			fail(rw, http.StatusUnauthorized, errors.New("login"))
 			return
 		}
 		http.Redirect(rw, r, "/login.html", http.StatusFound)

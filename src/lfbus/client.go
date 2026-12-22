@@ -109,7 +109,7 @@ func (c *Client) listen() error {
 		line, err := rd.ReadString('\n')
 		if err != nil {
 			if err == io.EOF {
-				return fmt.Errorf("Verbindung beendet")
+				return fmt.Errorf("connection ended")
 			}
 			return err
 		}

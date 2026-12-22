@@ -24,18 +24,18 @@ while [ $# -gt 0 ]; do
     --module) MODE=module; MOD=$2; shift 2 ;;
     --remove-module) MODE=rmmodule; MOD=$2; shift 2 ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
-    *) echo "unbekannte Option: $1" >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
-[ "$(id -u)" = 0 ] || { echo "bitte als root (sudo)" >&2; exit 1; }
-command -v systemctl >/dev/null || { echo "systemd fehlt (systemctl)" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "please run as root (sudo)" >&2; exit 1; }
+command -v systemctl >/dev/null || { echo "systemd missing (systemctl)" >&2; exit 1; }
 UNIT=/etc/systemd/system/afterparty.service
 restart(){ systemctl is-active -q afterparty.service 2>/dev/null && systemctl restart afterparty.service || true; }
 
 # Module: eigene Dateien (MODULE: name, arch, check) nach $DIR; welche es waren, merkt modules/<name>.files fürs Entfernen
 module_remove(){
   list=$DIR/modules/$1.files
-  [ -f "$list" ] || { echo "Modul $1 ist nicht installiert" >&2; return 1; }
+  [ -f "$list" ] || { echo "module $1 is not installed" >&2; return 1; }
   while IFS= read -r f; do [ -n "$f" ] && rm -f "$DIR/$f"; done < "$list"
   # nur die Ordner des Moduls, und nur wenn leer (tiefste zuerst)
   sed 's|/[^/]*$||' "$list" | grep / | sort -ru | while IFS= read -r d; do
@@ -44,51 +44,51 @@ module_remove(){
   rm -f "$list" "$DIR/modules/$1.module"
 }
 if [ $MODE = module ]; then
-  [ -f "$DIR/hook.sh" ] || { echo "Afterparty ist nicht in $DIR installiert" >&2; exit 1; }
-  [ -f "$MOD" ] || { echo "Datei $MOD fehlt" >&2; exit 1; }
+  [ -f "$DIR/hook.sh" ] || { echo "Afterparty is not installed in $DIR" >&2; exit 1; }
+  [ -f "$MOD" ] || { echo "file $MOD missing" >&2; exit 1; }
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   tar -xzf "$MOD" -C "$tmp"
-  [ -f "$tmp/MODULE" ] || { echo "$MOD ist kein Afterparty-Modul" >&2; exit 1; }
+  [ -f "$tmp/MODULE" ] || { echo "$MOD is not a Afterparty module" >&2; exit 1; }
   name=$(sed -n 's/^name=\([a-z0-9-]*\)$/\1/p' "$tmp/MODULE"); march=$(sed -n 's/^arch=//p' "$tmp/MODULE")
-  [ -n "$name" ] || { echo "Modul ohne gültigen Namen" >&2; exit 1; }
+  [ -n "$name" ] || { echo "module without a valid name" >&2; exit 1; }
   case $(uname -m)/$march in */any|armv7l/armhf|armv8l/armhf|aarch64/armhf|x86_64/amd64|aarch64/arm64) ;; *)
-    echo "Modul für $march, dieser Rechner ist $(uname -m)" >&2; exit 1 ;; esac
+    echo "module for $march, this computer is $(uname -m)" >&2; exit 1 ;; esac
   [ -f "$DIR/modules/$name.files" ] && module_remove "$name"
   mkdir -p "$DIR/modules"
   (cd "$tmp" && find . -type f ! -name MODULE | sed 's|^\./||') > "$DIR/modules/$name.files"
   cp "$tmp/MODULE" "$DIR/modules/$name.module"
   (cd "$tmp" && tar -cf - --exclude=./MODULE .) | (cd "$DIR" && tar -xf - --no-same-owner)
   chk=$(sed -n 's/^check=//p' "$tmp/MODULE")
-  [ -z "$chk" ] || (cd "$DIR" && AFTERPARTY_DIR=$DIR sh $chk) || echo "Modul $name installiert, aber noch nicht startbereit (siehe oben)" >&2
+  [ -z "$chk" ] || (cd "$DIR" && AFTERPARTY_DIR=$DIR sh $chk) || echo "Module $name installed, but not ready to start yet (see above)" >&2
   restart
-  echo "Modul $name $(sed -n 's/^version=//p' "$tmp/MODULE") installiert ($(du -sh "$DIR" | cut -f1) insgesamt in $DIR)"
+  echo "Module $name $(sed -n 's/^version=//p' "$tmp/MODULE") installed ($(du -sh "$DIR" | cut -f1) in total in $DIR)"
   exit 0
 fi
 if [ $MODE = rmmodule ]; then
   module_remove "$MOD" || exit 1
   restart
-  echo "Modul $MOD entfernt"
+  echo "Module $MOD removed"
   exit 0
 fi
 
 if [ $MODE != install ]; then
   systemctl disable --now afterparty.service 2>/dev/null || true
   rm -f $UNIT; systemctl daemon-reload
-  if [ $MODE = purge ]; then rm -rf "$DIR"; echo "Afterparty entfernt (mit Einstellungen)"
+  if [ $MODE = purge ]; then rm -rf "$DIR"; echo "Afterparty removed (with settings)"
   else
     for f in hook.sh target.sh migrate.sh apply-update.sh setup.sh asound-music.conf afterparty.service config.example VERSION ARCH .remove; do rm -f "$DIR/$f"; done
     for l in "$DIR"/modules/*.files; do [ -f "$l" ] && module_remove "$(basename "$l" .files)"; done
     rm -rf "${DIR:?}/bin" "${DIR:?}/lib" "${DIR:?}/services" "${DIR:?}/modules"
-    echo "Afterparty entfernt; Einstellungen liegen noch in $DIR (--purge löscht sie)"
+    echo "Afterparty removed; settings remain in $DIR (--purge deletes them)"
   fi
   exit 0
 fi
 
-[ -f "$src/hook.sh" ] && [ -f "$src/target.sh" ] || { echo "$src ist kein entpacktes Afterparty-Paket" >&2; exit 1; }
+[ -f "$src/hook.sh" ] && [ -f "$src/target.sh" ] || { echo "$src is not an unpacked Afterparty package" >&2; exit 1; }
 arch=$(cat "$src/ARCH" 2>/dev/null || echo ?)
 case $(uname -m)/$arch in x86_64/amd64|aarch64/arm64|armv7l/armv7|armv8l/armv7|aarch64/armv7) ;; *)
-  echo "Paket für $arch, dieser Rechner ist $(uname -m)" >&2; exit 1 ;; esac
-command -v aplay >/dev/null || echo "Hinweis: aplay fehlt (Paket alsa-utils) - Spotify und Snapcast brauchen es"
+  echo "package for $arch, this computer is $(uname -m)" >&2; exit 1 ;; esac
+command -v aplay >/dev/null || echo "Note: aplay missing (package alsa-utils) - Spotify and Snapcast need it"
 
 first=0; [ -f "$DIR/config" ] || first=1
 running=0; systemctl is-active -q afterparty.service 2>/dev/null && running=1
@@ -113,11 +113,10 @@ if [ -n "$PW" ]; then
   printf '%s\n' "$PW" | AFTERPARTY_DIR="$DIR" "$DIR/bin/afterpartyd" -set-password -config "$DIR/config"
 elif [ $first = 1 ]; then
   echo "No password given: afterpartyd creates one and stores it in $DIR/initial-password (root only) until you set your own."
-  echo "Kein Passwort angegeben: afterpartyd erzeugt eines und schreibt es ins Protokoll ($DIR/log/afterpartyd.log)."
 fi
 sed "s|^Environment=AFTERPARTY_DIR=.*|Environment=AFTERPARTY_DIR=$DIR|; s|^ExecStart=.*|ExecStart=/bin/sh $DIR/hook.sh|" \
   "$DIR/afterparty.service" > $UNIT
 systemctl daemon-reload
 systemctl enable --now afterparty.service
 port=$(sed -n 's/^WEB_PORT="\{0,1\}\([0-9]*\).*/\1/p' "$DIR/config" | head -n 1)
-echo "Afterparty $(cat "$DIR/VERSION" 2>/dev/null) läuft: http://$(hostname):${port:-80}/"
+echo "Afterparty $(cat "$DIR/VERSION" 2>/dev/null) running: http://$(hostname):${port:-80}/"

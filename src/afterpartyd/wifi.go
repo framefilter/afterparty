@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -31,6 +30,9 @@ type wifiStatus struct {
 	LastCheck  time.Time `json:"lastCheck"`
 	LastAction string    `json:"lastAction"`
 	Log        []string  `json:"log"`
+	// dieselben auf Englisch
+	LastActionEn string   `json:"lastActionEn,omitempty"`
+	LogEn        []string `json:"logEn,omitempty"`
 }
 
 type wifiWatch struct {
@@ -49,19 +51,24 @@ func (w *wifiWatch) Status() wifiStatus {
 	defer w.mu.Unlock()
 	s := w.S
 	s.Log = append([]string{}, w.S.Log...) // nie null
+	s.LogEn = append([]string(nil), w.S.LogEn...)
 	return s
 }
 
-func (w *wifiWatch) note(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	log.Printf("WLAN: %s", msg)
+// note hält eine Aktion des Wächters fest, deutsch und englisch (gleiche Werte).
+func (w *wifiWatch) note(en, de string, args ...any) {
+	logf("Wi-Fi: %s", msgEn)
 	w.mu.Lock()
-	w.S.LastAction = msg
-	w.S.Log = append(w.S.Log, time.Now().Format("15:04:05 ")+msg)
-	if len(w.S.Log) > 25 {
-		w.S.Log = w.S.Log[len(w.S.Log)-25:]
-	}
+	w.S.LastAction, w.S.LastActionEn = msg, msgEn
+	w.S.Log, w.S.LogEn = lastN(append(w.S.Log, at+msg), 25), lastN(append(w.S.LogEn, at+msgEn), 25)
 	w.mu.Unlock()
+}
+
+func lastN(l []string, n int) []string {
+	if len(l) > n {
+		return l[len(l)-n:]
+	}
+	return l
 }
 
 func wpa(args ...string) string {
@@ -145,7 +152,6 @@ func (w *wifiWatch) check(set WifiSettings) {
 	if cur["wpa_state"] != "COMPLETED" {
 		w.idle++
 		if w.idle >= 3 {
-			w.note("nicht verbunden (%s), versuche erneut zu verbinden", cur["wpa_state"])
 			if !set.DryRun {
 				wpa("reassociate")
 			}
@@ -157,6 +163,7 @@ func (w *wifiWatch) check(set WifiSettings) {
 	loss, rtt := measure(gw)
 	good := loss < set.LossPct && (rtt == 0 || rtt < float64(set.RttMs))
 	w.mu.Lock()
+		logf("Wi-Fi: poor at %s (%s, %d dBm)", s.BSSID, v.WhyEn, s.RSSI)
 	w.S.LossPct, w.S.RttMs, w.S.Good, w.S.LastCheck = loss, rtt, good, time.Now()
 	w.mu.Unlock()
 	if good {
@@ -213,7 +220,6 @@ func (w *wifiWatch) roam(set WifiSettings, cur map[string]string, gw string) {
 	w.mu.Unlock()
 	cs := w.candidates(cur["ssid"], cur["bssid"], set)
 	if len(cs) == 0 {
-		w.note("Verbindung schlecht an %s, aber kein anderer Access Point verfügbar", cur["bssid"])
 		if !set.DryRun {
 			wpa("reassociate")
 		}
@@ -223,8 +229,6 @@ func (w *wifiWatch) roam(set WifiSettings, cur map[string]string, gw string) {
 		if i >= 2 {
 			break
 		}
-		w.note("Verbindung schlecht an %s: wechsle zu %s (%d MHz, %d dBm)%s", cur["bssid"], c.bssid, c.freq, c.rssi,
-			map[bool]string{true: " [Probelauf]", false: ""}[set.DryRun])
 		if set.DryRun {
 			return
 		}
@@ -233,10 +237,8 @@ func (w *wifiWatch) roam(set WifiSettings, cur map[string]string, gw string) {
 		w.refresh()
 		loss, rtt := measure(gateway())
 		if loss < set.LossPct && (rtt == 0 || rtt < float64(set.RttMs)) {
-			w.note("Wechsel erfolgreich: %s (Verlust %d %%, %.0f ms)", c.bssid, loss, rtt)
 			return
 		}
-		w.note("%s ist auch schlecht (Verlust %d %%, %.0f ms)", c.bssid, loss, rtt)
 		w.mu.Lock()
 		w.bad[c.bssid] = time.Now().Add(pen)
 		w.mu.Unlock()
@@ -279,9 +281,9 @@ func (w *wifiWatch) Scan() []apInfo {
 // RoamTo wechselt von Hand zu einem Access Point.
 func (w *wifiWatch) RoamTo(bssid string) error {
 	if !regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`).MatchString(bssid) {
-		return fmt.Errorf("ungültige BSSID")
+		return uiErrorf("invalid BSSID", "ungültige BSSID")
 	}
-	w.note("Wechsel von Hand zu %s", bssid)
+	w.note("manual switch to %s", "Wechsel von Hand zu %s", bssid)
 	out := strings.TrimSpace(wpa("roam", bssid))
 	if !strings.HasPrefix(out, "OK") {
 		return fmt.Errorf("wpa_cli: %s", out)

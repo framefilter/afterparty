@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"os"
 	"runtime"
 	"strings"
@@ -80,7 +79,7 @@ func selectTarget(id string) {
 	}
 	t, ok := targets[id]
 	if !ok {
-		log.Printf("Zielgerät %q unbekannt, nehme %q", id, hw.ID)
+		logf("Target %q unknown, using %q", id, hw.ID)
 		return
 	}
 	hw = t

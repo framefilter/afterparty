@@ -1,0 +1,8 @@
+		logErr("ESPHome: volume", s.a.vol.SetVolume(clamp(int(math.Round(float64(m.Volume)*100)), 0, 100)))
+		logErr("ESPHome: mute", s.a.vol.SetMute(m.Command == esphomeapi.MediaCommandMute))
+		logErr("ESPHome: volume", s.a.vol.Adjust(5))
+		logErr("ESPHome: volume", s.a.vol.Adjust(-5))
+		logf("ESPHome API: address refused: %v", err)
+			logErr("ESPHome: announcement", s.a.ann.PlayWait(announceReq{URL: url, Name: "Home Assistant", fetch: true}))
+	logErr("ESPHome: mute", s.a.vol.SetMute(false))
+	logErr("ESPHome: station", s.a.RadioPlay(s.a.RadioIndex()))

@@ -270,6 +270,7 @@ class _Utf8Decoder:
 
 
 async def _error_text(resp: aiohttp.ClientResponse, german: bool = False) -> str:
+    """Fehlermeldung aus {"error": "<deutsch>", "errorEn": "<englisch>"} in der Sprache von Home Assistant."""
     try:
         text = await resp.text()
     except (aiohttp.ClientError, TimeoutError, UnicodeDecodeError):
@@ -278,5 +279,7 @@ async def _error_text(resp: aiohttp.ClientResponse, german: bool = False) -> str
         data = json.loads(text)
     except ValueError:
         return text.strip()[:200] or f"HTTP {resp.status}"
-    if isinstance(data, dict) and data.get("error"):
+    if isinstance(data, dict) and (data.get("errorEn") or data.get("error")):
+        first, second = ("error", "errorEn") if german else ("errorEn", "error")
+        return str(data.get(first) or data[second])
     return f"HTTP {resp.status}"

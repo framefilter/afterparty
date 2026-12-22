@@ -45,7 +45,7 @@ func (a *app) serveEvents() {
 	os.Remove(eventsSock)
 	ln, err := net.Listen("unix", eventsSock)
 	if err != nil {
-		logf("Ereignis-Socket: %v", err)
+		logf("Event socket: %v", err)
 		return
 	}
 	os.Chmod(eventsSock, 0o600)

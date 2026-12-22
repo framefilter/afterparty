@@ -11,7 +11,6 @@ package main
 // Visualizer nichts.
 
 import (
-	"fmt"
 	"math"
 	"math/cmplx"
 	"os"
@@ -530,10 +529,10 @@ func (l holdLED) Off() { l.v.HoldOff(); l.ledAPI.Off() }
 // check lässt nur bekannte Anzeigen und Farben zu und hält Zahlen in Grenzen.
 func (v *VizSettings) check() error {
 	if !vizModes[v.Mode] {
-		return fmt.Errorf("unbekannte Anzeige %q", v.Mode)
+		return uiErrorf("unknown display %q", "unbekannte Anzeige %q", v.Mode)
 	}
 	if _, ok := vizColors[v.Color]; !ok {
-		return fmt.Errorf("unbekannte Farbe %q", v.Color)
+		return uiErrorf("unknown color %q", "unbekannte Farbe %q", v.Color)
 	}
 	v.Brightness = clamp(v.Brightness, vizMinBright, vizMaxBright)
 	v.Rotate = clamp(v.Rotate, 0, vizLEDs-1)

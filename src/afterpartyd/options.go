@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -97,7 +96,7 @@ func (a *app) haOptions() (map[string][]haOption, error) {
 		}
 		var v []haOption
 		if err := json.Unmarshal([]byte(s), &v); err != nil {
-			return nil, fmt.Errorf("Home Assistant: unerwartete Antwort")
+			return nil, uiErrorf("Home Assistant: unexpected response", "Home Assistant: unerwartete Antwort")
 		}
 		sort.Slice(v, func(i, j int) bool { return strings.ToLower(v[i].Name) < strings.ToLower(v[j].Name) })
 		return v, nil
@@ -132,7 +131,7 @@ var discoverTypes = map[string]string{"sendspin": "_sendspin-server._tcp", "mqtt
 func discover(kind string) ([]foundService, error) {
 	typ, ok := discoverTypes[kind]
 	if !ok {
-		return nil, fmt.Errorf("unbekannte Art %q", kind)
+		return nil, uiErrorf("unknown kind %q", "unbekannte Art %q", kind)
 	}
 	out := []foundService{}
 	if demoMode {
@@ -186,11 +185,12 @@ func discover(kind string) ([]foundService, error) {
 // ---- Home Assistant: Verbindung testen ----
 
 type haTestResult struct {
-	OK      bool   `json:"ok"`
-	Version string `json:"version,omitempty"`
-	Admin   bool   `json:"admin"`   // Vorlagen-API erlaubt (Briefing-Vorlagen, Auswahllisten)
-	TTS     int    `json:"tts"`     // Anzahl Sprachausgabe-Entitäten
-	Message string `json:"message"` // was nicht geht, mit Hinweis
+	OK        bool   `json:"ok"`
+	Version   string `json:"version,omitempty"`
+	Admin     bool   `json:"admin"`   // Vorlagen-API erlaubt (Briefing-Vorlagen, Auswahllisten)
+	TTS       int    `json:"tts"`     // Anzahl Sprachausgabe-Entitäten
+	Message   string `json:"message"` // was nicht geht, mit Hinweis
+	MessageEn string `json:"messageEn,omitempty"`
 }
 
 // haTest prüft Adresse und Token (leeres Token: das gespeicherte).
@@ -207,21 +207,21 @@ func (a *app) haTest(url, token string) haTestResult {
 		return haTestResult{OK: true, Version: "demo", Admin: true, TTS: 1}
 	}
 	if ha.URL == "" || ha.Token == "" {
-		return haTestResult{Message: "Adresse und Token nötig / address and token needed"}
+		return haTestResult{Message: "Adresse und Token nötig", MessageEn: "address and token required"}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	c := newHA(a.brief.client, ha)
 	version, err := c.version(ctx)
 	if err != nil {
-		return haTestResult{Message: err.Error()}
+		return haTestResult{Message: err.Error(), MessageEn: english(err)}
 	}
 	res := haTestResult{OK: true, Version: version}
 	if s, err := c.template(ctx, "{{ states.tts | list | count }}"); err == nil {
 		res.Admin = true
 		res.TTS, _ = strconv.Atoi(strings.TrimSpace(s))
 	} else {
-		res.Message = err.Error()
+		res.Message, res.MessageEn = err.Error(), english(err)
 	}
 	return res
 }
@@ -236,7 +236,7 @@ type calCheck struct {
 
 func (a *app) checkCalendar(u string, days int) (calCheck, error) {
 	if demoMode {
-		return calCheck{}, fmt.Errorf("im Demo-Modus nicht verfügbar / not in demo mode")
+		return calCheck{}, uiErrorf("not available in demo mode", "im Demo-Modus nicht verfügbar")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -245,9 +245,6 @@ func (a *app) checkCalendar(u string, days int) (calCheck, error) {
 		loc = time.UTC
 	}
 	evs, err := a.brief.loadCalendar(ctx, u, loc)
-	if errors.Is(err, errCalURL) {
-		return calCheck{}, fmt.Errorf("keine http(s)-Adresse / not an http(s) address")
-	}
 	if err != nil {
 		return calCheck{}, err
 	}
@@ -269,7 +266,7 @@ func (a *app) checkCalendar(u string, days int) (calCheck, error) {
 // Gerät ist dann belegt), sonst eine kurze eigene Aufnahme von dev.
 func (a *app) micLevel(dev string) (map[string]float64, error) {
 	if demoMode {
-		return nil, fmt.Errorf("im Demo-Modus nicht verfügbar / not in demo mode")
+		return nil, uiErrorf("not available in demo mode", "im Demo-Modus nicht verfügbar")
 	}
 	if a.voice != nil {
 		if rms, peak, ok := a.voice.level(); ok {
@@ -280,13 +277,13 @@ func (a *app) micLevel(dev string) (map[string]float64, error) {
 		dev = "afterparty_mic"
 	}
 	if strings.ContainsAny(dev, " \t'\"$`;|&") {
-		return nil, fmt.Errorf("ungültiges Gerät")
+		return nil, uiErrorf("invalid device", "ungültiges Gerät")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "arecord", "-q", "-D", dev, "-f", "S16_LE", "-r", "16000", "-c", "1", "-d", "1", "-t", "raw").Output()
 	if err != nil {
-		return nil, fmt.Errorf("Mikrofon %s: %v", dev, err)
+		return nil, uiErrorf("microphone %s: %v", "Mikrofon %s: %v", dev, err)
 	}
 	rms, peak := levelS16(out)
 	return map[string]float64{"rms": rms, "peak": peak}, nil

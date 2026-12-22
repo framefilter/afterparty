@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"log"
 	"net/http"
 	"time"
 )
@@ -68,7 +66,7 @@ func sameBroker(a, b MQTTSettings) bool {
 func (w *webServer) putSettings(name string, r *http.Request) error {
 	put, ok := sections[name]
 	if !ok {
-		return fmt.Errorf("unbekannter Bereich %q", name)
+		return uiErrorf("unknown section %q", "unbekannter Bereich %q", name)
 	}
 	return put(w, r)
 }
@@ -161,7 +159,7 @@ func (w *webServer) putHTTPS(r *http.Request) error {
 	}
 	// die Weboberfläche startet mit der neuen Art neu (der Hook startet afterpartyd binnen 30 s wieder)
 	if !demoMode {
-		log.Printf("HTTPS: Einstellung geändert (%q), Weboberfläche startet neu", kv["WEB_TLS"])
+		logf("HTTPS: setting changed (%q), web interface restarting", kv["WEB_TLS"])
 		go func() { time.Sleep(time.Second); restartService("afterpartyd") }()
 	}
 	return nil

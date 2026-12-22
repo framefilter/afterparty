@@ -116,6 +116,7 @@ function bindNow() {
 // Übersicht und Anzeigen, die sich laufend ändern, ohne Eingabefelder zu stören
 function tickOverview() {
   const focus = document.activeElement;
+  if (dragging || !$('#c-play')) return; // Seite noch nicht gezeichnet (erster Status vor dem ersten Zeichnen)
   if (focus && (focus.id === 'vol' || focus.id === 'vol2')) { // Regler behält nach dem Loslassen den Fokus: nur Wert und Anzeige nachführen, nichts neu zeichnen
     if (+focus.value !== S.volume) { focus.value = S.volume; $('#' + focus.id + '-out').textContent = S.volume; }
     return;

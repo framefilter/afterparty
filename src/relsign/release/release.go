@@ -34,10 +34,12 @@ var (
 	sumRe     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	versionRe = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-(\d+)-g[0-9a-f]+)?$`)
 
+	errFormat = errors.New("signature: unknown format (old package or damaged)")
 )
 
 func (m Manifest) check() error {
 	if !fieldRe.MatchString(m.Version) || !fieldRe.MatchString(m.Target) || !sumRe.MatchString(m.SHA256) {
+		return fmt.Errorf("signature: version, target or checksum invalid")
 	}
 	return nil
 }
@@ -70,6 +72,7 @@ func Verify(sig []byte, pub ed25519.PublicKey) (Manifest, error) {
 		return Manifest{}, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(s)
+		return Manifest{}, fmt.Errorf("signature does not match: package modified or wrong key")
 	}
 	return m, nil
 }
@@ -109,6 +112,7 @@ func parse(v string) ([4]int, error) {
 	var out [4]int
 	m := versionRe.FindStringSubmatch(v)
 	if m == nil {
+		return out, fmt.Errorf("version %q not comparable (expected v1.2.3)", v)
 	}
 	for i := range out {
 		out[i], _ = strconv.Atoi(m[i+1]) // leer (ohne Commits danach) = 0

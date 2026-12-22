@@ -12,7 +12,7 @@ cd "$here/src/afterpartyd"
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "$here/build/afterpartyd/afterpartyd" .
 if grep -aq "AFTERPARTY-DEMO-BUILD" "$here/build/afterpartyd/afterpartyd"; then
   rm -f "$here/build/afterpartyd/afterpartyd"
-  echo "FEHLER: Demo-Code im Release-Programm (Marke AFTERPARTY-DEMO-BUILD) - abgebrochen" >&2
+  echo "ERROR: demo code in the release program (marker AFTERPARTY-DEMO-BUILD) - aborted" >&2
   exit 1
 fi
 file "$here/build/afterpartyd/afterpartyd"

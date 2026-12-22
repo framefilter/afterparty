@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -284,5 +283,3 @@ func (x *mixSync) Run() {
 		x.sync(full)
 	}
 }
-
-func logf(format string, args ...any) { log.Printf(format, args...) }

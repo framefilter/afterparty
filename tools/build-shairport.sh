@@ -49,10 +49,11 @@ drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e M
      && ./configure -q --host=$H --prefix=/opt/alac --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   export PKG_CONFIG_PATH=/opt/alac/lib/pkgconfig
   git clone -q --depth 1 --branch "$TAG" https://github.com/mikebrady/shairport-sync.git && cd shairport-sync
+  [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "ERROR: $TAG is not commit $COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/source.commit
   # Apple-Challenge: ab 5.6.2 signiert shairport-sync mit mbedTLS 3 (mbedtls_pk_sign), davor verschlüsselte es.
   # Fehlt der Aufruf, wäre die Challenge falsch; dann abbrechen.
-  grep -q "mbedtls_pk_sign(&pkctx, MBEDTLS_MD_NONE" common.c || { echo "FEHLER: Apple-Challenge ohne mbedtls_pk_sign" >&2; exit 1; }
+  grep -q "mbedtls_pk_sign(&pkctx, MBEDTLS_MD_NONE" common.c || { echo "ERROR: Apple challenge without mbedtls_pk_sign" >&2; exit 1; }
   autoreconf -fi >/dev/null 2>&1
   # LIBS mit mbedx509/mbedcrypto vorbelegen: configure prüft zuerst -lmbedtls allein, und das löst bei
   # statischem mbedTLS die Symbole der beiden anderen Teile nicht auf (die Prüfung schlüge sonst fehl).
@@ -71,7 +72,7 @@ drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e M
   $H-readelf -d /out/shairport-sync | grep NEEDED > /out/needed.txt
   # Gegenprobe: kein OpenSSL mehr drin, mbedTLS wirklich statisch (keine NEEDED-Zeile dafür)
   if $H-readelf -d /out/shairport-sync | grep -qE "libssl|libcrypto|libmbed"; then
-    echo "FEHLER: TLS-Bibliothek dynamisch gebunden statt statisch" >&2; exit 1
+    echo "ERROR: TLS library linked dynamically instead of statically" >&2; exit 1
   fi
 '
 file "$out/shairport-sync"; ls -la "$out/shairport-sync"; cat "$out/needed.txt"

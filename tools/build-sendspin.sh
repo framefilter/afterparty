@@ -36,6 +36,7 @@ Cflags: -I/opt/opus/include/opus
 Libs: /opt/opus/lib/libopus.a -lm
 PC
   git clone -q --depth 1 --branch "$TAG" https://github.com/Sendspin/sendspin-go.git && cd sendspin-go
+  [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "ERROR: $TAG is not commit $COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/source.commit
   # Invoke: miniaudio spinnt mit mmap auf dmix/softvol (ein Kern 100 % beim Abspielen) -> kein mmap
   sed -i "s/^\(\s*\)deviceConfig.PeriodSizeInMilliseconds = 20$/&\n\1deviceConfig.Alsa.NoMMap = 1/" pkg/audio/output/malgo.go

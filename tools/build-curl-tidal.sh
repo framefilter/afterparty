@@ -45,7 +45,7 @@ drun -v "$out:/out" -e CURL_VER=$CURL_VER -e CURL_SHA=$CURL_SHA -e MBED_VER=$MBE
   make -s -j$(nproc) -C lib >/dev/null
   cp -L lib/.libs/libcurl.so.4 /out/libcurl.so.4
   $H-strip /out/libcurl.so.4
-  $H-readelf -V /out/libcurl.so.4 | grep -q "Name: CURL_OPENSSL_3" || { echo "libcurl ohne CURL_OPENSSL_3" >&2; exit 1; }
+  $H-readelf -V /out/libcurl.so.4 | grep -q "Name: CURL_OPENSSL_3" || { echo "libcurl without CURL_OPENSSL_3" >&2; exit 1; }
   { echo "curl $CURL_VER, mbedTLS $MBED_VER"; $H-readelf -d /out/libcurl.so.4 | grep NEEDED; } > /out/needed.txt
 '
 ls -la "$out/libcurl.so.4"; cat "$out/needed.txt"

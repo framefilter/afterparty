@@ -26,8 +26,9 @@ and Prometheus can do through it as well.
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a `Permissions-Policy` that grants the
   microphone only to the page itself (for room measurement).
 
-**Errors:** status `400`, `401`, `403` or `5xx` with `{"error": "message"}`. Many messages are German, some are
-bilingual (`"deutsch / english"`).
+**Errors:** status `400`, `401`, `403` or `5xx` with `{"error": "Meldung", "errorEn": "message"}`: `error` is
+German, `errorEn` English. Status fields carrying a message have an English companion with the suffix `En`
+(`error`/`errorEn`, `message`/`messageEn`, `log`/`logEn`); without a translation both hold the same text.
 
 **Successful actions:** `{"ok": true}`.
 
@@ -54,14 +55,11 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 | `nextAlarm`, `nextAlarmName` | next alarm (RFC 3339) |
 | `timers` | `[{id, name, remaining, total}]` (seconds) |
 | `sleepSecs` | time left on the sleep timer, 0 = off |
-| `wifi` | `{ssid, bssid, freq, rssi, linkMbps, gateway, lossPct, rttMs, good, log[]}` |
 | `sys` | `{tempC, uptimeSecs, load1, memTotalMB, memFreeMB, dataFreeMB, dataSizeMB, services[]}`; each service is `{name, title, group, process, ports, requires, running, enabled, missing, fails, restarts, waitSecs, failing}`; `missing`: a program from `requires` is not installed |
 | `bluetooth`, `btMode` | pairing window `{open, until}`; `button` or `always` |
-| `clock` | `{offsetMs, checked, server, lastSync, synced, error, noNtpTool}` |
-| `update` | `{current, latest, available, keySet, busy, pending, rolledBack, message}` |
-| `voice` | voice assistant: `{enabled, connected, state: off\|idle\|listening\|thinking\|speaking, streaming, lastHeard, lastAnswer, error, muted}` |
+| `clock` | `{offsetMs, checked, server, lastSync, synced, error, errorEn, noNtpTool}` |
 | `briefing` | a briefing is playing |
-| `https` | `{mode, domain, state: obtaining\|ok\|error, error, issuer, notAfter, staging}` (Let's Encrypt: state of the certificate) |
+| `https` | `{mode, domain, state: obtaining\|ok\|error, error, errorEn, issuer, notAfter, staging, fingerprint}` (Let's Encrypt: state of the certificate; `fingerprint`: SHA-256 of the own certificate) |
 | `holiday` | name of today's public holiday in the configured region |
 | `mqtt`, `viz`, `buttons`, `now`, `timezone`, `webDefaultPassword`, `demo` | further state for the web interface |
 
@@ -127,7 +125,7 @@ The metrics, all prefixed `afterparty_`:
 | `POST /api/bluetooth/pairing` | `{"action": "open\|close\|toggle"}` | |
 | `POST /api/bluetooth/control` | `{"action": "play\|pause\|stop\|next\|previous"}` | the connected phone (AVRCP) |
 | `POST /api/briefing/start`, `/api/briefing/stop` | `{}` | |
-| `GET /api/briefing/preview` | | the texts and audio addresses of the briefing right now: `[{type, text, audio, error}]` |
+| `GET /api/briefing/preview` | | the texts and audio addresses of the briefing right now: `[{type, text, audio, error, errorEn}]` |
 | `POST /api/voice/listen` | `{}` | voice assistant: listen now (push-to-talk) |
 | `POST /api/voice/ha-address` | `{}` | browser session only: look up the host of the Home Assistant URL once and return `{addresses}` (usable addresses only) for the user to confirm as `voice.allow`; nothing is saved |
 | `POST /api/measure/start` | `{"seconds": 12}` (3-40) | pink noise for room measurement, sound neutral, other sources paused |
@@ -163,7 +161,7 @@ part of the copyable settings sections.
 
 | Request | Body / answer |
 |---|---|
-| `GET /api/outputs` | `{current, outputs[{id, kind: default\|card\|bluetooth, name, available, current}], bluetooth: {available, scanning, busy, error, devices[{addr, name, paired, connected, rssi}]}}`. `bluetooth.available` is false while the Bluetooth agent is off. Only paired speakers appear in `outputs`. |
+| `GET /api/outputs` | `{current, outputs[{id, kind: default\|card\|bluetooth, name, available, current}], bluetooth: {available, scanning, busy, error, errorEn, devices[{addr, name, paired, connected, rssi}]}}`. `bluetooth.available` is false while the Bluetooth agent is off. Only paired speakers appear in `outputs`. |
 | `PUT /api/outputs` | `{"id": "default"\|"card:1"\|"bt:AA:BB:CC:DD:EE:FF"}`: switch (the answer is the new listing). Writes `output.conf`, stops the speaker's own playback and restarts the audio services (they read the ALSA configuration at start). |
 | `POST /api/outputs/bluetooth` | `{"action": "scan"\|"stop"\|"connect"\|"disconnect"\|"forget", "addr": "AA:BB:…"}`. `scan` looks for 30 s; `connect` pairs first if needed. Poll `GET /api/outputs` for the result (`error`, `busy`). |
 
@@ -201,6 +199,7 @@ Further helpers for the settings:
 - `GET /api/audio/inputs`: capture devices `[{id, name, card, device, recommended}]`; first `afterparty_mic` (the target's microphone in the audio chain), then the cards raw (no loopback)
 - `GET /api/audio/level?dev=afterparty_mic`: microphone level `{rms, peak}` in dBFS (while the voice assistant captures, its own level)
 - `GET /api/ha/options`: from Home Assistant (address and admin token under `homeAssistant`): `{tts[], areas[], sensors[{id, name, unit}]}`
+- `POST /api/ha/test {url, token}` (empty = stored; the stored token only goes to the stored address; session only): `{ok, version, admin, tts, message, messageEn}`
 - `GET /api/discover?kind=sendspin|mqtt|ha`: searches the Wi-Fi for 3 s (mDNS) and returns `[{name, host, port, url?}]`
 - `POST /api/eq/preview`: plays a quiet 6 s sample (bass, chord, treble) through the sound and room correction
 - `GET /api/radio/search?country=DE` without `q`: the most popular stations of that country
@@ -237,7 +236,7 @@ Further helpers for the settings:
 | `GET /api/ssh-keys` | `[{type, comment, fingerprint, options}]` |
 | `POST /api/ssh-keys {key}` | adds one key (ed25519, ECDSA or RSA ≥ 2048 bit); active within 30 s |
 | `POST /api/ssh-keys/delete {fingerprint}` | the last key cannot be deleted |
-| `GET /api/peers` | `{peers [{name, url, online, version, volume, muted, playing, tempC, error}], found [{name, url, version, id, known}]}` (found via mDNS `_afterparty._tcp`) |
+| `GET /api/peers` | `{peers [{name, url, online, version, volume, muted, playing, tempC, error, errorEn}], found [{name, url, version, id, known}]}` (found via mDNS `_afterparty._tcp`) |
 | `POST /api/peers/add {name, url, token}` | another speaker with one of its keys (scope `full`); with https the certificate fingerprint is pinned |
 | `POST /api/peers/delete {url}` | |
 | `POST /api/peers/copy {url, sections [...]}` | copy settings sections to the other speaker (`copySections` in `/api/settings`) |
@@ -270,7 +269,7 @@ castrecv; Go client `src/lfbus`). HTTP on the Unix socket `$AFTERPARTY_RUN/after
 | `POST /volume` | `{volume}` or `{delta}` or `{muted}` |
 | `POST /source` | `{name, state, title, artist, album}`: state of a source (now playing, source rule) |
 | `POST /ring` | `{animation, repeat}`: `bt_open`, `bt_closed`, `alarm`, `timer`, `success`; no effect without a ring |
-| `POST /bt` | btagent reports `{devices[{addr, name, paired, connected, rssi}], scanning, busy, error}` (speakers it sees) and gets `{ok, want}` back: the speaker that should be connected (output `bt:…`), `""` = none |
+| `POST /bt` | btagent reports `{devices[{addr, name, paired, connected, rssi}], scanning, busy, error, errorEn}` (speakers it sees) and gets `{ok, want}` back: the speaker that should be connected (output `bt:…`), `""` = none |
 
 Event `bt-sink {action: scan\|stop\|connect\|disconnect\|forget, addr}`: commands from the web interface to btagent.
 

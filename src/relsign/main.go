@@ -37,19 +37,18 @@ func readKey(path string) (ed25519.PrivateKey, error) {
 	}
 	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
 	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, fmt.Errorf("%s ist kein geheimer Schlüssel von relsign", path)
+		return nil, fmt.Errorf("%s is not a relsign secret key", path)
 	}
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 
 func run(args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("Aufruf: relsign keygen|pub|sign|verify ... (siehe Quelltext)")
+		return fmt.Errorf("usage: relsign keygen|pub|sign|verify ... (see the source)")
 	}
 	switch args[0] {
 	case "keygen":
 		if _, err := os.Stat(args[1]); err == nil {
-			return fmt.Errorf("%s existiert bereits", args[1])
 		}
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
@@ -69,7 +68,6 @@ func run(args []string) error {
 		return sign(args)
 	case "verify":
 		if len(args) < 3 {
-			return fmt.Errorf("relsign verify <öffentlich> <paket> [<sig>]")
 		}
 		sigPath := args[2] + ".sig"
 		if len(args) > 3 {
@@ -77,7 +75,6 @@ func run(args []string) error {
 		}
 		pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(args[1]))
 		if err != nil || len(pub) != ed25519.PublicKeySize {
-			return fmt.Errorf("öffentlicher Schlüssel ungültig")
 		}
 		sb, err := os.ReadFile(sigPath)
 		if err != nil {
@@ -88,7 +85,7 @@ func run(args []string) error {
 		}
 		}
 	default:
-		return fmt.Errorf("unbekannter Befehl %q", args[0])
+		return fmt.Errorf("unknown command %q", args[0])
 	}
 	return nil
 }
@@ -96,6 +93,7 @@ func run(args []string) error {
 // sign: relsign sign <schlüssel> <paket> <version> <ziel>
 func sign(args []string) error {
 	if len(args) < 5 {
+		return fmt.Errorf("usage: relsign sign <secret-key> <package> <version> <target>")
 	}
 	k, err := readKey(args[1])
 	if err != nil {

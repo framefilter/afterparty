@@ -15,7 +15,7 @@ while [ $# -gt 0 ]; do
     --key) KEY=${2:?}; shift 2 ;;
     --target) TARGET=${2:?}; shift 2 ;;
     --arch) ARCH=${2:?}; shift 2 ;;
-    *) echo "unbekannte Option: $1" >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 ver=$(sh tools/version.sh)
@@ -47,9 +47,10 @@ fi
 if [ -n "$KEY" ]; then
   # Die Signatur nennt Version und Zielgerät; Geräte nehmen nur höhere Versionen der Form v1.2.3 an
   echo "$ver" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+-g[0-9a-f]+)?$' \
+    || { echo "version $ver cannot be signed: needs a clean tree with a tag like v1.2.3" >&2; exit 1; }
   pub=$(grep -v "^#" docs/release-key.pub | head -n 1 || true)
   if [ -n "$pub" ]; then (cd src/relsign && go run . verify "$pub" "$OLDPWD/$pkg"); fi
 else
-  echo "Hinweis: ohne Signierschlüssel kein .sig (Updates aus der Weboberfläche brauchen es)" >&2
+  echo "Note: no signing key, no .sig (updates from the web interface need it)" >&2
 fi
 ls -la dist/

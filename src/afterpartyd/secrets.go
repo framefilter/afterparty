@@ -5,8 +5,6 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +25,7 @@ const secretPrefix = "enc:v1:"
 // secretConfigKeys: Schlüssel der config, die verschlüsselt abgelegt werden.
 var secretConfigKeys = []string{"ACME_DNS_TOKEN", "ACME_NETCUP_PASSWORD", "ACME_DNS_SECRET"}
 
-var errSecretForeign = errors.New("mit einem anderen Geräteschlüssel verschlüsselt (Sicherung von einem anderen Gerät?) - bitte neu eintragen")
+var errSecretForeign = uiErrorf("encrypted with another device key (backup from another device?) - please enter it again", "mit einem anderen Geräteschlüssel verschlüsselt (Sicherung von einem anderen Gerät?) - bitte neu eintragen")
 
 var secretKeyMu sync.Mutex
 
@@ -39,7 +37,7 @@ func deviceKey(dir string, create bool) ([]byte, error) {
 	b, err := os.ReadFile(p)
 	if err == nil {
 		if len(b) != 32 {
-			return nil, fmt.Errorf("%s beschädigt (%d statt 32 Bytes)", p, len(b))
+			return nil, uiErrorf("%s damaged (%d instead of 32 bytes)", "%s beschädigt (%d statt 32 Bytes)", p, len(b))
 		}
 		return b, nil
 	}
@@ -96,14 +94,14 @@ func openSecret(dir, name, v string) (string, error) {
 	}
 	raw, err := base64.RawStdEncoding.DecodeString(enc)
 	if err != nil {
-		return "", fmt.Errorf("verschlüsselter Wert beschädigt")
+		return "", uiErrorf("encrypted value damaged", "verschlüsselter Wert beschädigt")
 	}
 	g, err := secretAEAD(key)
 	if err != nil {
 		return "", err
 	}
 	if len(raw) < g.NonceSize() {
-		return "", fmt.Errorf("verschlüsselter Wert beschädigt")
+		return "", uiErrorf("encrypted value damaged", "verschlüsselter Wert beschädigt")
 	}
 	plain, err := g.Open(nil, raw[:g.NonceSize()], raw[g.NonceSize():], []byte(name))
 	if err != nil {
@@ -116,7 +114,7 @@ func openSecret(dir, name, v string) (string, error) {
 func configSecret(c *shellConfig, dir, name string) (string, error) {
 	v, err := openSecret(dir, name, c.Get(name, ""))
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
+		return "", uiErrorf("%s: %w", "%s: %w", name, err)
 	}
 	return v, nil
 }
@@ -147,14 +145,14 @@ func migrateConfigSecrets(c *shellConfig, dir string) {
 		return
 	}
 	if err := sealConfigSecrets(dir, kv); err != nil {
-		logf("Geheimnisse in der config nicht verschlüsselt: %v", err)
+		logf("Secrets in config not encrypted: %v", err)
 		return
 	}
 	if err := c.Set(kv); err != nil {
-		logf("Geheimnisse in der config nicht verschlüsselt: %v", err)
+		logf("Secrets in config not encrypted: %v", err)
 		return
 	}
-	logf("Geheimnisse in der config verschlüsselt (%d)", len(kv))
+	logf("Secrets in config encrypted (%d)", len(kv))
 }
 
 // writePrivate schreibt eine Datei mit Geheimnissen: neue Datei p.new mit 0600 (eine liegengebliebene vorher weg, sonst

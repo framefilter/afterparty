@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -81,7 +80,7 @@ func roundInt(v float64) int {
 
 func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, error) {
 	if set.Lat == 0 && set.Lon == 0 {
-		return "", fmt.Errorf("kein Ort eingestellt")
+		return "", uiErrorf("no location set", "kein Ort eingestellt")
 	}
 	q := url.Values{
 		"latitude": {strconv.FormatFloat(set.Lat, 'f', 4, 64)}, "longitude": {strconv.FormatFloat(set.Lon, 'f', 4, 64)},
@@ -106,7 +105,7 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 		return "", err
 	}
 	if len(r.Daily.Max) == 0 || len(r.Daily.Min) == 0 {
-		return "", fmt.Errorf("Open-Meteo: keine Vorhersage")
+		return "", uiErrorf("Open-Meteo: no forecast", "Open-Meteo: keine Vorhersage")
 	}
 	l := set.Lang
 	deg := func(v float64) string { return strconv.Itoa(roundInt(v)) }
@@ -141,7 +140,7 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 
 func (b *briefing) warnings(ctx context.Context, set BriefingSettings, at time.Time) (string, error) {
 	if set.Lat == 0 && set.Lon == 0 {
-		return "", fmt.Errorf("kein Ort eingestellt")
+		return "", uiErrorf("no location set", "kein Ort eingestellt")
 	}
 	var r struct {
 		Alerts []struct {
@@ -239,7 +238,7 @@ var pollenNames = map[string]tr{
 
 func (b *briefing) pollen(ctx context.Context, it BriefItem, lang string) (string, error) {
 	if it.Region == 0 {
-		return "", fmt.Errorf("keine Pollen-Region gewählt")
+		return "", uiErrorf("no pollen region selected", "keine Pollen-Region gewählt")
 	}
 	d, err := b.pollenData(ctx)
 	if err != nil {
@@ -269,7 +268,7 @@ func (b *briefing) pollen(ctx context.Context, it BriefItem, lang string) (strin
 		}
 		return tr{"Pollenflug heute: ", "Pollen today: "}.in(lang) + strings.Join(parts, ", ") + ".", nil
 	}
-	return "", fmt.Errorf("Pollen-Region %d nicht gefunden", it.Region)
+	return "", uiErrorf("pollen region %d not found", "Pollen-Region %d nicht gefunden", it.Region)
 }
 
 // ---- Kalender ----
@@ -277,7 +276,7 @@ func (b *briefing) pollen(ctx context.Context, it BriefItem, lang string) (strin
 func (b *briefing) calendar(ctx context.Context, it BriefItem, at time.Time, lang string) (string, error) {
 	evs, err := b.loadCalendar(ctx, it.URL, at.Location())
 	if errors.Is(err, errCalURL) {
-		return "", fmt.Errorf("Kalender %q: keine Adresse", it.Name)
+		return "", uiErrorf("calendar %q: no address", "Kalender %q: keine Adresse", it.Name)
 	}
 	if err != nil {
 		return "", err
@@ -341,7 +340,7 @@ func (b *briefing) podcast(ctx context.Context, it BriefItem) (string, error) {
 	dec := xml.NewDecoder(bytes.NewReader(body))
 	dec.Strict = false
 	if err := dec.Decode(&rss); err != nil {
-		return "", fmt.Errorf("Podcast: %v", err)
+		return "", uiErrorf("Podcast: %v", "Podcast: %v", err)
 	}
 	best, bestT := "", time.Time{}
 	for _, item := range rss.Items {
@@ -355,7 +354,7 @@ func (b *briefing) podcast(ctx context.Context, it BriefItem) (string, error) {
 		}
 	}
 	if best == "" {
-		return "", fmt.Errorf("Podcast ohne Folge")
+		return "", uiErrorf("podcast has no episode", "Podcast ohne Folge")
 	}
 	// BBC liefert http-Adressen, die auch über https gehen
 	if strings.HasPrefix(best, "http://open.live.bbc.co.uk/") {
@@ -371,7 +370,7 @@ func parseRSSDate(s string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("Datum %q", s)
+	return time.Time{}, uiErrorf("date %q", "Datum %q", s)
 }
 
 // Geocode: Ortssuche für die Oberfläche (Open-Meteo).
@@ -386,7 +385,7 @@ type geoPlace struct {
 func (b *briefing) Geocode(q, lang string) ([]geoPlace, error) {
 	q = strings.TrimSpace(q)
 	if len([]rune(q)) < 2 {
-		return nil, fmt.Errorf("mindestens 2 Zeichen")
+		return nil, uiErrorf("at least 2 characters", "mindestens 2 Zeichen")
 	}
 	if lang != "en" {
 		lang = "de"
@@ -453,8 +452,8 @@ func (b *briefing) fetchItem(ctx context.Context, it BriefItem, set BriefingSett
 		seg.Text = strings.TrimSpace(it.Text)
 	}
 	if err != nil {
-		seg.Error = err.Error()
-		log.Printf("Briefing %s: %v", it.Type, err)
+		seg.setErr(err)
+		logf("Briefing %s: %v", it.Type, err)
 	}
 	return seg
 }

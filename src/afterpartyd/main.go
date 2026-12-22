@@ -31,7 +31,6 @@ func main() {
 	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
 	flag.Parse()
 	if oneShot(*cfgPath, *setPass, *updFile, *noRollback, *wdAlive, *wdDev) {
-			fmt.Fprintln(os.Stderr, err)
 		return
 	}
 	if demoRequested() {
@@ -51,14 +50,12 @@ func main() {
 	st := loadStore(*dataPath)
 	if st.S.Timezone == "" || st.S.Timezone == "Europe/Berlin" {
 		if tz := cfg.Get("TIMEZONE", ""); tz != "" {
-			logSave("Zeitzone", st.Update(func(s *Settings) { s.Timezone = tz }))
+			logSave("time zone", st.Update(func(s *Settings) { s.Timezone = tz }))
 		}
 	}
 	a := newApp(cfg, st)
 
 	hash := ensurePassword(cfg)
-			log.Printf("Passwort speichern: %v", err)
-		log.Printf("Weboberfläche: kein Passwort gesetzt, einmalig erzeugt: %s (ändern: scripts/set-web-password.sh)", pw)
 	// Lautstärke ("Afterparty Music": gespiegelt oder eigen) und Quellen-Regler
 	a.out.ensureConf()
 	a.mix = newMixSync(amixer{card: hw.MixerCard})
@@ -91,7 +88,6 @@ func main() {
 		go a.viz.Run()
 	}
 	// abgelaufene Timer nach Neustart nicht erneut klingeln lassen
-	logSave("Timer", st.Update(func(s *Settings) {
 		var keep []Timer
 		for _, t := range s.Timers {
 			if t.End.After(time.Now()) {
@@ -111,7 +107,6 @@ func main() {
 		if https, err = newHTTPS(cfg, dataDir); err != nil {
 			logf("HTTPS: %v - continuing with HTTP only", err)
 		}
-		log.Printf("HTTPS: %v - weiter nur mit HTTP", err)
 	}
 	if p := announcePort(cfg, *listen, https != nil); p > 0 {
 		go a.peers.Announce(p, https != nil)

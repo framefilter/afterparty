@@ -195,7 +195,7 @@ func (e *eqWriter) Run() {
 			p = eqEffective(EqSettings{}, 100) // neutral messen
 		}
 		if err := e.write(p, force); err != nil {
-			logf("Klang: %v", err)
+			logf("Sound: %v", err)
 		}
 		force = false
 		<-e.kick

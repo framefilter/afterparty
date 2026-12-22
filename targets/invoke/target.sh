@@ -43,7 +43,7 @@ setup_home(){
   mkdir -p /home/root/.ssh && chmod 700 /home/root/.ssh
   cmp -s $D/authorized_keys /home/root/.ssh/authorized_keys || {
     cp $D/authorized_keys /home/root/.ssh/authorized_keys; chmod 600 /home/root/.ssh/authorized_keys
-    log "authorized_keys aktualisiert"; }
+    log "authorized_keys updated"; }
 }
 
 ours_up(){ p=$(cat $PIDF 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
@@ -87,7 +87,6 @@ bt_radio(){
       echo 0 > $r/soft && rm -f $R/afterparty-bt-blocked && log "Bluetooth radio on (rfkill)"
     fi
   done
-  if ours_up; then log "eigenes dropbear läuft (pid $(cat $PIDF))"; return 0; fi
 }
 
 ipv6_off(){
@@ -99,7 +98,7 @@ ipv6_off(){
 adb_off(){
   [ -e $D/disable-adb ] || return 0
   # getprop braucht ANDROID_PROPERTY_WORKSPACE (fehlt hier), stop geht über den init-Socket
-  pidof adbd >/dev/null 2>&1 && { stop adbd; sleep 1; log "adbd gestoppt"; }
+  pidof adbd >/dev/null 2>&1 && { stop adbd; sleep 1; log "adbd stopped"; }
 }
 
 dhcp_name(){
@@ -109,17 +108,17 @@ dhcp_name(){
   ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{sub(/\/.*/,"",$2); print $2; exit}')
   [ -n "$ip" ] || return 1
   if busybox udhcpc -i wlan0 -f -q -n -t 4 -T 3 -r "$ip" -x hostname:"$n" -F "$n" -s /bin/true >/dev/null 2>&1; then
-    log "DHCP-Name $n für $ip gemeldet"; return 0
+    log "DHCP name $n registered for $ip"; return 0
   fi
-  log "DHCP-Name $n: keine Antwort"; return 1
+  log "DHCP name $n: no answer"; return 1
 }
 
 podium_trim(){
   [ -s $D/podium.conf ] || return 0
   grep -q ' /etc/podium/podium.conf ' /proc/mounts && return 0
-  mount --bind $D/podium.conf /etc/podium/podium.conf || { log "FEHLER: Bind-Mount podium.conf"; return 1; }
+  mount --bind $D/podium.conf /etc/podium/podium.conf || { log "ERROR: bind mount podium.conf"; return 1; }
   stop podium; sleep 3; start podium
-  log "Harman-Dienste mit gekürzter podium.conf neu gestartet"
+  log "Harman services restarted with trimmed podium.conf"
 }
 
 # Aktueller CA-Bestand (der eingebaute ist von 2018 und kennt Let's Encrypt nicht): Musikdienste
@@ -127,8 +126,8 @@ podium_trim(){
 ca_bundle(){
   [ -s $D/ca-certificates.crt ] || return 0
   grep -q ' /etc/ssl/certs/ca-certificates.crt ' /proc/mounts && return 0
-  mount --bind $D/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt || { log "FEHLER: Bind-Mount CA-Bestand"; return 1; }
-  log "CA-Bestand aus $D eingebunden"
+  mount --bind $D/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt || { log "ERROR: bind mount CA bundle"; return 1; }
+  log "CA bundle from $D mounted"
 }
 
 # Geräteschlüssel des Herstellers (TLS der Geräte-Cloud): startup.sh setzt ihn bei jedem Start auf 0644, lesbar auch für
@@ -158,7 +157,7 @@ dns_strict(){
   f=${AFTERPARTY_DNSMASQ:-/data/dnsmasq.conf}
   [ -f "$f" ] && ! grep -q '^strict-order' "$f" || return 0
   printf '\n# Afterparty: Nameserver der Reihe nach (Router zuerst), damit lokale Namen aufgelöst werden\nstrict-order\n' >> "$f" &&
-    log "dnsmasq: strict-order ergänzt (gilt ab dem nächsten Start)"
+    log "dnsmasq: strict-order added (takes effect at the next start)"
 }
 
 # dnsmasq ohne root (DNSMASQ_USER): der DNS-Teil, der Antworten aus dem Netz auswertet, läuft dann als dieser Benutzer.

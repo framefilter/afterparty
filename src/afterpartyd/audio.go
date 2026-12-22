@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/binary"
 	"io"
-	"log"
 	"math"
 	"os"
 	"os/exec"
@@ -159,6 +158,7 @@ func (p *player) play(kind, name, url string, fetch bool) {
 func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 	// Nur geprüfte Adressen erreichen gst-launch (mediaurl); sonst endet die Wiedergabe wie ein Abbruch.
 	if err := mediaurl.Check(url); err != nil {
+		logf("Playback refused: %v", err)
 		p.set(s, func() {
 			p.Kind, p.Name, p.URL, p.State, p.Title = "", "", "", "idle", ""
 		})
@@ -179,7 +179,7 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 		// Datei oder einmalige Wiedergabe: Ende ist Ende. Webradio: Ende oder Fehler -> neu verbinden.
 		if !retry || fails > maxReconnects {
 			if retry {
-				log.Printf("Webradio %s: aufgegeben nach %d Versuchen", url, fails-1)
+				logf("Web radio %s: gave up after %d attempts", url, fails-1)
 			}
 			p.set(s, func() {
 				p.sess, p.cmd = nil, nil
@@ -188,7 +188,7 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 			return
 		}
 		wait := p.backoff(fails)
-		log.Printf("Webradio %s: %s, neuer Versuch in %v", url, res, wait)
+		logf("Web radio %s: %s, retrying in %v", url, res, wait)
 		if !p.set(s, func() { p.State, p.cmd = "reconnecting", nil }) {
 			return
 		}
@@ -204,6 +204,7 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 func (p *player) runGst(s *playSession, kind, url string) string {
 	body, err := p.fetch(s, url) // vor der Sperre: Laden kann dauern
 	if err != nil {
+		logf("Playback %s: %v", kind, err)
 		return "error"
 	}
 	p.mu.Lock()
@@ -224,7 +225,7 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 	if err := cmd.Start(); err != nil {
 		p.mu.Unlock()
 		closeBody(body)
-		log.Printf("gst-launch: %v", err)
+		logf("gst-launch: %v", err)
 		return "error"
 	}
 	p.cmd = cmd
@@ -290,7 +291,7 @@ func (p *player) PlayFile(kind, name, path string, repeat bool) {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			if err := cmd.Start(); err != nil {
 				p.mu.Unlock()
-				log.Printf("aplay %s: %v", path, err)
+				logf("aplay %s: %v", path, err)
 				return
 			}
 			p.cmd = cmd
@@ -366,7 +367,7 @@ func (p *player) PlayTone(kind, name string, seq []note, repeat bool) {
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
 		p.mu.Unlock()
-		log.Printf("aplay startet nicht")
+		logf("aplay does not start")
 		return
 	}
 	sess := &playSession{stop: make(chan struct{})}

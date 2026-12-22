@@ -274,7 +274,7 @@ func (demoLED) Animate(string, bool) {}
 func (demoLED) Off()                 {}
 
 func runDemo(listen string) {
-	log.Printf("%s", demoMarker)
+	logf("%s", demoMarker)
 	// Demo stellt einen Invoke dar; die Hersteller-Software gilt als verbunden
 	hw = targets["invoke"]
 	hw.linkOK = func(*app) bool { return true }
@@ -479,7 +479,7 @@ func runDemo(listen string) {
 	for _, t := range sp.Tokens {
 		w.tokens.Create(t.Name, t.Scope)
 	}
-	log.Printf("Demo (%s) auf %s", lang, listen)
+	logf("Demo (%s) on %s", lang, listen)
 	w.Run(listen)
 }
 

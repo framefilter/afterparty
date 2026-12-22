@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/binary"
-	"fmt"
-	"log"
 	"math"
 	"math/rand"
 	"os/exec"
@@ -33,7 +31,7 @@ func newMeasurer(a *app) *measurer {
 func (m *measurer) Start(secs int) error {
 	secs = clamp(secs, 3, measureMaxSecs)
 	if m.a.eq == nil {
-		return fmt.Errorf("Klang-Plugin nicht aktiv")
+		return uiErrorf("sound plugin not active", "Klang-Plugin nicht aktiv")
 	}
 	m.mu.Lock()
 	m.end = time.Now().Add(time.Duration(secs) * time.Second)
@@ -43,7 +41,7 @@ func (m *measurer) Start(secs int) error {
 	m.a.src.Update("measure", "playing", map[string]string{"title": "Messrauschen"})
 	time.Sleep(200 * time.Millisecond) // neutraler Klang wirkt, bevor das Rauschen beginnt
 	m.pl.PlayNoise("measure", "pink", secs)
-	log.Printf("Raum einmessen: rosa Rauschen für %d s", secs)
+	logf("Room measurement: pink noise for %d s", secs)
 	go func() {
 		time.Sleep(time.Duration(secs)*time.Second + 300*time.Millisecond)
 		m.mu.Lock()
@@ -99,7 +97,7 @@ func (p *player) PlayGen(kind, name string, secs int, gen func(i int) float64) {
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
 		p.mu.Unlock()
-		log.Printf("aplay startet nicht")
+		logf("aplay does not start")
 		return
 	}
 	sess := &playSession{stop: make(chan struct{})}

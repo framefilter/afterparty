@@ -199,7 +199,7 @@ func (h *logHub) Recent(service string, n int) []logLine {
 func (h *logHub) stream(rw http.ResponseWriter, r *http.Request) {
 	fl, ok := rw.(http.Flusher)
 	if !ok {
-		http.Error(rw, "kein Streaming", http.StatusInternalServerError)
+		http.Error(rw, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
 	svc := r.URL.Query().Get("service")
@@ -340,10 +340,10 @@ func logNames() []string {
 func (v *SyslogSettings) check() error {
 	v.Host = strings.TrimSpace(v.Host)
 	if v.Enabled && v.Host == "" {
-		return fmt.Errorf("Syslog: Adresse nötig")
+		return uiErrorf("Syslog: address required", "Syslog: Adresse nötig")
 	}
 	if strings.ContainsAny(v.Host, " /:") && !strings.HasPrefix(v.Host, "[") {
-		return fmt.Errorf("Syslog: nur Name oder IP-Adresse, Port extra")
+		return uiErrorf("Syslog: host name or IP address only, port separately", "Syslog: nur Name oder IP-Adresse, Port extra")
 	}
 	if v.Port == 0 {
 		v.Port = 514

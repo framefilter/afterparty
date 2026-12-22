@@ -27,7 +27,7 @@ type busLink struct {
 	last      string
 }
 
-var errNoBus = errors.New("afterpartyd nicht verbunden")
+var errNoBus = errors.New("afterpartyd not connected")
 
 var bus = newBusLink(lfbus.New(lfbus.DefaultPath()))
 
@@ -68,13 +68,13 @@ func (u *busLink) get() (int, bool, bool) {
 
 func (u *busLink) setVolume(target int) {
 	if err := u.post("/volume", map[string]int{"volume": target}); err != nil {
-		log.Printf("Lautstärke: %v", err)
+		log.Printf("Volume: %v", err)
 	}
 }
 
 func (u *busLink) setMute(m bool) {
 	if err := u.post("/volume", map[string]bool{"muted": m}); err != nil {
-		log.Printf("Stumm: %v", err)
+		log.Printf("Mute: %v", err)
 	}
 }
 
@@ -94,6 +94,6 @@ func (u *busLink) reportState() {
 		body[k] = v
 	}
 	if err := u.post("/source", body); err != nil {
-		log.Printf("Zustand melden: %v", err)
+		log.Printf("Report state: %v", err)
 	}
 }

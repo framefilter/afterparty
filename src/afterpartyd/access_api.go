@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"net/http"
 )
 
@@ -23,10 +22,10 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 				fail(rw, 400, err)
 				return
 			}
-			log.Printf("API-Schlüssel %q (%s) angelegt", t.Name, t.Scope)
+			logf("API key %q (%s) created", t.Name, t.Scope)
 			writeJSON(rw, map[string]any{"token": tok, "info": t})
 		default:
-			http.Error(rw, "GET oder POST", http.StatusMethodNotAllowed)
+			http.Error(rw, "GET or POST required", http.StatusMethodNotAllowed)
 		}
 	})
 	post("/api/tokens/delete", func(r *http.Request) error {
@@ -56,10 +55,10 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 				fail(rw, 400, err)
 				return
 			}
-			log.Printf("SSH-Schlüssel %s (%s) eingetragen", k.Fingerprint, k.Comment)
+			logf("SSH key %s (%s) added", k.Fingerprint, k.Comment)
 			writeJSON(rw, k)
 		default:
-			http.Error(rw, "GET oder POST", http.StatusMethodNotAllowed)
+			http.Error(rw, "GET or POST required", http.StatusMethodNotAllowed)
 		}
 	})
 	post("/api/ssh-keys/delete", func(r *http.Request) error {
@@ -70,7 +69,7 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 		if err := deleteSSHKey(v.Fingerprint); err != nil {
 			return err
 		}
-		log.Printf("SSH-Schlüssel %s entfernt", v.Fingerprint)
+		logf("SSH key %s removed", v.Fingerprint)
 		return nil
 	})
 }

@@ -26,7 +26,7 @@ func (w *webServer) outputRoutes(mux *http.ServeMux) {
 			}
 			writeJSON(rw, a.out.List())
 		default:
-			http.Error(rw, "GET oder PUT nötig", http.StatusMethodNotAllowed)
+			http.Error(rw, "GET or PUT required", http.StatusMethodNotAllowed)
 		}
 	})
 	post("/api/outputs/bluetooth", func(r *http.Request) error {

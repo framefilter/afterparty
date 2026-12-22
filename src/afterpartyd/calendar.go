@@ -2,12 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 )
 
-var errCalURL = errors.New("keine http(s)-Adresse")
+var errCalURL = uiErrorf("not an http(s) address", "keine http(s)-Adresse")
 
 // loadCalendar lädt eine iCal-Datei. "webcal://" ist https; andere Adressen als http(s) lehnt es ab (errCalURL).
 func (b *briefing) loadCalendar(ctx context.Context, u string, loc *time.Location) ([]icsEvent, error) {

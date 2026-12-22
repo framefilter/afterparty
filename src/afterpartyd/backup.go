@@ -99,7 +99,7 @@ func writeBackup(w io.Writer) error {
 func restoreBackup(r io.Reader) (int, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return 0, fmt.Errorf("keine Sicherung (tar.gz): %v", err)
+		return 0, uiErrorf("not a backup (tar.gz): %v", "keine Sicherung (tar.gz): %v", err)
 	}
 	tr := tar.NewReader(gz)
 	type entry struct {
@@ -124,14 +124,13 @@ func restoreBackup(r io.Reader) (int, error) {
 			name = "afterpartyd.json"
 		}
 		if h.Typeflag != tar.TypeReg || !backupAllowed(name) {
-			return 0, fmt.Errorf("unerwartete Datei in der Sicherung: %s", h.Name)
 		}
 		b, err := io.ReadAll(io.LimitReader(tr, 8<<20))
 		if err != nil {
 			return 0, err
 		}
 		if total += len(b); total > 40<<20 {
-			return 0, fmt.Errorf("Sicherung zu groß")
+			return 0, uiErrorf("backup too large", "Sicherung zu groß")
 		}
 		files = append(files, entry{path.Clean(strings.TrimPrefix(name, "./")), b})
 	}
@@ -140,7 +139,7 @@ func restoreBackup(r io.Reader) (int, error) {
 		hasCfg = hasCfg || f.name == "config"
 	}
 	if !hasCfg {
-		return 0, fmt.Errorf("Sicherung ohne config")
+		return 0, uiErrorf("backup has no config", "Sicherung ohne config")
 	}
 	// erst alles prüfen, dann schreiben (je Datei atomar)
 	if err := checkDataReserve(int64(total)); err != nil {
@@ -221,6 +220,6 @@ func sendTarGz(rw http.ResponseWriter, name string, f func(io.Writer) error) {
 	rw.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	rw.Header().Set("Cache-Control", "no-store")
 	if err := f(rw); err != nil {
-		logf("Paket %s: %v", name, err)
+		logf("Package %s: %v", name, err)
 	}
 }

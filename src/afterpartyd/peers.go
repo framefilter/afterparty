@@ -8,9 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -51,6 +49,7 @@ type peerStatus struct {
 	Peer
 	Online  bool   `json:"online"`
 	Error   string `json:"error,omitempty"`
+	ErrorEn string `json:"errorEn,omitempty"`
 	Version string `json:"version,omitempty"`
 	Volume  int    `json:"volume"`
 	Muted   bool   `json:"muted"`
@@ -87,7 +86,7 @@ func normPeerURL(u string) (string, error) {
 	}
 	p, err := url.Parse(u)
 	if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || (p.Path != "" && p.Path != "/") {
-		return "", fmt.Errorf("Adresse wie http://invoke-kueche.lan oder https://192.168.1.23")
+		return "", uiErrorf("address like http://invoke-kitchen.lan or https://192.168.1.23", "Adresse wie http://invoke-kueche.lan oder https://192.168.1.23")
 	}
 	return p.Scheme + "://" + p.Host, nil
 }
@@ -103,7 +102,7 @@ func peerClient(fp string, seen *string) *http.Client {
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12,
 			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 				if len(raw) == 0 {
-					return fmt.Errorf("kein Zertifikat")
+					return uiErrorf("no certificate", "kein Zertifikat")
 				}
 				c, err := x509.ParseCertificate(raw[0])
 				if err != nil {
@@ -114,7 +113,7 @@ func peerClient(fp string, seen *string) *http.Client {
 					*seen = got
 				}
 				if fp != "" && got != fp {
-					return fmt.Errorf("Zertifikat hat sich geändert (erwartet %.16s…, bekommen %.16s…)", fp, got)
+					return uiErrorf("certificate has changed (expected %.16s…, got %.16s…)", "Zertifikat hat sich geändert (erwartet %.16s…, bekommen %.16s…)", fp, got)
 				}
 				return nil
 			}},
@@ -143,12 +142,12 @@ func (h *peerHub) call(p Peer, method, path string, body any, out any) error {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != 200 {
-		var e struct{ Error string }
+		var e struct{ Error, ErrorEn string }
 		json.Unmarshal(b, &e)
 		if e.Error == "" {
 			e.Error = resp.Status
 		}
-		return fmt.Errorf("%s: %s", p.Name, e.Error)
+		return uiErrorf("%s: %s", "%s: %s", p.Name, uiText(e.ErrorEn, e.Error))
 	}
 	if out != nil {
 		return json.Unmarshal(b, out)
@@ -164,7 +163,7 @@ func (h *peerHub) find(u string) (Peer, error) {
 			return p, nil
 		}
 	}
-	return Peer{}, fmt.Errorf("Gerät %s ist nicht eingetragen", u)
+	return Peer{}, uiErrorf("device %s is not added", "Gerät %s ist nicht eingetragen", u)
 }
 
 // Add prüft Adresse und Schlüssel (Status abrufen) und trägt das Gerät ein.
@@ -174,14 +173,14 @@ func (h *peerHub) Add(name, rawURL, token string) (Peer, error) {
 		return Peer{}, err
 	}
 	if !strings.HasPrefix(token, tokenPrefix) {
-		return Peer{}, fmt.Errorf("API-Schlüssel des anderen Geräts nötig (lf_…)")
+		return Peer{}, uiErrorf("API key of the other device required (lf_…)", "API-Schlüssel des anderen Geräts nötig (lf_…)")
 	}
 	var fp string
 	req, _ := http.NewRequest("GET", u+"/api/status", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := peerClient("", &fp).Do(req)
 	if err != nil {
-		return Peer{}, fmt.Errorf("nicht erreichbar: %v", err)
+		return Peer{}, uiErrorf("not reachable: %v", "nicht erreichbar: %v", err)
 	}
 	defer resp.Body.Close()
 	var st struct {
@@ -189,7 +188,7 @@ func (h *peerHub) Add(name, rawURL, token string) (Peer, error) {
 		Version string `json:"version"`
 	}
 	if resp.StatusCode != 200 {
-		return Peer{}, fmt.Errorf("Antwort %s (Schlüssel falsch oder nur lesend?)", resp.Status)
+		return Peer{}, uiErrorf("response %s (wrong or read-only key?)", "Antwort %s (Schlüssel falsch oder nur lesend?)", resp.Status)
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&st)
 	if strings.TrimSpace(name) == "" {
@@ -208,7 +207,7 @@ func (h *peerHub) Add(name, rawURL, token string) (Peer, error) {
 		}
 		s.Peers = append(s.Peers, p)
 	})
-	log.Printf("Gerät %s (%s) eingetragen", p.Name, u)
+	logf("Device %s (%s) added", p.Name, u)
 	return p, err
 }
 
@@ -240,7 +239,7 @@ func (h *peerHub) Status() []peerStatus {
 			s := peerStatus{Peer: p}
 			s.Token, s.Fingerprint = "", ""
 			if err := h.call(p, "GET", "/api/status", nil, &st); err != nil {
-				s.Error = err.Error()
+				s.Error, s.ErrorEn = err.Error(), english(err)
 			} else {
 				s.Online, s.Version, s.Volume, s.Muted, s.TempC = true, st.Version, st.Volume, st.Muted, int(st.Sys.TempC)
 				for _, src := range st.Sources {
@@ -277,7 +276,7 @@ func (h *peerHub) Copy(u string, sections []string) error {
 	var done []string
 	for _, sec := range sections {
 		if !ok[sec] {
-			return fmt.Errorf("Bereich %q lässt sich nicht kopieren", sec)
+			return uiErrorf("section %q cannot be copied", "Bereich %q lässt sich nicht kopieren", sec)
 		}
 		var body any = m[sec]
 		switch sec { // Bereiche mit eigener Form beim Speichern
@@ -287,11 +286,11 @@ func (h *peerHub) Copy(u string, sections []string) error {
 			body = map[string]string{"timezone": set.Timezone}
 		}
 		if err := h.call(p, "PUT", "/api/settings/"+sec, body, nil); err != nil {
-			return fmt.Errorf("%s nach %s: %v", sec, p.Name, err)
+			return uiErrorf("%s to %s: %v", "%s nach %s: %v", sec, p.Name, err)
 		}
 		done = append(done, sec)
 	}
-	log.Printf("Einstellungen %v nach %s kopiert", done, p.Name)
+	logf("Settings %v copied to %s", done, p.Name)
 	return nil
 }
 
@@ -326,7 +325,7 @@ func (h *peerHub) Announce(port int, tlsOn bool) {
 	ifs := mdnsIfaces()
 	srv, err := zeroconf.Register("Afterparty-"+h.id, "_afterparty._tcp", "local.", port, txt, ifs)
 	if err != nil {
-		log.Printf("mDNS (_afterparty._tcp): %v", err)
+		logf("mDNS (%s): %v", peerService, err)
 		return
 	}
 	h.mu.Lock()
@@ -334,11 +333,12 @@ func (h *peerHub) Announce(port int, tlsOn bool) {
 	h.mu.Unlock()
 }
 
+		logf("mDNS (_esphomelib._tcp): %v", err)
 // WyomingZeroconf: Anmeldung des Sprachassistenten (für voiceSat.zc).
 func (h *peerHub) WyomingZeroconf(port int) func() {
 	srv, err := zeroconf.Register(h.id, "_wyoming._tcp", "local.", port, nil, mdnsIfaces())
 	if err != nil {
-		log.Printf("mDNS (_wyoming._tcp): %v", err)
+		logf("mDNS (_wyoming._tcp): %v", err)
 		return func() {}
 	}
 	return srv.Shutdown

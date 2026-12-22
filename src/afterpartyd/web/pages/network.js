@@ -26,7 +26,7 @@ function viewNetwork() {
     <div class="row"><button class="btn btn-accent btn-sm" id="w-save">${ico('save')}${T('Save', 'Speichern')}</button>
       <button class="btn btn-outline btn-sm" id="w-scan">${ico('test')}${T('Find access points', 'Access Points suchen')}</button></div>
     <div class="list" id="w-aps"></div></div>
-  <div class="card"><h3>${T('Guard log', 'Wächter-Protokoll')}</h3><div class="log" id="w-log">${esc((w.log || []).join('\n')) || tt('Nothing to report.', 'Nichts zu melden.')}</div></div>
+  <div class="card"><h3>${T('Guard log', 'Wächter-Protokoll')}</h3><div class="log" id="w-log">${esc((say(w, 'log') || []).join('\n')) || tt('Nothing to report.', 'Nichts zu melden.')}</div></div>
   <div class="card"><h3>${T('Names & discovery', 'Namen & Erkennung')}</h3>
     ${fld('d-host', 'DHCP host name (router lists it as name.lan)', 'DHCP-Hostname (der Router führt ihn als name.lan)', d.dhcpHostname, '', 'dhcp')}
     ${fld('d-ss', 'Music Assistant for Sendspin (host:8927, empty = find automatically)', 'Music Assistant für Sendspin (host:8927, leer = automatisch finden)', d.sendspinServer, 'placeholder="192.168.1.20:8927"', 'sendspin')}
@@ -61,7 +61,7 @@ function bindNetwork() {
 
 function tickNetwork() {
   patch($('#w-live'), wifiLiveHTML());
-  const l = $('#w-log'); if (l) l.textContent = (S.wifi.log || []).join('\n') || tt('Nothing to report.', 'Nichts zu melden.');
+  const l = $('#w-log'); if (l) l.textContent = (say(S.wifi, 'log') || []).join('\n') || tt('Nothing to report.', 'Nichts zu melden.');
 }
 
 PAGES.network = { view: viewNetwork, bind: bindNetwork, tick: tickNetwork };

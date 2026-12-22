@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -79,12 +78,16 @@ var podcastPresets = []podcastPreset{
 var briefTypes = map[string]bool{"greeting": true, "weather": true, "warnings": true, "pollen": true, "calendar": true, "podcast": true, "ha": true, "text": true}
 
 type briefSegment struct {
-	Type  string `json:"type"`
-	Text  string `json:"text,omitempty"`  // zu sprechen
-	Audio string `json:"audio,omitempty"` // abzuspielen (Podcast)
-	Error string `json:"error,omitempty"`
-	url   string // fertige Adresse (Sprachausgabe aufgelöst)
+	Type    string `json:"type"`
+	Text    string `json:"text,omitempty"`  // zu sprechen
+	Audio   string `json:"audio,omitempty"` // abzuspielen (Podcast)
+	Error   string `json:"error,omitempty"`
+	ErrorEn string `json:"errorEn,omitempty"`
+	url     string // fertige Adresse (Sprachausgabe aufgelöst)
 }
+
+// setErr hält den Fehler des Abschnitts in beiden Sprachen fest.
+func (s *briefSegment) setErr(err error) { s.Error, s.ErrorEn = err.Error(), english(err) }
 
 type briefing struct {
 	a      *app
@@ -172,7 +175,7 @@ func (b *briefing) tts(ctx context.Context, set BriefingSettings, ha HASettings,
 	switch set.TTS {
 	case "ha":
 		if ha.TTSEngine == "" {
-			return "", fmt.Errorf("Home Assistant: TTS-Entität fehlt (z. B. tts.piper)")
+			return "", uiErrorf("Home Assistant: TTS entity missing (e.g. tts.piper)", "Home Assistant: TTS-Entität fehlt (z. B. tts.piper)")
 		}
 		out, err := newHA(b.client, ha).post(ctx, "/api/tts_get_url", map[string]any{"engine_id": ha.TTSEngine, "message": text, "language": set.Lang})
 		if err != nil {
@@ -193,7 +196,7 @@ func (b *briefing) tts(ctx context.Context, set BriefingSettings, ha HASettings,
 		return r.URL, nil
 	case "url":
 		if !strings.Contains(set.TTSURL, "{text}") {
-			return "", fmt.Errorf("Sprachausgabe: Adresse braucht {text}")
+			return "", uiErrorf("speech output: address needs {text}", "Sprachausgabe: Adresse braucht {text}")
 		}
 		return strings.NewReplacer("{text}", url.QueryEscape(text), "{lang}", url.QueryEscape(set.Lang)).Replace(set.TTSURL), nil
 	}
@@ -255,13 +258,14 @@ func (b *briefing) speak(out []briefSegment, set BriefingSettings, ha HASettings
 		case out[i].Audio != "":
 			out[i].url = out[i].Audio
 		case out[i].Text != "" && set.TTS == "":
-			out[i].Error = "keine Sprachausgabe eingerichtet (Briefing: Sprachausgabe, oder Home Assistant mit TTS-Entität)"
-			log.Printf("Briefing: %s", out[i].Error)
+			out[i].setErr(uiErrorf("no speech output set up (briefing: speech output, or Home Assistant with a TTS entity)",
+				"keine Sprachausgabe eingerichtet (Briefing: Sprachausgabe, oder Home Assistant mit TTS-Entität)"))
+			logf("Briefing: %s", out[i].ErrorEn)
 		case out[i].Text != "":
 			u, err := b.tts(ctx, set, ha, out[i].Text)
 			if err != nil {
-				out[i].Error = err.Error()
-				log.Printf("Briefing Sprachausgabe: %v", err)
+				out[i].setErr(err)
+				logf("Briefing speech: %v", err)
 			}
 			out[i].url = u
 		}
@@ -292,9 +296,9 @@ func (b *briefing) Start(origin string) error {
 		}
 	}
 	if n == 0 {
-		return fmt.Errorf("im Briefing ist nichts eingeschaltet")
+		return uiErrorf("nothing is switched on in the briefing", "im Briefing ist nichts eingeschaltet")
 	}
-	log.Printf("Briefing startet (%s)", origin)
+	logf("Briefing starts (%s)", origin)
 	go b.play(nil, false)
 	return nil
 }
@@ -309,7 +313,7 @@ func (b *briefing) StartForAlarm(name string) {
 	}
 	b.cache, b.cacheT = nil, time.Time{}
 	b.mu.Unlock()
-	log.Printf("Wecker %q: Briefing (%s)", name, map[bool]string{true: "vorbereitet", false: "wird geladen"}[segs != nil])
+	logf("Alarm %q: briefing (%s)", name, map[bool]string{true: "prepared", false: "loading"}[segs != nil])
 	go b.play(segs, true)
 }
 
@@ -452,5 +456,5 @@ func (b *briefing) prefetch() {
 	b.mu.Lock()
 	b.cache, b.cacheT, b.cacheB = segs, next, b.a.clock()
 	b.mu.Unlock()
-	log.Printf("Briefing für %s vorbereitet (%d Abschnitte)", next.Format("15:04"), len(segs))
+	logf("Briefing for %s prepared (%d sections)", next.Format("15:04"), len(segs))
 }

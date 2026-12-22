@@ -40,6 +40,7 @@ type sinkReport struct {
 	Scanning bool      `json:"scanning"`
 	Busy     string    `json:"busy,omitempty"`
 	Error    string    `json:"error,omitempty"`
+	ErrorEn  string    `json:"errorEn,omitempty"`
 }
 
 type sinkState struct {
@@ -47,6 +48,7 @@ type sinkState struct {
 	scanUntil time.Time
 	busy      string
 	err       string
+	errEn     string // err auf Englisch (Oberfläche)
 	want      string
 	lastTry   time.Time
 	lastJSON  string
@@ -117,12 +119,12 @@ func managedObjects() map[dbus.ObjectPath]map[string]map[string]dbus.Variant {
 	return objs
 }
 
-func (s *sinkState) setErr(msg string) {
+func (s *sinkState) setErr(en, de string) {
 	s.mu.Lock()
-	s.err = msg
+	s.err, s.errEn = de, en
 	s.mu.Unlock()
-	if msg != "" {
-		log.Printf("Bluetooth-Ausgabe: %s", msg)
+	if en != "" {
+		log.Printf("Bluetooth output: %s", en)
 	}
 }
 
@@ -134,20 +136,20 @@ func (s *sinkState) scan(on bool) {
 	if on {
 		adapterCall("SetDiscoveryFilter", map[string]dbus.Variant{"Transport": dbus.MakeVariant("bredr")})
 		if err := adapterCall("StartDiscovery"); err != nil && !strings.Contains(err.Error(), "InProgress") {
-			s.setErr("Suche: " + err.Error())
+			s.setErr("search: "+err.Error(), "Suche: "+err.Error())
 			return
 		}
 		s.mu.Lock()
-		s.scanUntil, s.err = time.Now().Add(scanTime), ""
+		s.scanUntil, s.err, s.errEn = time.Now().Add(scanTime), "", ""
 		s.mu.Unlock()
-		log.Printf("Bluetooth-Suche für %s", scanTime)
+		log.Printf("Bluetooth search for %s", scanTime)
 		return
 	}
 	s.mu.Lock()
 	s.scanUntil = time.Time{}
 	s.mu.Unlock()
 	if err := adapterCall("StopDiscovery"); err != nil && !strings.Contains(err.Error(), "NotReady") && !strings.Contains(err.Error(), "Failed") {
-		log.Printf("Suche beenden: %v", err)
+		log.Printf("Stop search: %v", err)
 	}
 }
 
@@ -162,7 +164,7 @@ func (s *sinkState) connect(addr string) {
 		s.mu.Unlock()
 		return
 	}
-	s.busy, s.err, s.lastTry = addr, "", time.Now()
+	s.busy, s.err, s.errEn, s.lastTry = addr, "", "", time.Now()
 	s.mu.Unlock()
 	go func() {
 		defer func() { s.mu.Lock(); s.busy = ""; s.mu.Unlock(); s.report() }()
@@ -174,7 +176,7 @@ func (s *sinkState) connect(addr string) {
 			}
 		}
 		if d.Addr == "" {
-			s.setErr("Lautsprecher nicht gefunden (erst suchen)")
+			s.setErr("speaker not found (search first)", "Lautsprecher nicht gefunden (erst suchen)")
 			return
 		}
 		if !d.Paired {
@@ -182,19 +184,19 @@ func (s *sinkState) connect(addr string) {
 			err := devCall(ctx, addr, "Pair")
 			cancel()
 			if err != nil && !strings.Contains(err.Error(), "AlreadyExists") {
-				s.setErr(fmt.Sprintf("Koppeln mit %s: %v", d.Name, err))
+				s.setErr(fmt.Sprintf("pairing with %s: %v", d.Name, err), fmt.Sprintf("Koppeln mit %s: %v", d.Name, err))
 				return
 			}
-			log.Printf("Gekoppelt mit %s (%s)", d.Name, addr)
+			log.Printf("Paired with %s (%s)", d.Name, addr)
 		}
 		setProp(devPath(addr), "org.bluez.Device1", "Trusted", true)
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		if err := devCall(ctx, addr, "Connect"); err != nil && !strings.Contains(err.Error(), "AlreadyConnected") {
-			s.setErr(fmt.Sprintf("Verbinden mit %s: %v", d.Name, err))
+			s.setErr(fmt.Sprintf("connecting to %s: %v", d.Name, err), fmt.Sprintf("Verbinden mit %s: %v", d.Name, err))
 			return
 		}
-		log.Printf("Verbunden mit %s (%s)", d.Name, addr)
+		log.Printf("Connected to %s (%s)", d.Name, addr)
 	}()
 }
 
@@ -202,14 +204,14 @@ func (s *sinkState) disconnect(addr string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := devCall(ctx, addr, "Disconnect"); err != nil {
-		s.setErr("Trennen: " + err.Error())
+		s.setErr("disconnect: "+err.Error(), "Trennen: "+err.Error())
 	}
 	s.report()
 }
 
 func (s *sinkState) forget(addr string) {
 	if err := adapterCall("RemoveDevice", devPath(addr)); err != nil {
-		s.setErr("Vergessen: " + err.Error())
+		s.setErr("forget: "+err.Error(), "Vergessen: "+err.Error())
 	}
 	s.report()
 }
@@ -248,7 +250,7 @@ func (s *sinkState) tick() {
 	}
 	for _, d := range devs {
 		if d.Addr == want && !d.Connected {
-			log.Printf("Ausgabe-Lautsprecher %s getrennt: verbinde neu", d.Name)
+			log.Printf("Output speaker %s disconnected: reconnecting", d.Name)
 			s.connect(want)
 		}
 	}
@@ -261,7 +263,7 @@ func (s *sinkState) report() {
 	}
 	devs := sinkDevices(managedObjects())
 	s.mu.Lock()
-	r := sinkReport{Devices: devs, Scanning: !s.scanUntil.IsZero(), Busy: s.busy, Error: s.err}
+	r := sinkReport{Devices: devs, Scanning: !s.scanUntil.IsZero(), Busy: s.busy, Error: s.err, ErrorEn: s.errEn}
 	s.devices = devs
 	j, _ := json.Marshal(r)
 	if string(j) == s.lastJSON && time.Since(s.lastPost) < 10*time.Second {

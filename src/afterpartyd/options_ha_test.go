@@ -66,7 +66,7 @@ func TestHATest(t *testing.T) {
 
 	// fehlende Angaben
 	got = ta.haTest("", "")
-	if got.OK || got.Message != "Adresse und Token nötig / address and token needed" {
+	if got.OK || got.Message != "Adresse und Token nötig" || got.MessageEn != "address and token required" {
 		t.Errorf("leer: %+v", got)
 	}
 
@@ -94,6 +94,7 @@ func TestHATestStoredTokenStaysHome(t *testing.T) {
 	defer other.Close()
 	ta.st.Update(func(s *Settings) { s.HA = HASettings{URL: srv.URL, Token: "tok"} })
 	got := ta.haTest(other.URL, "")
+	if got.OK || got.Message != "Adresse und Token nötig" || got.MessageEn != "address and token required" {
 		t.Errorf("fremde Adresse: %+v", got)
 	}
 
@@ -161,7 +162,7 @@ func TestCheckCalendarErrors(t *testing.T) {
 	}
 
 	// keine Adresse
-	if _, err := ta.checkCalendar("ftp://x/cal.ics", 0); err == nil || err.Error() != "keine http(s)-Adresse / not an http(s) address" {
+	if _, err := ta.checkCalendar("ftp://x/cal.ics", 0); err == nil || err.Error() != "keine http(s)-Adresse" || english(err) != "not an http(s) address" {
 		t.Errorf("keine Adresse: %v", err)
 	}
 

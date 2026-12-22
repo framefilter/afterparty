@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"sync"
 	"syscall"
@@ -304,7 +303,7 @@ func (r *ringI2C) Write(fr *ringFrame) error {
 func (r *ringI2C) fail(err error) error {
 	if time.Since(r.errLog) > time.Minute {
 		r.errLog = time.Now()
-		log.Printf("Leuchtring (I2C): %v", err)
+		logf("Light ring (I2C): %v", err)
 	}
-	return errors.Join(errors.New("Leuchtring"), err)
+	return errors.Join(errors.New("light ring"), err)
 }

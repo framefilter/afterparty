@@ -20,6 +20,7 @@ type clockStatus struct {
 	Server    string    `json:"server"`
 	LastSync  time.Time `json:"lastSync"` // letztes Stellen durch den Hook
 	Error     string    `json:"error"`
+	ErrorEn   string    `json:"errorEn"`
 	Synced    bool      `json:"synced"`    // Abweichung höchstens 2 s
 	NoNtpTool bool      `json:"noNtpTool"` // auf dem Gerät gibt es kein busybox ntpd
 }
@@ -70,9 +71,9 @@ func (a *app) watchClock() {
 		clk.mu.Lock()
 		clk.s.Server, clk.s.Checked = server, time.Now()
 		if err != nil {
-			clk.s.Error = err.Error()
+			clk.s.Error, clk.s.ErrorEn = err.Error(), english(err)
 		} else {
-			clk.s.Error, clk.s.OffsetMs = "", off.Milliseconds()
+			clk.s.Error, clk.s.ErrorEn, clk.s.OffsetMs = "", "", off.Milliseconds()
 			clk.s.Synced = off < 2*time.Second && off > -2*time.Second
 		}
 		clk.mu.Unlock()

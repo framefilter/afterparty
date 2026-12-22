@@ -4,7 +4,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -108,14 +107,14 @@ func (m *mqttBridge) connect(s MQTTSettings) {
 		opts.SetTLSConfig(&tls.Config{InsecureSkipVerify: s.Insecure, MinVersion: tls.VersionTLS12})
 	}
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
-		log.Printf("MQTT verbunden (%s:%d)", s.Host, s.Port)
+		logf("MQTT connected (%s:%d)", s.Host, s.Port)
 		m.subscribe(c)
 		c.Publish("invoke/"+m.id+"/status", 0, true, "") // alte Verfügbarkeit (vor der Umbenennung) löschen
 		m.discover(s.Discovery)
 		m.publish("status", "online", true)
 		m.publishState()
 	})
-	opts.SetConnectionLostHandler(func(c mqtt.Client, err error) { log.Printf("MQTT getrennt: %v", err) })
+	opts.SetConnectionLostHandler(func(c mqtt.Client, err error) { logf("MQTT disconnected: %v", err) })
 	c := mqtt.NewClient(opts)
 	c.Connect() // Wiederholung übernimmt die Bibliothek (ConnectRetry)
 	m.mu.Lock()
@@ -162,7 +161,7 @@ func (m *mqttBridge) command(name, payload string) {
 			act = pairOpen
 		}
 		if err := a.Pair(act); err != nil {
-			log.Printf("MQTT-Kopplung: %v", err)
+			logf("MQTT pairing: %v", err)
 		}
 	case "timer_minutes":
 		if v, err := strconv.ParseFloat(payload, 64); err == nil && v > 0 {
@@ -170,7 +169,7 @@ func (m *mqttBridge) command(name, payload string) {
 		}
 	case "alarm_stop", "alarm_snooze", "timer_dismiss", "chime", "briefing", "voice":
 		if err := a.Do(name); err != nil {
-			log.Printf("MQTT-Befehl %s: %v", name, err)
+			logf("MQTT command %s: %v", name, err)
 		}
 	case "sleep_minutes":
 		if v, err := strconv.ParseFloat(payload, 64); err == nil {
@@ -185,7 +184,7 @@ func (m *mqttBridge) command(name, payload string) {
 			r = announceReq{Tone: payload}
 		}
 		if err := a.ann.Play(r); err != nil {
-			log.Printf("MQTT-Durchsage: %v", err)
+			logf("MQTT announcement: %v", err)
 		}
 	case "ring":
 		if hw.ring != nil {
@@ -255,7 +254,7 @@ func (m *mqttBridge) ringCommand(payload string) {
 	if json.Unmarshal([]byte(payload), &c) != nil {
 		return
 	}
-	logSave("Leuchtring", m.app.st.Update(func(s *Settings) {
+	logSave("light ring", m.app.st.Update(func(s *Settings) {
 		v := &s.Viz
 		if c.State == "OFF" {
 			v.Mode = "off"

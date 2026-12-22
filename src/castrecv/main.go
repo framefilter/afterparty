@@ -109,7 +109,7 @@ func getVolume() (float64, bool) {
 // setVolume reicht die Lautstärke an afterpartyd weiter. Ohne Bus stellt der Empfänger nichts selbst.
 func setVolume(vol map[string]any) {
 	if !bus.connected() {
-		log.Printf("Lautstärke: %v", errNoBus)
+		log.Printf("Volume: %v", errNoBus)
 		return
 	}
 	if l, ok := vol["level"].(float64); ok {
@@ -224,7 +224,7 @@ func (c *conn) handle(m *castMessage) {
 			reply(nsReceiver, receiverStatus(reqID))
 			broadcastReceiver()
 		default:
-			log.Printf("receiver: unbekannt %s", m.Payload)
+			log.Printf("receiver: unknown %s", m.Payload)
 		}
 	case nsMedia:
 		switch typ {
@@ -235,6 +235,7 @@ func (c *conn) handle(m *castMessage) {
 			url, _ := media["contentId"].(string)
 			log.Printf("LOAD %q (%v)", url, media["contentType"])
 			if err := pl.load(media, url); err != nil {
+				log.Printf("LOAD refused: %v", err)
 				reply(nsMedia, map[string]any{"type": "LOAD_FAILED", "requestId": reqID})
 				return
 			}
@@ -255,10 +256,10 @@ func (c *conn) handle(m *castMessage) {
 			reply(nsMedia, mediaStatus(reqID))
 			broadcastReceiver()
 		case "SEEK":
-			log.Printf("SEEK ignoriert: %s", m.Payload)
+			log.Printf("SEEK ignored: %s", m.Payload)
 			reply(nsMedia, mediaStatus(reqID))
 		default:
-			log.Printf("media: unbekannt %s", m.Payload)
+			log.Printf("media: unknown %s", m.Payload)
 		}
 	default:
 		log.Printf("namespace %s: %s", m.Namespace, m.Payload)

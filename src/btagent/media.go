@@ -188,7 +188,7 @@ func (m *mediaState) poll() {
 			body[k] = v
 		}
 		if err := lf.Post("/source", body, nil); err != nil {
-			log.Printf("Zustand melden: %v", err)
+			log.Printf("Report state: %v", err)
 		}
 	}
 }
@@ -230,5 +230,5 @@ func (m *mediaState) control(action string) {
 		log.Printf("AVRCP %s: %v", method, err)
 		return
 	}
-	log.Printf("AVRCP %s an %s", method, p)
+	log.Printf("AVRCP %s to %s", method, p)
 }

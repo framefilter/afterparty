@@ -78,6 +78,7 @@ func (v *voiceSat) refreshAllow() {
 	s := v.a.st.Snapshot()
 	ips := resolveAllow(s)
 	if s.Voice.Allow == "" && len(ips) > 0 {
+		logf("Voice assistant: allowed is Home Assistant from its URL (%s)", addrList(ips))
 	}
 	v.allowIPs.Store(&ips)
 }

@@ -59,7 +59,7 @@ func (h *Hub) Run() {
 				for _, t := range topics {
 					c.Subscribe(t)
 				}
-				h.Logf("WAMP verbunden")
+				h.Logf("WAMP connected")
 				for _, f := range cbs {
 					go f()
 				}
@@ -74,7 +74,7 @@ func (h *Hub) dispatch(topic string, args []any) {
 		h.mu.Lock()
 		h.c = nil
 		h.mu.Unlock()
-		h.Logf("WAMP getrennt")
+		h.Logf("WAMP disconnected")
 		return
 	}
 	h.mu.Lock()
@@ -86,7 +86,7 @@ func (h *Hub) dispatch(topic string, args []any) {
 }
 
 // ErrNotConnected: keine Verbindung zum Router.
-var ErrNotConnected = errString("keine WAMP-Verbindung")
+var ErrNotConnected = errString("no WAMP connection")
 
 type errString string
 

@@ -30,9 +30,9 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 target=${1:-invoke}
 case $target in invoke) out=$here/build/tidal ;; generic) out=$here/build/tidal-generic ;;
-  *) echo "Zielgerät: invoke | generic" >&2; exit 2 ;; esac
-command -v patchelf >/dev/null || { echo "patchelf fehlt (>= 0.12)" >&2; exit 1; }
-patchelf --help 2>&1 | grep -q clear-symbol-version || { echo "patchelf zu alt (--clear-symbol-version fehlt)" >&2; exit 1; }
+  *) echo "target: invoke | generic" >&2; exit 2 ;; esac
+command -v patchelf >/dev/null || { echo "patchelf missing (>= 0.12)" >&2; exit 1; }
+patchelf --help 2>&1 | grep -q clear-symbol-version || { echo "patchelf too old (--clear-symbol-version missing)" >&2; exit 1; }
 TC_COMMIT=690b76ff8c6596f2e66b347b875544e5607ca645
 TC_SHA=7e659a88c3c121e4efe35ba2852aec01eb38ba9f8ba30868ad6ca3e0d5b50930
 TC_CERT_SHA=f9d217ea728eefadfa9092280b688df62bae1fb0b8e0c5e4ab2fdf1816580f2c
@@ -52,7 +52,7 @@ fetch(){ # fetch <image> <sources.list-Zeilen> <pakete...>
   drun -v "$out/debs:/debs" "$img" bash -c "
     printf '%b' '$src' > /etc/apt/sources.list; rm -f /etc/apt/sources.list.d/*
     dpkg --add-architecture armhf; apt-get -o Acquire::Check-Valid-Until=false update >/dev/null 2>&1
-    cd /debs; for p in $*; do apt-get -o Acquire::Check-Valid-Until=false download -q \$p:armhf >/dev/null 2>&1 || { echo \"fehlt: \$p\" >&2; exit 1; }; done"
+    cd /debs; for p in $*; do apt-get -o Acquire::Check-Valid-Until=false download -q \$p:armhf >/dev/null 2>&1 || { echo \"missing: \$p\" >&2; exit 1; }; done"
 }
 stretch='deb http://archive.debian.org/debian stretch main\ndeb http://archive.debian.org/debian-security stretch/updates main\n'
 pkgs="libssl1.0.2 libflac++6v5"
@@ -69,7 +69,7 @@ libs="libssl.so.1.0.2 libcrypto.so.1.0.2 libFLAC++.so.6"
 [ "$target" = generic ] && libs="$libs libFLAC.so.8"
 for l in $libs; do
   p=$(find "$x"/lib/arm-linux-gnueabihf "$x"/usr/lib/arm-linux-gnueabihf -maxdepth 1 -name "$l" 2>/dev/null | head -1 || true)
-  [ -n "$p" ] || { echo "fehlt: $l" >&2; exit 1; }
+  [ -n "$p" ] || { echo "missing: $l" >&2; exit 1; }
   cp -L "$p" "$out/lib/$l"
 done
 [ "$target" = invoke ] && { mkdir -p "$out/sbin"; cp "$x/usr/sbin/avahi-daemon" "$out/sbin/"; }
@@ -92,8 +92,8 @@ patchelf --replace-needed libssl.so.1.0.0 libssl.so.1.0.2 --replace-needed libcr
   --add-needed libafterparty-ssl3compat.so "${args[@]}" "$bin"
 # ld.so prüft zusätzlich jede Versionsanforderung: die an libssl/libcrypto als schwach markieren (fehlt dann nicht)
 python3 "$here/tools/elf-weak-verneed.py" "$bin" libssl libcrypto
-if readelf -V "$bin" | grep 'Name: OPENSSL' | grep -v -q WEAK; then echo "Versionsanforderung an OpenSSL nicht schwach" >&2; exit 1; fi
-readelf -d "$bin" | grep -q 'libssl.so.1.0.2' || { echo "patchelf: libssl nicht umgestellt" >&2; exit 1; }
+if readelf -V "$bin" | grep 'Name: OPENSSL' | grep -v -q WEAK; then echo "version requirement on OpenSSL is not weak" >&2; exit 1; fi
+readelf -d "$bin" | grep -q 'libssl.so.1.0.2' || { echo "patchelf: libssl not switched" >&2; exit 1; }
 # Vollständigkeit: jede Bibliothek, die Bündel und Programm brauchen, liegt im Bündel oder kommt vom System (Liste)
 system="libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libgcc_s.so.1 ld-linux-armhf.so.3 libz.so.1 libasound.so.2 libdbus-1.so.3 libogg.so.0 libresolv.so.2"
 [ "$target" = invoke ] && system="$system libFLAC.so.8"
@@ -104,7 +104,7 @@ for f in "$bin" "$out"/lib/*; do
     [ -e "$out/lib/$n" ] || case " $system " in *" $n "*) ;; *) missing="$missing $(basename "$f")->$n" ;; esac
   done
 done
-[ -z "$missing" ] || { echo "nicht aufgelöst:$missing" >&2; exit 1; }
+[ -z "$missing" ] || { echo "unresolved:$missing" >&2; exit 1; }
 rm -rf "$out/debs"/*.deb
 echo "$system" > "$out/SYSTEM-LIBS"
 du -sh "$out"; ls "$out/lib"

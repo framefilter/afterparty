@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,7 +50,7 @@ func (s *scheduler) location() *time.Location {
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		log.Printf("Zeitzone %q unbekannt (%v), nehme UTC", tz, err)
+		logf("Time zone %q unknown (%v), using UTC", tz, err)
 		loc = time.UTC
 	}
 	s.tlocal = loc
@@ -91,7 +90,7 @@ func (s *scheduler) tick() {
 	if run != nil {
 		s.checkAlarmStream(run)
 		if run.Ringing && run.MaxMins > 0 && s.app.clock().Sub(run.Started) > time.Duration(run.MaxMins)*time.Minute {
-			log.Printf("Wecker %q: automatisch gestoppt", run.Name)
+			logf("Alarm %q: stopped automatically", run.Name)
 			s.StopAlarm()
 		} else if !run.Ringing && !run.SnoozedTo.IsZero() && now.After(run.SnoozedTo) {
 			s.ring(run.Alarm, true)
@@ -101,7 +100,7 @@ func (s *scheduler) tick() {
 	for _, a := range set.Alarms {
 		if a.SkipDate != "" && a.SkipDate < today { // "einmal aussetzen" ist vorbei
 			id := a.ID
-			logSave("Wecker-Aussetzen", s.app.st.Update(func(st *Settings) {
+			logSave("alarm skip", s.app.st.Update(func(st *Settings) {
 				for i := range st.Alarms {
 					if st.Alarms[i].ID == id {
 						st.Alarms[i].SkipDate = ""
@@ -145,7 +144,7 @@ func (s *scheduler) tick() {
 }
 
 func (s *scheduler) ring(a Alarm, resume bool) {
-	log.Printf("Wecker %q klingelt", a.Name)
+	logf("Alarm %q ringing", a.Name)
 	vol, _, _ := s.app.vol.Get()
 	r := &alarmRun{Alarm: a, Started: s.app.clock(), Ringing: true, prevVol: vol, rampStop: make(chan struct{})}
 	s.mu.Lock()
@@ -206,9 +205,9 @@ func (s *scheduler) checkAlarmStream(r *alarmRun) {
 	why := ""
 	switch {
 	case kind != "alarm":
-		why = "Stream beendet"
+		why = "stream ended"
 	case kind == "alarm" && state != "playing" && s.app.clock().Sub(at) > alarmStreamWait:
-		why = "Stream startet nicht"
+		why = "stream does not start"
 	}
 	if why == "" {
 		return
@@ -216,7 +215,7 @@ func (s *scheduler) checkAlarmStream(r *alarmRun) {
 	s.mu.Lock()
 	r.fallback = true
 	s.mu.Unlock()
-	log.Printf("Wecker %q: %s, Ersatzton", r.Name, why)
+	logf("Alarm %q: %s, fallback tone", r.Name, why)
 	s.app.pl.PlayTone("alarm", r.Name, toneAlarm, true)
 	s.app.emit("alarm", map[string]any{"name": r.Name, "state": "ringing", "fallback": true})
 }
@@ -233,7 +232,7 @@ func (s *scheduler) BriefingDone(played bool, thenURL string) {
 	}
 	switch {
 	case !played:
-		log.Printf("Wecker %q: Briefing ohne Inhalt, Ersatzton", r.Name)
+		logf("Alarm %q: briefing empty, fallback tone", r.Name)
 		s.mu.Lock()
 		r.fallback = true
 		s.mu.Unlock()
@@ -475,7 +474,7 @@ func (s *scheduler) SkipNext(id string, skip bool) (string, error) {
 		}
 	})
 	if err == nil && skip && day == "" {
-		return "", fmt.Errorf("kein nächster Termin")
+		return "", uiErrorf("no next event", "kein nächster Termin")
 	}
 	s.app.emit("settings", nil)
 	return day, err
@@ -540,7 +539,7 @@ func (s *scheduler) SleepRemaining() int {
 
 // sleepNow: 30 s ausblenden, alles anhalten, alte Lautstärke wiederherstellen (für das nächste Mal).
 func (s *scheduler) sleepNow() {
-	log.Printf("Schlummertimer abgelaufen: ausblenden und anhalten")
+	logf("Sleep timer expired: fading out and stopping")
 	v, _, _ := s.app.vol.Get()
 	s.fade(30)
 	s.app.src.StopAll()
@@ -563,13 +562,13 @@ func (s *scheduler) AddTimer(name string, secs int) Timer {
 		name = fmt.Sprintf("%d:%02d", secs/60, secs%60)
 	}
 	t := Timer{ID: newID(), Name: name, End: s.app.clock().Add(time.Duration(secs) * time.Second), Total: secs}
-	logSave("Timer", s.app.st.Update(func(st *Settings) { st.Timers = append(st.Timers, t) }))
+	logSave("timer", s.app.st.Update(func(st *Settings) { st.Timers = append(st.Timers, t) }))
 	s.app.emit("timer", map[string]any{"name": name, "state": "started"})
 	return t
 }
 
 func (s *scheduler) CancelTimer(id string) {
-	logSave("Timer", s.app.st.Update(func(st *Settings) {
+	logSave("timer", s.app.st.Update(func(st *Settings) {
 		var keep []Timer
 		for _, t := range st.Timers {
 			if t.ID != id && id != "*" {
@@ -585,7 +584,7 @@ func (s *scheduler) CancelTimer(id string) {
 }
 
 func (s *scheduler) fireTimer(t Timer) {
-	log.Printf("Timer %q abgelaufen", t.Name)
+	logf("Timer %q finished", t.Name)
 	s.app.pl.PlayTone("timer", t.Name, toneTimer, true)
 	s.app.led.Animate("timer", true)
 	s.app.emit("timer", map[string]any{"name": t.Name, "state": "finished"})
@@ -597,7 +596,7 @@ func (s *scheduler) fireTimer(t Timer) {
 			s.app.led.Off()
 		}
 	}()
-	logSave("Timer", s.app.st.Update(func(st *Settings) {
+	logSave("timer", s.app.st.Update(func(st *Settings) {
 		var keep []Timer
 		for _, x := range st.Timers {
 			if x.ID != t.ID {
@@ -626,7 +625,7 @@ func checkAlarms(list *[]Alarm) error {
 			v[i].ID = newID()
 		}
 		if _, err := time.Parse("15:04", v[i].Time); err != nil {
-			return fmt.Errorf("Wecker %d: Uhrzeit HH:MM nötig", i+1)
+			return uiErrorf("alarm %d: time HH:MM required", "Wecker %d: Uhrzeit HH:MM nötig", i+1)
 		}
 		v[i].Volume = clamp(v[i].Volume, 0, 100)
 		v[i].RampSecs = clamp(v[i].RampSecs, 0, 1800)
@@ -640,6 +639,7 @@ func checkAlarms(list *[]Alarm) error {
 			}
 		}
 		if u, ok := strings.CutPrefix(v[i].Source, "url:"); ok && !isMediaURL(u) {
+			return uiErrorf("alarm %d: %v", "Wecker %d: %v", i+1, checkMediaURL(u))
 		}
 	}
 	return nil

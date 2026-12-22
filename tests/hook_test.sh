@@ -93,7 +93,7 @@ read -r fails next started restarts < $T/r/afterparty-svc-shairport.state
 check "Fehlschläge gezählt ($fails)" '[ "$fails" -ge 3 ]'
 check "Pause wächst (nächster Start $next, jetzt $(cat $T/now))" '[ "$next" -gt "$(cat $T/now)" ]'
 check "ausgeschalteter Dienst nicht gestartet" '[ "$(cat $T/r/afterparty-svc-snapclient.mode 2>/dev/null)" = off ]'
-check "Dienst ohne Programm nicht gestartet (missing)" '[ "$(cat $T/r/afterparty-svc-librespot.mode 2>/dev/null)" = missing ] && [ ! -e $T/r/afterparty-svc-librespot.pid ] && grep -q "librespot: Programm fehlt" $T/d/hook.log'
+check "Dienst ohne Programm nicht gestartet (missing)" '[ "$(cat $T/r/afterparty-svc-librespot.mode 2>/dev/null)" = missing ] && [ ! -e $T/r/afterparty-svc-librespot.pid ] && grep -q "librespot: program missing" $T/d/hook.log'
 touch $T/r/afterparty-svc-shairport.expected
 echo "0 0 $(cat $T/now) 0" > $T/r/afterparty-svc-shairport.state
 echo $(( $(cat $T/now) + 5 )) > $T/now

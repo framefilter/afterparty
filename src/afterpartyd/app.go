@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"time"
@@ -158,7 +156,7 @@ func (a *app) Listen(f func(kind string, data map[string]any)) func() {
 func (a *app) RadioPlay(idx int) error {
 	set := a.st.Snapshot()
 	if idx < 0 || idx >= len(set.Radio) {
-		return fmt.Errorf("Sender %d gibt es nicht", idx)
+		return uiErrorf("station %d does not exist", "Sender %d gibt es nicht", idx)
 	}
 	a.mu.Lock()
 	a.lastRadi = idx
@@ -173,6 +171,7 @@ func (a *app) RadioPlay(idx int) error {
 
 // PlayStream spielt eine Adresse als Webradio, ohne sie zu speichern (Home Assistant, Vorhören in der Sendersuche).
 func (a *app) PlayStream(name, url, uuid string) error {
+	if err := checkMediaURL(url); err != nil {
 		return err
 	}
 	if strings.TrimSpace(name) == "" {
@@ -263,9 +262,9 @@ func (a *app) runButton(name, val string, set Settings) {
 	a.mu.Unlock()
 	a.emit("button", map[string]any{"button": name, "value": val})
 	if action != "" && action != "none" {
-		log.Printf("Taste %s/%s -> %s", name, val, action)
+		logf("Button %s/%s -> %s", name, val, action)
 		if err := a.Do(action); err != nil {
-			log.Printf("Aktion %s: %v", action, err)
+			logf("Action %s: %v", action, err)
 		}
 	}
 }
@@ -333,21 +332,21 @@ func (a *app) Do(action string) error {
 		return a.RadioPlay(int(action[len(action)-1] - '1'))
 	case "briefing":
 		if a.brief == nil {
-			return fmt.Errorf("Briefing nicht verfügbar")
+			return uiErrorf("briefing not available", "Briefing nicht verfügbar")
 		}
 		return a.brief.Start("button")
 	case "voice":
 		if a.voice == nil {
-			return fmt.Errorf("Sprachassistent nicht eingerichtet")
+			return uiErrorf("voice assistant not set up", "Sprachassistent nicht eingerichtet")
 		}
 		return a.voice.PushToTalk()
 	case "voice_mute":
 		if a.voice == nil {
-			return fmt.Errorf("Sprachassistent nicht eingerichtet")
+			return uiErrorf("voice assistant not set up", "Sprachassistent nicht eingerichtet")
 		}
 		return a.voice.ToggleMute()
 	default:
-		return fmt.Errorf("unbekannte Aktion %q", action)
+		return uiErrorf("unknown action %q", "unbekannte Aktion %q", action)
 	}
 	return nil
 }
@@ -361,7 +360,7 @@ const (
 // Pair öffnet, schließt oder wechselt das Kopplungsfenster für Bluetooth (btagent hört auf den Bus).
 func (a *app) Pair(action string) error {
 	if action != pairOpen && action != pairClose && action != pairToggle {
-		return fmt.Errorf("open, close oder toggle")
+		return uiErrorf("open, close or toggle", "open, close oder toggle")
 	}
 	a.bus.Publish("bt-pairing", map[string]string{"action": action})
 	return nil

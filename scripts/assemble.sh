@@ -7,23 +7,24 @@
 # .remove (Dateien früherer Versionen, die entfallen). Gerätespezifisches legt targets/<ziel>/assemble.sh dazu.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-S=${1:?Ziel-Verzeichnis fehlt}; shift
+S=${1:?target directory missing}; shift
 TARGET=invoke TIDAL=0 ARCH=""
 while [ $# -gt 0 ]; do
   case $1 in
     --target) TARGET=${2:?}; shift 2 ;;
     --arch) ARCH=${2:?}; shift 2 ;;
     --tidal) TIDAL=1; shift ;;
-    *) echo "unbekannte Option: $1" >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 d=device/afterparty t=targets/$TARGET
-[ -f "$t/target.env" ] || { echo "Zielgerät $TARGET unbekannt (targets/*)" >&2; exit 2; }
+[ -f "$t/target.env" ] || { echo "unknown target $TARGET (targets/*)" >&2; exit 2; }
 DIR="" OUT="" CARD=""
 # shellcheck disable=SC1090
 . "$t/target.env"
 mkdir -p "$S"/{bin,services,lib/ladspa}
 cp "$d/hook.sh" "$d/migrate.sh" "$d/apply-update.sh" "$t/target.sh" "$S/"
+  [ -f build/wake/SOURCE ] || { echo "wake word models missing: tools/build-wake-models.sh (or --no-wake)" >&2; exit 1; }
 # Tonkette: Teil des Zielgeräts, dann der gemeinsame; Platzhalter aus target.env
 # (die erste Zeile merkt sich den eingebauten Pfad: der Hook schreibt ihn um, wenn die Installation woanders liegt)
 { echo "# afterparty-dir: $DIR"; cat "$t/asound-target.conf"; echo; cat "$d/asound-music.conf"; } |

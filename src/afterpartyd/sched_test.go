@@ -160,7 +160,7 @@ func TestTimerSaveErrorLogged(t *testing.T) {
 
 	ta.at("2026-10-01 12:03:00")
 	ta.sch.tick()
-	if !strings.Contains(buf.String(), "Timer speichern") {
+	if !strings.Contains(buf.String(), "Saving timer") {
 		t.Fatalf("Speicherfehler nicht protokolliert: %q", buf.String())
 	}
 }

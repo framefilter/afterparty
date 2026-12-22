@@ -17,6 +17,7 @@ docker image inspect invoke-rust-armv7 >/dev/null 2>&1 || \
 drun -v "$out:/out" -v "$here/build/cargo-cache:/usr/local/cargo/registry" -v "$here/tools/patches:/patches:ro" \
   -e TAG="$tag" -e COMMIT="$commit" invoke-rust-armv7 bash -euc '
   cd /tmp && git clone -q --depth 1 --branch "$TAG" https://github.com/librespot-org/librespot.git && cd librespot
+  [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "ERROR: $TAG is not commit $COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/source.commit
   git apply /patches/librespot-fixed-volume.patch
   cargo build -q --release --locked --target armv7-unknown-linux-musleabihf \

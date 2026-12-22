@@ -48,13 +48,13 @@ func runWatchdog(alive, dev string) {
 	log.SetFlags(log.LstdFlags)
 	f, err := os.OpenFile(dev, os.O_WRONLY, 0)
 	if err != nil {
-		log.Fatalf("Watchdog %s: %v", dev, err)
+		log.Fatalf("Watchdog %s: %v", dev, englishErr{err})
 	}
 	t := int32(wdTimeout)
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), wdiocSetTimeout, uintptr(unsafe.Pointer(&t))); e != 0 {
-		log.Printf("Watchdog: Frist lässt sich nicht setzen (%v), Gerätevorgabe gilt", e)
+		logf("Watchdog: cannot set timeout (%v), device default applies", e)
 	} else {
-		log.Printf("Watchdog: Frist %d s", t)
+		logf("Watchdog: timeout %d s", t)
 	}
 	feed := func() {
 		if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), wdiocKeepalive, 0); e != 0 {
@@ -72,17 +72,15 @@ func runWatchdog(alive, dev string) {
 		case <-sig:
 			f.Write([]byte{'V'})
 			f.Close()
-			log.Printf("Watchdog ordentlich geschlossen")
+			logf("Watchdog closed cleanly")
 			return
 		case <-tick.C:
 			if heartbeatFresh(alive, "/proc/uptime") {
 				if starving {
-					log.Printf("Watchdog: Hook lebt wieder")
 					starving = false
 				}
 				feed()
 			} else if !starving {
-				log.Printf("Watchdog: kein Lebenszeichen vom Hook - Gerät startet in %d s neu", wdTimeout)
 				starving = true
 			}
 		}
