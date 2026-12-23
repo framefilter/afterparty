@@ -353,7 +353,7 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 - **Do not use `disable-hook` to switch Afterparty off.** After a reboot with `/data/afterparty/disable-hook` the
   hook does nothing, but the boot step still stops adb and the vendor SSH server: **the speaker then has no SSH, no
   adb and no web interface, and nothing over the network can undo it.** To switch Afterparty off, use `./uninstall.sh`.
-- **Erase all settings** (reset button held about 10 s, or System > Backup & update): every setting and the Wi-Fi go,
+- **Erase all settings** (reset button held, then pressed briefly to confirm, or System > Backup & update): every setting and the Wi-Fi go,
   the installed Afterparty stays. Read the warning and the steps afterwards in the
   [README](../README.md#erase-all-settings) first. How it works: [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
 - **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores

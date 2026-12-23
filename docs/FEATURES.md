@@ -68,7 +68,7 @@ how Home Assistant connects, and the name and room.
   network
 - **Services on and off**, **backup and restore**, a **diagnostics package**, **signed updates with automatic
   rollback**
-- **Erase all settings**, also by holding the reset button for about 10 seconds: erases every setting and the Wi-Fi,
+- **Erase all settings**, also by holding the reset button and confirming with a short press: erases every setting and the Wi-Fi,
   keeps the installed Afterparty; then set the speaker up again and add it to Home Assistant again. Read the warning in
   the [README](../README.md#erase-all-settings) first
 - An overview of **other Afterparty speakers** (copy settings, start updates)
