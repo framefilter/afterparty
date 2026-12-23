@@ -373,22 +373,21 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   kein SSH, kein adb und keine Weboberfläche, und übers Netz lässt sich das nicht rückgängig machen.** Zum Abschalten
   `./uninstall.sh` nehmen.
 - **Alle Einstellungen löschen:** Zum Neuanfang oder vor dem Weitergeben die **Reset-Taste** (das Loch) bei laufendem
-  Lautsprecher halten, bis der Leuchtring rot wird, loslassen, und wenn er abgelaufen ist und blinkt, zur Bestätigung
-  noch einmal kurz drücken (jede andere Taste bricht ab; danach 2 Minuten warten), oder in der
+  Lautsprecher etwa 10 Sekunden halten, bis der Leuchtring rot wird und abläuft (jede Taste bricht ab), oder in der
   Weboberfläche **System > Sicherung & Update > Alle Einstellungen löschen** wählen (fragt noch einmal nach dem
   Web-Passwort).
 
   > **Achtung:** Der Lautsprecher behält seine jetzige Afterparty-Firmware: Nichts wird neu installiert oder
   > zurückgestuft. Alle Einstellungen werden gelöscht, du richtest ihn danach neu ein: WLAN, das Web-Passwort und das
-  > erneute Hinzufügen zu Home Assistant. Für das neue Web-Passwort drückst du zuerst kurz die Reset-Taste.
+  > erneute Hinzufügen zu Home Assistant.
 
   Gelöscht werden Kopplung und ESPHome-Schlüssel von Home Assistant, Web-Passwort, Anmeldungen und API-Schlüssel, alle
   Einstellungen, eigene Aktivierungswörter und Klänge, Bluetooth-Kopplungen, Spotify- und andere Anmeldungen,
   Zertifikate, SSH-Schlüssel, Protokolle, der Netzwerkname und das WLAN. Es bleiben die installierte Software samt
   Rücknahme-Kopie und Harmans Gerätedaten (Kalibrierung, MAC-Adresse). Der Lautsprecher startet neu und öffnet sein
   Einrichtungsnetz `HK Invoke_XXXXXX` (falls nicht: die Mikrofon-Taste 5 Sekunden halten). Danach: ins WLAN bringen wie
-  in Teil 3, `http://<ip>/` öffnen, die **Reset-Taste kurz** drücken und binnen 10 Minuten ein neues
-  Web-Passwort wählen (die Taste beweist, dass du am Gerät bist; danach startet die Einrichtung), in Home Assistant
+  in Teil 3, `http://<ip>/` öffnen und ein neues Web-Passwort wählen (danach startet die
+  Einrichtung), in Home Assistant
   das alte Gerät löschen und neu hinzufügen (es hat einen neuen Schlüssel). Ließ sich etwas nicht löschen oder blieb
   das WLAN, bleibt der Lautsprecher in seinem Netz und die Weboberfläche zeigt das nach der Anmeldung. Wie es arbeitet:
   [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).

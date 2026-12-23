@@ -2023,7 +2023,7 @@ feeds) and anything that reads `homeAssistant.link` or adds an MQTT topic: map i
 
 ## Erase all settings
 
-An owner can start over without a PC: hold the reset button, then confirm with a short press, or use System > Backup & update in the
+An owner can start over without a PC: hold the reset button through a short countdown, or use System > Backup & update in the
 web interface (current password required). Everything the owner set is erased and the speaker restarts unconfigured, in
 setup mode; the installed Afterparty and its rollback copy stay. The user-facing name is "Erase all settings" /
 "Alle Einstellungen löschen", kept once per language: `eraseLabelEn`/`eraseLabelDe` (`erase_plan.go`, log lines and
@@ -2080,52 +2080,31 @@ factory reset: the speaker stays on Afterparty.
   Done only when nothing old is left. Old values and nothing new: another try, at most three, then "wifi-kept" with
   the names. Old and new mixed (say a new network but an old entry in the list): "wifi-kept" with the names and no
   further try, because a try would erase the new network too. Unreadable: "wifi-kept, could not confirm".
-- **Button presses over WAMP prove nothing; a short press of the reset button does.** Presses arrive over Harman's
-  WAMP router (bonefish on 9998/9999, bound to all addresses; a scan of a stock speaker found both open). The
-  firewall drops both from the network, but on the speaker any program can publish there, also one without root
-  rights: the Invoke's kernel (3.8.13) has no iptables owner match (`/proc/net/ip_tables_matches` lists state, icmp,
-  socket, udplite, udp and tcp; no such module is built in or available) and there are no input devices. What only
-  root can produce is the short press of the reset button: the MCU reports it to mcu-interface (root), which runs
-  `/usr/sbin/factory-reset`, and the stub mounted there writes the time to `/run/afterparty/reset-pressed` before it
-  passes the press on (the folder is root's, 0700: a user who runs the stub cannot write it). The only other callers
-  of `factory-reset` are `factory-test` (runs only in Harman's factory and demo modes) and the OTA agent `engine`
-  (cloud-triggered, its servers are blocked). afterpartyd accepts a press as proof only if that file is root's, in a
-  root-only folder, and at most 5 s old (`erase_proof.go`). Each proof counts once: whenever a short reset press is
-  handled, the file is renamed away inside the root-only folder and removed before its time is read, also when the
-  press ends up doing nothing. A confirmation counts only if the press is no earlier than the end of the countdown.
-  The stub is rewritten and mounted again when it differs (an update without a restart).
-- **A faked long press can only light the ring, and only now and then; no multi-press gesture.** Since any program
-  on the speaker can publish `reset-long` (above; not only root ones), one could start the countdown. It cannot
-  erase: that takes the proven short press of the recessed pinhole, which owners press only on purpose. After a
-  cancel or an unconfirmed countdown, no new countdown starts for 2 minutes, so nothing can keep the ring blinking.
-  A longer gesture (several presses) would add nothing the proven press does not already give, and would make the
-  erase harder for owners. Cost if wrong: an annoying red ring now and then on a speaker where some program is
-  already compromised.
-- **After the erase there is no web password, and setting one needs the speaker in hand.** Before this change a
-  speaker always had a password (from `install.sh`, or generated and readable only by root), so an empty one would
-  have been a new way for anyone on the network to take a speaker over. The marker `password-open` makes afterpartyd
-  skip the generated password; the sign-in page sets the new one only in the 10 minutes after a proven short press of
-  the reset button (the only proof there is; above), only under an IP address or one of the speaker's own names (the
-  `Host` header: against DNS rebinding), not when the connection's local or remote address is in the setup access
-  point's network (unreadable addresses count as that), and never with an API key. The marker alone grants nothing.
-  This holds also when the Wi-Fi was kept. Then the setup card runs, as after an install. Login and the other routes
-  keep accepting any name: a rebinding page gets no session cookie, and owners who reach the speaker under a name of
-  their own router would be locked out.
+- **Physical-presence checks are out of scope (owner's decision): network attacks come first, taking over a
+  speaker in hand does not.** So there is no confirming press, no proof that a press came from the speaker, and no
+  button press before the first password. Known and accepted: button events arrive over Harman's WAMP router
+  (bonefish on 9998/9999, bound to all addresses), which the firewall drops from the network, but on the speaker any
+  program can publish there, also one without root rights (the Invoke's 3.8.13 kernel has no iptables owner match and
+  no input devices), so a program on the speaker could fake `reset-long` and erase the settings.
+- **After the erase there is no web password; the sign-in page asks for one, as after a new install.** The marker
+  `password-open` makes afterpartyd skip the generated password; the sign-in page sets the new one once, only under
+  an IP address or one of the speaker's own names (the `Host` header: against DNS rebinding), not when the
+  connection's local or remote address is in the setup access point's network (unreadable addresses count as that),
+  and never with an API key. Then the setup card runs. Login and the other routes keep accepting any name: a
+  rebinding page gets no session cookie, and owners who reach the speaker under a name of their own router would be
+  locked out.
 - **Nothing of the web interface over the setup access point.** The firewall drops the web port, and the HTTPS port
   when `WEB_TLS` is on or acme, on `p2p0`, except the ports Harman's own setup needs there (443, 12345, 53). For those,
   afterpartyd refuses every request whose local or remote address is in the setup network (`setupNetGuard`); the
   Wi-Fi setup (`scripts/wifi-setup.sh`) talks to Harman's page, not to afterpartyd.
-- **Button: hold, count down, confirm with a short press.** The stock reset is replaced while Afterparty runs:
-  `vendor_reset_off` in `targets/invoke/target.sh` mounts a stub over `/usr/sbin/factory-reset` (it records and passes
-  on a short press as the button `reset`, short; the init service `factory_reset` gets nothing) and a short silence
-  over the reset sound. `reset-long` (over WAMP, so it could be faked) only starts a 5 s countdown on the ring (red,
-  pulsing, emptying; it comes before the vendor's own ring displays); then the ring blinks red for 30 s, and only a
-  proven short press of the reset button in that time starts the erase. Any other button cancels, and so does the end
-  of the 30 s (then 2 minutes until the next countdown); a short reset press during the countdown is ignored (it may
-  be the release). Letting go early is
-  therefore harmless: without the confirming press nothing happens. Against a stuck or noisy button: a repeated long
-  press neither restarts nor shortens anything, short presses alone never erase, and a long press in the first 2
-  minutes after start marks the button as stuck until it is pressed briefly.
+- **Button: hold and count down.** The stock reset is replaced while Afterparty runs: `vendor_reset_off` in
+  `targets/invoke/target.sh` mounts a stub over `/usr/sbin/factory-reset` (it passes on a short press as the button
+  `reset`, short; the init service `factory_reset` gets nothing) and a short silence over the reset sound; the stub
+  is rewritten and mounted again when it differs (an update without a restart). `reset-long` starts a 5 s countdown
+  on the ring (red, pulsing, emptying; it comes before the vendor's own ring displays), and at its end the erase
+  starts. Any button during the countdown cancels, so letting go early is harmless. Against a stuck or noisy button: a
+  repeated long press neither restarts nor shortens the countdown, short presses alone never erase, and a long press
+  in the first 2 minutes after start marks the button as stuck until it is pressed briefly.
 - **Not from Home Assistant:** there is no action for it in `app.Do`, so neither ESPHome nor the API can start it;
   `/api/system/erase` takes a browser session and the current password (rate-limited like the sign-in).
 
@@ -2146,25 +2125,21 @@ erased; they are kept now.
 `erase_test.go` (kept versus erased on a speaker-shaped tree, dry run changes nothing, no package list means no
 erase, resume after a power cut in each step, three Wi-Fi tries, defaults equal the template, services stopped
 first), `erase_hold_test.go` (fires at the threshold and once, cancels on any button, repeated long presses and
-bouncing never fire, stuck button after start, no button action from the countdown, the forwarded short press),
-`erase_retry_test.go` (retries and then "incomplete" when something stays, deletions before the config reset, an
-unreadable folder counts, the Wi-Fi check per setting: empty, unchanged, only the list unchanged, set up again, new
-with an old list entry, same network with a new password, unreadable),
-`erase_web_test.go` (session and password required, API key refused, cross-origin refused, rate limit, refused during
-an update, first password once, only after a proven reset press and within 10 minutes, not after a faked one, only
-under the speaker's own names, not from the setup network by either address, the whole web interface refused from
-the setup network, the result shown until noted), `erase_hold_test.go` also covers the confirming press (only after
-the countdown, only within 30 s, only with the proof, not with an old one, each proof once, also when ignored), the
-2-minute pause after a cancel or an unconfirmed countdown, and the root-only folder,
-`hook_test.sh` (resume before the services) and `lockdown_test.sh` (stub mounted, the press recorded in the
-root-only folder, an old stub replaced and mounted again, sound silenced, the init service does nothing, a short
+bouncing never fire, stuck button after start, no button action from the countdown, the erase started once at the
+end of the countdown and not after a cancel), `erase_retry_test.go` (retries and then "incomplete" when something
+stays, deletions before the config reset, an unreadable folder counts, the Wi-Fi check per setting: empty,
+unchanged, only the list unchanged, set up again, new with an old list entry, same network with a new password,
+unreadable), `erase_web_test.go` (session and password required, API key refused, cross-origin refused, rate limit,
+refused during an update, first password once, only under the speaker's own names, not from the setup network by
+either address, the whole web interface refused from the setup network, the result shown until noted),
+`events_button_test.go` (the forwarded short press), `hook_test.sh` (resume before the services) and `lockdown_test.sh` (stub mounted, an old stub replaced and mounted again, sound silenced, the init service does nothing, a short
 press reaches afterpartyd, the web and HTTPS ports closed on the setup access point except 443).
 
 ### Not confirmed on a device
 
 - A real erase has not been run on a speaker; the setup access point coming back rests on the vendor's own reset.
 - How long the MCU waits before it reports `reset-long`, whether it repeats it while held, and whether a release
-  after it sends a short press (ignored during the countdown either way).
+  after it sends a short press (that would cancel the countdown, hence "hold until the ring has run down").
 - Whether the hook runs while the setup access point is up (dnsmasq starts once `wlan0` is up). Until the hook has
   mounted the stub after power-on, the reset button still runs Harman's reset.
 - After the erase Home Assistant still knows the device under the same MAC address and asks for the new key; the docs
@@ -2172,7 +2147,4 @@ press reaches afterpartyd, the web and HTTPS ports closed on the setup access po
 - The output of `getenv` after an erase (an empty value or "not found"; both count as erased, anything else as
   unreadable).
 - That mcu-interface runs the stub on a short press of the reset button as read from its code (no real press has
-  been made on the speaker; the stub's `reset-pressed` file is the proof both the confirming press and the password
-  window rely on).
-- On this kernel any program on the speaker can still publish to Harman's WAMP router (lights, volume, fake button
-  events for other buttons); that predates this change and has no fix without the owner match.
+  been made on the speaker).
