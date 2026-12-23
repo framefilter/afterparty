@@ -98,9 +98,9 @@ func TestEraseUnreadableDirectoryIsAFailure(t *testing.T) {
 	}
 }
 
-// Nach dem Neustart durch das Herstellerprogramm: fertig nur, wenn das WLAN wirklich weg ist. Stehen noch die alten
-// Werte da, gilt der Versuch als gescheitert und es geht noch einmal; sind es neue (schon neu eingerichtet), wird
-// nichts mehr gelöscht; lassen sie sich nicht lesen, heißt es ehrlich "nicht bestätigt".
+// Nach dem Neustart durch das Herstellerprogramm: Einstellung für Einstellung. Leer: fertig. Noch der alte Wert:
+// gescheitert, noch ein Versuch. Ein Teil alt, ein Teil neu: nie fertig, aber nichts mehr gelöscht (das Neue bleibt).
+// Neu eingerichtet: fertig, nichts gelöscht. Nicht lesbar: ehrlich "nicht bestätigt".
 func TestEraseChecksTheWiFiIsGone(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -108,36 +108,41 @@ func TestEraseChecksTheWiFiIsGone(t *testing.T) {
 		kind      string
 		netAgain  bool
 		markerNow string
+		reason    string
 	}{
-		{"leer", map[string]string{"ssid": ""}, resultDone, false, ""},
-		{"unverändert", map[string]string{"ssid": "Zuhause", "passphrase": "geheimnis"}, "", true, "wifi-failed"},
-		{"neu eingerichtet", map[string]string{"ssid": "Neu", "passphrase": "anders"}, resultDone, false, ""},
-		{"nicht lesbar", nil, resultWifiKept, false, ""},
+		{"leer", map[string]string{"ssid": ""}, resultDone, false, "", ""},
+		{"unverändert", map[string]string{"ssid": "Zuhause", "passphrase": "geheimnis"}, "", true, "wifi-failed", ""},
+		{"nur die Liste alt", map[string]string{"HN_SSID_0": "Zuhause"}, "", true, "wifi-failed", ""},
+		{"neu eingerichtet", map[string]string{"ssid": "Neu", "passphrase": "anders"}, resultDone, false, "", ""},
+		{"neu, alte Liste blieb", map[string]string{"ssid": "Neu", "passphrase": "anders", "HN_SSID_0": "Zuhause"}, resultWifiKept, false, "", "HN_SSID_0"},
+		{"gleiches Netz, neues Passwort", map[string]string{"ssid": "Zuhause", "passphrase": "anders"}, resultWifiKept, false, "", "ssid"},
+		{"nicht lesbar", nil, resultWifiKept, false, "", "could not confirm"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newEraseFixture(t)
 			withNetProgram(t, f)
 			writeEraseMarker(f.dir, "files", 0)
-			before := &fakeRunner{env: map[string]string{"ssid": "Zuhause", "passphrase": "geheimnis"}}
+			before := &fakeRunner{env: map[string]string{"ssid": "Zuhause", "passphrase": "geheimnis", "HN_SSID_0": "Zuhause"}}
 			f.runner(before).proceed() // löscht, merkt sich das WLAN, ruft das Programm, das (hier) nicht neu startet
 			b, _ := os.ReadFile(filepath.Join(f.dir, eraseNetBeforeName))
-			if strings.Contains(string(b), "Zuhause") || strings.Contains(string(b), "geheimnis") {
-				t.Fatal("WLAN-Werte im Klartext abgelegt")
+			if strings.Contains(string(b), "Zuhause") || strings.Contains(string(b), "geheimnis") || strings.Count(string(b), "\n") != 4 {
+				t.Fatalf("Fingerabdrücke: %q", b)
 			}
 			writeEraseMarker(f.dir, "wifi", 1) // wie nach einem Neustart durch das Programm
 			fr := &fakeRunner{env: c.after}
 			if err := f.runner(fr).proceed(); err != nil {
 				t.Fatal(err)
 			}
-			ran := len(fr.cmds) > 0 && strings.HasSuffix(fr.cmds[len(fr.cmds)-1], "SetFacDefault")
+			ran := strings.Contains(strings.Join(fr.cmds, "\n"), "SetFacDefault")
 			ph, n, _ := readEraseMarker(f.dir)
-			if ran != c.netAgain || ph != c.markerNow || readEraseResult(f.dir).Kind != c.kind {
-				t.Fatalf("noch einmal %v, Merker %q %d, Ergebnis %+v", ran, ph, n, readEraseResult(f.dir))
+			res := readEraseResult(f.dir)
+			if ran != c.netAgain || ph != c.markerNow || res.Kind != c.kind || !strings.Contains(res.Reason, c.reason) {
+				t.Fatalf("noch einmal %v, Merker %q %d, Ergebnis %+v", ran, ph, n, res)
 			}
 			if c.kind != "" {
 				if _, err := os.Stat(filepath.Join(f.dir, eraseNetBeforeName)); err == nil {
-					t.Fatal("Fingerabdruck nicht entfernt")
+					t.Fatal("Fingerabdrücke nicht entfernt")
 				}
 			}
 		})

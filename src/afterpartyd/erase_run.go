@@ -162,77 +162,119 @@ func (r *eraseRunner) filesStep(n int) error {
 
 var errEraseRefused = errors.New("refused")
 
-// afterNetwork: nach dem Neustart durch das Herstellerprogramm. Gilt als gescheitert (neuer Versuch) nur, wenn die
-// WLAN-Einstellungen nachweislich noch die von vorher sind: Der Hook läuft erst wieder, wenn der Lautsprecher im
-// WLAN ist, und das kann schon das neu eingerichtete sein; das darf nie noch einmal gelöscht werden.
+// afterNetwork: nach dem Neustart durch das Herstellerprogramm, Einstellung für Einstellung (NetKeys). Leer: weg. Wert
+// mit demselben Fingerabdruck wie vor dem ersten Versuch: alt, also nicht gelöscht. Anderer Wert: neu eingerichtet
+// (der Hook läuft erst wieder, wenn der Lautsprecher im WLAN ist, und das kann schon das neue sein). Ein neuer Versuch
+// nur, wenn Altes da ist und nichts Neues; Neues wird nie gelöscht. Fertig ("done") nur, wenn nichts Altes blieb.
 func (r *eraseRunner) afterNetwork(n int) error {
-	now, err := r.netValues()
-	switch {
-	case err == nil && now == "":
+	if r.spec == nil || len(r.spec.NetCheck) == 0 {
 		r.finish(resultDone, "")
-	case err == nil && now == r.netBefore():
-		r.logf("Wi-Fi not erased (try %d): the vendor settings are unchanged", n)
+		return nil
+	}
+	now, err := r.netValues()
+	if err != nil {
+		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased ("+err.Error()+")")
+		return nil
+	}
+	before, salt := r.netBefore()
+	var old, unknown []string
+	fresh := false
+	for _, k := range r.spec.NetKeys {
+		v := now[k]
+		switch {
+		case v == "":
+		case before == nil:
+			unknown = append(unknown, k)
+		case netPrint(salt, k, v) == before[k]:
+			old = append(old, k)
+		default:
+			fresh = true
+		}
+	}
+	switch {
+	case len(unknown) > 0:
+		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased (its settings could not be read before)")
+	case len(old) > 0 && !fresh && n < eraseNetTries:
+		r.logf("Wi-Fi not erased (try %d): still the old %s", n, strings.Join(old, ", "))
 		if werr := writeEraseMarker(r.dir, "wifi-failed", n); werr != nil {
 			return werr
 		}
-		return r.proceed()
-	case err == nil && r.netBefore() != "":
-		r.finish(resultDone, "") // schon neu eingerichtet
-	case err == nil:
-		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased (its settings could not be read before)")
+		return r.network(n + 1)
+	case len(old) > 0:
+		r.finish(resultWifiKept, "the vendor settings "+strings.Join(old, ", ")+" still hold the old Wi-Fi")
 	default:
-		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased ("+err.Error()+")")
+		r.finish(resultDone, "")
 	}
 	return nil
 }
 
 const eraseNetBeforeName = "erase-wifi-before"
 
-// netValues: Fingerabdruck der WLAN-Einstellungen (Salz aus erase-wifi-before, SHA-256; "" = alle leer). Die Werte
-// selbst stehen nirgends.
-func (r *eraseRunner) netValues() (string, error) {
+// netValues: die WLAN-Einstellungen NetKeys (nur im Speicher; abgelegt werden nur Fingerabdrücke).
+func (r *eraseRunner) netValues() (map[string]string, error) {
+	vals := map[string]string{}
 	if r.spec == nil || len(r.spec.NetCheck) == 0 {
-		return "", nil
+		return vals, nil
 	}
-	var all strings.Builder
 	for _, k := range r.spec.NetKeys {
 		out, err := r.query(append(append([]string(nil), r.spec.NetCheck...), k))
 		v, known := libreValue(out, k)
 		if !known {
-			return "", fmt.Errorf("could not read the vendor setting %s: %v", k, err)
+			return nil, fmt.Errorf("could not read the vendor setting %s: %v", k, err)
 		}
-		fmt.Fprintf(&all, "%s=%q\n", k, v)
-		if v != "" {
-			all.WriteString("set\n")
-		}
+		vals[k] = v
 	}
-	if !strings.Contains(all.String(), "set\n") {
-		return "", nil
-	}
-	salt, _, _ := strings.Cut(readSmall(filepath.Join(r.dir, eraseNetBeforeName)), " ")
-	sum := sha256.Sum256([]byte(salt + "\n" + all.String()))
-	return hex.EncodeToString(sum[:]), nil
+	return vals, nil
 }
 
-// netBefore: Fingerabdruck vor dem ersten Versuch ("" = unbekannt oder schon leer).
-func (r *eraseRunner) netBefore() string {
-	_, fp, _ := strings.Cut(readSmall(filepath.Join(r.dir, eraseNetBeforeName)), " ")
-	return strings.TrimSpace(fp)
+// netPrint: Fingerabdruck eines Werts (gesalzen, je Name); "" für einen leeren.
+func netPrint(salt, key, v string) string {
+	if v == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(salt + "\x00" + key + "\x00" + v))
+	return hex.EncodeToString(sum[:])
 }
 
-// rememberNet: vor dem ersten Versuch den Fingerabdruck ablegen (nur root lesbar, nach dem Ende gelöscht).
+// netBefore: Fingerabdrücke vor dem ersten Versuch je Name und das Salz (nil: unbekannt). Datei: erste Zeile das
+// Salz, dann "<Name> <Fingerabdruck>" ("-" für leer).
+func (r *eraseRunner) netBefore() (map[string]string, string) {
+	b, err := os.ReadFile(filepath.Join(r.dir, eraseNetBeforeName))
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if err != nil || len(lines) < 2 {
+		return nil, ""
+	}
+	m := map[string]string{}
+	for _, l := range lines[1:] {
+		if k, fp, ok := strings.Cut(l, " "); ok {
+			m[k] = strings.TrimPrefix(fp, "-")
+		}
+	}
+	return m, lines[0]
+}
+
+// rememberNet: vor dem ersten Versuch die Fingerabdrücke ablegen (nur root lesbar, nach dem Ende gelöscht).
 func (r *eraseRunner) rememberNet() {
 	p := filepath.Join(r.dir, eraseNetBeforeName)
 	if _, err := os.Stat(p); err == nil {
 		return
 	}
-	writePrivate(p, []byte(randomHex(16)+" \n"))
-	fp, err := r.netValues()
+	vals, err := r.netValues()
 	if err != nil {
 		r.logf("Wi-Fi settings not readable before the erase: %v", err)
+		return
 	}
-	salt, _, _ := strings.Cut(readSmall(p), " ")
-	writePrivate(p, []byte(salt+" "+fp+"\n"))
+	salt := randomHex(16)
+	var b strings.Builder
+	b.WriteString(salt + "\n")
+	for _, k := range r.spec.NetKeys {
+		fp := netPrint(salt, k, vals[k])
+		if fp == "" {
+			fp = "-"
+		}
+		fmt.Fprintf(&b, "%s %s\n", k, fp)
+	}
+	writePrivate(p, []byte(b.String()))
 }
 
 func randomHex(n int) string {
@@ -437,7 +479,7 @@ func (r *eraseRunner) finish(kind, reason string) {
 	case resultDone:
 		r.note("done: set up the speaker again (Wi-Fi, web password, Home Assistant)")
 	case resultWifiKept:
-		r.note("done, but the Wi-Fi was KEPT: " + reason + ". The speaker stays on its network. To set the web password, press the Action button, then open the web page.")
+		r.note("done, but the Wi-Fi was KEPT: " + reason + ". The speaker stays on its network. To set the web password, press the reset button briefly, then open the web page.")
 	default:
 		r.note("NOT COMPLETE: " + reason + ". Some settings may still be on the speaker; see " + eraseLogName + " and try again from the web page.")
 	}
