@@ -904,7 +904,13 @@
   "wz-next": "fr-next",
   "wz-skip": "fr-close"
  },
- "retired": {},
+ "retired": {
+  "a-hol-0": "German public holidays removed",
+  "a-hol-1": "German public holidays removed",
+  "a-hol-2": "German public holidays removed",
+  "hol": "German public holidays removed",
+  "hol-save": "German public holidays removed"
+ },
  "modeOnly": {
   "esp-key": "esphome",
   "esp-show": "esphome"
@@ -918,7 +924,8 @@
   "replaced": "old control id -> new id (setup wizard became the first-run flow on Home)",
   "modeOnly": "shown only in this Home Assistant mode (the ESPHome key means nothing without ESPHome)",
   "reworded": "old help text -> new text: it named a place that moved or steps that changed",
-  "folded": "in this Home Assistant mode under \"Other ways to connect\" (still reachable): API keys, MQTT, and Wyoming with what only the integration uses (port, listening mode, wake-word slots, which Home Assistant picks over ESPHome)"
+  "folded": "in this Home Assistant mode under \"Other ways to connect\" (still reachable): API keys, MQTT, and Wyoming with what only the integration uses (port, listening mode, wake-word slots, which Home Assistant picks over ESPHome)",
+  "retired": "removed with the feature (FORK_NOTES.md, \"Regional cleanup and ESPHome only\")"
  },
  "folded": {
   "tk-name": "esphome",

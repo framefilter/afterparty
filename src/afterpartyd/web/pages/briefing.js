@@ -2,7 +2,7 @@
 // Teil „briefing“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
 const BTYPES = {
-  greeting: ['Greeting, date, holiday', 'Begrüßung, Datum, Feiertag'], weather: ['Weather (Open-Meteo)', 'Wetter (Open-Meteo)'],
+  greeting: ['Greeting, date', 'Begrüßung, Datum'], weather: ['Weather (Open-Meteo)', 'Wetter (Open-Meteo)'],
   warnings: ['Severe weather warnings (DWD)', 'Unwetterwarnungen (DWD)'], pollen: ['Pollen (DWD)', 'Pollenflug (DWD)'],
   calendar: ['Calendar (ICS)', 'Kalender (ICS)'], podcast: ['News / podcast', 'Nachrichten / Podcast'],
   ha: ['Home Assistant template', 'Home-Assistant-Vorlage'], text: ['Own text', 'Eigener Text'],

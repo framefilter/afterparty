@@ -36,8 +36,6 @@ type Alarm struct {
 	Sunrise int `json:"sunriseMin"`
 	// Beim Stoppen über so viele Sekunden leiser werden, statt abrupt zu enden
 	FadeOut int `json:"fadeOutSecs"`
-	// An Feiertagen (Settings.Holidays) nicht klingeln
-	SkipHolidays bool `json:"skipHolidays"`
 	// Einmal aussetzen: an diesem Tag (JJJJ-MM-TT, Zeitzone des Weckers) nicht klingeln
 	SkipDate string `json:"skipDate"`
 }
@@ -83,7 +81,6 @@ type Settings struct {
 	Viz       VizSettings                  `json:"viz"`      // Leuchtring als Visualizer (viz.go)
 	Sources   SourceSettings               `json:"sources"`  // Quellen-Regel und Lautstärkegrenzen (sources.go)
 	Eq        EqSettings                   `json:"eq"`       // Klang (eq.go)
-	Holidays  string                       `json:"holidays"` // Feiertage für Wecker: "" = aus, "DE" oder "DE-<Land>" (holidays.go)
 	Update    UpdateSettings               `json:"update"`   // Updates aus der Oberfläche (update.go)
 	Syslog    SyslogSettings               `json:"syslog"`   // Protokolle an einen Syslog-Server (logs.go)
 	Briefing  BriefingSettings             `json:"briefing"` // Morgen-Briefing (briefing.go)

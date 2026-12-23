@@ -262,8 +262,8 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   as a filling ring. Volume knob, mute, alarm, timer and buttons keep their own animations. In Home Assistant the ring is a
   light with colour, brightness and effects.
 - **Alarms, more:** *sunrise light* (the ring brightens from deep red to warm white over N minutes before the alarm),
-  *not on public holidays* (pick the German state under Alarms & timers), *skip next* (one time), *fade out when stopped*,
-  and any stream or file address as sound (e.g. a file on your music server).
+  *skip next* (one time), *fade out when stopped*, and any stream or file address as sound (e.g. a file on your music
+  server).
 - **Sleep timer:** Home, 15-90 minutes: the music fades out over 30 s and every source stops.
 - **Now playing:** title and artist of Spotify, AirPlay, Bluetooth, Cast and web radio; UPnP, Sendspin, Tidal and
   Snapcast show as playing while they use the speaker. Bluetooth can be paused and skipped from the web interface.

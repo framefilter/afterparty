@@ -463,15 +463,12 @@ func (s *scheduler) State() alarmState {
 	return alarmState{Active: true, Name: s.run.Name, State: st, SnoozeT: s.run.SnoozedTo}
 }
 
-// ringsOn: klingelt der Wecker am Tag von t (Wochentag, einmal aussetzen, Feiertage)?
+// ringsOn: klingelt der Wecker am Tag von t (Wochentag, einmal aussetzen)?
 func (s *scheduler) ringsOn(a Alarm, t time.Time) bool {
 	if !dayMatch(a.Days, t.Weekday()) {
 		return false
 	}
 	if a.SkipDate != "" && a.SkipDate == t.Format("2006-01-02") {
-		return false
-	}
-	if a.SkipHolidays && holidayName(s.app.st.Snapshot().Holidays, t) != "" {
 		return false
 	}
 	return true

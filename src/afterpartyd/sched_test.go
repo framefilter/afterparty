@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
@@ -73,13 +74,20 @@ func TestAlarmNotOnWeekendOrSkippedDay(t *testing.T) {
 	}
 }
 
-func TestAlarmSkipsHolidays(t *testing.T) {
-	ta := newTestApp(t, "2026-10-03 06:00:00") // Tag der Deutschen Einheit, Samstag
-	ta.st.Update(func(s *Settings) { s.Holidays = "DE-HH" })
-	addAlarm(ta, Alarm{ID: "a", Time: "08:00", Enabled: true, SkipHolidays: true})
+// Die Feiertage (nur deutsche Regeln) sind entfernt: ein Wecker aus einer älteren Datei, der an Feiertagen aussetzen
+// sollte, klingelt jetzt auch an ihnen; die alten Felder werden beim Laden ignoriert.
+func TestAlarmOldSkipHolidaysRings(t *testing.T) {
+	ta := newTestApp(t, "2026-10-03 06:00:00") // ein Feiertag in der alten Region
+	p := filepath.Join(t.TempDir(), "afterpartyd.json")
+	os.WriteFile(p, []byte(`{"setupDone":true,"holidays":"DE-HH","alarms":[{"id":"a","time":"08:00","days":[],"enabled":true,"skipHolidays":true}]}`), 0o600)
+	ta.st.S = loadStore(p).Snapshot()
 	next, _ := ta.sch.NextAlarm()
-	if next.Format("2006-01-02") != "2026-10-04" {
-		t.Fatalf("nächster Wecker %v", next)
+	if next.Format("2006-01-02") != "2026-10-03" {
+		t.Fatalf("nächster Wecker %v, erwartet heute", next)
+	}
+	b, _ := json.Marshal(ta.st.Snapshot())
+	if strings.Contains(string(b), "olidays") {
+		t.Fatalf("Feiertagsfelder gespeichert: %s", b)
 	}
 }
 

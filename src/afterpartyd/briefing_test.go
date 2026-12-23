@@ -71,7 +71,6 @@ func TestBriefingBuild(t *testing.T) {
 	}
 	ta.brief = b
 	ta.st.Update(func(s *Settings) {
-		s.Holidays = "DE"
 		s.HA = HASettings{URL: srv.URL, Token: "ha-token", TTSEngine: "tts.piper"}
 		s.Briefing = BriefingSettings{Lang: "de", Place: "Hamburg", Lat: 53.5511, Lon: 9.9937, TTS: "ha", Items: []BriefItem{
 			{Type: "greeting", On: true},

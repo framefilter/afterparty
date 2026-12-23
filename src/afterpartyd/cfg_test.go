@@ -46,30 +46,3 @@ func TestShellConfigRoundTripThroughSh(t *testing.T) {
 		t.Fatal("Delete")
 	}
 }
-
-func TestHolidays(t *testing.T) {
-	cases := []struct {
-		region, day, want string
-	}{
-		{"DE", "2026-04-03", "Karfreitag"},
-		{"DE", "2026-04-06", "Ostermontag"},
-		{"DE", "2026-05-14", "Christi Himmelfahrt"},
-		{"DE", "2026-05-25", "Pfingstmontag"},
-		{"DE", "2026-06-04", ""},
-		{"DE-BY", "2026-06-04", "Fronleichnam"},
-		{"DE-HH", "2026-10-31", "Reformationstag"},
-		{"DE-BY", "2026-10-31", ""},
-		{"DE-SN", "2026-11-18", "Buß- und Bettag"},
-		{"DE", "2026-12-26", "2. Weihnachtstag"},
-		{"", "2026-12-25", ""},
-	}
-	for _, c := range cases {
-		tm, _ := parseDayTime(c.day)
-		if got := holidayName(c.region, tm); got != c.want {
-			t.Errorf("%s %s: %q, erwartet %q", c.region, c.day, got, c.want)
-		}
-	}
-	if e := easter(2027); e.Format("01-02") != "03-28" {
-		t.Fatalf("Ostern 2027: %v", e)
-	}
-}

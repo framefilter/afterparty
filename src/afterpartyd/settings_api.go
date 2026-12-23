@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"time"
@@ -46,7 +47,7 @@ var sections = map[string]sectionFn{
 	"homeAssistant": putHA,
 	"voice":         putVoice,
 	"haLink":        putHALink,
-	"holidays":      section((*holidayReq).check, func(s *Settings, v holidayReq) { s.Holidays = v.Region }),
+	"holidays":      ignoredSection, // entfernt; eine Version lang angenommen (FORK_NOTES.md, "Regional cleanup")
 	"update":        section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
 	"syslog":        section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
 	"setup": section(nil, func(s *Settings, v struct {
@@ -57,6 +58,13 @@ var sections = map[string]sectionFn{
 	"timezone": section((*timezoneReq).check, func(s *Settings, v timezoneReq) { s.Timezone = v.Timezone }),
 	"device":   (*webServer).putDevice,
 	"https":    (*webServer).putHTTPS,
+}
+
+// ignoredSection: ein entfernter Bereich, den Lautsprecher mit einer älteren Version beim Kopieren der Einstellungen
+// noch schicken (peers.go). Gültiges JSON wird angenommen und nicht gespeichert, damit das Kopieren nicht abbricht.
+func ignoredSection(_ *webServer, r *http.Request) error {
+	var v json.RawMessage
+	return decode(r, &v)
 }
 
 // sameBroker: dieselbe Verbindung (Rechner, Port, Benutzer, TLS, Zertifikatsprüfung). Sonst ginge das gespeicherte

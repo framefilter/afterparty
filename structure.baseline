@@ -13,7 +13,6 @@ src/afterpartyd/briefing_test.go	TestBriefingBuild	ccn=26
 src/afterpartyd/demo.go	runDemo	ccn=20 length=210
 src/afterpartyd/dns_netcup_test.go	ServeHTTP	nesting=5
 src/afterpartyd/dns_netcup_test.go	TestNetcupReplacesStaleChallenge	ccn=16
-src/afterpartyd/holidays.go	holidayName	ccn=45
 src/afterpartyd/https.go	httpsConfig	ccn=27
 src/afterpartyd/ical.go	eventsOn	ccn=17
 src/afterpartyd/ical.go	parseICS	ccn=34 length=81

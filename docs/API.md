@@ -71,7 +71,6 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"v
 | `esphome` | ESPHome native API (see `haLink`): `{on, connected, port, node, error?, errorEn?}` |
 | `briefing` | a briefing is playing |
 | `https` | `{mode, domain, state: obtaining\|ok\|error, error, errorEn, issuer, notAfter, staging, fingerprint}` (Let's Encrypt: state of the certificate; `fingerprint`: SHA-256 of the own certificate) |
-| `holiday` | name of today's public holiday in the configured region |
 | `mqtt`, `viz`, `buttons`, `now`, `timezone`, `webDefaultPassword`, `demo` | further state for the web interface |
 
 ### `GET /api/events`
@@ -184,7 +183,7 @@ part of the copyable settings sections.
 
 ## Settings
 
-`GET /api/settings` returns `{settings, device, actions, holidayRegions, sourceNames, services, groups, podcasts,
+`GET /api/settings` returns `{settings, device, actions, sourceNames, services, groups, podcasts,
 copySections, buttonNames, version}`. `settings.setupDone` is false only on a fresh installation (the web interface then shows its setup card); `services[].uses` lists the config keys a service reads only at start (`DEVICE_NAME`, `SENDSPIN_SERVER`). Secrets come back empty: the MQTT password, the Home Assistant token and the keys of other
 speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (never the token).
 
@@ -193,7 +192,7 @@ speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (neve
 | Section | Content |
 |---|---|
 | `radio` | `[{name, url, uuid?}]` |
-| `alarms` | `[{id, name, time "07:30", days [0-6], enabled, source "tone"\|"radio:<n>"\|"url:<address>"\|"briefing", volume, rampSecs, snoozeMin, maxMins, sunriseMin, fadeOutSecs, skipHolidays, skipDate}]`. If a stream does not start within 15 s or ends early, the built-in alarm tone rings. |
+| `alarms` | `[{id, name, time "07:30", days [0-6], enabled, source "tone"\|"radio:<n>"\|"url:<address>"\|"briefing", volume, rampSecs, snoozeMin, maxMins, sunriseMin, fadeOutSecs, skipDate}]`. If a stream does not start within 15 s or ends early, the built-in alarm tone rings. |
 | `buttons` | `{"<button>": {"short\|long\|double\|triple\|<value>": "<action>"}}` |
 | `sources` | `{policy "last"\|"mix", max, duckDB, limits {"<source>": {max, start, trimDB}}}`. `trimDB` (0-20) permanently lowers a source to even out loudness. |
 | `eq` | `{bass, treble, loudness, night, roomOn, room [{hz, db, q}]}`, room filters: up to 6, -15…+6 dB, Q 0.3…10 |
@@ -205,7 +204,7 @@ speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (neve
 | `mqtt` | `{enabled, host, port, user, pass, discovery, tls, insecure}`. An empty `pass` keeps the stored one only if `host`, `port`, `user`, `tls` and `insecure` all stay the same. |
 | `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}`; `lossPct` applies to failed transmissions and to the router check |
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
-| `holidays` | `{region: ""\|"DE"\|"DE-BY"…}` |
+| `holidays` | removed; accepted and ignored for one release, so that older speakers can still copy their settings here |
 | `timezone` | `{timezone: "Europe/Berlin"}` (any IANA zone; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
 | `setup` | `{done: true}`: the setup card is finished or skipped |
 | `update` | `{url, channel, auto, autoWindow}`: `url` release page (https, or a mirror under `file:///data/afterparty/updates/`; empty = default), `channel` `""`/`stable` or `beta`, `auto` installs updates in the night window `autoWindow` (`"02:00-05:00"` when empty, local time). Session only. |

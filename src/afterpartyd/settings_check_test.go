@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -171,7 +172,7 @@ func TestPutSourcesEqBriefing(t *testing.T) {
 	})
 }
 
-func TestPutHAVoiceHolidays(t *testing.T) {
+func TestPutHAVoiceOld(t *testing.T) {
 	runPutCases(t, []putCase{
 		{name: "ha Adresse", section: "homeAssistant", body: `{"url":"ftp://x"}`, err: "Home Assistant: Adresse mit http:// oder https://"},
 		{name: "ha bereinigt", section: "homeAssistant", body: `{"url":" http://ha:8123/// ","token":"t"}`, check: func(t *testing.T, s Settings) {
@@ -211,13 +212,14 @@ func TestPutHAVoiceHolidays(t *testing.T) {
 		{name: "voice Mikrofon", section: "voice", body: `{"mic":"a b"}`, err: "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0"},
 		{name: "voice Mikrofon Zeichen", section: "voice", body: `{"mic":"a;b"}`, err: "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0"},
 
-		{name: "Feiertage", section: "holidays", body: `{"region":"DE-BY"}`, check: func(t *testing.T, s Settings) {
-			if s.Holidays != "DE-BY" {
-				t.Fatal(s.Holidays)
+		// eine Version lang angenommen und ignoriert: ältere Lautsprecher kopieren den Bereich noch (peers.go)
+		{name: "Feiertage ignoriert", section: "holidays", body: `{"region":"DE-BY"}`, check: func(t *testing.T, s Settings) {
+			if b, _ := json.Marshal(s); strings.Contains(string(b), "olidays") {
+				t.Fatalf("gespeichert: %s", b)
 			}
 		}},
-		{name: "Feiertage aus", section: "holidays", body: `{"region":""}`},
-		{name: "Feiertage unbekannt", section: "holidays", body: `{"region":"FR"}`, err: `unbekannte Feiertags-Region "FR"`},
+		{name: "Feiertage unbekannt ignoriert", section: "holidays", body: `{"region":"FR"}`},
+		{name: "Feiertage kaputt", section: "holidays", body: `{`, err: "unexpected EOF"},
 	})
 }
 

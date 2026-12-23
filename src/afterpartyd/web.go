@@ -83,7 +83,6 @@ type statusResp struct {
 	SleepSecs  int             `json:"sleepSecs"`
 	Clock      clockStatus     `json:"clock"`
 	Update     updateInfo      `json:"update"`
-	Holiday    string          `json:"holiday"` // heute Feiertag (Name) in der eingestellten Region
 	Voice      voiceStatus     `json:"voice"`
 	ESPHome    esphomeStatus   `json:"esphome"`
 	Briefing   bool            `json:"briefing"` // Briefing läuft
@@ -119,7 +118,7 @@ func (w *webServer) status() statusResp {
 		Now: a.sch.Now().Format(time.RFC3339), Timezone: set.Timezone, Demo: demoMode, WebDefault: generatedPasswordActive(a.cfg),
 		Viz:     map[string]bool{"tap": demoMode, "active": false},
 		Sources: a.src.List(), Active: a.src.Active(), SleepSecs: a.sch.SleepRemaining(), Clock: orZero(a.clkFn),
-		Update: a.updateStatus(), Holiday: holidayName(set.Holidays, a.sch.Now()), Output: a.out.Status(),
+		Update: a.updateStatus(), Output: a.out.Status(),
 	}
 	s.Sys.Services = orZero(a.svcFn)
 	s.HTTPS = w.https.Status()
@@ -188,7 +187,7 @@ func (w *webServer) settings() map[string]any {
 		set.Buttons = map[string]map[string]string{}
 	}
 	return map[string]any{
-		"settings": set, "device": w.device(), "actions": actionNames, "holidayRegions": holidayRegions,
+		"settings": set, "device": w.device(), "actions": actionNames,
 		"sourceNames": sourceNames, "version": currentVersion(), "podcasts": podcastPresets, "copySections": copySections,
 		"services": serviceDefs(), "groups": serviceGroups(w.app.cfg), "buttonNames": hw.ButtonNames,
 		"https": readHTTPSSettings(w.app.cfg), "dnsProviders": dnsProviders,

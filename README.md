@@ -21,7 +21,7 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
 - **Uses the hardware.** The volume knob sets every source. The light ring shows the music, works as a lamp, brightens
   like a sunrise before an alarm, fills up as a timer runs, and is a light in Home Assistant. Each button can be
   mapped to an action.
-- **Wakes you up.** Alarms fade in, snooze, play web radio, and can skip German public holidays. Timers, a sleep timer,
+- **Wakes you up.** Alarms fade in, snooze and play web radio. Timers, a sleep timer,
   and a spoken morning briefing with weather, calendar and news.
 - **Has a web interface** at `http://<speaker-ip>/`: now playing, web radio with station search, sound and room
   correction, alarms, Home Assistant setup, backup. English or German, optionally HTTPS.

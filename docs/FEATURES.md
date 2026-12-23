@@ -54,7 +54,7 @@ how Home Assistant connects, and the name and room.
 
 - **Now playing** (title and artist from Spotify, AirPlay, Bluetooth, Cast and web radio) and volume
 - **Web radio** with a station search (radio-browser.info) and favourites on buttons
-- **Alarms** (fade-in, snooze, radio, beeps or any stream address, not on German public holidays, skip once, fade out),
+- **Alarms** (fade-in, snooze, radio, beeps or any stream address, skip once, fade out),
   **timers** and a **sleep timer**
 - A **morning briefing**: greeting, weather, severe weather warnings, pollen, calendars (ICS, also waste collection),
   news podcasts, Home Assistant templates; spoken through Home Assistant's text-to-speech; also as an alarm sound

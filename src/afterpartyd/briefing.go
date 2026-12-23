@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Morgen-Briefing: eine kurze Folge aus Begrüßung (Datum, Feiertag), Wetter (Open-Meteo), Unwetterwarnungen (DWD über
+// Morgen-Briefing: eine kurze Folge aus Begrüßung (Datum), Wetter (Open-Meteo), Unwetterwarnungen (DWD über
 // Bright Sky), Pollenflug (DWD), Terminen aus Kalendern (ICS, auch Müllabfuhr für morgen), Nachrichten als Podcast
 // (z. B. tagesschau in 100 Sekunden), Texten aus Home Assistant (Vorlage, z. B. Fahrzeit zur Arbeit) und freiem Text.
 //
@@ -166,12 +166,8 @@ func (b *briefing) greeting(at time.Time, lang string) string {
 	case h >= 11:
 		g = tr{"Hallo.", "Hello."}
 	}
-	s := g.in(lang) + " " + tr{"Heute ist ", "Today is "}.in(lang) + sayDate(at, lang) + ". " +
+	return g.in(lang) + " " + tr{"Heute ist ", "Today is "}.in(lang) + sayDate(at, lang) + ". " +
 		tr{"Es ist ", "It is "}.in(lang) + sayTime(at, lang) + "."
-	if h := holidayName(b.a.st.Snapshot().Holidays, at); h != "" {
-		s += " " + tr{"Heute ist Feiertag: ", "Today is a public holiday: "}.in(lang) + h + "."
-	}
-	return s
 }
 
 // ---- Home Assistant ----

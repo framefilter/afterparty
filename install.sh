@@ -652,7 +652,7 @@ if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (shown only now; cha
 else WEBPW=$(t "the password you set, or the existing one (reset: scripts/set-web-password.sh)" "das von dir gesetzte oder vorhandene Passwort (zurücksetzen: scripts/set-web-password.sh)"); fi
 info "What now:
   - Web interface: http://$IP/  (login page, $WEBPW):
-    status and now playing, web radio, alarms (sunrise light, holidays), timers, sleep timer, sound (bass, treble,
+    status and now playing, web radio, alarms (sunrise light), timers, sleep timer, sound (bass, treble,
     loudness, night mode), source rules and volume limits, button mapping, Wi-Fi guard, Home Assistant, light ring,
     services on/off, backup and restore, updates.
   - Light ring visualizer: off by default; switch it on in Speaker > Light ring (needs the restart of the speaker).
@@ -667,7 +667,7 @@ info "What now:
   - Remove again: ./uninstall.sh" \
 "Wie weiter:
   - Weboberfläche: http://$IP/  (Anmeldeseite, $WEBPW):
-    Status und „Läuft gerade“, Webradio, Wecker (Lichtwecker, Feiertage), Timer, Schlummertimer, Klang (Bass, Höhen,
+    Status und „Läuft gerade“, Webradio, Wecker (Lichtwecker), Timer, Schlummertimer, Klang (Bass, Höhen,
     Loudness, Nachtmodus), Quellen-Regel und Lautstärkegrenzen, Tastenbelegung, WLAN-Wächter, Home Assistant, Leuchtring,
     Dienste an/aus, Sichern und Wiederherstellen, Updates.
   - Leuchtring-Visualizer: anfangs aus; einschalten unter Lautsprecher > Leuchtring (braucht den Neustart des Lautsprechers).

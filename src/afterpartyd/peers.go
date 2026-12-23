@@ -58,7 +58,7 @@ type peerStatus struct {
 }
 
 // Bereiche, die sich auf andere Geräte kopieren lassen (nicht: Gerätename, Passwort, Sprachassistent, Geräte-Liste).
-var copySections = []string{"radio", "alarms", "buttons", "viz", "sources", "eq", "holidays", "timezone", "briefing", "syslog", "wifi"}
+var copySections = []string{"radio", "alarms", "buttons", "viz", "sources", "eq", "timezone", "briefing", "syslog", "wifi"}
 
 type peerHub struct {
 	a     *app
@@ -280,8 +280,6 @@ func (h *peerHub) Copy(u string, sections []string) error {
 		}
 		var body any = m[sec]
 		switch sec { // Bereiche mit eigener Form beim Speichern
-		case "holidays":
-			body = map[string]string{"region": set.Holidays}
 		case "timezone":
 			body = map[string]string{"timezone": set.Timezone}
 		}

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,5 +32,16 @@ func TestStatusWithoutProviders(t *testing.T) {
 	s := w.status()
 	if s.Wifi.RSSI != 0 || s.Wifi.Good || s.MQTT || len(s.Sys.Services) != 0 {
 		t.Errorf("ohne Abfrage nicht leer: %+v %v %v", s.Wifi, s.MQTT, s.Sys.Services)
+	}
+}
+
+// Ohne Feiertage: kein Feld im Status, keine Regionen in den Einstellungen.
+func TestNoHolidayFields(t *testing.T) {
+	ta := newTestApp(t, "2026-10-03 12:00:00")
+	w := &webServer{app: ta.app}
+	st, _ := json.Marshal(w.status())
+	set, _ := json.Marshal(w.settings())
+	if strings.Contains(string(st), `"holiday"`) || strings.Contains(string(set), "olidayRegions") {
+		t.Fatalf("Feiertage noch da:\n%s\n%s", st, set)
 	}
 }
