@@ -277,9 +277,13 @@ Further helpers for the settings:
 - `POST /api/system/erase {"password"}`: erase all settings (README, "Erase all settings"). Session only, and the
   current web password again (wrong passwords count like failed sign-ins). The speaker then restarts in setup mode.
   `400` while an update runs or an erase is already under way.
-- `GET /api/first-password` → `{"open"}`, `POST /api/first-password {"password"}`: after an erase there is no web
-  password; the sign-in page sets the new one once and gets a session. Without a key, without a session, not over the
-  speaker's setup access point; `409` once a password is set.
+- `POST /api/system/erase-result`: the web interface noted the result of the last erase; status field `erase`
+  (`{"result": "incomplete" | "wifi-kept", "reason"}`) is empty from then on. Session only.
+- `GET /api/first-password` → `{"open", "button", "seconds"}`, `POST /api/first-password {"password"}`: after an erase
+  there is no web password; the sign-in page sets the new one once and gets a session. Only in the 10 minutes after a
+  short press of the Action button on the speaker (`seconds` left; `403` otherwise), only under an IP address or the
+  speaker's own name (`Host`: its host name, `.local`, `.lan`, `localhost`, `ACME_DOMAIN`), not over the setup
+  access point, without a key; `409` once a password is set.
 
 Packages are per target; the only one is `afterparty-<version>-invoke.tar.gz`, which the update check picks.
 

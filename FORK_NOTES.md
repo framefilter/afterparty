@@ -2060,18 +2060,43 @@ factory reset: the speaker stays on Afterparty.
   checked by a test) and keeps only `UPDATE_PUBKEY`; `authorized_keys` is emptied; the Bluetooth name in `main.conf`
   goes back to "HK Invoke". Everything else is erased, unknown files included. Without the package list nothing is
   erased. Cost if wrong: a program installed outside the package would be erased (the dry run below found none).
-- **Crash-safe by a marker written first** (`erase-pending`: `files`, then `wifi N` before each try of the vendor
-  program, `wifi-failed N` when it returned or did not restart within a minute). The trigger writes it and starts
-  `afterpartyd -erase-now` detached; that closes the watchdog cleanly (no restart mid-way), stops the hook and the
-  services and waits for them (afterpartyd saves on exit). After a power cut the hook runs
-  `afterpartyd -erase-resume` at start, before any service, and it carries on. Three failed Wi-Fi tries: done anyway,
-  the speaker keeps its Wi-Fi and says so in `hook.log`. The update lock is held throughout and an erase is refused
-  while an update or rollback runs; the restart is not counted as a failed update (service state lives in `/run`).
-  Left open: a power cut in the second between the marker `wifi 1` and the vendor erase, or the vendor erase failing
-  while still restarting, ends as "done" with the Wi-Fi kept.
-- **After the erase there is no web password.** A marker `password-open` makes afterpartyd skip the generated
-  password (only root could read it) and the sign-in page asks for a new one once (`/api/first-password`, not over
-  the setup access point, not with an API key). Then the setup card runs, as after an install.
+- **Crash-safe by a marker written first** (`erase-pending`: `files N`, then `wifi N` before each try of the vendor
+  program, `wifi-failed N` when it returned, did not restart within a minute, or left the Wi-Fi in place). The
+  trigger writes it and starts `afterpartyd -erase-now` detached; that closes the watchdog cleanly (no restart
+  mid-way), stops the hook and the services and waits for them (afterpartyd saves on exit). After a power cut the
+  hook runs `afterpartyd -erase-resume` at start, before any service, and it carries on. The update lock is held
+  throughout and an erase is refused while an update or rollback runs; the restart is not counted as a failed update
+  (service state lives in `/run`).
+- **Never "done" when something stayed.** Deletions run before the resets (space first); a delete that fails or a
+  folder that cannot be read counts. Then the marker stays at `files N`, the speaker restarts and the next start tries
+  again; after three tries the result is "incomplete", the Wi-Fi is left alone (the speaker stays reachable and can
+  say so) and it restarts normally. The result (`erase-result`: done, wifi-kept or incomplete, with the reason) stays
+  until the next erase or until the owner notes it in the web interface, which shows it after sign-in; `hook.log`
+  says it in plain words.
+- **The Wi-Fi is checked, not assumed.** After the vendor program's restart, afterpartyd reads the same Libre
+  settings it erased (`getenv ssid`, `passphrase`, `HN_SSID_0..7`). Empty: done. Exactly the values from before the
+  first try (a salted SHA-256 of them, kept only until the end): failed, another try, at most three, then "wifi-kept".
+  Different values: the owner already put the speaker on a Wi-Fi again (the hook only runs once it is online), so it
+  is done and is never erased again. Unreadable: "wifi-kept, could not confirm"; nothing is run again on a guess.
+- **After the erase there is no web password, and setting one needs the speaker in hand.** Before this change a
+  speaker always had a password (from `install.sh`, or generated and readable only by root), so an empty one would
+  have been a new way for anyone on the network to take a speaker over. The marker `password-open` makes afterpartyd
+  skip the generated password; the sign-in page sets the new one only in the 10 minutes after a short press of the
+  Action button on the speaker (any other button does nothing; the reset button is the trigger, so it is not used),
+  only under an IP address or one of the speaker's own names (the `Host` header: against DNS rebinding), not when
+  the connection's local or remote address is in the setup access point's network (unreadable addresses count as
+  that), and never with an API key. The marker alone grants nothing. This holds also when the Wi-Fi was kept. Then
+  the setup card runs, as after an install. Login and the other routes keep accepting any name: a rebinding page gets
+  no session cookie, and owners who reach the speaker under a name of their own router would be locked out.
+- **Button events must come from the speaker.** They arrive over Harman's WAMP router (bonefish on 9998/9999, bound
+  to all addresses; a scan of a stock speaker found both open). From the network the AFTERPARTY chain drops both
+  ports (`TARGET_FW_CLOSE`, before the ESTABLISHED rule). On the speaker, `vendor_wamp_guard` in `target.sh` adds
+  `OUTPUT -o lo -p tcp --dport 9998|9999 -m owner ! --uid-owner 0 -j REJECT`: every WAMP client of the vendor runs as
+  root (podium and its children), and of Afterparty only afterpartyd talks to it, so services without root rights
+  (`SENDSPIN_UID` and the like) cannot fake a press. Before the countdown starts, before it fires, and before the
+  Action button opens the password window, afterpartyd checks those rules with `iptables -C` (only root can change
+  them); a missing rule means no countdown and no window. A kernel without the owner match (iptables answers 2) is
+  logged once and leaves only the network protection. The web port is also dropped on `p2p0`, the setup access point.
 - **Button: hold, count down, cancel with any button.** The stock reset is replaced while Afterparty runs:
   `vendor_reset_off` in `targets/invoke/target.sh` mounts a stub over `/usr/sbin/factory-reset` (it passes a short
   press on as the button `reset`, short; the init service `factory_reset` gets nothing) and a short silence over the
@@ -2102,9 +2127,14 @@ erased; they are kept now.
 erase, resume after a power cut in each step, three Wi-Fi tries, defaults equal the template, services stopped
 first), `erase_hold_test.go` (fires at the threshold and once, cancels on any button, repeated long presses and
 bouncing never fire, stuck button after start, no button action from the countdown, the forwarded short press),
+`erase_retry_test.go` (retries and then "incomplete" when something stays, deletions before the config reset, an
+unreadable folder counts, the Wi-Fi check: empty, unchanged, set up again, unreadable), `erase_guard_test.go` (each
+rule required, the missing owner match, the xtables lock, the same rule as `target.sh`),
 `erase_web_test.go` (session and password required, API key refused, cross-origin refused, rate limit, refused during
-an update, first password once and not from the setup network), `hook_test.sh` (resume before the services) and
-`lockdown_test.sh` (stub mounted, sound silenced, the init service does nothing, a short press reaches afterpartyd).
+an update, first password once, only after the Action button and within 10 minutes, only under the speaker's own
+names, not from the setup network by either address, the result shown until noted), `hook_test.sh` (resume before
+the services) and `lockdown_test.sh` (stub mounted, sound silenced, the init service does nothing, a short press
+reaches afterpartyd, the WAMP rule, the web port closed on the setup access point).
 
 ### Not confirmed on a device
 
@@ -2115,3 +2145,6 @@ an update, first password once and not from the setup network), `hook_test.sh` (
   mounted the stub after power-on, the reset button still runs Harman's reset.
 - After the erase Home Assistant still knows the device under the same MAC address and asks for the new key; the docs
   say to delete the old device and add it again.
+- The output of `getenv` after an erase (an empty value or "not found"; both count as erased, anything else as
+  unreadable), and whether the kernel has the iptables owner match.
+- That the button the MCU reports as `action` is the one Harman calls the Action button, on top.

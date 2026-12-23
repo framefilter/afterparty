@@ -150,7 +150,7 @@ update > Erase all settings** in the web interface, which asks for the web passw
 
 > **Warning:** the speaker stays on its current Afterparty firmware: nothing is reinstalled or downgraded. All
 > settings are erased, so you set it up again afterwards: Wi-Fi, the web password, and adding it to Home Assistant
-> again.
+> again. To choose the new web password, you press the Action button on top of the speaker first.
 
 It erases the Home Assistant pairing and ESPHome key, the web password, sign-ins and API keys, every setting, your own
 wake words and sounds, Bluetooth pairings, the Spotify and other service logins, certificates, SSH keys, logs, the
@@ -159,9 +159,14 @@ network name and the Wi-Fi. It keeps the installed software with its update roll
 the mic button for 5 seconds. Then:
 
 1. Put it on your Wi-Fi as in step 3 of the install (`scripts/wifi-setup.sh`).
-2. Open `http://<speaker-ip>/`: the page asks for a new web password, then the setup card starts.
+2. Open `http://<speaker-ip>/` (or `http://invoke.local/`) and press the **Action button** on top of the speaker: the
+   page then asks for a new web password (within 10 minutes), and the setup card starts. The button proves you are at
+   the speaker, so nobody else on the network can take it over.
 3. In Home Assistant, delete the old device, then add it again as in [Connect to Home Assistant](#connect-to-home-assistant)
    (it has a new key).
+
+If something could not be erased, or the Wi-Fi stayed, the speaker keeps running on its network and the web interface
+says so after you sign in; try again from there.
 
 ## Uninstall
 
