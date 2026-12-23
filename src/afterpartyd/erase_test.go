@@ -175,7 +175,8 @@ func TestEraseKeepsPackageErasesSettings(t *testing.T) {
 	var out strings.Builder
 	p.print(&out, f.spec)
 	for _, want := range []string{"keep   9 package files", "reset  config", "erase  esphome.key (Home Assistant",
-		"erase  unbekannt (not part of the package)", "erase  wifi/ (vendor data, 1 files)", "keep   dnsmasq.conf"} {
+		"erase  unbekannt (not part of the package)", "erase  wifi/ (vendor data, 1 files)", "keep   dnsmasq.conf",
+		"erase  afterparty-sendspin/ (Sendspin identity and pairings"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("Probe ohne %q:\n%s", want, out.String())
 		}

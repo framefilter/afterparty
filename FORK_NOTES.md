@@ -2092,7 +2092,7 @@ keys, `disable-adb` and `dnsmasq.conf.orig` kept; `config`, `authorized_keys` an
 reset; settings, sessions, API keys, ESPHome key, own certificate, sounds, wake words, Spotify cache, Sendspin
 identity, Bluetooth pairings, logs and alarm state erased. In `/data`: Afterparty, `afterparty-dns`, `dnsmasq.conf` and
 the rename links kept; `wifi`, `bluetooth`, `misc`, `property`, `crash`, `data`, `upgrade`, `audio-ui`, the DNS and
-DHCP files and the old Sendspin folder erased. `/factory_setting`, `/caldata` and `/config` are present and never
+DHCP files and the Sendspin identity (recreated by the service) erased. `/factory_setting`, `/caldata` and `/config` are present and never
 touched; `SetFacDefault` is found. The dry run first showed the host keys' `.pub` files and the rename links as
 erased; they are kept now.
 

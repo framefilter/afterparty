@@ -258,6 +258,8 @@ func vendorEntries(root, dir string, keep []string) []eraseEntry {
 		ent := eraseEntry{Path: slashDir(n, e), Act: actDelete, Why: "vendor data", Files: countFiles(filepath.Join(root, n))}
 		if k[n] {
 			ent.Act, ent.Why = actKeep, "Afterparty and its autostart"
+		} else if n == filepath.Base(dir)+"-sendspin" {
+			ent.Why = "Sendspin identity and pairings" // services/sendspin.sh legt es neu an
 		}
 		out = append(out, ent)
 	}
