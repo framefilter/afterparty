@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Nachbildung der Dienste (Open-Meteo, Bright Sky, DWD, Kalender, Podcast, Home Assistant).
+// Nachbildung der Dienste (Open-Meteo, Kalender, Podcast, Home Assistant).
 func briefServer(t *testing.T) (*httptest.Server, *[]string) {
 	var ttsReqs []string
 	mux := http.NewServeMux()
@@ -24,15 +24,6 @@ func briefServer(t *testing.T) (*httptest.Server, *[]string) {
 	})
 	mux.HandleFunc("/v1/search", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"results":[{"name":"Hamburg","admin1":"Hamburg","country":"Deutschland","latitude":53.55,"longitude":10.0}]}`)
-	})
-	mux.HandleFunc("/alerts", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"alerts":[{"headline_de":"Amtliche WARNUNG vor STURMBÖEN","severity":"moderate","expires":"2026-10-05T16:00:00+00:00"},
-			{"headline_de":"Amtliche WARNUNG vor FROST","severity":"minor"}]}`)
-	})
-	mux.HandleFunc("/climate_environment/health/alerts/s31fg.json", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"content":[{"region_id":10,"region_name":"SH und HH","partregion_id":11,"partregion_name":"Inseln",
-			"Pollen":{"Birke":{"today":"2","tomorrow":"1"},"Graeser":{"today":"0-1"},"Erle":{"today":"1"}}},
-			{"region_id":50,"region_name":"Brandenburg und Berlin","partregion_id":-1,"partregion_name":"","Pollen":{}}]}`)
 	})
 	mux.HandleFunc("/cal.ics", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, testICS) })
 	mux.HandleFunc("/feed.xml", func(w http.ResponseWriter, r *http.Request) {
@@ -75,8 +66,6 @@ func TestBriefingBuild(t *testing.T) {
 		s.Briefing = BriefingSettings{Lang: "de", Place: "Hamburg", Lat: 53.5511, Lon: 9.9937, TTS: "ha", Items: []BriefItem{
 			{Type: "greeting", On: true},
 			{Type: "weather", On: true},
-			{Type: "warnings", On: true},
-			{Type: "pollen", On: true, Region: 11},
 			{Type: "calendar", On: true, Name: "Familie", URL: srv.URL + "/cal.ics"},
 			{Type: "calendar", On: true, Name: "Müll", URL: srv.URL + "/cal.ics", Days: 8}, // auf 7 begrenzt: 12.10.
 			{Type: "podcast", On: true, Name: "News", URL: srv.URL + "/feed.xml"},
@@ -94,17 +83,12 @@ func TestBriefingBuild(t *testing.T) {
 	for _, want := range []string{
 		"Guten Morgen. Heute ist Montag, der 5. Oktober. Es ist 7 Uhr.",
 		"Das Wetter in Hamburg: zurzeit 12 Grad und bedeckt. Heute 8 bis 16 Grad, leichter Regen, Regenwahrscheinlichkeit 70 Prozent.",
-		"Achtung: Amtliche WARNUNG vor STURMBÖEN bis 18 Uhr.",
-		"Pollenflug heute: Birke mittel, Erle gering.",
 		"Familie. Heute: Urlaub, um 9 Uhr Zahnarzt, Kontrolle, um 10 Uhr Team-Runde, um 14 Uhr 30 Mittag (UTC).",
 		"Müll. Am Montag, der 12. Oktober: um 14 Uhr Team-Runde (verschoben).",
 	} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("fehlt: %q\nin: %s", want, txt)
 		}
-	}
-	if strings.Contains(txt, "FROST") || strings.Contains(txt, "Gräser") {
-		t.Errorf("leichte Warnung/geringe Pollen vorgelesen: %s", txt)
 	}
 	if segs[0].url != srv.URL+"/api/tts_proxy/abc.mp3" {
 		t.Errorf("TTS-Adresse: %s", segs[0].url)
@@ -134,9 +118,6 @@ func TestBriefingBuild(t *testing.T) {
 	}
 	if pl, err := b.Geocode("Hamburg", "de"); err != nil || len(pl) != 1 || pl[0].Lat != 53.55 {
 		t.Errorf("Ortssuche: %v %v", pl, err)
-	}
-	if r, err := b.PollenRegions(); err != nil || len(r) != 2 || r[0].ID != 11 || r[1].ID != 50 {
-		t.Errorf("Pollen-Regionen: %v %v", r, err)
 	}
 }
 

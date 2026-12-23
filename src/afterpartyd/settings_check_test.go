@@ -168,6 +168,15 @@ func TestPutSourcesEqBriefing(t *testing.T) {
 		{name: "briefing Sprachausgabe Adresse", section: "briefing", body: `{"tts":"url","ttsUrl":"http://x"}`, err: "Sprachausgabe: Adresse braucht {text}"},
 		{name: "briefing Sprachausgabe ok", section: "briefing", body: `{"tts":"url","ttsUrl":"http://x?t={text}","then":"radio:1"}`},
 		{name: "briefing danach", section: "briefing", body: `{"then":"x"}`, err: "danach: leer oder radio:<Nummer>"},
+		// entfernte Arten (Unwetterwarnungen, Pollenflug) aus älteren Lautsprechern, Sicherungen oder API-Aufrufen:
+		// still entfernt; andere unbekannte Arten bleiben ein Fehler
+		{name: "briefing alte Arten", section: "briefing", body: `{"items":[{"type":"warnings","on":true},{"type":"greeting","on":true},{"type":"pollen","on":true,"region":11}]}`,
+			check: func(t *testing.T, s Settings) {
+				if len(s.Briefing.Items) != 1 || s.Briefing.Items[0].Type != "greeting" {
+					t.Fatalf("%+v", s.Briefing.Items)
+				}
+			}},
+		{name: "briefing unbekannte Art", section: "briefing", body: `{"items":[{"type":"warnings"},{"type":"quatsch"}]}`, err: `Baustein 1: unbekannte Art "quatsch"`},
 		{name: "briefing Sprachausgabe vor danach", section: "briefing", body: `{"tts":"x","then":"x"}`, err: "Sprachausgabe: ha, url oder leer"},
 	})
 }

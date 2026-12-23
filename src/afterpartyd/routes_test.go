@@ -47,7 +47,6 @@ var allRoutes = []routeCase{
 	{"/api/briefing/start", http.MethodGet, 405, "", false},
 	{"/api/briefing/stop", http.MethodGet, 405, "", false},
 	{"/api/briefing/geocode", "", 0, "", false},
-	{"/api/briefing/pollen-regions", "", 0, "", false},
 	{"/api/audio/inputs", "", 0, "", false},
 	{"/api/ha/options", "", 0, "", true},
 	{"/api/discover", "", 0, "", true},

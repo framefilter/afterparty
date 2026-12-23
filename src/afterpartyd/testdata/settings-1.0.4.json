@@ -1,0 +1,139 @@
+{
+  "setupDone": true,
+  "timezone": "America/Chicago",
+  "radio": [
+    {
+      "name": "SomaFM Groove Salad",
+      "url": "http://ice1.somafm.com/groovesalad-128-mp3"
+    },
+    {
+      "name": "Radio Paradise",
+      "url": "http://stream.radioparadise.com/mp3-128"
+    },
+    {
+      "name": "Deutschlandfunk",
+      "url": "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3"
+    }
+  ],
+  "alarms": [
+    {
+      "id": "a1",
+      "name": "Work",
+      "time": "06:45",
+      "days": [1, 2, 3, 4, 5],
+      "enabled": true,
+      "source": "radio:1",
+      "volume": 35,
+      "rampSecs": 60,
+      "snoozeMin": 9,
+      "maxMins": 30,
+      "sunriseMin": 10,
+      "fadeOutSecs": 10,
+      "skipHolidays": true,
+      "skipDate": ""
+    }
+  ],
+  "timers": [],
+  "buttons": {
+    "mic": {
+      "short": "mute_toggle"
+    }
+  },
+  "mqtt": {
+    "enabled": true,
+    "tls": false,
+    "insecure": false,
+    "host": "192.168.1.10",
+    "port": 1883,
+    "user": "speaker",
+    "pass": "example-password",
+    "discovery": "homeassistant"
+  },
+  "wifi": {
+    "enabled": true,
+    "intervalSec": 20,
+    "lossPct": 20,
+    "rttMs": 150,
+    "prefer5GHz": false,
+    "penaltyMins": 30,
+    "dryRun": false
+  },
+  "viz": {
+    "mode": "off",
+    "color": "rainbow",
+    "rgb": [0, 0, 0],
+    "brightness": 60,
+    "rotate": 0,
+    "timerRing": true
+  },
+  "sources": {
+    "policy": "last",
+    "max": 0,
+    "limits": {},
+    "duckDB": 15
+  },
+  "eq": {
+    "version": 1,
+    "bass": 0,
+    "treble": 0,
+    "loudness": false,
+    "night": false,
+    "roomOn": false,
+    "room": null
+  },
+  "holidays": "DE-BY",
+  "update": {
+    "url": "",
+    "channel": "",
+    "auto": false,
+    "autoWindow": ""
+  },
+  "syslog": {
+    "enabled": false,
+    "host": "",
+    "port": 0,
+    "proto": ""
+  },
+  "briefing": {
+    "lang": "de",
+    "place": "Chicago",
+    "lat": 41.85,
+    "lon": -87.65,
+    "items": [
+      {"type": "greeting", "on": true, "name": "", "url": "", "days": 0, "text": "", "region": 0},
+      {"type": "weather", "on": true, "name": "", "url": "", "days": 0, "text": "", "region": 0},
+      {"type": "warnings", "on": false, "name": "", "url": "", "days": 0, "text": "", "region": 0},
+      {"type": "pollen", "on": true, "name": "", "url": "", "days": 0, "text": "", "region": 11},
+      {"type": "calendar", "on": false, "name": "Kalender", "url": "", "days": 0, "text": "", "region": 0},
+      {"type": "calendar", "on": false, "name": "Müllabfuhr", "url": "", "days": 1, "text": "", "region": 0},
+      {"type": "podcast", "on": true, "name": "tagesschau in 100 Sekunden", "url": "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_100_sekunden/podcast-ts100-audio-100~podcast.xml", "days": 0, "text": "", "region": 0},
+      {"type": "text", "on": true, "name": "", "url": "", "days": 0, "text": "Have a good day.", "region": 0}
+    ],
+    "then": "",
+    "tts": "ha",
+    "ttsUrl": ""
+  },
+  "homeAssistant": {
+    "url": "http://192.168.1.10:8123",
+    "token": "example-token",
+    "ttsEngine": "tts.piper",
+    "link": "legacy"
+  },
+  "voice": {
+    "enabled": true,
+    "port": 10700,
+    "mic": "",
+    "mode": "local",
+    "wakeWords": ["hey_jarvis"],
+    "wakeWord": "hey_jarvis",
+    "area": "",
+    "duckDB": 20,
+    "muted": false,
+    "allow": "192.168.1.10"
+  },
+  "peers": null,
+  "output": {
+    "id": "",
+    "name": ""
+  }
+}

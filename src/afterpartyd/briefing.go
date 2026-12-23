@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// Morgen-Briefing: eine kurze Folge aus Begrüßung (Datum), Wetter (Open-Meteo), Unwetterwarnungen (DWD über
-// Bright Sky), Pollenflug (DWD), Terminen aus Kalendern (ICS, auch Müllabfuhr für morgen), Nachrichten als Podcast
-// (z. B. tagesschau in 100 Sekunden), Texten aus Home Assistant (Vorlage, z. B. Fahrzeit zur Arbeit) und freiem Text.
+// Morgen-Briefing: eine kurze Folge aus Begrüßung (Datum), Wetter (Open-Meteo), Terminen aus Kalendern (ICS, auch
+// Abfuhrtermine für morgen), Nachrichten als Podcast, Texten aus Home Assistant (Vorlage, z. B. Fahrzeit zur Arbeit)
+// und freiem Text.
 //
 // Texte werden gesprochen, wenn eine Sprachausgabe eingerichtet ist: Home Assistant (/api/tts_get_url mit der
 // eingestellten TTS-Entität) oder eine eigene Adresse ({text} wird ersetzt, z. B. ein Piper-Server). Ohne Sprachausgabe
@@ -25,13 +25,12 @@ import (
 // Daten schon einige Minuten vorher, damit es pünktlich beginnt.
 
 type BriefItem struct {
-	Type   string `json:"type"`   // greeting | weather | warnings | pollen | calendar | podcast | ha | text
-	On     bool   `json:"on"`     // aktiv
-	Name   string `json:"name"`   // Bezeichnung (Kalender, Podcast)
-	URL    string `json:"url"`    // Kalender (ICS) oder Podcast (RSS)
-	Days   int    `json:"days"`   // Kalender: 0 = heute, 1 = morgen (Müllabfuhr) ...
-	Text   string `json:"text"`   // text: der Text; ha: die Vorlage (Jinja)
-	Region int    `json:"region"` // Pollen: Teilregion des DWD (oder Region, wenn sie keine Teile hat)
+	Type string `json:"type"` // greeting | weather | calendar | podcast | ha | text
+	On   bool   `json:"on"`   // aktiv
+	Name string `json:"name"` // Bezeichnung (Kalender, Podcast)
+	URL  string `json:"url"`  // Kalender (ICS) oder Podcast (RSS)
+	Days int    `json:"days"` // Kalender: 0 = heute, 1 = morgen (z. B. Abfuhrtermine) ...
+	Text string `json:"text"` // text: der Text; ha: die Vorlage (Jinja)
 }
 
 type BriefingSettings struct {
@@ -61,7 +60,6 @@ func defaultBriefing() BriefingSettings {
 	return BriefingSettings{Lang: "de", Items: []BriefItem{
 		{Type: "greeting", On: true},
 		{Type: "weather", On: true},
-		{Type: "warnings", On: true},
 		{Type: "calendar", On: false, Name: "Kalender"},
 		{Type: "calendar", On: false, Name: "Müllabfuhr", Days: 1},
 		{Type: "podcast", On: true, Name: podcastPresets[0].Name, URL: podcastPresets[0].URL},
@@ -81,7 +79,26 @@ var podcastPresets = []podcastPreset{
 	{"BBC Global News Podcast", "https://podcasts.files.bbci.co.uk/p02nq0gn.rss", "en"},
 }
 
-var briefTypes = map[string]bool{"greeting": true, "weather": true, "warnings": true, "pollen": true, "calendar": true, "podcast": true, "ha": true, "text": true}
+var briefTypes = map[string]bool{"greeting": true, "weather": true, "calendar": true, "podcast": true, "ha": true, "text": true}
+
+// removedBriefTypes: Arten, die es nicht mehr gibt (Unwetterwarnungen und Pollenflug kamen vom Deutschen Wetterdienst,
+// nur für Deutschland). Gespeicherte Bausteine dieser Arten fallen beim Laden und beim Speichern still weg, damit ältere
+// Dateien, Sicherungen und Kopien von älteren Lautsprechern weiter passen.
+var removedBriefTypes = map[string]bool{"warnings": true, "pollen": true}
+
+// dropRemovedBriefItems: die Bausteine ohne die entfernten Arten (nil bleibt nil).
+func dropRemovedBriefItems(items []BriefItem) []BriefItem {
+	if items == nil {
+		return nil
+	}
+	out := []BriefItem{}
+	for _, it := range items {
+		if !removedBriefTypes[it.Type] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
 
 type briefSegment struct {
 	Type    string `json:"type"`
@@ -111,7 +128,6 @@ type briefing struct {
 func newBriefing(a *app) *briefing {
 	return &briefing{a: a, client: &http.Client{Timeout: 10 * time.Second}, base: map[string]string{
 		"meteo": "https://api.open-meteo.com", "geo": "https://geocoding-api.open-meteo.com",
-		"brightsky": "https://api.brightsky.dev", "dwd": "https://opendata.dwd.de",
 	}}
 }
 

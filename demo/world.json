@@ -196,9 +196,6 @@
      "type": "weather"
     },
     {
-     "type": "warnings"
-    },
-    {
      "type": "calendar",
      "name": "Studio",
      "url": "https://cloud.studio-weber.example.test/remote.php/dav/public-calendars/studio?export",

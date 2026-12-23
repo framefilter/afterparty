@@ -32,7 +32,6 @@ func (w *webServer) briefingRoutes(mux *http.ServeMux) {
 	getJ("/api/briefing/geocode", func(r *http.Request) (any, error) {
 		return a.brief.Geocode(r.URL.Query().Get("q"), r.URL.Query().Get("lang"))
 	})
-	getJ("/api/briefing/pollen-regions", func(r *http.Request) (any, error) { return a.brief.PollenRegions() })
 	mux.HandleFunc("/api/briefing/check-calendar", func(rw http.ResponseWriter, r *http.Request) {
 		var v struct {
 			URL  string `json:"url"`

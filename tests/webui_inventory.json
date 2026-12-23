@@ -918,7 +918,8 @@
  "reworded": {
   "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (Access & logs, scope \"full\"); voice runs over Wyoming (card below).": "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (card \"API keys\" below, scope \"full\"); voice runs over Wyoming (card below).",
   "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: System > Access, scope \"full\").": "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: Home Assistant > API keys, scope \"full\").",
-  "Go through the first steps again (name, time zone, place, stations, Home Assistant).": "Go through the first steps again: password, connection, name and room."
+  "Go through the first steps again (name, time zone, place, stations, Home Assistant).": "Go through the first steps again: password, connection, name and room.",
+  "A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).": "A short morning overview: greeting, weather, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing)."
  },
  "notes": {
   "replaced": "old control id -> new id (setup wizard became the first-run flow on Home)",

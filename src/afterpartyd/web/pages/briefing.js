@@ -3,13 +3,12 @@
 
 const BTYPES = {
   greeting: ['Greeting, date', 'Begrüßung, Datum'], weather: ['Weather (Open-Meteo)', 'Wetter (Open-Meteo)'],
-  warnings: ['Severe weather warnings (DWD)', 'Unwetterwarnungen (DWD)'], pollen: ['Pollen (DWD)', 'Pollenflug (DWD)'],
   calendar: ['Calendar (ICS)', 'Kalender (ICS)'], podcast: ['News / podcast', 'Nachrichten / Podcast'],
   ha: ['Home Assistant template', 'Home-Assistant-Vorlage'], text: ['Own text', 'Eigener Text'],
 };
-let pollenRegions = null;
 function briefItemHTML(it, i, n) {
-  const head = `<div class="row between"><b>${grip()}${T(...BTYPES[it.type])}</b><div class="row">${sw('bi-on-' + i, it.on, 'On', 'An')}
+  // eine Art, die diese Seite nicht kennt (etwa von einer neueren Version), zeigt ihren Namen statt abzubrechen
+  const head = `<div class="row between"><b>${grip()}${BTYPES[it.type] ? T(...BTYPES[it.type]) : esc(it.type)}</b><div class="row">${sw('bi-on-' + i, it.on, 'On', 'An')}
     <button class="btn btn-outline btn-sm" data-bmv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="${tt('Up', 'Nach oben')}">${ico('arrowUp')}</button>
     <button class="btn btn-outline btn-sm" data-bmv="${i}" data-d="1" ${i < n - 1 ? '' : 'disabled'} aria-label="${tt('Down', 'Nach unten')}">${ico('arrowDown')}</button>
     <button class="btn btn-outline btn-sm" data-bdel2="${i}" aria-label="${tt('Delete', 'Löschen')}">${ico('trash')}</button></div></div>`;
@@ -26,8 +25,6 @@ function briefItemHTML(it, i, n) {
   else if (it.type === 'ha') body = `<div class="field"><label for="bi-sens-${i}">${T('Insert a sensor', 'Sensor einfügen')}${hp('template')}</label><select class="select bi-sens" id="bi-sens-${i}" data-i="${i}" data-nodirty><option value="">${haOpts && haOpts.sensors && haOpts.sensors.length ? tt('Choose a sensor …', 'Sensor wählen …') : (CFG.settings.homeAssistant || {}).url ? tt('loading sensors …', 'Sensoren laden …') : tt('Set up Home Assistant first', 'Erst Home Assistant einrichten')}</option>${(haOpts && haOpts.sensors || []).map(x => `<option value="${esc(x.id)}" data-unit="${esc(x.unit || '')}">${esc(x.name)} (${esc(x.id)})</option>`).join('')}</select></div>
       <div class="field"><label for="bi-text-${i}">${T('Spoken text with values', 'Gesprochener Text mit Werten')}</label><textarea class="input" rows="2" id="bi-text-${i}" placeholder="${tt('Travel time to work: ', 'Fahrzeit zur Arbeit: ')}{{ states('sensor.travel_time') }} ${tt('minutes.', 'Minuten.')}">${esc(it.text)}</textarea></div>`;
   else if (it.type === 'text') body = `<div class="field"><label for="bi-text-${i}">${T('Text', 'Text')}</label><textarea class="input" rows="2" id="bi-text-${i}">${esc(it.text)}</textarea></div>`;
-  else if (it.type === 'pollen') body = `<div class="field"><label for="bi-reg-${i}">${T('Region', 'Region')}</label><select class="select bi-reg" id="bi-reg-${i}" data-v="${it.region || 0}">
-      ${pollenRegions ? pollenRegions.map(r => `<option value="${r.id}" ${r.id === it.region ? 'selected' : ''}>${esc(r.name)}</option>`).join('') : `<option value="${it.region || 0}">${it.region ? tt('Region ', 'Region ') + it.region : tt('loading …', 'lädt …')}</option>`}</select></div>`;
   return `<div class="item" data-bi2="${i}" data-di="${i}"><div class="stack" style="width:100%">${head}${body}</div></div>`;
 }
 // Wo es die Kalender-Adresse gibt (je Anbieter ein kurzer Weg)
@@ -43,7 +40,7 @@ function viewBriefing() {
   const H = CFG.settings.homeAssistant || {};
   const radios = CFG.settings.radio;
   return `<div class="grid">
-  <div class="card" data-tier="yellow">${head('Briefing', 'Briefing', ['A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action "Play briefing"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).', 'Ein kurzer Überblick am Morgen: Begrüßung, Wetter, Warnungen, Termine, Nachrichten. Er spielt per Taste (Aktion „Briefing abspielen“), von hier, aus Home Assistant oder als Weckton (Wecker > Ton > Briefing).'])}
+  <div class="card" data-tier="yellow">${head('Briefing', 'Briefing', ['A short morning overview: greeting, weather, appointments, news. It plays from a button (action "Play briefing"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).', 'Ein kurzer Überblick am Morgen: Begrüßung, Wetter, Termine, Nachrichten. Er spielt per Taste (Aktion „Briefing abspielen“), von hier, aus Home Assistant oder als Weckton (Wecker > Ton > Briefing).'])}
     ${B.items.length ? '' : `<div class="empty"><p>${T('The briefing is empty. Add parts below, e.g. greeting and weather.', 'Das Briefing ist leer. Unten Bausteine hinzufügen, z. B. Begrüßung und Wetter.')}</p></div>`}
     <div class="list" id="bi-list">${B.items.map((it, i) => briefItemHTML(it, i, B.items.length)).join('')}</div>
     <div class="row" data-for="bi-save"><label class="sr-only" for="bi-new">${tt('Kind of part', 'Art des Bausteins')}</label><select class="select" id="bi-new" style="max-width:16rem">${Object.keys(BTYPES).map(k => `<option value="${k}">${tt(...BTYPES[k])}</option>`).join('')}</select>
@@ -75,21 +72,15 @@ function collectBriefing() {
     if (it.type === 'calendar') { it.name = v('bi-name'); it.days = +v('bi-days'); it.url = v('bi-url').trim(); }
     if (it.type === 'podcast') { const pre = v('bi-pre'); it.url = pre || v('bi-url').trim(); const p = CFG.podcasts.find(x => x.url === it.url); it.name = p ? p.name : (it.name || 'Podcast'); }
     if (it.type === 'ha' || it.type === 'text') it.text = v('bi-text');
-    if (it.type === 'pollen') it.region = +v('bi-reg') || 0;
     return it;
   });
   B.lang = segVal('bi-lang') || 'de'; B.then = $('#bi-then').value; B.tts = segVal('bi-tts'); B.ttsUrl = $('#bi-tts-url').value.trim();
   return B;
 }
-async function loadPollenRegions() {
-  if (pollenRegions || !$('.bi-reg')) return;
-  try { pollenRegions = await api('/api/briefing/pollen-regions'); } catch (e) { toast(e.message, 'error'); return; }
-  $$('.bi-reg').forEach(sel => { const v = +sel.dataset.v; sel.innerHTML = `<option value="0">${tt('Choose …', 'Wählen …')}</option>` + pollenRegions.map(r => `<option value="${r.id}" ${r.id === v ? 'selected' : ''}>${esc(r.name)}</option>`).join(''); });
-}
 function bindBriefing() {
   bindSw($('#view')); bindSeg($('#view'));
   const keep = () => collectBriefing();
-  $('#bi-add').onclick = () => { keep(); markDirtyIds(['bi-save']); const t = $('#bi-new').value; draft.briefing.items.push({ type: t, on: true, name: t === 'calendar' ? tt('Calendar', 'Kalender') : '', url: t === 'podcast' ? CFG.podcasts[0].url : '', days: 0, text: '', region: 0 }); dirty = true; render('briefing'); };
+  $('#bi-add').onclick = () => { keep(); markDirtyIds(['bi-save']); const t = $('#bi-new').value; draft.briefing.items.push({ type: t, on: true, name: t === 'calendar' ? tt('Calendar', 'Kalender') : '', url: t === 'podcast' ? CFG.podcasts[0].url : '', days: 0, text: '' }); dirty = true; render('briefing'); };
   $$('[data-bdel2]').forEach(b => b.onclick = () => { keep(); removeWithUndo(draft.briefing.items, +b.dataset.bdel2, tt('Part', 'Baustein'), 'bi-save'); });
   bindDrag($('#bi-list'), keep, () => draft.briefing.items, 'bi-save');
   $$('[data-calhelp]').forEach(b => b.onclick = () => { const h = CALHELP[b.dataset.k], p = $('#bi-calhelp-' + b.dataset.calhelp); p.innerHTML = T(h[1], h[2]); p.classList.remove('hidden'); $$(`[data-calhelp="${b.dataset.calhelp}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); });
@@ -135,7 +126,6 @@ function bindBriefing() {
       box.innerHTML = segs.map(x => `<div class="item"><div><div class="s">${esc(x.type)}</div><div class="t">${x.audio ? ico('play') + ' ' + esc(x.audio) : esc(x.text || '')}</div>${x.error ? `<div class="s">${esc(say(x, 'error'))}</div>` : ''}</div></div>`).join('') || `<p>${T('Nothing to say right now.', 'Gerade nichts zu sagen.')}</p>`;
     } catch (e) { box.innerHTML = ''; toast(e.message, 'error'); }
   };
-  loadPollenRegions();
 }
 
 PAGES.briefing = { view: viewBriefing, bind: bindBriefing };

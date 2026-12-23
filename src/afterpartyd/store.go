@@ -236,6 +236,7 @@ func mergeDefaults(s Settings) Settings {
 	if s.Briefing.Items == nil {
 		s.Briefing = d.Briefing
 	}
+	s.Briefing.Items = dropRemovedBriefItems(s.Briefing.Items)
 	if s.Voice.Port == 0 {
 		s.Voice = d.Voice
 	}

@@ -10,14 +10,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-// Abruf der Briefing-Quellen: Wetter, Warnungen, Pollen, Kalender, Podcast, Ortssuche.
+// Abruf der Briefing-Quellen: Wetter, Kalender, Podcast, Ortssuche.
 
 // ---- Abruf ----
 
@@ -136,139 +135,6 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 		sb.WriteString(tr{" Es ist windig.", " It is windy."}.in(l))
 	}
 	return sb.String(), nil
-}
-
-func (b *briefing) warnings(ctx context.Context, set BriefingSettings, at time.Time) (string, error) {
-	if set.Lat == 0 && set.Lon == 0 {
-		return "", uiErrorf("no location set", "kein Ort eingestellt")
-	}
-	var r struct {
-		Alerts []struct {
-			HeadlineDE string    `json:"headline_de"`
-			HeadlineEN string    `json:"headline_en"`
-			EventDE    string    `json:"event_de"`
-			EventEN    string    `json:"event_en"`
-			Severity   string    `json:"severity"`
-			Expires    time.Time `json:"expires"`
-		} `json:"alerts"`
-	}
-	u := fmt.Sprintf("%s/alerts?lat=%.4f&lon=%.4f", b.base["brightsky"], set.Lat, set.Lon)
-	if err := b.getJSON(ctx, u, &r); err != nil {
-		return "", err
-	}
-	var parts []string
-	seen := map[string]bool{}
-	for _, al := range r.Alerts {
-		if al.Severity == "minor" { // Hinweise auf leichte Wetterlagen nicht vorlesen
-			continue
-		}
-		h := tr{al.HeadlineDE, al.HeadlineEN}.in(set.Lang)
-		if h == "" {
-			h = tr{"Warnung vor " + strings.ToLower(al.EventDE), "Warning of " + strings.ToLower(al.EventEN)}.in(set.Lang)
-		}
-		if seen[h] {
-			continue
-		}
-		seen[h] = true
-		if !al.Expires.IsZero() {
-			h += tr{" bis ", " until "}.in(set.Lang) + sayTime(al.Expires.In(at.Location()), set.Lang)
-		}
-		parts = append(parts, h)
-	}
-	if len(parts) == 0 {
-		return "", nil
-	}
-	return tr{"Achtung: ", "Attention: "}.in(set.Lang) + strings.Join(parts, ". ") + ".", nil
-}
-
-// ---- Pollenflug (DWD) ----
-
-type pollenRegion struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
-}
-
-type dwdPollen struct {
-	Content []struct {
-		RegionID   int    `json:"region_id"`
-		RegionName string `json:"region_name"`
-		PartID     int    `json:"partregion_id"`
-		PartName   string `json:"partregion_name"`
-		Pollen     map[string]struct {
-			Today    string `json:"today"`
-			Tomorrow string `json:"tomorrow"`
-		} `json:"Pollen"`
-	} `json:"content"`
-}
-
-func (b *briefing) pollenData(ctx context.Context) (dwdPollen, error) {
-	var d dwdPollen
-	err := b.getJSON(ctx, b.base["dwd"]+"/climate_environment/health/alerts/s31fg.json", &d)
-	return d, err
-}
-
-// PollenRegions: Auswahlliste für die Oberfläche.
-func (b *briefing) PollenRegions() ([]pollenRegion, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	d, err := b.pollenData(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []pollenRegion{}
-	for _, c := range d.Content {
-		id, name := c.PartID, c.RegionName+" – "+c.PartName
-		if c.PartID <= 0 {
-			id, name = c.RegionID, c.RegionName
-		}
-		out = append(out, pollenRegion{id, name})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
-}
-
-var pollenLevels = map[string]tr{
-	"1": {"gering", "low"}, "1-2": {"gering bis mittel", "low to moderate"},
-	"2": {"mittel", "moderate"}, "2-3": {"mittel bis hoch", "moderate to high"}, "3": {"hoch", "high"},
-}
-var pollenNames = map[string]tr{
-	"Hasel": {"Hasel", "hazel"}, "Erle": {"Erle", "alder"}, "Esche": {"Esche", "ash"}, "Birke": {"Birke", "birch"},
-	"Graeser": {"Gräser", "grass"}, "Roggen": {"Roggen", "rye"}, "Beifuss": {"Beifuß", "mugwort"}, "Ambrosia": {"Ambrosia", "ragweed"},
-}
-
-func (b *briefing) pollen(ctx context.Context, it BriefItem, lang string) (string, error) {
-	if it.Region == 0 {
-		return "", uiErrorf("no pollen region selected", "keine Pollen-Region gewählt")
-	}
-	d, err := b.pollenData(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, c := range d.Content {
-		if c.PartID != it.Region && !(c.PartID <= 0 && c.RegionID == it.Region) {
-			continue
-		}
-		var names []string
-		for k := range c.Pollen {
-			names = append(names, k)
-		}
-		sort.Strings(names)
-		var parts []string
-		for _, k := range names {
-			if lv, ok := pollenLevels[c.Pollen[k].Today]; ok { // "0" und "0-1" nicht erwähnen
-				n := pollenNames[k].in(lang)
-				if n == "" {
-					n = k
-				}
-				parts = append(parts, n+" "+lv.in(lang))
-			}
-		}
-		if len(parts) == 0 {
-			return "", nil
-		}
-		return tr{"Pollenflug heute: ", "Pollen today: "}.in(lang) + strings.Join(parts, ", ") + ".", nil
-	}
-	return "", uiErrorf("pollen region %d not found", "Pollen-Region %d nicht gefunden", it.Region)
 }
 
 // ---- Kalender ----
@@ -438,10 +304,6 @@ func (b *briefing) fetchItem(ctx context.Context, it BriefItem, set BriefingSett
 		seg.Text = b.greeting(at, set.Lang)
 	case "weather":
 		seg.Text, err = b.weather(ctx, set)
-	case "warnings":
-		seg.Text, err = b.warnings(ctx, set, at)
-	case "pollen":
-		seg.Text, err = b.pollen(ctx, it, set.Lang)
 	case "calendar":
 		seg.Text, err = b.calendar(ctx, it, at, set.Lang)
 	case "podcast":

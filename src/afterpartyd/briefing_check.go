@@ -24,8 +24,9 @@ func (it *BriefItem) check(n int) error {
 	return nil
 }
 
-// check setzt die Sprache, prüft Ort, Bausteine, dann die Ausgabe.
+// check setzt die Sprache, prüft Ort, Bausteine, dann die Ausgabe. Bausteine entfernter Arten fallen still weg.
 func (v *BriefingSettings) check() error {
+	v.Items = dropRemovedBriefItems(v.Items)
 	if v.Lang != "en" {
 		v.Lang = "de"
 	}

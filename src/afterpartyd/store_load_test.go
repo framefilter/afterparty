@@ -93,3 +93,43 @@ func TestAdoptLegacySettings(t *testing.T) {
 		t.Fatalf("neue überschrieben: %q", b)
 	}
 }
+
+// Eine Einstellungsdatei der Version 1.0.4 (testdata, Form wie auf einem Lautsprecher) lädt nach dem Aufräumen:
+// Bausteine der entfernten Arten (Unwetterwarnungen, Pollenflug) fallen still weg, alles andere bleibt, auch
+// gespeicherte Podcast-Adressen; beim nächsten Speichern ist nichts davon mehr in der Datei.
+func TestSettingsFrom104Cleaned(t *testing.T) {
+	b, err := os.ReadFile("testdata/settings-1.0.4.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "afterpartyd.json")
+	os.WriteFile(p, b, 0o600)
+	st := loadStore(p)
+	s := st.Snapshot()
+	var types []string
+	for _, it := range s.Briefing.Items {
+		types = append(types, it.Type)
+	}
+	if got := strings.Join(types, " "); got != "greeting weather calendar calendar podcast text" {
+		t.Fatalf("Bausteine: %s", got)
+	}
+	if it := s.Briefing.Items[4]; !it.On || !strings.Contains(it.URL, "podcast-ts100") {
+		t.Fatalf("gespeicherter Podcast verändert: %+v", it)
+	}
+	if len(s.Alarms) != 1 || s.Alarms[0].Time != "06:45" || s.Timezone != "America/Chicago" || len(s.Radio) != 3 {
+		t.Fatalf("Einstellungen verloren: %+v %s %d", s.Alarms, s.Timezone, len(s.Radio))
+	}
+	if err := st.Update(func(*Settings) {}); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(p)
+	for _, gone := range []string{`"warnings"`, `"pollen"`, `"region"`, `"holidays"`, `"skipHolidays"`} {
+		if strings.Contains(string(saved), gone) {
+			t.Errorf("%s noch gespeichert", gone)
+		}
+	}
+	// die Briefing-Prüfung nimmt die geladenen Einstellungen an (die Oberfläche schickt sie so zurück)
+	if err := s.Briefing.check(); err != nil {
+		t.Fatalf("Briefing nach dem Laden abgelehnt: %v", err)
+	}
+}
