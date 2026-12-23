@@ -55,13 +55,13 @@ func setClaim(until time.Time) {
 }
 
 // claimButton: aus onButton (die Taste wirkt außerdem wie sonst). Öffnet das Fenster nur, solange kein Passwort gilt
-// und der Druck nachweislich vom Gerät kommt (pressProof).
-func (a *app) claimButton(name string) {
+// und der Druck nachweislich vom Gerät kommt (pressProof, einmal verbraucht).
+func (a *app) claimButton(name string, pr pressProof) {
 	if !claimNeeded() || name != hw.Erase.ClaimButton || !passwordOpen(a.cfg) || a.cfg.Get("WEB_PASSWORD_HASH", "") != "" {
 		return
 	}
-	if err := pressProof(time.Now()); err != nil {
-		logf("Web interface: %s button not accepted for the new password: %v", name, err)
+	if !pr.ok() {
+		logf("Web interface: %s button not accepted for the new password: %v", name, pr.err)
 		return
 	}
 	setClaim(time.Now().Add(claimWindow))

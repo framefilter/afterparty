@@ -16,6 +16,9 @@ import (
 // des Countdowns zählt nicht (vielleicht das Loslassen). Sonst kommt der kurze Druck über die Sperre des
 // Hersteller-Programms (targets/invoke/target.sh, vendor_reset_off) als Taste "reset" an und tut, was dort eingestellt ist.
 //
+// Nach einem Abbruch oder dem Ablauf der 30 Sekunden beginnt 2 Minuten lang kein neuer Countdown: Ein vorgetäuschter
+// langer Druck kann den Ring so nicht dauernd blinken lassen.
+//
 // Gegen eine klemmende oder prellende Taste: weitere lange Drücke zählen nicht (weder neu noch vorzeitig). Ein langer
 // Druck in den ersten 2 Minuten nach dem Start von afterpartyd gilt als klemmende Taste (sie war beim Start schon
 // gedrückt): ignoriert, bis die Taste einmal kurz gedrückt wurde.
@@ -23,6 +26,7 @@ import (
 const (
 	holdCountdown  = 5 * time.Second
 	holdConfirm    = 30 * time.Second // nach dem Countdown: so lange auf den bestätigenden kurzen Druck warten
+	holdCooldown   = 2 * time.Minute  // nach Abbruch oder Ablauf: so lange kein neuer Countdown
 	holdStartGuard = 2 * time.Minute
 )
 
@@ -34,6 +38,7 @@ type eraseHold struct {
 	armed time.Time // Countdown läuft seit (Null: nicht)
 	stuck bool
 	fired bool
+	quiet time.Time // bis dahin kein neuer Countdown (nach Abbruch oder Ablauf)
 }
 
 func newEraseHold(long string, start time.Time) *eraseHold {
@@ -61,9 +66,7 @@ func (h *eraseHold) press(now time.Time, name string) holdResult {
 	if name == h.long {
 		return h.longPress(now)
 	}
-	if !h.armed.IsZero() && now.Sub(h.armed) > holdCountdown+holdConfirm {
-		h.armed = time.Time{} // abgelaufen
-	}
+	h.expire(now)
 	if name == h.short {
 		h.stuck = false // die Taste wurde losgelassen und neu gedrückt
 		switch {
@@ -75,29 +78,39 @@ func (h *eraseHold) press(now time.Time, name string) holdResult {
 		return holdConfirmed
 	}
 	if !h.armed.IsZero() {
-		h.armed = time.Time{}
+		h.armed, h.quiet = time.Time{}, now.Add(holdCooldown)
 		return holdCancel
 	}
 	return holdPass
 }
 
+// expire: Wartezeit ohne Bestätigung vorbei: zurück, und 2 Minuten lang kein neuer Countdown.
+func (h *eraseHold) expire(now time.Time) {
+	if end := h.armed.Add(holdCountdown + holdConfirm); !h.armed.IsZero() && now.After(end) {
+		h.armed, h.quiet = time.Time{}, end.Add(holdCooldown)
+	}
+}
+
 func (h *eraseHold) longPress(now time.Time) holdResult {
+	h.expire(now)
 	switch {
 	case now.Sub(h.start) < holdStartGuard && !h.stuck:
 		h.stuck = true
 		return holdStuck
-	case h.stuck || (!h.armed.IsZero() && now.Sub(h.armed) <= holdCountdown+holdConfirm):
+	case h.stuck || !h.armed.IsZero() || now.Before(h.quiet):
 		return holdIgnored
 	}
 	h.armed = now
 	return holdArmed
 }
 
-// fire: der bestätigende Druck kam vom Gerät (genau einmal true, nur in der Wartezeit nach dem Countdown).
-func (h *eraseHold) fire(now time.Time) bool {
+// fire: der bestätigende Druck vom Gerät (pressed: seine Zeit) fiel in die Wartezeit nach dem Countdown, nicht davor
+// (genau einmal true).
+func (h *eraseHold) fire(now, pressed time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.fired || h.armed.IsZero() || now.Sub(h.armed) < holdCountdown || now.Sub(h.armed) > holdCountdown+holdConfirm {
+	open := h.armed.Add(holdCountdown)
+	if h.fired || h.armed.IsZero() || pressed.Before(open) || now.Before(open) || now.Sub(h.armed) > holdCountdown+holdConfirm {
 		return false
 	}
 	h.fired = true
@@ -126,7 +139,7 @@ func (h *eraseHold) abort() {
 }
 
 // holdButton: aus onButton. true = das Ereignis gehört dem Halten und ist keine normale Taste.
-func (a *app) holdButton(name string) bool {
+func (a *app) holdButton(name string, pr pressProof) bool {
 	h := a.hold
 	if h == nil {
 		return false
@@ -137,7 +150,7 @@ func (a *app) holdButton(name string) bool {
 		logf("%s: reset button held, %d s countdown on the light ring; then press the reset button briefly to confirm (any other button cancels)", eraseLabelEn, int(holdCountdown.Seconds()))
 		return true
 	case holdConfirmed:
-		a.holdConfirmed(h, now)
+		a.holdConfirmed(h, now, pr)
 		return true
 	case holdCancel:
 		logf("%s: cancelled (button %s)", eraseLabelEn, name)
@@ -151,12 +164,13 @@ func (a *app) holdButton(name string) bool {
 	return false
 }
 
-func (a *app) holdConfirmed(h *eraseHold, now time.Time) {
-	if err := pressProof(now); err != nil {
-		logf("%s: confirmation not accepted: %v", eraseLabelEn, err)
+func (a *app) holdConfirmed(h *eraseHold, now time.Time, pr pressProof) {
+	if !pr.ok() {
+		logf("%s: confirmation not accepted: %v", eraseLabelEn, pr.err)
 		return
 	}
-	if !h.fire(now) {
+	if !h.fire(now, pr.at) {
+		logf("%s: confirmation not accepted: the press came before the countdown had run down", eraseLabelEn)
 		return
 	}
 	if err := a.startErase("button"); err != nil {

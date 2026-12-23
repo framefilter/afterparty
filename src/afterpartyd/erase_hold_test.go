@@ -22,7 +22,7 @@ func TestHoldFiresAtTheThreshold(t *testing.T) {
 	if f, on := h.left(t0.Add(holdCountdown / 2)); !on || f < 0.45 || f > 0.55 {
 		t.Fatalf("Ring zur Hälfte: %.2f %v", f, on)
 	}
-	if r := h.press(t0.Add(holdCountdown-time.Millisecond), "reset"); r != holdIgnored || h.fire(t0.Add(holdCountdown-time.Millisecond)) {
+	if r := h.press(t0.Add(holdCountdown-time.Millisecond), "reset"); r != holdIgnored || h.fire(t0.Add(holdCountdown-time.Millisecond), t0.Add(holdCountdown-time.Millisecond)) {
 		t.Fatalf("kurzer Druck im Countdown (Loslassen): %v", r)
 	}
 	if !h.waiting(t0.Add(holdCountdown)) {
@@ -31,7 +31,7 @@ func TestHoldFiresAtTheThreshold(t *testing.T) {
 	if r := h.press(t0.Add(holdCountdown+time.Second), "reset"); r != holdConfirmed {
 		t.Fatalf("Bestätigung: %v", r)
 	}
-	if !h.fire(t0.Add(holdCountdown+time.Second)) || h.fire(t0.Add(holdCountdown+2*time.Second)) {
+	if !h.fire(t0.Add(holdCountdown+time.Second), t0.Add(holdCountdown+time.Second)) || h.fire(t0.Add(holdCountdown+2*time.Second), t0.Add(holdCountdown+2*time.Second)) {
 		t.Fatal("nicht genau einmal ausgelöst")
 	}
 	if r := h.press(t0.Add(holdCountdown), "micmute"); r != holdIgnored {
@@ -45,7 +45,7 @@ func TestHoldExpiresWithoutConfirmation(t *testing.T) {
 	t0 := holdAt(h, 0)
 	h.press(t0, "reset-long")
 	late := t0.Add(holdCountdown + holdConfirm + time.Second)
-	if _, on := h.left(late); on || h.fire(late) {
+	if _, on := h.left(late); on || h.fire(late, late) {
 		t.Fatal("nach der Wartezeit noch aktiv")
 	}
 	if r := h.press(late, "reset"); r != holdPass {
@@ -63,7 +63,7 @@ func TestHoldCancelsOnOtherButtons(t *testing.T) {
 			if r := h.press(t0.Add(at), other); r != holdCancel {
 				t.Fatalf("%s nach %v: %v statt Abbruch", other, at, r)
 			}
-			if h.press(t0.Add(at+time.Second), "reset") != holdPass || h.fire(t0.Add(at+time.Second)) {
+			if h.press(t0.Add(at+time.Second), "reset") != holdPass || h.fire(t0.Add(at+time.Second), t0.Add(at+time.Second)) {
 				t.Fatalf("%s: nach dem Abbruch bestätigt", other)
 			}
 			if _, on := h.left(t0.Add(at + time.Second)); on {
@@ -93,7 +93,7 @@ func TestHoldIgnoresBouncing(t *testing.T) {
 		now := holdAt(h, 0)
 		for i := 0; i < 30; i++ {
 			now = now.Add(time.Duration(rng.Intn(300)) * time.Millisecond)
-			if h.press(now, "reset") != holdPass || h.fire(now) {
+			if h.press(now, "reset") != holdPass || h.fire(now, now) {
 				t.Fatal("kurze Drücke haben ausgelöst")
 			}
 		}
@@ -141,8 +141,8 @@ func stubPress(t *testing.T, at time.Time) {
 func TestHoldButtonsInTheApp(t *testing.T) {
 	ta := newTestApp(t, "2026-01-01 12:00:00")
 	oldDir, oldSpawn := dataDir, eraseSpawn
-	spawned := 0
-	dataDir, eraseSpawn = t.TempDir(), func() error { spawned++; return nil }
+	spawned := new(int)
+	dataDir, eraseSpawn = t.TempDir(), func() error { *spawned++; return nil }
 	t.Cleanup(func() { dataDir, eraseSpawn = oldDir, oldSpawn })
 	os.MkdirAll(filepath.Join(dataDir, "lib"), 0o755)
 	os.WriteFile(filepath.Join(dataDir, manifestRel), []byte("0 755 ./bin/afterpartyd\n0 755 ./hook.sh\n"), 0o644)
@@ -165,41 +165,112 @@ func TestHoldButtonsInTheApp(t *testing.T) {
 		t.Fatal("Ring ohne Countdown")
 	}
 	ta.onButton("reset-long", "0")
+	if _, on := ta.hold.left(time.Now()); on {
+		t.Fatal("neuer Countdown gleich nach dem Abbruch")
+	}
+	ta.hold.quiet = time.Time{} // 2 Minuten später
+	ta.onButton("reset-long", "0")
 	if !ta.eraseScene(time.Now(), &fr) || fr[0][0] == 0 || fr[0][1] != 0 {
 		t.Fatalf("Ring im Countdown: %v", fr)
 	}
 	ta.hold.armed = ta.hold.armed.Add(-holdCountdown) // Countdown vorbei
-	// über WAMP vorgetäuscht (kein Beweis der Sperre): nichts
-	stubPress(t, time.Time{})
-	ta.onButton("reset", "short")
-	if spawned != 0 || !ta.hold.waiting(time.Now()) {
-		t.Fatal("ohne Beweis des Geräts ausgelöst oder abgebrochen")
-	}
-	stubPress(t, time.Now().Add(-time.Minute)) // ein alter Druck zählt nicht
-	ta.onButton("reset", "short")
-	if spawned != 0 {
-		t.Fatal("mit altem Druck ausgelöst")
-	}
-	stubPress(t, time.Now())
-	ta.onButton("reset", "short")
-	if spawned != 1 || len(ta.Buttons()) != 1 {
-		t.Fatalf("Bestätigung vom Gerät: gestartet %d, Ereignisse %v", spawned, ta.Buttons())
-	}
+	confirmInApp(t, ta, spawned)
 }
 
 // Der Beweis gilt nur aus einem Verzeichnis, das nur root (hier: dem Besitzer) gehört und das andere nicht lesen.
 func TestPressProofNeedsARootOnlyFolder(t *testing.T) {
 	stubPress(t, time.Now())
-	if err := resetPressFresh(time.Now()); err != nil {
+	if _, err := takeResetPress(time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	stubPress(t, time.Now())
 	os.Chmod(filepath.Join(runDir, "afterparty"), 0o755)
-	if resetPressFresh(time.Now()) == nil {
+	if _, err := takeResetPress(time.Now()); err == nil {
 		t.Fatal("Verzeichnis für alle lesbar angenommen")
 	}
-	os.Chmod(filepath.Join(runDir, "afterparty"), 0o700)
+	stubPress(t, time.Now())
 	proofUID++
-	if resetPressFresh(time.Now()) == nil {
+	if _, err := takeResetPress(time.Now()); err == nil {
 		t.Fatal("fremder Besitzer angenommen")
+	}
+}
+
+// Ein Druck zählt einmal: der Beweis ist danach weg, auch wenn das Ereignis nichts bewirkte (hier: ein kurzer Druck
+// im Countdown, der ignoriert wird). Für die Bestätigung zählt nur ein Druck nach dem Ende des Countdowns.
+func TestResetPressCountsOnce(t *testing.T) {
+	stubPress(t, time.Now())
+	if pr := takePress("reset", time.Now()); !pr.ok() {
+		t.Fatal(pr.err)
+	}
+	if pr := takePress("reset", time.Now()); pr.ok() {
+		t.Fatal("derselbe Druck zählte zweimal")
+	}
+	stubPress(t, time.Now())
+	if pr := takePress("action", time.Now()); pr.ok() {
+		t.Fatal("andere Taste mit Beweis")
+	}
+	ta := newTestApp(t, "2026-01-01 12:00:00")
+	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
+	ta.onButton("reset-long", "0")
+	stubPress(t, time.Now())
+	ta.onButton("reset", "short") // im Countdown: ignoriert, aber verbraucht
+	if _, err := os.Stat(filepath.Join(runDir, "afterparty", resetPressedName)); err == nil {
+		t.Fatal("ignorierter Druck nicht verbraucht")
+	}
+	h := newEraseHold("reset-long", time.Now())
+	t0 := holdAt(h, 0)
+	h.press(t0, "reset-long")
+	open := t0.Add(holdCountdown)
+	if h.fire(open.Add(time.Second), open.Add(-time.Millisecond)) {
+		t.Fatal("Druck aus dem Countdown hat bestätigt")
+	}
+	if !h.fire(open.Add(time.Second), open) {
+		t.Fatal("Druck zur Öffnung der Wartezeit nicht angenommen")
+	}
+}
+
+// Nach Abbruch oder Ablauf 2 Minuten kein neuer Countdown: ein vorgetäuschter langer Druck hält den Ring nicht an.
+func TestHoldCooldownAfterCancelOrExpiry(t *testing.T) {
+	h := newEraseHold("reset-long", time.Now())
+	t0 := holdAt(h, 0)
+	h.press(t0, "reset-long")
+	h.press(t0.Add(time.Second), "micmute") // Abbruch
+	if r := h.press(t0.Add(time.Second+holdCooldown-time.Millisecond), "reset-long"); r != holdIgnored {
+		t.Fatalf("in der Sperrzeit nach dem Abbruch: %v", r)
+	}
+	t1 := t0.Add(time.Second + holdCooldown)
+	if r := h.press(t1, "reset-long"); r != holdArmed {
+		t.Fatalf("nach der Sperrzeit: %v", r)
+	}
+	end := t1.Add(holdCountdown + holdConfirm)
+	if r := h.press(end.Add(time.Second), "reset-long"); r != holdIgnored {
+		t.Fatalf("nach dem Ablauf: %v", r)
+	}
+	if _, on := h.left(end.Add(time.Second)); on {
+		t.Fatal("Ring nach dem Ablauf")
+	}
+	if r := h.press(end.Add(holdCooldown+time.Millisecond), "reset-long"); r != holdArmed {
+		t.Fatalf("nach Ablauf und Sperrzeit: %v", r)
+	}
+}
+
+// confirmInApp: nach dem Countdown löst nur ein echter, frischer Druck aus, kein vorgetäuschter und kein alter.
+func confirmInApp(t *testing.T, ta *testApp, spawned *int) {
+	t.Helper()
+	// über WAMP vorgetäuscht (kein Beweis der Sperre): nichts
+	stubPress(t, time.Time{})
+	ta.onButton("reset", "short")
+	if *spawned != 0 || !ta.hold.waiting(time.Now()) {
+		t.Fatal("ohne Beweis des Geräts ausgelöst oder abgebrochen")
+	}
+	stubPress(t, time.Now().Add(-time.Minute)) // ein alter Druck zählt nicht
+	ta.onButton("reset", "short")
+	if *spawned != 0 {
+		t.Fatal("mit altem Druck ausgelöst")
+	}
+	stubPress(t, time.Now())
+	ta.onButton("reset", "short")
+	if *spawned != 1 || len(ta.Buttons()) != 1 {
+		t.Fatalf("Bestätigung vom Gerät: gestartet %d, Ereignisse %v", *spawned, ta.Buttons())
 	}
 }

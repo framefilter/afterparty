@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -28,21 +29,28 @@ const resetPressedName = "reset-pressed"
 // proofUID: Besitzer von Verzeichnis und Datei (root; Tests setzen den eigenen).
 var proofUID = uint32(0)
 
-// resetPressFresh: nil, wenn die Reset-Taste in den letzten 5 Sekunden wirklich gedrückt wurde.
-func resetPressFresh(now time.Time) error {
+// takeResetPress: den Beweis eines echten Drucks einmal verbrauchen. Die Datei wird im Verzeichnis nur für root
+// atomar umbenannt und gelöscht, bevor ihre Zeit zählt: Ein Druck zählt höchstens einmal, auch wenn er am Ende
+// ignoriert wird. Ergebnis: Zeit des Drucks; Fehler, wenn keiner da, er nicht von root oder älter als 5 Sekunden ist.
+func takeResetPress(now time.Time) (time.Time, error) {
 	dir := filepath.Join(runDir, "afterparty")
 	if !ownedBy(dir, true) {
-		return errors.New("the marker folder for the reset button is not root-only")
+		return time.Time{}, errors.New("the marker folder for the reset button is not root-only")
 	}
-	p := filepath.Join(dir, resetPressedName)
-	fi, err := os.Lstat(p)
-	if err != nil || !ownedBy(p, false) {
-		return errors.New("no reset button press recorded by the speaker")
+	p, used := filepath.Join(dir, resetPressedName), filepath.Join(dir, resetPressedName+".used")
+	if err := os.Rename(p, used); err != nil {
+		return time.Time{}, errors.New("no reset button press recorded by the speaker")
 	}
-	if age := now.Sub(fi.ModTime()); age > 5*time.Second || age < -2*time.Second {
-		return errors.New("no reset button press on the speaker in the last 5 seconds")
+	defer os.Remove(used)
+	fi, err := os.Lstat(used)
+	if err != nil || !ownedBy(used, false) {
+		return time.Time{}, errors.New("no reset button press recorded by the speaker")
 	}
-	return nil
+	at := fi.ModTime()
+	if age := now.Sub(at); age > 5*time.Second || age < -2*time.Second {
+		return time.Time{}, errors.New("no reset button press on the speaker in the last 5 seconds")
+	}
+	return at, nil
 }
 
 // ownedBy: gehört p proofUID, ist es ein Verzeichnis (dir) oder eine Datei, und können andere es nicht ändern?
@@ -61,10 +69,23 @@ func ownedBy(p string, dir bool) bool {
 	return fi.Mode().Perm()&0o022 == 0
 }
 
-// pressProof: nil = der Druck kam nachweislich vom Gerät (ohne Anforderung des Zielgeräts immer).
-var pressProof = func(now time.Time) error {
-	if hw.Erase == nil || !hw.Erase.PressProof {
-		return nil
+// pressProof: Beweis für einen kurzen Druck der Reset-Taste, einmal je Ereignis geholt (onButton). ok=false: kein
+// Beweis. Ohne Anforderung des Zielgeräts gilt jeder Druck, mit der Zeit now.
+type pressProof struct {
+	at  time.Time
+	err error
+}
+
+func (p pressProof) ok() bool { return p.err == nil && !p.at.IsZero() }
+
+// takePress holt den Beweis für ein Tastenereignis (nur die kurze Reset-Taste hat einen).
+var takePress = func(name string, now time.Time) pressProof {
+	switch {
+	case hw.Erase == nil || !hw.Erase.PressProof:
+		return pressProof{at: now}
+	case hw.Erase.HoldButton == "" || name != strings.TrimSuffix(hw.Erase.HoldButton, "-long"):
+		return pressProof{err: errors.New("only a short press of the reset button is proven")}
 	}
-	return resetPressFresh(now)
+	at, err := takeResetPress(now)
+	return pressProof{at: at, err: err}
 }
