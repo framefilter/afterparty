@@ -1,18 +1,30 @@
 'use strict';
-// Anmeldeseite (eigene Datei: die Sicherheitsrichtlinie der Oberfläche erlaubt keine eingebetteten Skripte).
-const f = document.getElementById('f'), err = document.getElementById('err');
+// Anmeldeseite (eigene Datei: die Sicherheitsrichtlinie der Oberfläche erlaubt keine eingebetteten Skripte). Nach
+// "Alle Einstellungen löschen" gibt es kein Passwort: dann zeigt sie stattdessen das Formular für ein neues (#np).
+const f = document.getElementById('f'), err = document.getElementById('err'), np = document.getElementById('np');
+const de = () => document.documentElement.lang === 'de';
+const say = (el, j) => { el.textContent = (de() ? j.error : j.errorEn || j.error) || 'Error'; el.hidden = false; };
+async function send(path, body, errEl, btn) {
+  errEl.hidden = true; btn.disabled = true;
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) { location.replace('/'); return true; }
+    say(errEl, await r.json().catch(() => ({})));
+  } catch (x) { errEl.textContent = String(x); errEl.hidden = false; }
+  btn.disabled = false;
+  return false;
+}
 f.addEventListener('submit', async e => {
   e.preventDefault();
-  err.hidden = true;
-  const go = document.getElementById('go'); go.disabled = true;
-  try {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
-    if (r.ok) { location.replace('/'); return; }
-    const j = await r.json().catch(() => ({}));
-    const de = document.documentElement.lang === 'de';
-    err.textContent = (de ? j.error : j.errorEn || j.error) || 'Error';
-    err.hidden = false;
-    document.getElementById('pw').select();
-  } catch (x) { err.textContent = String(x); err.hidden = false; }
-  go.disabled = false;
+  if (!await send('/api/login', { password: document.getElementById('pw').value }, err, document.getElementById('go'))) document.getElementById('pw').select();
 });
+np.addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = document.getElementById('np1').value, b = document.getElementById('np2').value, ne = document.getElementById('np-err');
+  if (a !== b) { say(ne, { errorEn: 'The two passwords differ.', error: 'Die beiden Passwörter sind verschieden.' }); return; }
+  await send('/api/first-password', { password: a }, ne, document.getElementById('np-go'));
+});
+fetch('/api/first-password').then(r => r.json()).then(j => {
+  if (!j.open) return;
+  f.hidden = true; np.hidden = false; document.getElementById('np1').focus();
+}).catch(() => { /* alte Fassung oder offline: normale Anmeldung */ });

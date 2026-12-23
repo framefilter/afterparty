@@ -23,6 +23,21 @@
       <p id="err" class="login-err" role="alert" hidden></p>
       <button class="btn btn-accent" type="submit" id="go"><span lang="en">Sign in</span><span lang="de">Anmelden</span></button>
     </form>
+    <form class="card" id="np" autocomplete="on" hidden>
+      <h2><span lang="en">Choose a new password</span><span lang="de">Neues Passwort wählen</span></h2>
+      <p><span lang="en">All settings of this speaker were erased. Choose the web password you will sign in with from now on.</span><span lang="de">Alle Einstellungen dieses Lautsprechers wurden gelöscht. Wähle das Web-Passwort, mit dem du dich ab jetzt anmeldest.</span></p>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
+      <div class="field">
+        <label for="np1"><span lang="en">New password (at least 6 characters)</span><span lang="de">Neues Passwort (mindestens 6 Zeichen)</span></label>
+        <input class="input" id="np1" type="password" autocomplete="new-password" minlength="6" required aria-describedby="np-err">
+      </div>
+      <div class="field">
+        <label for="np2"><span lang="en">Repeat it</span><span lang="de">Wiederholen</span></label>
+        <input class="input" id="np2" type="password" autocomplete="new-password" minlength="6" required aria-describedby="np-err">
+      </div>
+      <p id="np-err" class="login-err" role="alert" hidden></p>
+      <button class="btn btn-accent" type="submit" id="np-go"><span lang="en">Save and sign in</span><span lang="de">Speichern und anmelden</span></button>
+    </form>
     <div class="lang" role="group" aria-label="Language / Sprache"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="de" aria-pressed="false">DE</button></div>
   </main>
   <script src="login.js"></script>

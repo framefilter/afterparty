@@ -105,6 +105,17 @@ func initialPasswordFile(cfg *shellConfig) string {
 	return filepath.Join(filepath.Dir(cfg.path), "initial-password")
 }
 
+// passwordOpenFile: Merker nach "Alle Einstellungen löschen" (erase_run.go): kein Passwort, die Anmeldeseite lässt
+// das erste setzen (erase_web.go), statt dass afterpartyd eines erzeugt, das nur root lesen kann.
+func passwordOpenFile(cfg *shellConfig) string {
+	return filepath.Join(filepath.Dir(cfg.path), passwordOpenName)
+}
+
+func passwordOpen(cfg *shellConfig) bool {
+	_, err := os.Stat(passwordOpenFile(cfg))
+	return err == nil
+}
+
 // generatedPasswordActive: gilt noch das erzeugte Passwort? (Hinweis in der Oberfläche)
 func generatedPasswordActive(cfg *shellConfig) bool {
 	_, err := os.Stat(initialPasswordFile(cfg))
@@ -124,6 +135,10 @@ func ensurePassword(cfg *shellConfig) string {
 	}
 	if hash != "" {
 		return hash
+	}
+	if passwordOpen(cfg) {
+		logf("Web interface: no password after \"%s\", the sign-in page asks for a new one", eraseLabelEn)
+		return ""
 	}
 	pw := randomPassword()
 	hash, err := storePassword(cfg, pw)
@@ -329,11 +344,19 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 		fail(rw, http.StatusUnauthorized, uiErrorf("wrong password", "falsches Passwort"))
 		return
 	}
+	l.startSession(rw, f)
+	writeJSON(rw, map[string]bool{"ok": true})
+}
+
+// startSession: neue Sitzung samt Cookie; f: der vorab gezählte Anmeldeversuch (nil: keiner).
+func (l *loginState) startSession(rw http.ResponseWriter, f *failure) {
 	tok := make([]byte, 32)
 	rand.Read(tok)
 	t := hex.EncodeToString(tok)
 	l.mu.Lock()
-	l.passedLocked(f)
+	if f != nil {
+		l.passedLocked(f)
+	}
 	l.sessions[tokenKey(t)] = time.Now().Add(sessionLife)
 	for k, exp := range l.sessions { // abgelaufene aufräumen
 		if time.Now().After(exp) {
@@ -345,7 +368,28 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 	l.mu.Unlock()
 	http.SetCookie(rw, &http.Cookie{Name: sessionName, Value: t, Path: "/", MaxAge: int(sessionLife.Seconds()),
 		HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
-	writeJSON(rw, map[string]bool{"ok": true})
+}
+
+// recheck: das Passwort erneut verlangen (vor dem Löschen aller Einstellungen), mit derselben Bremse wie die Anmeldung.
+func (l *loginState) recheck(ip, pw string) error {
+	f, hash, wait, _ := l.admit(ip)
+	if f == nil {
+		return uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten", wait)
+	}
+	if hash == "" || !l.check(pw, hash) {
+		sleepFn(failDelay)
+		return uiErrorf("wrong password", "falsches Passwort")
+	}
+	l.mu.Lock()
+	l.passedLocked(f)
+	l.mu.Unlock()
+	return nil
+}
+
+func (l *loginState) currentHash() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.hash
 }
 
 func (l *loginState) logout(rw http.ResponseWriter, r *http.Request) {
@@ -439,6 +483,9 @@ func (w *webServer) auth(next http.Handler) http.Handler {
 			return
 		case p == "/api/logout":
 			w.login.logout(rw, r)
+			return
+		case p == "/api/first-password":
+			w.firstPassword(rw, r)
 			return
 		case p == "/login.html" || p == "/login.js" || p == "/boot.js" || p == "/favicon.svg" || p == "/app.css":
 			next.ServeHTTP(rw, r)

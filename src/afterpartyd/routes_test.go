@@ -34,6 +34,7 @@ var allRoutes = []routeCase{
 	{"/api/action", http.MethodGet, 405, "", false},
 	{"/api/bluetooth/pairing", http.MethodGet, 405, "", false},
 	{"/api/services/restart", http.MethodGet, 405, "", false},
+	{"/api/system/erase", http.MethodGet, 405, "", true},
 	{"/metrics", "", 0, "", false},
 	{"/api/radio/search", "", 0, "", false},
 	{"/api/sounds", "", 0, "", false},

@@ -129,6 +129,36 @@ function viewServices() {
   <div class="card" id="c-dev">${devHTML()}</div></div>`;
 }
 // ---- Sicherung & Update ----
+// "Alle Einstellungen löschen": Bezeichnung und Warnung an genau einer Stelle je Sprache (Protokoll und Fehler:
+// eraseLabelEn/eraseLabelDe in erase_plan.go). [englisch, deutsch]
+const ERASE_TEXT = {
+  label: ['Erase all settings', 'Alle Einstellungen löschen'],
+  warn: ['The speaker stays on its current Afterparty firmware: nothing is reinstalled or downgraded. All settings are erased, so you set it up again afterwards: Wi-Fi, the web password, and adding it to Home Assistant again.',
+    'Der Lautsprecher behält seine jetzige Afterparty-Firmware: Nichts wird neu installiert oder zurückgestuft. Alle Einstellungen werden gelöscht, du richtest ihn danach neu ein: WLAN, das Web-Passwort und das erneute Hinzufügen zu Home Assistant.'],
+  what: ['Erased: Home Assistant pairing and key, web password, sign-ins and API keys, all settings of this page, own wake words and sounds, Bluetooth pairings, Spotify and other logins, certificates, SSH keys, logs, the network name and the Wi-Fi. The speaker then restarts and opens its setup network "HK Invoke_…".',
+    'Gelöscht werden: Kopplung und Schlüssel von Home Assistant, Web-Passwort, Anmeldungen und API-Schlüssel, alle Einstellungen dieser Seite, eigene Aktivierungswörter und Klänge, Bluetooth-Kopplungen, Spotify- und andere Anmeldungen, Zertifikate, SSH-Schlüssel, Protokolle, der Netzwerkname und das WLAN. Danach startet der Lautsprecher neu und öffnet sein Einrichtungsnetz „HK Invoke_…“.'],
+  button: ['On the speaker: hold the reset button for about 10 seconds, until the light ring turns red and runs down; any button cancels.',
+    'Am Lautsprecher: die Reset-Taste etwa 10 Sekunden halten, bis der Leuchtring rot wird und abläuft; jede Taste bricht ab.'],
+  ask: ['Erase all settings now? Enter the current web password first.', 'Jetzt alle Einstellungen löschen? Zuerst das aktuelle Web-Passwort eingeben.'],
+  done: ['Erasing. The speaker restarts in setup mode; connect to its setup network to put it into your Wi-Fi.', 'Wird gelöscht. Der Lautsprecher startet im Einrichtungsmodus neu; verbinde dich mit seinem Einrichtungsnetz, um ihn ins WLAN zu bringen.'],
+};
+function eraseHTML() {
+  return `<div class="card" id="c-erase">${head(...ERASE_TEXT.label, ERASE_TEXT.what)}
+    <div class="callout callout-warn"><b>${T('Warning', 'Achtung')}:</b> ${T(...ERASE_TEXT.warn)}</div>
+    <p class="small">${T(...ERASE_TEXT.button)}</p>
+    ${fld('er-pw', 'Current web password', 'Aktuelles Web-Passwort', '', 'type="password" autocomplete="current-password"')}
+    <div class="row"><button class="btn btn-danger btn-sm" id="er-go">${ico('trash')}${T(...ERASE_TEXT.label)}</button></div></div>`;
+}
+function bindErase() {
+  const b = $('#er-go'); if (!b) return;
+  b.onclick = async () => {
+    const pw = $('#er-pw').value;
+    if (!pw) { toast(tt(...ERASE_TEXT.ask), 'error'); $('#er-pw').focus(); return; }
+    if (!await ask(`${tt(...ERASE_TEXT.warn)}\n\n${tt(...ERASE_TEXT.what)}`, tt(...ERASE_TEXT.label), true)) return;
+    try { await api('/api/system/erase', 'POST', { password: pw }); $('#er-pw').value = ''; toast(tt(...ERASE_TEXT.done), 'ok'); $('#c-erase').innerHTML = `${head(...ERASE_TEXT.label)}<p>${T(...ERASE_TEXT.done)}</p>`; }
+    catch (e) { toast(friendly(e.message), 'error'); }
+  };
+}
 function viewMaint() {
   return `<div class="grid"><div class="card">${head('Back up and restore', 'Sichern und wiederherstellen', ['The backup holds the settings, Bluetooth pairings, Spotify login and SSH keys. It contains secrets: keep it safe.', 'Die Sicherung enthält Einstellungen, Bluetooth-Kopplungen, Spotify-Anmeldung und SSH-Schlüssel. Sie enthält Geheimnisse: sicher aufbewahren.'])}
     <div class="row"><a class="btn btn-outline btn-sm" href="/api/backup">${ico('down')}${T('Download backup', 'Sicherung herunterladen')}</a>
@@ -142,7 +172,8 @@ function viewMaint() {
       <p class="small">${T('Without internet on the speaker: upload the package and its .sig file.', 'Ohne Internet am Lautsprecher: Paket und .sig-Datei hochladen.')}</p>
       <div class="row"><input type="file" id="u-pkg" accept=".gz"><input type="file" id="u-sig" accept=".sig"><button class="btn btn-outline btn-sm" id="u-up">${ico('up')}${T('Upload', 'Hochladen')}</button></div>`
       : `<p>${T('Updates from here need the release signing key (UPDATE_PUBKEY in the config file, see README). Until then update with ./install.sh.', 'Updates von hier brauchen den Signaturschlüssel der Releases (UPDATE_PUBKEY in der Datei config, siehe README). Bis dahin mit ./install.sh aktualisieren.')}</p>`}
-    <div class="row"><button class="btn btn-outline btn-sm" id="u-back">${ico('restart')}${T('Roll back last update', 'Letztes Update zurücknehmen')}</button></div></div></div>`;
+    <div class="row"><button class="btn btn-outline btn-sm" id="u-back">${ico('restart')}${T('Roll back last update', 'Letztes Update zurücknehmen')}</button></div></div>
+  ${eraseHTML()}</div>`;
 }
 // ---------------------------------------------------------------- Raumkorrektur
 let roomCurves = [], roomNoise = null, roomSuggest = null, roomBusy = false;
@@ -358,7 +389,7 @@ function bindServices() {
     bindSvcList();
 }
 function bindMaint() {
-  bindSw($('#view')); bindSeg($('#view'));
+  bindSw($('#view')); bindSeg($('#view')); bindErase();
     $('#b-file').onchange = async () => {
       const f = $('#b-file').files[0]; if (!f) return;
       if (!await ask(tt('Restore this backup? Settings, pairings and keys are replaced and all services restart.', 'Diese Sicherung zurückspielen? Einstellungen, Kopplungen und Schlüssel werden ersetzt, alle Dienste starten neu.'), tt('Restore backup', 'Sicherung zurückspielen'), true)) { $('#b-file').value = ''; return; }

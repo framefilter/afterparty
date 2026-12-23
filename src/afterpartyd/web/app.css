@@ -328,7 +328,7 @@ details.fold[open],details.more[open]{display:flex;flex-direction:column;gap:var
 dialog.ask{border:1px solid var(--line-2);border-radius:var(--r-m);background:var(--surface);color:var(--text);padding:var(--s5);width:min(440px,calc(100% - 32px));box-shadow:0 24px 60px rgba(0,0,0,.45)}
 dialog.ask::backdrop{background:var(--scrim)}
 dialog.ask[open]{animation:toast-in 160ms ease-out}
-dialog.ask p{margin:0 0 var(--s5);line-height:1.55}
+dialog.ask p{margin:0 0 var(--s5);line-height:1.55;white-space:pre-line}
 dialog.ask .row{justify-content:flex-end}
 
 /* ---------------------------------------------------------------- home */

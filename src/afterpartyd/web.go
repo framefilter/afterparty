@@ -230,6 +230,7 @@ func (w *webServer) newMux() *http.ServeMux {
 	for _, add := range []func(*http.ServeMux){
 		w.playRoutes, w.actionRoutes, w.soundRoutes, w.measureRoutes, w.briefingRoutes, w.optionRoutes,
 		w.peerRoutes, w.accessRoutes, w.deviceRoutes, w.outputRoutes, w.cmdRoutes, w.backupRoutes, w.updateRoutes, w.wakeRoutes,
+		w.eraseRoutes,
 	} {
 		add(mux)
 	}
