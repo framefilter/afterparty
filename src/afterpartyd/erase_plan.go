@@ -42,11 +42,7 @@ type eraseSpec struct {
 	NetCheck   []string   // liest eine dieser Einstellungen (+ Name): nach dem Neustart prüfen, ob das WLAN weg ist
 	NetKeys    []string   // die Namen, die danach leer sein müssen
 	HoldButton string     // Tastenname des langen Drucks, der den Countdown startet ("" = keiner)
-	// kurzer Druck, der das Setzen des ersten Passworts 10 Minuten lang erlaubt (Nachweis, dass jemand vor dem
-	// Lautsprecher steht); "" = keiner, dann geht es ohne
-	ClaimButton string
-	PressProof  bool   // kurze Drücke der Reset-Taste nur mit Beweis (erase_proof.go)
-	SetupNet    string // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort
+	SetupNet   string     // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort und keine Weboberfläche
 }
 
 type eraseAct int
@@ -331,8 +327,7 @@ func (p erasePlan) print(w io.Writer, spec *eraseSpec) {
 	default:
 		fmt.Fprintf(w, "  %s (vendor): erases the vendor settings including Wi-Fi and restarts into setup mode\n", strings.Join(p.Network, " "))
 	}
-	fmt.Fprintf(w, "\nAfterwards: press the reset button briefly, then the web page asks for a new password; add the\n"+
-		"speaker to Home Assistant again.\n")
+	fmt.Fprintf(w, "\nAfterwards: the web page asks for a new password; add the speaker to Home Assistant again.\n")
 }
 
 func printEntries(w io.Writer, es []eraseEntry) {

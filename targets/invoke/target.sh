@@ -83,17 +83,15 @@ vendor_sshd_off(){
 # Harmans Zurücksetzen abfangen. mcu-interface ruft /usr/sbin/factory-reset bei jedem kurzen Druck der Reset-Taste
 # (nach dem Klang S_309), init als Dienst factory_reset; es löschte ganz /data (auch Afterparty und seinen Autostart)
 # und startete in ein offenes StockRoot. Darüber liegt bis zum Neustart eine Sperre, die den kurzen Druck als Taste
-# "reset" an afterpartyd gibt, und über dem Klang eine kurze Stille. Die Sperre schreibt vorher die Zeit nach
-# $RL/reset-pressed (nur root): So weiß afterpartyd, dass der Druck vom Gerät kam (mcu-interface läuft als root); über
-# WAMP lässt sich ein Tastendruck von jedem Programm auf dem Gerät vortäuschen (src/afterpartyd/erase_proof.go). Alle Einstellungen löscht nur afterpartyd
+# "reset" an afterpartyd gibt, und über dem Klang eine kurze Stille. Alle Einstellungen löscht nur afterpartyd
 # (Reset-Taste lange halten oder Weboberfläche, src/afterpartyd/erase_*.go); bis der Hook läuft, gilt Harmans Weg.
 VENDOR_RESET=${AFTERPARTY_VENDOR_RESET:-/usr/sbin/factory-reset}
 VENDOR_RESET_SOUND=${AFTERPARTY_VENDOR_RESET_SOUND:-/usr/share/sounds/cortana/S_309_d_pinreset.wav}
 vendor_reset_off(){
   own_dir $RL 700 || return 1
   stub=$RL/no-factory-reset
-  body=$(printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\n%s\nexit 0' \
-    '[ "$1" = now ] && exit 0' "date +%s > $RL/reset-pressed 2>/dev/null" \
+  body=$(printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\nexit 0' \
+    '[ "$1" = now ] && exit 0' \
     "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &")
   if [ ! -x $stub ] || [ "$(cat $stub)" != "$body" ]; then
     printf '%s\n' "$body" > $stub.tmp && chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1

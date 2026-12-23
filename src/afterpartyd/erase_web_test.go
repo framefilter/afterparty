@@ -132,8 +132,6 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 		t.Fatal("erzeugtes Passwort abgelegt")
 	}
 	w.login.setHash("")
-	setClaim(time.Time{})
-	t.Cleanup(func() { setClaim(time.Time{}) })
 	r, _ := http.Get(srv.URL + "/api/first-password")
 	var st struct{ Open bool }
 	json.NewDecoder(r.Body).Decode(&st)
@@ -144,7 +142,6 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+full) }); code != 403 {
 		t.Fatalf("mit API-Schlüssel: %d", code)
 	}
-	pressReset(t, w, srv)
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"kurz"}`, nil); code != 400 {
 		t.Fatalf("zu kurz: %d", code)
 	}
@@ -157,25 +154,12 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 	if r2, _ := http.DefaultClient.Do(req); r2.StatusCode != 200 {
 		t.Fatalf("danach angemeldet: %d", r2.StatusCode)
 	}
-	if !verifyPassword("neu123", cfg.Get("WEB_PASSWORD_HASH", "")) || passwordOpen(cfg) || claimLeft(time.Now()) != 0 {
-		t.Fatal("Passwort nicht gespeichert, Merker liegt noch oder Fenster offen")
+	if !verifyPassword("neu123", cfg.Get("WEB_PASSWORD_HASH", "")) || passwordOpen(cfg) {
+		t.Fatal("Passwort nicht gespeichert oder Merker liegt noch")
 	}
 	// nur einmal
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"fremd99"}`, nil); code != 409 {
 		t.Fatalf("zweites Mal: %d", code)
-	}
-}
-
-// pressReset: ohne Tastendruck abgelehnt, nach einem echten kurzen Druck der Reset-Taste 10 Minuten offen.
-func pressReset(t *testing.T, w *webServer, srv *httptest.Server) {
-	t.Helper()
-	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "reset button") {
-		t.Fatalf("ohne Tastendruck: %d %s", code, b)
-	}
-	stubPress(t, time.Now())
-	w.app.onButton("reset", "short")
-	if left := claimLeft(time.Now()); left < claimWindow-time.Minute {
-		t.Fatalf("Fenster nach dem Druck: %v", left)
 	}
 }
 
@@ -247,8 +231,6 @@ func TestFirstPasswordNeedsTheSpeakersName(t *testing.T) {
 	w.app.cfg.Set(map[string]string{"DHCP_HOSTNAME": "invoke"})
 	os.WriteFile(passwordOpenFile(w.app.cfg), nil, 0o600)
 	w.login.setHash("")
-	setClaim(time.Now().Add(claimWindow))
-	t.Cleanup(func() { setClaim(time.Time{}) })
 	for _, c := range []struct {
 		host string
 		want int
@@ -262,41 +244,6 @@ func TestFirstPasswordNeedsTheSpeakersName(t *testing.T) {
 		if !speakerHost(&http.Request{Host: host}, w.app.cfg) {
 			t.Errorf("%s abgelehnt", host)
 		}
-	}
-}
-
-// Der Tastendruck zählt nur ohne Passwort, nur wenn er nachweislich vom Gerät kommt (über WAMP lässt er sich
-// vortäuschen), nur die Reset-Taste, und das Fenster schließt nach 10 Minuten.
-func TestFirstPasswordButtonWindow(t *testing.T) {
-	w, srv, _, _ := eraseWebServer(t)
-	cfg := w.app.cfg
-	setClaim(time.Time{})
-	t.Cleanup(func() { setClaim(time.Time{}) })
-	stubPress(t, time.Now())
-	w.app.onButton("reset", "short")
-	if claimLeft(time.Now()) != 0 {
-		t.Fatal("Fenster ohne Löschen geöffnet")
-	}
-	os.WriteFile(passwordOpenFile(cfg), nil, 0o600)
-	cfg.Set(map[string]string{"WEB_PASSWORD_HASH": ""})
-	stubPress(t, time.Time{})
-	w.app.onButton("reset", "short")
-	if claimLeft(time.Now()) != 0 {
-		t.Fatal("vorgetäuschter Druck öffnet das Fenster")
-	}
-	stubPress(t, time.Now())
-	w.app.onButton("action", "0")
-	if claimLeft(time.Now()) != 0 {
-		t.Fatal("andere Taste öffnet das Fenster")
-	}
-	w.app.onButton("reset", "short")
-	if claimLeft(time.Now().Add(claimWindow-time.Second)) == 0 || claimLeft(time.Now().Add(claimWindow+time.Second)) != 0 {
-		t.Fatal("Fenster nicht 10 Minuten")
-	}
-	w.login.setHash("")
-	setClaim(time.Now().Add(-time.Second))
-	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "reset button") {
-		t.Fatalf("nach dem Fenster: %d %s", code, b)
 	}
 }
 

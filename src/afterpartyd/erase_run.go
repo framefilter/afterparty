@@ -479,7 +479,7 @@ func (r *eraseRunner) finish(kind, reason string) {
 	case resultDone:
 		r.note("done: set up the speaker again (Wi-Fi, web password, Home Assistant)")
 	case resultWifiKept:
-		r.note("done, but the Wi-Fi was KEPT: " + reason + ". The speaker stays on its network. To set the web password, press the reset button briefly, then open the web page.")
+		r.note("done, but the Wi-Fi was KEPT: " + reason + ". The speaker stays on its network. Open the web page to set a new password.")
 	default:
 		r.note("NOT COMPLETE: " + reason + ". Some settings may still be on the speaker; see " + eraseLogName + " and try again from the web page.")
 	}

@@ -58,12 +58,10 @@ var invokeErase = &eraseSpec{
 	Network: []string{"SetFacDefault"},
 	// dieselben Libre-Einstellungen, die SetFacDefault löscht: "getenv <Name>" (testenv) zeigt "ENV: Value found
 	// <Name> : <Wert>" oder "ENV: ERROR <Name> not found"
-	NetCheck:    []string{"getenv"},
-	NetKeys:     append([]string{"ssid", "passphrase"}, numbered("HN_SSID_", 8)...),
-	HoldButton:  "reset-long",
-	ClaimButton: "reset", // der einzige Druck, der nachweislich vom Gerät kommt (erase_proof.go)
-	PressProof:  true,
-	SetupNet:    "192.168.43.0/24",
+	NetCheck:   []string{"getenv"},
+	NetKeys:    append([]string{"ssid", "passphrase"}, numbered("HN_SSID_", 8)...),
+	HoldButton: "reset-long",
+	SetupNet:   "192.168.43.0/24",
 }
 
 func numbered(prefix string, n int) []string {

@@ -137,10 +137,8 @@ const ERASE_TEXT = {
     'Der Lautsprecher behält seine jetzige Afterparty-Firmware: Nichts wird neu installiert oder zurückgestuft. Alle Einstellungen werden gelöscht, du richtest ihn danach neu ein: WLAN, das Web-Passwort und das erneute Hinzufügen zu Home Assistant.'],
   what: ['Erased: Home Assistant pairing and key, web password, sign-ins and API keys, all settings of this page, own wake words and sounds, Bluetooth pairings, Spotify and other logins, certificates, SSH keys, logs, the network name and the Wi-Fi. The speaker then restarts and opens its setup network "HK Invoke_…".',
     'Gelöscht werden: Kopplung und Schlüssel von Home Assistant, Web-Passwort, Anmeldungen und API-Schlüssel, alle Einstellungen dieser Seite, eigene Aktivierungswörter und Klänge, Bluetooth-Kopplungen, Spotify- und andere Anmeldungen, Zertifikate, SSH-Schlüssel, Protokolle, der Netzwerkname und das WLAN. Danach startet der Lautsprecher neu und öffnet sein Einrichtungsnetz „HK Invoke_…“.'],
-  button: ['On the speaker: hold the reset button until the light ring turns red, let go, and when the ring has run down and blinks, press the reset button briefly once more to confirm. Any other button cancels; then wait 2 minutes before trying again.',
-    'Am Lautsprecher: die Reset-Taste halten, bis der Leuchtring rot wird, loslassen, und wenn der Ring abgelaufen ist und blinkt, die Reset-Taste zur Bestätigung noch einmal kurz drücken. Jede andere Taste bricht ab; danach 2 Minuten bis zum nächsten Versuch warten.'],
-  press: ['To choose the new web password afterwards, press the reset button briefly first.',
-    'Um danach das neue Web-Passwort zu wählen, zuerst die Reset-Taste kurz drücken.'],
+  button: ['On the speaker: hold the reset button for about 10 seconds, until the light ring turns red and runs down; any button cancels.',
+    'Am Lautsprecher: die Reset-Taste etwa 10 Sekunden halten, bis der Leuchtring rot wird und abläuft; jede Taste bricht ab.'],
   kept: ['The last erase kept the Wi-Fi: the speaker is still on its network and the vendor settings with the Wi-Fi password are still on it. Try again, or ask for help with the log.',
     'Das letzte Löschen hat das WLAN behalten: Der Lautsprecher ist noch in seinem Netz, und die Herstellereinstellungen samt WLAN-Passwort sind noch auf ihm. Noch einmal versuchen oder mit dem Protokoll Hilfe holen.'],
   incomplete: ['The last erase is NOT complete: some settings may still be on the speaker, and the Wi-Fi was left as it was. Try again; if it keeps failing, download the diagnostics package for a bug report.',
@@ -157,7 +155,7 @@ function eraseResultHTML(dismiss) {
 function eraseHTML() {
   return `<div class="card" id="c-erase">${head(...ERASE_TEXT.label, ERASE_TEXT.what)}
     ${eraseResultHTML(true)}
-    <div class="callout callout-warn"><b>${T('Warning', 'Achtung')}:</b> ${T(...ERASE_TEXT.warn)} ${T(...ERASE_TEXT.press)}</div>
+    <div class="callout callout-warn"><b>${T('Warning', 'Achtung')}:</b> ${T(...ERASE_TEXT.warn)}</div>
     <p class="small">${T(...ERASE_TEXT.button)}</p>
     ${fld('er-pw', 'Current web password', 'Aktuelles Web-Passwort', '', 'type="password" autocomplete="current-password"')}
     <div class="row"><button class="btn btn-danger btn-sm" id="er-go">${ico('trash')}${T(...ERASE_TEXT.label)}</button></div></div>`;
@@ -169,7 +167,7 @@ function bindErase() {
   b.onclick = async () => {
     const pw = $('#er-pw').value;
     if (!pw) { toast(tt(...ERASE_TEXT.ask), 'error'); $('#er-pw').focus(); return; }
-    if (!await ask(`${tt(...ERASE_TEXT.warn)}\n${tt(...ERASE_TEXT.press)}\n\n${tt(...ERASE_TEXT.what)}`, tt(...ERASE_TEXT.label), true)) return;
+    if (!await ask(`${tt(...ERASE_TEXT.warn)}\n\n${tt(...ERASE_TEXT.what)}`, tt(...ERASE_TEXT.label), true)) return;
     try { await api('/api/system/erase', 'POST', { password: pw }); $('#er-pw').value = ''; toast(tt(...ERASE_TEXT.done), 'ok'); $('#c-erase').innerHTML = `${head(...ERASE_TEXT.label)}<p>${T(...ERASE_TEXT.done)}</p>`; }
     catch (e) { toast(friendly(e.message), 'error'); }
   };

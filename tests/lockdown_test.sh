@@ -326,11 +326,10 @@ sh $T/r/afterparty/no-factory-reset now; sleep 1
 check "init-Dienst factory_reset: nichts" '[ ! -e $T/vreset/args ]'
 sh $T/r/afterparty/no-factory-reset; sleep 1
 check "kurzer Druck: Taste reset an afterpartyd" '[ "$(cat $T/vreset/args)" = "-source-event button reset short" ]'
-check "kurzer Druck: Zeit im Verzeichnis nur für root" '[ -s $T/r/afterparty/reset-pressed ] && [ "$(stat -c %a $T/r/afterparty)" = 700 ]'
 printf '#!/bin/sh\nold stub\n' > $T/r/afterparty/no-factory-reset
 echo "x $T/vreset/factory-reset x" > $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
-check "alte Sperre nach einem Update erneuert und neu eingehängt" 'grep -q reset-pressed $T/r/afterparty/no-factory-reset && grep -qx "umount $T/vreset/factory-reset" $T/calls'
+check "alte Sperre nach einem Update erneuert und neu eingehängt" 'grep -q "button reset short" $T/r/afterparty/no-factory-reset && grep -qx "umount $T/vreset/factory-reset" $T/calls'
 : > $T/mounts
 echo "x $T/vreset/factory-reset x" > $T/mounts; echo "x $T/vreset/S_309.wav x" >> $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
