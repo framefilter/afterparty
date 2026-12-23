@@ -139,22 +139,37 @@ const ERASE_TEXT = {
     'Gelöscht werden: Kopplung und Schlüssel von Home Assistant, Web-Passwort, Anmeldungen und API-Schlüssel, alle Einstellungen dieser Seite, eigene Aktivierungswörter und Klänge, Bluetooth-Kopplungen, Spotify- und andere Anmeldungen, Zertifikate, SSH-Schlüssel, Protokolle, der Netzwerkname und das WLAN. Danach startet der Lautsprecher neu und öffnet sein Einrichtungsnetz „HK Invoke_…“.'],
   button: ['On the speaker: hold the reset button for about 10 seconds, until the light ring turns red and runs down; any button cancels.',
     'Am Lautsprecher: die Reset-Taste etwa 10 Sekunden halten, bis der Leuchtring rot wird und abläuft; jede Taste bricht ab.'],
+  press: ['To choose the new web password afterwards, press the Action button on top of the speaker first.',
+    'Um danach das neue Web-Passwort zu wählen, zuerst die Action-Taste oben am Lautsprecher drücken.'],
+  kept: ['The last erase kept the Wi-Fi: the speaker is still on its network and the vendor settings with the Wi-Fi password are still on it. Try again, or ask for help with the log.',
+    'Das letzte Löschen hat das WLAN behalten: Der Lautsprecher ist noch in seinem Netz, und die Herstellereinstellungen samt WLAN-Passwort sind noch auf ihm. Noch einmal versuchen oder mit dem Protokoll Hilfe holen.'],
+  incomplete: ['The last erase is NOT complete: some settings may still be on the speaker, and the Wi-Fi was left as it was. Try again; if it keeps failing, download the diagnostics package for a bug report.',
+    'Das letzte Löschen ist NICHT vollständig: Einige Einstellungen können noch auf dem Lautsprecher sein, das WLAN blieb unverändert. Noch einmal versuchen; scheitert es weiter, das Diagnosepaket für einen Fehlerbericht herunterladen.'],
   ask: ['Erase all settings now? Enter the current web password first.', 'Jetzt alle Einstellungen löschen? Zuerst das aktuelle Web-Passwort eingeben.'],
   done: ['Erasing. The speaker restarts in setup mode; connect to its setup network to put it into your Wi-Fi.', 'Wird gelöscht. Der Lautsprecher startet im Einrichtungsmodus neu; verbinde dich mit seinem Einrichtungsnetz, um ihn ins WLAN zu bringen.'],
 };
+// eraseResultHTML: Ergebnis des letzten Löschens, wenn es nicht vollständig war (auch in der Übersicht).
+function eraseResultHTML(dismiss) {
+  const r = S.erase || {}, k = r.result === 'incomplete' ? ERASE_TEXT.incomplete : r.result === 'wifi-kept' ? ERASE_TEXT.kept : null;
+  if (!k) return '';
+  return `<div class="callout callout-warn"><b>${T(...ERASE_TEXT.label)}:</b> ${T(...k)}${r.reason ? ` <span class="small mono">(${esc(r.reason)})</span>` : ''}${dismiss ? ` <button class="btn btn-outline btn-sm" id="er-ok">${T('Noted', 'Verstanden')}</button>` : ` <a href="#/system/maint">${T('Backup & update', 'Sicherung & Update')}</a>`}</div>`;
+}
 function eraseHTML() {
   return `<div class="card" id="c-erase">${head(...ERASE_TEXT.label, ERASE_TEXT.what)}
-    <div class="callout callout-warn"><b>${T('Warning', 'Achtung')}:</b> ${T(...ERASE_TEXT.warn)}</div>
+    ${eraseResultHTML(true)}
+    <div class="callout callout-warn"><b>${T('Warning', 'Achtung')}:</b> ${T(...ERASE_TEXT.warn)} ${T(...ERASE_TEXT.press)}</div>
     <p class="small">${T(...ERASE_TEXT.button)}</p>
     ${fld('er-pw', 'Current web password', 'Aktuelles Web-Passwort', '', 'type="password" autocomplete="current-password"')}
     <div class="row"><button class="btn btn-danger btn-sm" id="er-go">${ico('trash')}${T(...ERASE_TEXT.label)}</button></div></div>`;
 }
 function bindErase() {
+  const ok = $('#er-ok');
+  if (ok) ok.onclick = async () => { try { await api('/api/system/erase-result', 'POST', {}); S.erase = {}; ok.closest('.callout').remove(); } catch (e) { toast(friendly(e.message), 'error'); } };
   const b = $('#er-go'); if (!b) return;
   b.onclick = async () => {
     const pw = $('#er-pw').value;
     if (!pw) { toast(tt(...ERASE_TEXT.ask), 'error'); $('#er-pw').focus(); return; }
-    if (!await ask(`${tt(...ERASE_TEXT.warn)}\n\n${tt(...ERASE_TEXT.what)}`, tt(...ERASE_TEXT.label), true)) return;
+    if (!await ask(`${tt(...ERASE_TEXT.warn)}\n${tt(...ERASE_TEXT.press)}\n\n${tt(...ERASE_TEXT.what)}`, tt(...ERASE_TEXT.label), true)) return;
     try { await api('/api/system/erase', 'POST', { password: pw }); $('#er-pw').value = ''; toast(tt(...ERASE_TEXT.done), 'ok'); $('#c-erase').innerHTML = `${head(...ERASE_TEXT.label)}<p>${T(...ERASE_TEXT.done)}</p>`; }
     catch (e) { toast(friendly(e.message), 'error'); }
   };

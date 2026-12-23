@@ -115,6 +115,11 @@ func (a *app) holdButton(name string) bool {
 	}
 	switch h.press(time.Now(), name) {
 	case holdArmed:
+		if err := buttonGuard(); err != nil {
+			h.abort()
+			logf("%s: reset button hold not accepted: %v", eraseLabelEn, err)
+			return true
+		}
 		logf("%s: reset button held, %d s countdown on the light ring (press any button to cancel)", eraseLabelEn, int(holdCountdown.Seconds()))
 		time.AfterFunc(holdCountdown, func() { a.holdDue(h) })
 		return true
@@ -132,6 +137,11 @@ func (a *app) holdButton(name string) bool {
 
 func (a *app) holdDue(h *eraseHold) {
 	if !h.due(time.Now()) {
+		return
+	}
+	if err := buttonGuard(); err != nil { // noch einmal: zwischen Halten und Auslösen geändert?
+		logf("%s: not started: %v", eraseLabelEn, err)
+		h.abort()
 		return
 	}
 	if err := a.startErase("button"); err != nil {

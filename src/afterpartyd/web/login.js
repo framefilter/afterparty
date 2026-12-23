@@ -24,7 +24,19 @@ np.addEventListener('submit', async e => {
   if (a !== b) { say(ne, { errorEn: 'The two passwords differ.', error: 'Die beiden Passwörter sind verschieden.' }); return; }
   await send('/api/first-password', { password: a }, ne, document.getElementById('np-go'));
 });
-fetch('/api/first-password').then(r => r.json()).then(j => {
-  if (!j.open) return;
-  f.hidden = true; np.hidden = false; document.getElementById('np1').focus();
-}).catch(() => { /* alte Fassung oder offline: normale Anmeldung */ });
+// Nach dem Löschen: erst der Druck der Action-Taste am Lautsprecher (Nachweis vor Ort), dann das Formular. Die Seite
+// fragt alle 2 Sekunden nach, bis das Fenster offen ist.
+let shown = false;
+function firstPassword() {
+  fetch('/api/first-password').then(r => r.json()).then(j => {
+    if (!j.open) { if (shown) location.reload(); return; }
+    shown = true; f.hidden = true; np.hidden = false;
+    const wait = j.button && !(j.seconds > 0);
+    document.getElementById('np-press').hidden = !wait;
+    const fields = document.getElementById('np-fields'), was = fields.hidden;
+    fields.hidden = wait;
+    if (was && !wait) document.getElementById('np1').focus();
+    setTimeout(firstPassword, 2000);
+  }).catch(() => { /* alte Fassung oder offline: normale Anmeldung */ });
+}
+firstPassword();

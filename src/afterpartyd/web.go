@@ -86,6 +86,7 @@ type statusResp struct {
 	ESPHome    esphomeStatus   `json:"esphome"`
 	Briefing   bool            `json:"briefing"` // Briefing läuft
 	HTTPS      httpsStatus     `json:"https"`
+	Erase      eraseResult     `json:"erase"` // Ergebnis des letzten Löschens, bis es zur Kenntnis genommen ist
 }
 
 type timerView struct {
@@ -121,6 +122,9 @@ func (w *webServer) status() statusResp {
 	}
 	s.Sys.Services = orZero(a.svcFn)
 	s.HTTPS = w.https.Status()
+	if r := readEraseResult(dataDir); r.Kind != resultDone {
+		s.Erase = r
+	}
 	if a.voice != nil {
 		s.Voice = a.voice.Status()
 	} else {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -53,10 +54,24 @@ var invokeErase = &eraseSpec{
 	Untouched: []string{"/factory_setting", "/caldata", "/config"},
 	Feedback: [][]string{{"test-wamp-client", "-c", "com.harman.ledOff"},
 		{"test-wamp-client", "-c", "com.harman.ledSet", "-a", `{"pos_args":["front"],"nam_args":{"mode":"fast-blink","color":"white"}}`}},
-	Stop:       [][]string{{"stop", "podium"}},
-	Network:    []string{"SetFacDefault"},
-	HoldButton: "reset-long",
-	SetupNet:   "192.168.43.0/24",
+	Stop:    [][]string{{"stop", "podium"}},
+	Network: []string{"SetFacDefault"},
+	// dieselben Libre-Einstellungen, die SetFacDefault löscht: "getenv <Name>" (testenv) zeigt "ENV: Value found
+	// <Name> : <Wert>" oder "ENV: ERROR <Name> not found"
+	NetCheck:    []string{"getenv"},
+	NetKeys:     append([]string{"ssid", "passphrase"}, numbered("HN_SSID_", 8)...),
+	HoldButton:  "reset-long",
+	ClaimButton: "action",
+	ButtonGuard: invokeButtonGuard,
+	SetupNet:    "192.168.43.0/24",
+}
+
+func numbered(prefix string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = prefix + strconv.Itoa(i)
+	}
+	return out
 }
 
 const (

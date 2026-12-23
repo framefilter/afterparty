@@ -149,7 +149,7 @@ function warnHTML() {
   if (c.checked && !c.error && !c.synced) w.push(T(`The speaker clock is off by ${Math.round(c.offsetMs / 1000)} s; alarms may ring at the wrong time.`, `Die Uhr des Lautsprechers geht ${Math.round(c.offsetMs / 1000)} s falsch; Wecker klingeln dann zur falschen Zeit.`));
   if (u.rolledBack) w.push(T('The last update was rolled back because a service kept failing. See <a href="#/system/maint">Backup & update</a>.', 'Das letzte Update wurde zurückgenommen, weil ein Dienst wiederholt ausfiel. Siehe <a href="#/system/maint">Sicherung & Update</a>.'));
   if (S.webDefaultPassword && !fr) w.push(T('The web interface still uses the default password. <a href="#/system/access">Set your own</a>.', 'Die Weboberfläche nutzt noch das Standardpasswort. <a href="#/system/access">Eigenes setzen</a>.'));
-  return w.map(x => `<div class="callout callout-warn">${x}</div>`).join('');
+  return w.map(x => `<div class="callout callout-warn">${x}</div>`).join('') + (typeof eraseResultHTML === 'function' ? eraseResultHTML(false) : ''); // aus pages/settings.js
 }
 function timeHTML() {
   const s = S;

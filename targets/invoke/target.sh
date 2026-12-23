@@ -19,6 +19,7 @@
 #  - aktueller CA-Bestand per Bind-Mount
 #  - Geräteschlüssel des Herstellers nur für root (0600-Kopie per Bind-Mount darüber)
 #  - Harmans Zurücksetzen (/usr/sbin/factory-reset) gesperrt: es löschte ganz /data samt Afterparty (vendor_reset_off)
+#  - WAMP-Router des Herstellers (Tasten, LEDs, Lautstärke) auf dem Gerät nur für root (vendor_wamp_guard)
 #  - init-Dienst "serviceport" aus (Schleife, die jede Sekunde ifconfig für einen Werks-Service-Port an eth0 startet,
 #    den der Invoke im Betrieb nicht hat); SERVICEPORT="on" in der config lässt ihn an. Zurück bis zum Neustart:
 #    "start serviceport"
@@ -192,6 +193,31 @@ device_key_private(){
 target_fw_rules(){
   for p in 443 12345 53; do echo "-i p2p0 -p tcp --dport $p -j RETURN"; done
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
+  # die eigene Weboberfläche nie über den offenen Einrichtungs-Zugangspunkt (dort ist jeder in Reichweite); 443
+  # braucht die Einrichtung des Herstellers selbst
+  wp=$(cfg WEB_PORT | grep -E '^[0-9]+$' || echo 80)
+  case $wp in 443|12345|53) ;; *) echo "-i p2p0 -p tcp --dport $wp -j DROP" ;; esac
+}
+
+# Der WAMP-Router des Herstellers (bonefish) nimmt auf 9998/9999 jeden an; wer dort veröffentlicht, kann Tastendrücke
+# vortäuschen (auch das Halten der Reset-Taste, das alle Einstellungen löscht) und LEDs oder Lautstärke steuern. Aus
+# dem Netz verwirft die Kette AFTERPARTY beide Ports (TARGET_FW_CLOSE); auf dem Gerät lässt diese Regel nur root
+# durch. Alle WAMP-Teilnehmer der Hersteller-Software laufen als root, von Afterparty nur afterpartyd; Dienste ohne
+# root-Rechte (SENDSPIN_UID ...) brauchen ihn nicht. afterpartyd prüft die Regel, bevor es einer Taste vertraut
+# (erase_guard.go, gleicher Wortlaut).
+WAMP_GUARD_PORTS="9998 9999"
+vendor_wamp_guard(){
+  command -v iptables >/dev/null 2>&1 || return 0
+  for p in $WAMP_GUARD_PORTS; do
+    # shellcheck disable=SC2086
+    iptables -C OUTPUT -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT 2>/dev/null && continue
+    if iptables -I OUTPUT 1 -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT 2>/dev/null; then
+      log "WAMP: port $p only for root on the device"
+    elif [ ! -e $R/afterparty-wamp-guard.failed ]; then
+      : > $R/afterparty-wamp-guard.failed
+      log "WAMP: owner rule for port $p not available (kernel without the owner match?); closed to the network only"
+    fi
+  done
 }
 
 # dnsmasq des Herstellers fragt den Router und 8.8.8.8. Für lokale Namen (z. B. nas.lan) antwortet 8.8.8.8 mit
@@ -284,6 +310,7 @@ serviceport_off(){
 
 target_init(){
   vendor_reset_off
+  vendor_wamp_guard
   adb_off
   serviceport_off
   podium_trim
@@ -360,6 +387,7 @@ target_tick(){
   adb_off
   vendor_sshd_off
   vendor_reset_off
+  vendor_wamp_guard
   ssh_up
   ipv6_off
   bt_radio

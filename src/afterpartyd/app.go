@@ -205,6 +205,7 @@ func (a *app) RadioIndex() int { a.mu.Lock(); defer a.mu.Unlock(); return a.last
 
 // onButton: Tastendruck des Geräts (Treiber im Zielgerät).
 func (a *app) onButton(name, val string) {
+	a.claimButton(name)
 	if a.holdButton(name) {
 		return
 	}

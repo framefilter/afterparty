@@ -332,6 +332,21 @@ check "schon eingehängt: nichts doppelt" '[ ! -s $T/calls ]'
 check "in jedem Durchlauf und beim Start" 'sed -n "/^target_tick(){/,/^}/p;/^target_init(){/,/^}/p" $T/d/target.sh | grep -c vendor_reset_off | grep -qx 2'
 rm -f $T/d/bin/afterpartyd
 
+# ---- WAMP-Router des Herstellers: auf dem Gerät nur für root (sonst ließen sich Tastendrücke vortäuschen) ----
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\ncase "$1" in -C) exit 1 ;; esac\n' > $T/bin/iptables
+: > $T/calls; rm -f $T/r/afterparty-wamp-guard.failed
+vendor_wamp_guard
+check "WAMP: Regel je Port, nur root" 'for p in 9998 9999; do grep -qx -- "iptables -I OUTPUT 1 -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT" $T/calls || exit 1; done'
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables; : > $T/calls
+vendor_wamp_guard
+check "WAMP: schon gesetzt, nichts doppelt" '! grep -q -- "-I OUTPUT" $T/calls'
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\nexit 2\n' > $T/bin/iptables; : > $T/calls
+vendor_wamp_guard; vendor_wamp_guard
+check "WAMP: ohne owner im Kernel einmal gemeldet" '[ "$(grep -c "owner rule for port" $T/d/hook.log)" = 1 ]'
+check "WAMP: in jedem Durchlauf und beim Start" 'sed -n "/^target_tick(){/,/^}/p;/^target_init(){/,/^}/p" $T/d/target.sh | grep -c vendor_wamp_guard | grep -qx 2'
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables
+check "Weboberfläche nicht über den Einrichtungs-Zugangspunkt" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 80 -j DROP"'
+
 # ---- Cast-Player ohne root (CAST_PLAYER_UID) ----
 mkdir -p $T/d/bin $T/d/lib/ladspa $T/d/bluez/lib
 printf '#!/bin/sh\necho "$@" > %s/cast.args\necho "$ALSA_CONFIG" >> %s/cast.args\n' "$T" "$T" > $T/d/bin/castrecv

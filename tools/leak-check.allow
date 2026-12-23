@@ -9,6 +9,14 @@ ip docs/RESEARCH-NOTES.md 6719034ac682
 ip install.sh 7364ca687b13
 # Netz des Einrichtungs-Zugangspunkts des Herstellers (192.168.43.1, HKHacking): dort kein erstes Web-Passwort
 ip src/afterpartyd/target_invoke.go e8e26a3cc205
+ip src/afterpartyd/target_invoke.go b1ea8f18cbec
+ip src/afterpartyd/erase_web_test.go f2faa707017f
+ip src/afterpartyd/erase_web_test.go 7b28c0cdf95e
+# erfundene WLAN-Namen im Test der Prüfung nach dem Löschen
+ssid src/afterpartyd/erase_retry_test.go 57c759fb7e75
+ssid src/afterpartyd/erase_retry_test.go ea445577fdba
+ssid src/afterpartyd/erase_retry_test.go 8059583e5033
+ssid src/afterpartyd/erase_retry_test.go fdc36ae60906
 # Upstreams Test einer Home-Assistant-Antwort; Wetter-Test mit einer öffentlichen Großstadt
 ip src/afterpartyd/briefing_test.go 399c4dc07249
 coord src/afterpartyd/briefing_test.go 3a936a5c86da

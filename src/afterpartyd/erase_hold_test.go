@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"math/rand"
 	"testing"
 	"time"
@@ -114,6 +115,7 @@ func TestHoldButtonsInTheApp(t *testing.T) {
 	oldDir, oldSpawn := dataDir, eraseSpawn
 	dataDir, eraseSpawn = t.TempDir(), func() error { return nil } // falls der Countdown abläuft: nichts zu löschen
 	t.Cleanup(func() { dataDir, eraseSpawn = oldDir, oldSpawn })
+	stubButtonGuard(t, nil)
 	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
 	ta.st.S.Buttons = map[string]map[string]string{"micmute": {"short": "mute_toggle"}}
 	ta.onButton("reset-long", "0")
@@ -135,5 +137,43 @@ func TestHoldButtonsInTheApp(t *testing.T) {
 	ta.onButton("reset-long", "0")
 	if !ta.eraseScene(time.Now(), &fr) || fr[0][0] == 0 || fr[0][1] != 0 {
 		t.Fatalf("Ring im Countdown: %v", fr)
+	}
+}
+
+func stubButtonGuard(t *testing.T, err error) *error {
+	old := buttonGuard
+	e := &err
+	buttonGuard = func() error { return *e }
+	t.Cleanup(func() { buttonGuard = old })
+	return e
+}
+
+// Ein Halten gilt nur, wenn die Tastenereignisse nachweislich vom Gerät kommen: geprüft vor dem Countdown und noch
+// einmal vor dem Auslösen.
+func TestHoldNeedsAGuardedButtonChannel(t *testing.T) {
+	ta := newTestApp(t, "2026-01-01 12:00:00")
+	oldDir, oldSpawn := dataDir, eraseSpawn
+	spawned := 0
+	dataDir, eraseSpawn = t.TempDir(), func() error { spawned++; return nil }
+	t.Cleanup(func() { dataDir, eraseSpawn = oldDir, oldSpawn })
+	guard := stubButtonGuard(t, errors.New("port 9999 open to the network"))
+	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
+	ta.onButton("reset-long", "0")
+	if _, on := ta.hold.left(time.Now()); on {
+		t.Fatal("Countdown trotz offenem Tastenkanal")
+	}
+	*guard = nil
+	ta.onButton("reset-long", "0")
+	if _, on := ta.hold.left(time.Now()); !on {
+		t.Fatal("kein Countdown")
+	}
+	*guard = errors.New("rule removed")
+	ta.hold.armed = ta.hold.armed.Add(-holdCountdown)
+	ta.holdDue(ta.hold)
+	if spawned != 0 {
+		t.Fatal("ausgelöst, obwohl die Prüfung vor dem Auslösen scheiterte")
+	}
+	if _, on := ta.hold.left(time.Now()); on {
+		t.Fatal("Countdown läuft weiter")
 	}
 }
