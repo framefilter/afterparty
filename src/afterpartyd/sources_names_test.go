@@ -1,33 +1,11 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
-	"path/filepath"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 )
-
-// Die Liste in const.py (Home Assistant) muss der des Dienstes gleichen.
-func TestSourceNamesInHA(t *testing.T) {
-	b, err := os.ReadFile("../../custom_components/afterparty/const.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?s)SOURCES: Final = \[(.*?)\]`).FindSubmatch(b)
-	if m == nil {
-		t.Fatal("SOURCES in const.py nicht gefunden")
-	}
-	var got []string
-	for _, x := range regexp.MustCompile(`"([a-z]+)"`).FindAllSubmatch(m[1], -1) {
-		got = append(got, string(x[1]))
-	}
-	if !reflect.DeepEqual(got, allSourceNames) {
-		t.Fatalf("const.py SOURCES: %v, erwartet %v", got, allSourceNames)
-	}
-}
 
 // Jede Quelle braucht eine Beschriftung in core.js.
 func TestSourceLabelsInWeb(t *testing.T) {
@@ -46,39 +24,6 @@ func TestSourceLabelsInWeb(t *testing.T) {
 	for _, n := range allSourceNames {
 		if !labels[n] {
 			t.Errorf("core.js SRC ohne Beschriftung für %q", n)
-		}
-	}
-}
-
-// Die Zustände von active_source in strings.json und den Übersetzungen nennen jede Quelle.
-func TestSourceStatesInHA(t *testing.T) {
-	dir := "../../custom_components/afterparty/"
-	files, err := filepath.Glob(dir + "translations/*.json")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("keine Übersetzungen gefunden: %v", err)
-	}
-	files = append(files, dir+"strings.json")
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var doc struct {
-			Entity struct {
-				Sensor struct {
-					ActiveSource struct {
-						State map[string]string `json:"state"`
-					} `json:"active_source"`
-				} `json:"sensor"`
-			} `json:"entity"`
-		}
-		if err := json.Unmarshal(b, &doc); err != nil {
-			t.Fatalf("%s: %v", f, err)
-		}
-		for _, n := range allSourceNames {
-			if doc.Entity.Sensor.ActiveSource.State[n] == "" {
-				t.Errorf("%s: active_source ohne Zustand %q", f, n)
-			}
 		}
 	}
 }

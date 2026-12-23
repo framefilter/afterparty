@@ -127,7 +127,6 @@ type demoSpeaker struct {
 		TTSEngine string `json:"tts_engine"`
 	} `json:"home_assistant"`
 	Voice struct {
-		Port   int    `json:"port"`
 		Mic    string `json:"mic"`
 		Mode   string `json:"mode"`
 		Area   loc    `json:"area"`
@@ -328,9 +327,9 @@ func runDemo(listen string) {
 			s.Briefing.Items = append(s.Briefing.Items, item)
 		}
 		s.SetupDone = true // der Assistent ist über #/setup erreichbar
-		s.HA = HASettings{URL: sp.HA.URL, Token: sp.HA.Token, TTSEngine: sp.HA.TTSEngine}
+		s.HA = HASettings{URL: sp.HA.URL, Token: sp.HA.Token, TTSEngine: sp.HA.TTSEngine, Link: "esphome"}
 		v := sp.Voice
-		s.Voice = VoiceSettings{Enabled: true, Port: v.Port, Mic: v.Mic, Mode: v.Mode, Area: v.Area.in(lang), DuckDB: v.DuckDB, Allow: "192.0.2.10"}
+		s.Voice = VoiceSettings{Enabled: true, Mic: v.Mic, Mode: v.Mode, Area: v.Area.in(lang), DuckDB: v.DuckDB, Allow: "192.0.2.10"}
 		s.Eq = EqSettings{Version: sp.Eq.Version, Bass: sp.Eq.Bass, Loudness: sp.Eq.Loudness, RoomOn: sp.Eq.RoomOn}
 		for _, b := range sp.Eq.Room {
 			s.Eq.Room = append(s.Eq.Room, PEQBand{Hz: b.Hz, DB: b.DB, Q: b.Q})
@@ -423,7 +422,7 @@ func runDemo(listen string) {
 	a.brief = newBriefing(a)
 	// Sprachassistent: mit Home Assistant verbunden, letzte Frage
 	a.voice = newVoice(a)
-	a.voice.active, a.voice.state = &wyConn{}, "idle"
+	a.voice.active, a.voice.state = demoLink{}, "idle"
 	a.voice.heard, a.voice.answer = sp.Voice.Heard.in(lang), sp.Voice.Answer.in(lang)
 	// andere Lautsprecher
 	a.peers = newPeerHub(a)
@@ -487,3 +486,13 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+// demoLink: Home Assistant der Demo (über ESPHome verbunden, nimmt alles an).
+type demoLink struct{}
+
+func (demoLink) sendAudio([]byte, int64) error { return nil }
+func (demoLink) startRun(string) error         { return nil }
+func (demoLink) detected(string)               {}
+func (demoLink) endRun()                       {}
+func (demoLink) close()                        {}
+func (demoLink) String() string                { return "demo" }

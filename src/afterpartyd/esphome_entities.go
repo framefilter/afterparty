@@ -9,7 +9,7 @@ import (
 	"afterparty/esphomeapi"
 )
 
-// Entitäten der ESPHome-API: dieselben Funktionen wie Afterparty-Integration und Wyoming (Abgleich in FORK_NOTES.md).
+// Entitäten der ESPHome-API: Lautsprecher, Sprachassistent, Leuchtring, Sensoren, Knöpfe und Updates.
 
 type espEntity struct {
 	info  esphomeapi.Message        // ListEntities…Response

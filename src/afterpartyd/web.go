@@ -131,6 +131,8 @@ func (w *webServer) status() statusResp {
 	}
 	if a.esphome != nil {
 		s.ESPHome = a.esphome.Status()
+	} else if demoMode {
+		s.ESPHome = esphomeStatus{On: true, Connected: true, Port: esphomePort, Node: "afterparty-demo"}
 	}
 	if a.viz != nil {
 		s.Viz = a.viz.Status()

@@ -8,7 +8,7 @@ import (
 // instantLink: Home Assistant antwortet schon, während die Anfrage noch rausgeht (die Ereignisse kommen auf einer
 // anderen Goroutine; hier gleich im Aufruf, damit es nicht vom Zufall abhängt).
 type instantLink struct {
-	countLink
+	fakeHA
 	during func()
 	err    error
 }

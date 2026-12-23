@@ -1,8 +1,8 @@
 'use strict';
 // Bereiche der Weboberfläche.   node tests/webui_sections_test.js   (braucht go im PATH)
 // - Alte Adressen (#/alarms, #/settings/sound …) führen zum richtigen Bereich und Teil und ersetzen die Adresse.
-// - Anbindung: Mit ESPHome stehen Wyoming und API-Schlüssel unter „Andere Wege der Anbindung“ (zugeklappt), dazu
-//   der Hinweis „In Home Assistant verwaltet“; mit der Afterparty-Integration ist beides nicht da und alles offen.
+// - Anbindung: nur ESPHome, alles offen sichtbar, dazu der Hinweis „In Home Assistant verwaltet“; ohne Home Assistant ein
+//   ruhiger Hinweis statt einer Warnung.
 // - Auswahllisten aus Home Assistant (/api/ha/options) nur mit Adresse und hinterlegtem Token (tokenSet).
 // - Hinweis-Knöpfe: jeder zeigt auf sein popover (popovertarget, aria-controls, aria-describedby) und hat einen Namen;
 //   keine Kennung doppelt in einem Bereich.
@@ -39,30 +39,23 @@ async function redirects(demo) {
   ok(unknown.B.run('route') === '', 'unbekannte Adresse: Start');
 }
 
-// Lage im HTML: Kennung steht innerhalb von <details id="ha-other">?
-const inOther = (html, id) => { const a = html.indexOf('id="ha-other"'), b = html.indexOf(`id="${id}"`); return a >= 0 && b > a && b < html.indexOf('</details>', html.lastIndexOf('id="vo-port"')) + 10; };
+// Anbindung: nur ESPHome. Keine Auswahl, kein Wyoming, keine Klappe „Andere Wege“; alles offen sichtbar.
 async function modes(demo) {
-  const esp = (await D.drawPage(demo, 'ha', { mode: 'esphome' })).view, leg = (await D.drawPage(demo, 'ha', { mode: 'legacy' })).view;
-  ok(/<details class="more other" id="ha-other">/.test(esp) && !/id="ha-other" open/.test(esp), 'ESPHome: „Andere Wege der Anbindung“ zugeklappt');
-  // was mit ESPHome nicht gilt (voice.go: Wyoming-Port, Zuhören wird „Wort auf dem Lautsprecher“, Plätze wählt Home Assistant)
-  for (const id of ['tk-add', 'vo-port', 'vo-mode', 'vo-ww']) ok(inOther(esp, id), `ESPHome: ${id} unter „Andere Wege“`);
-  // was gilt: Mikrofon, Stumm, Bereich (SuggestedArea), Absenken, erlaubte Adresse (auch für die ESPHome-API), Zuhören auf Knopfdruck
-  for (const id of ['vo-en', 'vo-mute', 'vo-mic', 'vo-area', 'vo-duck', 'vo-allow', 'vo-allow-ha', 'mic-chk', 'vo-listen', 'ha-url', 'ha-tts', 'ww-up', 'link-save', 'esp-show']) ok(esp.includes(`id="${id}"`) && !inOther(esp, id), `ESPHome: ${id} offen sichtbar`);
-  ok(esp.includes('id="ha-managed"') && /Managed in Home Assistant/.test(esp), 'ESPHome: Hinweis „In Home Assistant verwaltet“');
-  ok(!leg.includes('id="ha-other"') && !leg.includes('id="ha-managed"'), 'Afterparty-Integration: keine Klappe, kein Hinweis');
-  for (const id of ['tk-add', 'vo-port', 'vo-ww', 'link-save']) ok(leg.includes(`id="${id}"`), `Afterparty-Integration: ${id} sichtbar`);
-  ok(!leg.includes('id="esp-show"'), 'Afterparty-Integration: kein ESPHome-Schlüssel');
-  ok(leg.includes('id="vo-mode"') && !inOther(leg, 'vo-mode'), 'Afterparty-Integration: Zuhören sichtbar');
+  const esp = (await D.drawPage(demo, 'ha')).view;
+  for (const id of ['ha-other', 'ha-link', 'link-save', 'vo-port']) ok(!esp.includes(`id="${id}"`), `nur ESPHome: kein ${id}`);
+  // Mikrofon, Stumm, Zuhören, Wörter, Bereich (SuggestedArea), Absenken, erlaubte Adresse, Schlüssel, API-Schlüssel
+  for (const id of ['vo-en', 'vo-mute', 'vo-mode', 'vo-ww', 'vo-mic', 'vo-area', 'vo-duck', 'vo-allow', 'vo-allow-ha', 'mic-chk', 'vo-listen', 'ha-url', 'ha-tts', 'ww-up', 'esp-show', 'tk-add']) ok(esp.includes(`id="${id}"`), `${id} sichtbar`);
+  ok(!/value="wake"|data-v="wake"/.test(esp), 'Zuhören: kein „Wort in Home Assistant“ mehr (ging nur über Wyoming)');
+  ok(esp.includes('id="ha-managed"') && /Managed in Home Assistant/.test(esp), 'Hinweis „In Home Assistant verwaltet“');
   ok(/id="vo-allow-ha" aria-label="Look up Home Assistant's address">/.test(esp), '„Ermitteln“: Name sagt, was ermittelt wird');
-  ok(/Used in every connection mode/.test(esp) && /Used in every connection mode/.test(leg), 'Home Assistant für den Lautsprecher: gilt in jeder Anbindung');
-  // ESPHome gewählt, API läuft nicht: als Problem mit dem Grund, nicht als bloßer Text
-  const off = (await D.drawPage(demo, 'ha', { mode: 'esphome', edit: (p, j) => { if (p === '/api/status') j.esphome = { on: false, error: 'x', errorEn: 'ESPHome needs Home Assistant\'s address' }; } })).view;
-  ok(/class="callout callout-warn"><b><span lang="en">ESPHome API is not running<\/span>.*?<\/b>: ESPHome needs Home Assistant/.test(off), 'ESPHome aus: Warnung mit Grund');
-  const on = (await D.drawPage(demo, 'ha', { mode: 'esphome', edit: (p, j) => { if (p === '/api/status') j.esphome = { on: true, connected: true }; } })).view;
+  // ohne Adresse von Home Assistant: ruhiger Hinweis, wie man verbindet, keine Warnung
+  const alone = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: false }; } })).view;
+  ok(!/ESPHome API is not running/.test(alone) && /the speaker works on its own/.test(alone), 'ohne Home Assistant: Hinweis statt Warnung');
+  // API läuft nicht, mit Grund: als Problem mit dem Grund
+  const off = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: false, error: 'x', errorEn: 'ESPHome port 6053: address in use' }; } })).view;
+  ok(/class="callout callout-warn"><b><span lang="en">ESPHome API is not running<\/span>.*?<\/b>: ESPHome port 6053/.test(off), 'ESPHome aus: Warnung mit Grund');
+  const on = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: true, connected: true }; } })).view;
   ok(!/ESPHome API is not running/.test(on) && /ESPHome: Home Assistant connected/.test(on), 'ESPHome verbunden: keine Warnung');
-  // Wechsel der Anbindung: der Knopf speichert über PUT /api/settings/haLink
-  const src = fs.readFileSync(path.join(D.ROOT, 'src/afterpartyd/web/pages/ha.js'), 'utf8');
-  ok(/saver\('link-save'[^;]*api\('\/api\/settings\/haLink', 'PUT', \{ link: segVal\('ha-link'\) \}\)/.test(src), 'Anbindung wechseln: speichert haLink aus der Auswahl');
 }
 
 async function haOptions(demo) {

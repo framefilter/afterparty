@@ -20,7 +20,7 @@ import (
 //   - Timer, Durchsagen (mit Gong vorweg und auf Wunsch anschließendem Zuhören) und die Wahl der Aktivierungswörter
 //     (Konfiguration von Home Assistant, dort zwei Auswahlen "Aktivierungswort", je mit eigenem Assistenten, oder
 //     "No wake word").
-// Der Kern (Mikrofon, Erkennung, Absenken, Leuchtring) ist derselbe wie für Wyoming (voice.go).
+// Den Kern (Mikrofon, Erkennung, Absenken, Leuchtring) hat voice.go.
 
 type espVoice struct {
 	mu     sync.Mutex
@@ -97,7 +97,7 @@ func (s *esphomeSvc) voiceMessage(c *esphomeapi.Conn, m esphomeapi.Message) bool
 		s.subscribeVoice(c, m)
 	case *esphomeapi.VoiceAssistantResponse:
 		if l := s.current(c); l != nil && m.Error {
-			v.endInteraction(true)
+			v.endInteraction()
 		}
 	case *esphomeapi.VoiceAssistantEventResponse:
 		if l := s.current(c); l != nil {
@@ -137,7 +137,7 @@ func (s *esphomeSvc) subscribeVoice(c *esphomeapi.Conn, m *esphomeapi.SubscribeV
 	s.voice.mu.Unlock()
 	v := s.a.voice
 	v.mu.Lock()
-	v.active, v.stream, v.errText, v.errEn = l, false, "", ""
+	v.active, v.errText, v.errEn = l, "", ""
 	v.mu.Unlock()
 	logf("ESPHome API: Home Assistant connected, voice assistant ready (%s)", l)
 	v.setState("idle")
@@ -163,7 +163,7 @@ func (s *esphomeSvc) voiceClosed(c *esphomeapi.Conn) {
 	v.mu.Unlock()
 	if was {
 		logf("ESPHome API: voice assistant disconnected")
-		v.endInteraction(false)
+		v.endInteraction()
 		v.a.emit("voice", nil)
 	}
 }
@@ -225,7 +225,7 @@ func (s *esphomeSvc) voiceEvent(l *esphomeLink, m *esphomeapi.VoiceAssistantEven
 		s.voice.mu.Lock()
 		s.voice.run, s.voice.cont = false, false
 		s.voice.mu.Unlock()
-		v.endInteraction(true)
+		v.endInteraction()
 	}
 }
 
@@ -312,10 +312,10 @@ func (s *esphomeSvc) afterAnswer(l *esphomeLink) {
 		logErr("ESPHome: follow-up question", s.a.voice.listen(l, phrase))
 		return
 	}
-	s.a.voice.endInteraction(true)
+	s.a.voice.endInteraction()
 }
 
-// timer: Timer per Sprache werden eigene Timer, die klingeln (wie bei Wyoming, voice_ha.go).
+// timer: Timer per Sprache werden eigene Timer, die klingeln (voice_ha.go).
 func (s *esphomeSvc) timer(m *esphomeapi.VoiceAssistantTimerEventResponse) {
 	typ := map[uint32]string{esphomeapi.TimerStarted: "timer-started", esphomeapi.TimerUpdated: "timer-updated",
 		esphomeapi.TimerCancelled: "timer-cancelled", esphomeapi.TimerFinished: "timer-finished"}[m.EventType]
@@ -324,7 +324,7 @@ func (s *esphomeSvc) timer(m *esphomeapi.VoiceAssistantTimerEventResponse) {
 		secs = m.TotalSeconds
 	}
 	if typ != "" && s.a.voice != nil {
-		s.a.voice.timerEvent(typ, map[string]any{"id": m.TimerID, "name": m.Name, "total_seconds": float64(secs), "is_active": m.IsActive})
+		s.a.voice.timerEvent(typ, haTimer{ID: m.TimerID, Name: m.Name, Secs: int(secs), Active: m.IsActive})
 	}
 }
 
@@ -332,7 +332,7 @@ func (s *esphomeSvc) timer(m *esphomeapi.VoiceAssistantTimerEventResponse) {
 // zuhören (start_conversation). Hört der Lautsprecher gerade zu, endet das wie bei ESPHome (Mikrofon aus).
 func (s *esphomeSvc) announce(c *esphomeapi.Conn, m *esphomeapi.VoiceAssistantAnnounceRequest) {
 	if st := s.a.voice.Status().State; st == "listening" || st == "thinking" {
-		s.a.voice.endInteraction(false)
+		s.a.voice.endInteraction()
 	}
 	var err error
 	s.a.ann.Track(func() {

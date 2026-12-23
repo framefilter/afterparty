@@ -222,9 +222,8 @@
    "tts_engine": "tts.piper"
   },
   "voice": {
-   "port": 10700,
    "mic": "afterparty_mic",
-   "mode": "wake",
+   "mode": "local",
    "area": "Studio",
    "duck_db": 20,
    "heard": {

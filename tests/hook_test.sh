@@ -37,7 +37,7 @@ printf '#!/bin/sh\n# title: L\n# group: spotify\n# process: l\n# ports: tcp 5750
 chmod 755 $T/d/services/*.sh
 cp "$ROOT/targets/invoke/target.sh" $T/d/target.sh
 printf 'tcp 9999\n# Kommentar\nunsinn 1\n' > $T/d/ports.local
-printf '# von afterpartyd\ntcp 10700 sprachassistent\n' > $T/d/ports.afterpartyd
+printf '# von afterpartyd\ntcp 6053 esphome\n' > $T/d/ports.afterpartyd
 : > $T/d/config
 
 . "$ROOT/device/afterparty/hook.sh"
@@ -47,7 +47,7 @@ check "Port eines eingeschalteten Dienstes offen" 'echo "$r" | grep -q -- "-p tc
 check "Portbereich" 'echo "$r" | grep -q -- "-p udp --dport 6001:6011 -j RETURN"'
 check "ausgeschalteter Dienst (Vorgabe off) bleibt zu" '! echo "$r" | grep -q 1780'
 check "ports.local wirkt, Unsinn nicht" 'echo "$r" | grep -q 9999 && ! echo "$r" | grep -q unsinn'
-check "ports.afterpartyd (Sprachassistent) wirkt" 'echo "$r" | grep -q -- "-p tcp --dport 10700 -j RETURN"'
+check "ports.afterpartyd (ESPHome) wirkt" 'echo "$r" | grep -q -- "-p tcp --dport 6053 -j RETURN"'
 check "Weboberfläche Port 80" 'echo "$r" | grep -q -- "--dport 80 -j RETURN"'
 check "DROP am Ende" '[ "$(echo "$r" | tail -n 1)" = "-j DROP" ]'
 check "Invoke: Einrichtungs-Ports am Setup-AP" 'echo "$r" | grep -q -- "-i p2p0 -p udp --dport 48301 -j RETURN"'

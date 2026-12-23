@@ -74,10 +74,8 @@ step "Weboberfläche: alle Bedienelemente und Hilfetexte noch da (Demo-Dienst)" 
 step "Weboberfläche: Bereiche, alte Adressen, Anbindungsart, Hinweise (Demo-Dienst)" node tests/webui_sections_test.js
 step "Weboberfläche: keine regionalen Vorgaben (Demo-Dienst)" node tests/webui_neutral_test.js
 optional "Weboberfläche in Browser-Engines (übersprungen ohne Playwright)" sh tests/browsers/run.sh
-step "Home-Assistant-Integration" sh tests/homeassistant/run.sh
+step "Home Assistant: Update-Versionen der ESPHome-API" sh tests/homeassistant/run.sh
 step "ESPHome-API mit aioesphomeapi" sh tests/esphome/run.sh
-# HACS liest die Version aus manifest.json: sie muss die neueste Version in CHANGELOG.md sein.
-step "manifest.json-Version = CHANGELOG" sh -c 'm=$(sed -n "s/.*\"version\": *\"\([^\"]*\)\".*/\1/p" custom_components/afterparty/manifest.json); c=$(sed -n "s/^## \[\([0-9][0-9.]*\)\].*/\1/p" CHANGELOG.md | head -n1); [ -n "$m" ] && [ "$m" = "$c" ] || { echo "manifest.json $m, CHANGELOG.md $c"; exit 1; }'
 }
 
 group_go(){

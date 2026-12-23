@@ -59,6 +59,7 @@ type WifiSettings struct {
 }
 
 type Settings struct {
+	Schema    int                          `json:"schema"`    // Stand der Datei (settingsSchema), für Umzüge beim Laden
 	SetupDone bool                         `json:"setupDone"` // Einrichtungsassistent der Oberfläche durchlaufen
 	Timezone  string                       `json:"timezone"`
 	Radio     []Preset                     `json:"radio"`
@@ -95,8 +96,13 @@ func defaultSettings() Settings {
 		Eq:       defaultEq(),
 		Briefing: defaultBriefing(),
 		Voice:    defaultVoice(),
+		HA:       HASettings{Link: "esphome"},
+		Schema:   settingsSchema,
 	}
 }
+
+// settingsSchema: Stand der Einstellungsdatei. 2: nur noch ESPHome als Anbindung (ohne Feld: ältere Versionen).
+const settingsSchema = 2
 
 // defaultTimezone: Zeitzone einer neuen Installation, bis der Installer (TIMEZONE) oder die Oberfläche eine setzt
 const defaultTimezone = "UTC"
@@ -115,6 +121,9 @@ type store struct {
 	S        Settings
 	now      func() time.Time
 	prevSave time.Time // letzte Kopie nach <path>.prev
+	// beim Laden: Stand und Anbindung der Datei vor dem Umzug (migrateAPIKeys)
+	fromSchema int
+	fromLink   string
 }
 
 // prevEvery: so oft höchstens wird die letzte gute Kopie (<path>.prev) beim Speichern nachgezogen
@@ -142,7 +151,7 @@ func adoptLegacySettings(path string) {
 }
 
 func loadStore(path string) *store {
-	st := &store{path: path, S: defaultSettings(), now: time.Now}
+	st := &store{path: path, S: defaultSettings(), now: time.Now, fromSchema: settingsSchema}
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return st
@@ -150,6 +159,7 @@ func loadStore(path string) *store {
 	if err == nil {
 		if s, ok := decodeSettings(b, path); ok {
 			st.S = s
+			st.fromSchema, st.fromLink = fileSchema(b)
 			st.copyPrev(b)
 			return st
 		}
@@ -163,6 +173,7 @@ func loadStore(path string) *store {
 		if s, ok := decodeSettings(pb, path+".prev"); ok {
 			logf("Settings: using the last good copy %s.prev", path)
 			st.S = s
+			st.fromSchema, st.fromLink = fileSchema(pb)
 			return st
 		}
 	}
@@ -186,6 +197,18 @@ func decodeSettings(b []byte, name string) (Settings, bool) {
 		s.SetupDone = true // vorhandene Installation: schon eingerichtet, kein Assistent
 	}
 	return mergeDefaults(s), true
+}
+
+// fileSchema: Stand und Anbindung an Home Assistant, wie sie in der Datei stehen (vor mergeDefaults).
+func fileSchema(b []byte) (int, string) {
+	var f struct {
+		Schema int `json:"schema"`
+		HA     struct {
+			Link string `json:"link"`
+		} `json:"homeAssistant"`
+	}
+	json.Unmarshal(b, &f)
+	return f.Schema, f.HA.Link
 }
 
 // copyPrev: letzte gute Kopie schreiben
@@ -229,9 +252,14 @@ func mergeDefaults(s Settings) Settings {
 		s.Briefing = d.Briefing
 	}
 	s.Briefing.Items = dropRemovedBriefItems(s.Briefing.Items)
-	if s.Voice.Port == 0 {
+	if s.Voice.Mode == "" { // ohne Bereich (jede gespeicherte Fassung hat einen Modus)
 		s.Voice = d.Voice
 	}
+	if s.Voice.Mode != "button" {
+		s.Voice.Mode = "local" // "wake" (Wort in Home Assistant) ging nur über Wyoming
+	}
+	s.HA.Link = "esphome" // die einzige Anbindung; auch "legacy" und leer älterer Versionen
+	s.Schema = settingsSchema
 	return s
 }
 
@@ -273,13 +301,6 @@ func (st *store) Voice() VoiceSettings {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.S.Voice
-}
-
-// VoiceLink: Einstellungen des Sprachassistenten und die Anbindung an Home Assistant (HA.Link).
-func (st *store) VoiceLink() (VoiceSettings, string) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.S.Voice, st.S.HA.Link
 }
 
 // VizTimers: Ring-Einstellungen und Timer (für die Timer-Anzeige des Rings, 25-mal je Sekunde).

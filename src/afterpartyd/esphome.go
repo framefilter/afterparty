@@ -18,8 +18,7 @@ import (
 )
 
 // ESPHome-API: Home Assistant bindet den Lautsprecher über seine Integration ESPHome ein, wie seine anderen
-// Sprachgeräte (Einstellung HA.Link = "esphome"). Das ersetzt die Afterparty-Integration (API-Schlüssel) und den
-// Wyoming-Satelliten; beide sind dann aus.
+// Sprachgeräte. Das ist der Weg, ihn mit Home Assistant zu verbinden.
 //
 // Sicherheit:
 //   - nur verschlüsselt (Noise, esphomeapi); der Schlüssel entsteht auf dem Gerät (esphome.key, 0600) und ist nur in
@@ -116,12 +115,12 @@ func (s *esphomeSvc) Key() []byte {
 	return s.key
 }
 
-// Apply startet oder stoppt die API nach den Einstellungen (Anbindung, erlaubte Adressen, Sprachassistent).
+// Apply startet oder stoppt die API nach den Einstellungen (erlaubte Adressen, Sprachassistent). Ohne Adresse von Home
+// Assistant bleibt der Port zu; das ist kein Fehler (ein Lautsprecher ohne Home Assistant), die Oberfläche sagt, was
+// zum Verbinden fehlt.
 func (s *esphomeSvc) Apply() {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	_, link := s.a.st.VoiceLink()
-	on := link == "esphome"
 	allow := s.a.voice != nil && len(s.a.voice.allowList()) > 0
 	flags := s.voiceFlags()
 	s.mu.Lock()
@@ -129,19 +128,16 @@ func (s *esphomeSvc) Apply() {
 	s.flags = flags
 	s.mu.Unlock()
 	switch {
-	case running && !(on && allow):
+	case running && !allow:
 		s.stop()
-	case on && allow && !running:
+	case allow && !running:
 		if err := s.start(); err != nil {
 			s.setErr(err)
 		}
 	case reconnect:
 		s.srv.CloseAll() // Home Assistant liest die Sprachfunktionen beim Verbinden neu
 	}
-	if on && !allow {
-		s.setErr(uiErrorf("ESPHome needs Home Assistant's address: enter it as allowed address, or set the Home Assistant URL",
-			"ESPHome braucht die Adresse von Home Assistant: als erlaubte Adresse eintragen oder die URL von Home Assistant setzen"))
-	} else if !on {
+	if !allow {
 		s.setErr(nil)
 	}
 	s.a.writePorts()
@@ -438,15 +434,6 @@ func (s *esphomeSvc) entitySig() string {
 		fmt.Fprintf(&b, "%d:%x;", m.ID(), esphomeapi.Marshal(m))
 	}
 	return b.String()
-}
-
-// esphomeLink: Home Assistant ist über die ESPHome-API angebunden.
-func (a *app) esphomeLink() bool {
-	if a == nil || a.st == nil {
-		return false
-	}
-	_, link := a.st.VoiceLink()
-	return link == "esphome"
 }
 
 // esphomeKeyInfo: was Home Assistant zum Hinzufügen braucht (nur für eine angemeldete Sitzung, sessionOnlyPaths).

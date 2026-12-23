@@ -7,15 +7,15 @@ import (
 )
 
 // Bis Afterparty eine eigene Adresse hat, nennt der Lautsprecher nach außen keine (weder die des Originals noch eine
-// andere): Kennung bei radio-browser und Zuschreibung im Satelliten.
+// andere): Kennung bei radio-browser und Geräteinfo der ESPHome-API.
 func TestNoProjectURLAtRuntime(t *testing.T) {
 	if radioBrowserUA != "Afterparty/1.0" {
 		t.Fatalf("Kennung bei radio-browser: %q", radioBrowserUA)
 	}
 	a := newTestApp(t, "2026-12-22 12:00:00")
-	v := newVoice(a.app)
-	b, _ := json.Marshal(v.info())
+	s := &esphomeSvc{a: a.app, mac: "02:00:00:00:00:01"}
+	b, _ := json.Marshal([]any{s.DeviceInfo(), s.txt()})
 	if strings.Contains(string(b), "github.com") || strings.Contains(string(b), "http") {
-		t.Fatalf("Satellit nennt eine Adresse: %s", b)
+		t.Fatalf("Gerät nennt eine Adresse: %s", b)
 	}
 }

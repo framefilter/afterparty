@@ -96,8 +96,9 @@ func TestAdoptLegacySettings(t *testing.T) {
 
 // Eine Einstellungsdatei der Version 1.0.4 (testdata, Form wie auf einem Lautsprecher) lädt nach dem Aufräumen:
 // Bausteine der entfernten Arten (Unwetterwarnungen, Pollenflug) fallen still weg, ebenso Feiertage und MQTT samt
-// Passwort; alles andere bleibt, auch gespeicherte Podcast-Adressen. Beim nächsten Speichern ist nichts davon mehr in
-// der Datei.
+// Passwort; die alte Anbindung (eigene Integration und Wyoming) wird ESPHome, das Aktivierungswort in Home Assistant
+// (nur Wyoming) eines auf dem Lautsprecher. Alles andere bleibt, auch gespeicherte Podcast-Adressen, die erlaubte
+// Adresse und das Token von Home Assistant. Beim nächsten Speichern ist nichts davon mehr in der Datei.
 func TestSettingsFrom104Cleaned(t *testing.T) {
 	b, err := os.ReadFile("testdata/settings-1.0.4.json")
 	if err != nil {
@@ -107,6 +108,26 @@ func TestSettingsFrom104Cleaned(t *testing.T) {
 	os.WriteFile(p, b, 0o600)
 	st := loadStore(p)
 	s := st.Snapshot()
+	check104Briefing(t, s)
+	if len(s.Alarms) != 1 || s.Alarms[0].Time != "06:45" || s.Timezone != "America/Chicago" || len(s.Radio) != 3 {
+		t.Fatalf("Einstellungen verloren: %+v %s %d", s.Alarms, s.Timezone, len(s.Radio))
+	}
+	check104Link(t, st)
+	if err := st.Update(func(*Settings) {}); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(p)
+	for _, gone := range []string{`"warnings"`, `"pollen"`, `"region"`, `"holidays"`, `"skipHolidays"`, `"mqtt"`, "example-password", `"legacy"`, `"wake"`, `"port":10700`} {
+		if strings.Contains(string(saved), gone) {
+			t.Errorf("%s noch gespeichert", gone)
+		}
+	}
+}
+
+// check104Briefing: Bausteine nach dem Laden der Datei 1.0.4; die Briefing-Prüfung nimmt sie an (die Oberfläche
+// schickt sie so zurück).
+func check104Briefing(t *testing.T, s Settings) {
+	t.Helper()
 	var types []string
 	for _, it := range s.Briefing.Items {
 		types = append(types, it.Type)
@@ -117,20 +138,21 @@ func TestSettingsFrom104Cleaned(t *testing.T) {
 	if it := s.Briefing.Items[4]; !it.On || !strings.Contains(it.URL, "podcast-ts100") {
 		t.Fatalf("gespeicherter Podcast verändert: %+v", it)
 	}
-	if len(s.Alarms) != 1 || s.Alarms[0].Time != "06:45" || s.Timezone != "America/Chicago" || len(s.Radio) != 3 {
-		t.Fatalf("Einstellungen verloren: %+v %s %d", s.Alarms, s.Timezone, len(s.Radio))
-	}
-	if err := st.Update(func(*Settings) {}); err != nil {
-		t.Fatal(err)
-	}
-	saved, _ := os.ReadFile(p)
-	for _, gone := range []string{`"warnings"`, `"pollen"`, `"region"`, `"holidays"`, `"skipHolidays"`, `"mqtt"`, "example-password"} {
-		if strings.Contains(string(saved), gone) {
-			t.Errorf("%s noch gespeichert", gone)
-		}
-	}
-	// die Briefing-Prüfung nimmt die geladenen Einstellungen an (die Oberfläche schickt sie so zurück)
 	if err := s.Briefing.check(); err != nil {
 		t.Fatalf("Briefing nach dem Laden abgelehnt: %v", err)
+	}
+}
+
+// check104Link: die alte Anbindung ist ESPHome, Zuhören auf dem Lautsprecher; Adresse, Token und der Stand vor dem
+// Umzug (für migrateAPIKeys) bleiben.
+func check104Link(t *testing.T, st *store) {
+	t.Helper()
+	s := st.Snapshot()
+	if s.HA.Link != "esphome" || s.Voice.Mode != "local" || s.Voice.Allow != "192.168.1.10" || s.HA.Token != "example-token" ||
+		!s.Voice.Enabled || s.Schema != settingsSchema {
+		t.Fatalf("Anbindung: %+v %+v", s.HA, s.Voice)
+	}
+	if st.fromSchema != 0 || st.fromLink != "legacy" {
+		t.Fatalf("Stand vor dem Umzug: %d %q", st.fromSchema, st.fromLink)
 	}
 }

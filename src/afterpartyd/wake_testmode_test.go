@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,10 +19,9 @@ func TestWakeTestModeCountsWithoutAssistant(t *testing.T) {
 	hold := filepath.Join(t.TempDir(), "hold")
 	os.WriteFile(hold, nil, 0o644)
 	t.Setenv("MIC_HOLD", hold)
-	_, v, c, chimes := localWakeSetup(t)
+	_, v, l, chimes := localWakeSetup(t)
 	addNabu(t)
-	r := bufio.NewReader(c)
-	connectSatellite(v, c)
+	connectHA(v, l)
 	if err := v.StartWakeTestMode([]string{"hey_jarvis", "okay_nabu"}, time.Hour, false); err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +39,8 @@ func TestWakeTestModeCountsWithoutAssistant(t *testing.T) {
 		t.Fatal("Klang ohne chime")
 	case <-time.After(300 * time.Millisecond):
 	}
-	if typ := sentToHA(c, r); typ != "" {
-		t.Fatalf("Testmodus schickt %s an Home Assistant", typ)
+	if sent := l.sent(); len(sent) > 0 {
+		t.Fatalf("Testmodus schickt %v an Home Assistant", sent)
 	}
 	v.StopWakeTest()
 	if v.Status().WakeTest != nil || !slices.Equal(v.listenWords(v.settings()), []string{"hey_jarvis"}) {
@@ -52,9 +49,9 @@ func TestWakeTestModeCountsWithoutAssistant(t *testing.T) {
 }
 
 func TestWakeTestModeLimits(t *testing.T) {
-	_, v, c, _ := localWakeSetup(t)
+	_, v, l, _ := localWakeSetup(t)
 	addNabu(t)
-	connectSatellite(v, c)
+	connectHA(v, l)
 	for _, tc := range []struct {
 		words []string
 		d     time.Duration
@@ -68,9 +65,9 @@ func TestWakeTestModeLimits(t *testing.T) {
 
 // POST /api/voice/wake-test {"words": [...], "minutes": N, "chime": false} startet, DELETE beendet.
 func TestWakeTestModeAPI(t *testing.T) {
-	ta, v, c, _ := localWakeSetup(t)
+	ta, v, l, _ := localWakeSetup(t)
 	addNabu(t)
-	connectSatellite(v, c)
+	connectHA(v, l)
 	req := httptest.NewRequest(http.MethodPost, "/api/voice/wake-test", strings.NewReader(`{"words":["okay_nabu"],"minutes":90}`))
 	if err := ta.wakeTestRequest(req); err != nil {
 		t.Fatal(err)
@@ -96,15 +93,7 @@ func addNabu(t *testing.T) {
 	os.WriteFile(filepath.Join(wakeDir, "okay_nabu.tflite"), b, 0o644)
 	os.WriteFile(filepath.Join(wakeDir, "okay_nabu.json"), []byte(`{"type":"micro","wake_word":"Okay Nabu",
 "model":"okay_nabu.tflite","trained_languages":["en"],"version":2,"micro":{"probability_cutoff":0.97,"sliding_window_size":5}}`), 0o644)
-}
-
-// connectSatellite: Home Assistant meldet sich an, bis der Satellit verbunden ist (höchstens 3 s).
-func connectSatellite(v *voiceSat, c net.Conn) {
-	writeWyoming(c, "run-satellite", nil, nil)
-	deadline := time.Now().Add(3 * time.Second)
-	for !v.Status().Connected && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
+	wakeGen.Add(1) // neben dem Speicher abgelegt: den Katalog neu lesen lassen
 }
 
 // firstTestHit: Status des Testmodus nach dem ersten Treffer (höchstens 5 s).

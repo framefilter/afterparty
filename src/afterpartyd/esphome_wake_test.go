@@ -51,7 +51,6 @@ func TestESPHomeTwoWakeWords(t *testing.T) {
 // auch nach einem Neustart. Unbekannte Wörter allein ändern nichts; ein Wort schaltet die Erkennung wieder ein.
 func TestESPHomeNoWakeWord(t *testing.T) {
 	ta, s := esphomeSetup(t, "")
-	ta.st.Update(func(s *Settings) { s.Voice.Port = 10700 }) // wie auf dem Gerät (ohne Port gälte beim Laden der Standard)
 	c := esphomeDial(t, s)
 	c.Send(&esphomeapi.SubscribeVoiceAssistantRequest{Subscribe: true, Flags: esphomeapi.VoiceSubscribeAPIAudio})
 	if !waitFor(func() bool { _, _, ok := ta.voice.level(); return ok }) {

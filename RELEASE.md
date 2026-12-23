@@ -6,8 +6,7 @@ releases yet, so packages go to the speakers with `scripts/rollout.sh`; steps 7 
 releases there.
 
 1. **Version.** Packages take their version from `git describe` (`tools/make-release.sh`); a speaker installs only a
-   higher version. For a named release, tag the commit (`git tag vX.Y.Z`). Bump `custom_components/afterparty/manifest.json`
-   (`version`) with it.
+   higher version. For a named release, tag the commit (`git tag vX.Y.Z`).
 2. **Notes.** A section `## [X.Y.Z] — YYYY-MM-DD` in `CHANGELOG.md` with `### English` and `### Deutsch` (lead, then
    New, Improved, Fixed, Note). Check with `scripts/release-notes.sh --check`.
 3. **Checks.** `tools/ci-local.sh checks go scripts sendspin` ends with "CI (local): all passed" (the same jobs and

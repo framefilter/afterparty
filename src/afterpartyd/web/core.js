@@ -223,8 +223,7 @@ const GLOSS = {
   db: ['Decibel: +6 dB is roughly twice as loud, −6 dB half as loud.', 'Dezibel: +6 dB ist etwa doppelt so laut, −6 dB halb so laut.'],
   duck: ['How much quieter the music gets meanwhile (in dB). 20 dB is clearly quieter, 40 dB almost silent.', 'Wie viel leiser die Musik solange wird (in dB). 20 dB ist deutlich leiser, 40 dB fast stumm.'],
   trim: ['Makes a source that is always too loud quieter, in dB (e.g. Bluetooth from a phone).', 'Macht eine Quelle, die immer zu laut ist, leiser, in dB (z. B. Bluetooth vom Handy).'],
-  halink: ['How Home Assistant talks to the speaker. ESPHome is the way of Home Assistant\'s own voice devices and needs no extra integration; the Afterparty integration with Wyoming is the older way.', 'Wie Home Assistant mit dem Lautsprecher spricht. ESPHome ist der Weg der eigenen Sprachgeräte von Home Assistant und braucht keine zusätzliche Integration; die Afterparty-Integration mit Wyoming ist der ältere Weg.'],
-  wyoming: ['Wyoming is the protocol Home Assistant uses for voice satellites. Home Assistant finds the speaker by itself (Settings > Devices > Wyoming).', 'Wyoming ist das Protokoll, mit dem Home Assistant Sprach-Satelliten anbindet. Home Assistant findet den Lautsprecher von selbst (Einstellungen > Geräte > Wyoming).'],
+  halink: ['How Home Assistant talks to the speaker: through ESPHome, the way of Home Assistant\'s own voice devices. It needs no extra integration.', 'Wie Home Assistant mit dem Lautsprecher spricht: über ESPHome, den Weg der eigenen Sprachgeräte von Home Assistant. Eine zusätzliche Integration braucht es nicht.'],
   dhcp: ['The name the speaker gives the router. Most routers then reach it as name.lan or name.fritz.box.', 'Der Name, den der Lautsprecher dem Router nennt. Die meisten Router erreichen ihn dann als name.lan oder name.fritz.box.'],
   sendspin: ['Sendspin is how Music Assistant streams to speakers. Leave empty to find it automatically; if that fails (router blocks multicast), pick it here.', 'Sendspin ist der Weg, auf dem Music Assistant an Lautsprecher streamt. Leer lassen = automatisch finden; klappt das nicht (Router sperrt Multicast), hier auswählen.'],
   tts: ['Text-to-speech entity in Home Assistant, e.g. tts.piper (local) or tts.home_assistant_cloud.', 'Sprachausgabe-Entität in Home Assistant, z. B. tts.piper (lokal) oder tts.home_assistant_cloud.'],
@@ -237,7 +236,7 @@ const GLOSS = {
   loudness: ['Loudness adds bass and treble the quieter the speaker plays, as our hearing loses them at low volume.', 'Loudness hebt Bass und Höhen an, je leiser der Lautsprecher spielt, weil das Gehör sie leise schlechter wahrnimmt.'],
   night: ['Night mode evens out loud and quiet passages (compressor), so dialogue stays understandable without waking anyone.', 'Der Nachtmodus gleicht laute und leise Stellen an (Kompressor), damit Sprache verständlich bleibt, ohne jemanden zu wecken.'],
   devname: ['This is how the speaker shows up in Spotify, AirPlay, Cast, UPnP and Bluetooth.', 'So erscheint der Lautsprecher in Spotify, AirPlay, Cast, UPnP und Bluetooth.'],
-  apikey: ['A key for programs (Home Assistant, scripts, other speakers): "full" may change settings, "read" only read.', 'Ein Schlüssel für Programme (Home Assistant, Skripte, andere Lautsprecher): „voll“ darf Einstellungen ändern, „lesen“ nur lesen.'],
+  apikey: ['A key for programs (scripts, other speakers, Prometheus): "full" may change settings, "read" only read.', 'Ein Schlüssel für Programme (Skripte, andere Lautsprecher, Prometheus): „voll“ darf Einstellungen ändern, „lesen“ nur lesen.'],
 };
 // Erklärung hinter „?“ (popover). tt: einsprachig für aria-describedby; Kennung aus dem Text, Wiederholung -2, -3 …
 const popSeen = new Map();

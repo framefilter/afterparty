@@ -1,2 +1,3 @@
-# Home-Assistant-Integration (tests/homeassistant/run.sh): Testpaket von Home Assistant mit seinem Home Assistant
+# Home Assistant für tests/homeassistant/run.sh (Versionsvergleich der Update-Entität): Testpaket von Home Assistant
+# mit seinem Home Assistant
 pytest-homeassistant-custom-component==0.13.316

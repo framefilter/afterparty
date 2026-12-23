@@ -128,11 +128,13 @@ func main() {
 	}
 	go a.peers.Browse()
 	startVoice(a)
+	tokens := loadTokens(filepath.Join(dataDir, "tokens.json"))
+	migrateAPIKeys(a.st, tokens)
 	if webUIOff(cfg) {
 		logf("Web interface off (WEB_UI=\"off\"): no web port")
 		select {}
 	}
-	w := &webServer{app: a, login: newLoginState(hash), tokens: loadTokens(filepath.Join(dataDir, "tokens.json")), https: https}
+	w := &webServer{app: a, login: newLoginState(hash), tokens: tokens, https: https}
 	w.login.load(*sessPath)
 	go w.login.janitor()
 	go func() {
@@ -159,11 +161,10 @@ func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
 	return p
 }
 
-// startVoice: Sprachassistent (Wyoming) und ESPHome-API; Apply startet beide nach den Einstellungen.
+// startVoice: Sprachassistent und ESPHome-API; Apply startet die API nach den Einstellungen.
 func startVoice(a *app) {
 	sweepWakeCrashes() // vor dem ersten Laden eines eigenen Aktivierungsworts
 	a.voice = newVoice(a)
-	a.voice.zc = a.peers.WyomingZeroconf
 	a.esphome = newESPHome(a)
 	a.esphome.zc = a.peers.ESPHomeZeroconf
 	a.voice.Apply()

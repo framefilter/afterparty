@@ -28,7 +28,6 @@ import (
 // läuft), kopiert Einstellungsbereiche auf andere Geräte und stößt dort Updates an. Die Anfragen stellt afterpartyd selbst
 // (der Browser spricht nur mit diesem Gerät). Bei HTTPS merkt sich afterpartyd beim Eintragen den Fingerabdruck des
 // Zertifikats (selbst signiert) und verlangt danach genau dieses.
-// Der Sprachassistent meldet sich zusätzlich als _wyoming._tcp (Home Assistant findet ihn so von selbst).
 
 type Peer struct {
 	Name        string `json:"name"`
@@ -336,16 +335,6 @@ func (h *peerHub) ESPHomeZeroconf(node string, port int, txt []string) func() {
 	srv, err := zeroconf.Register(node, "_esphomelib._tcp", "local.", port, txt, mdnsIfaces())
 	if err != nil {
 		logf("mDNS (_esphomelib._tcp): %v", err)
-		return func() {}
-	}
-	return srv.Shutdown
-}
-
-// WyomingZeroconf: Anmeldung des Sprachassistenten (für voiceSat.zc).
-func (h *peerHub) WyomingZeroconf(port int) func() {
-	srv, err := zeroconf.Register(h.id, "_wyoming._tcp", "local.", port, nil, mdnsIfaces())
-	if err != nil {
-		logf("mDNS (_wyoming._tcp): %v", err)
 		return func() {}
 	}
 	return srv.Shutdown

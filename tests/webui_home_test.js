@@ -43,9 +43,10 @@ ok(st('healthWifi', { wifi: { rssi: -85 } }) === 'bad', 'WLAN -85 dBm: Fehler');
 ok(st('healthWifi', { wifi: { rssi: -55, good: false } }) === 'warn', 'WLAN stark, aber Wächter meldet schlecht: Warnung');
 ok(st('healthWifi', { wifi: {} }) === 'off', 'WLAN ohne Messwert: unbekannt, nicht gut');
 // Home Assistant
-ok(st('healthHA', { esphome: { on: true, connected: true } }, c => { c.homeAssistant.link = 'esphome'; }) === 'ok', 'ESPHome verbunden');
-ok(st('healthHA', { esphome: { on: true, connected: false } }, c => { c.homeAssistant.link = 'esphome'; }) === 'warn', 'ESPHome wartet');
-ok(st('healthHA', { esphome: { on: false } }, c => { c.homeAssistant.link = 'esphome'; }) === 'bad', 'ESPHome gewählt, aber aus: Fehler');
+ok(st('healthHA', { esphome: { on: true, connected: true } }) === 'ok', 'ESPHome verbunden');
+ok(st('healthHA', { esphome: { on: true, connected: false } }) === 'warn', 'ESPHome wartet');
+ok(st('healthHA', { esphome: { on: false, error: 'x' } }) === 'bad', 'ESPHome aus mit Fehler: Fehler');
+ok(st('healthHA', { esphome: { on: false } }) === 'off', 'ESPHome zu ohne Home Assistant: nicht eingerichtet, kein Fehler');
 ok(st('healthHA', {}) === 'off', 'nichts eingerichtet: aus, kein Fehler');
 // Music Assistant (Sendspin)
 const svc = o => ({ sys: { services: [Object.assign({ group: 'sendspin', enabled: true, running: true }, o)] } });
@@ -89,7 +90,7 @@ ok(!/Problems/.test(state('healthHTML', {})) && !/Keeps failing/.test(state('war
 const fr = (s, c) => state('frWanted', s, c);
 ok(fr({}, c => { c.setupDone = false; }) === true, 'erste Einrichtung: frische Installation');
 ok(fr({ webDefaultPassword: true }) === true, 'erste Einrichtung: Standardpasswort, nichts verbunden');
-ok(fr({ webDefaultPassword: true, esphome: { on: true, connected: true } }, c => { c.homeAssistant.link = 'esphome'; }) === false, 'keine Einrichtung: Home Assistant verbunden');
+ok(fr({ webDefaultPassword: true, esphome: { on: true, connected: true } }) === false, 'keine Einrichtung: Home Assistant verbunden');
 ok(fr({ webDefaultPassword: true, ...svc({}) }) === false, 'keine Einrichtung: Music Assistant bereit');
 ok(fr({}) === false, 'keine Einrichtung: eigenes Passwort, eingerichtet');
 

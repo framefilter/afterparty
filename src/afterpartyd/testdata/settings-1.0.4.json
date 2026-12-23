@@ -122,8 +122,8 @@
   "voice": {
     "enabled": true,
     "port": 10700,
-    "mic": "",
-    "mode": "local",
+    "mic": "afterparty_mic",
+    "mode": "wake",
     "wakeWords": ["hey_jarvis"],
     "wakeWord": "hey_jarvis",
     "area": "",

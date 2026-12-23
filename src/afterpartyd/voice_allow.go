@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Erlaubte Gegenstellen des Sprachassistenten. Wyoming kennt keine Anmeldung; wer sich verbinden darf, bekommt den Ton
-// des Mikrofons. Quelle ist deshalb nur, was eine angemeldete Sitzung eingestellt hat:
+// Erlaubte Gegenstellen der ESPHome-API. Wer sich verbinden darf, steuert den Lautsprecher und bekommt den Ton des
+// Mikrofons. Quelle ist deshalb nur, was eine angemeldete Sitzung eingestellt hat:
 //   - Voice.Allow (/api/settings/voice geht nur mit Sitzung, nie mit API-Schlüssel), sonst
 //   - der Rechner aus der URL von Home Assistant (/api/settings/homeAssistant, ebenfalls nur mit Sitzung), aber nur,
 //     wenn er als IP-Adresse dasteht. Schleife, Link-lokal, Multicast und unbestimmte Adressen zählen dabei nicht.

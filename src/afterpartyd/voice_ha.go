@@ -1,34 +1,33 @@
 package main
 
-import (
-	"net"
-	"time"
-)
+import "time"
 
 // Sprachassistent und Home Assistant: Timer per Sprache und das gezielte Stummschalten des Mikrofons.
 //
-// Timer: Home Assistant meldet einem Wyoming-Satelliten die Timer, die per Sprache gestellt wurden; klingeln muss der
-// Satellit selbst. Jeder wird ein eigener Timer (Timer.Voice = Kennung von Home Assistant): sichtbar in der Oberfläche
+// Timer: Home Assistant meldet dem Sprachgerät die Timer, die per Sprache gestellt wurden; klingeln muss das Gerät
+// selbst. Jeder wird ein eigener Timer (Timer.Voice = Kennung von Home Assistant): sichtbar in der Oberfläche
 // und in Home Assistant, klingelt wie jeder Timer und übersteht einen Neustart. Timer mit einem Befehl ("in 5 Minuten
 // Licht aus") führt Home Assistant selbst aus, sie klingeln nicht. Angehaltene Timer verschwinden, bis sie weiterlaufen.
 
+// haTimer: Timer per Sprache, wie Home Assistant ihn meldet (Kennung, Name, Sekunden bis zum Ende, läuft).
+type haTimer struct {
+	ID, Name string
+	Secs     int
+	Active   bool
+}
+
 // timerEvent verarbeitet timer-started, timer-updated, timer-cancelled und timer-finished.
-func (v *voiceSat) timerEvent(typ string, d map[string]any) {
-	id := wyStr(d, "id")
+func (v *voiceSat) timerEvent(typ string, t haTimer) {
+	id, secs := t.ID, t.Secs
 	if id == "" || v.a.sch == nil {
 		return
 	}
-	secs := wyInt(d, "total_seconds", 0)
 	switch typ {
 	case "timer-started":
-		if d["command"] != nil {
-			logf("Voice assistant: timer %s has a command, Home Assistant runs it", id)
-			return
-		}
-		v.startVoiceTimer(id, wyStr(d, "name"), secs)
+		v.startVoiceTimer(id, t.Name, secs)
 	case "timer-updated":
 		name := v.dropVoiceTimer(id)
-		if active, _ := d["is_active"].(bool); active {
+		if t.Active {
 			v.startVoiceTimer(id, name, secs)
 		} else {
 			v.mu.Lock()
@@ -130,12 +129,4 @@ func (v *voiceSat) SetMuted(m bool) error {
 	v.a.emit("settings", nil)
 	v.wake()
 	return err
-}
-
-// sameHost: beide Verbindungen kommen vom selben Rechner (Home Assistant verbindet sich neu, bevor die alte Verbindung
-// abgelaufen ist).
-func sameHost(a, b net.Addr) bool {
-	ha, _, errA := net.SplitHostPort(a.String())
-	hb, _, errB := net.SplitHostPort(b.String())
-	return errA == nil && errB == nil && ha == hb
 }

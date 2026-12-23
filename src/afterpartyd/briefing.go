@@ -50,9 +50,9 @@ type HASettings struct {
 	URL       string `json:"url"`       // http://homeassistant.local:8123
 	Token     string `json:"token"`     // langlebiges Zugriffstoken (für Vorlagen: Administrator)
 	TTSEngine string `json:"ttsEngine"` // z. B. tts.piper oder tts.home_assistant_cloud
-	// Link: wie Home Assistant den Lautsprecher einbindet. "legacy" (leer): Afterparty-Integration mit API-Schlüssel
-	// und Wyoming-Satellit. "esphome": Integration ESPHome über die ESPHome-API (esphome.go); dann sind Wyoming und
-	// API-Schlüssel aus.
+	// Link: immer "esphome" (ESPHome-API, esphome.go). Ältere Versionen kannten dazu "legacy" (eigene Integration und
+	// Wyoming); geladen wird jede Anbindung zu "esphome". Gespeichert bleibt das Feld eine Version lang, damit ein
+	// Lautsprecher, der auf eine ältere Version zurückgeht, bei ESPHome bleibt (FORK_NOTES.md).
 	Link string `json:"link,omitempty"`
 	// TokenSet: nur für die Oberfläche (store.Redacted), ob ein Token hinterlegt ist; nie gespeichert, nie vom Browser.
 	TokenSet bool `json:"tokenSet,omitempty"`

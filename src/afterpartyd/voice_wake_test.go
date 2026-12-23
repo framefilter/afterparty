@@ -1,14 +1,13 @@
 package main
 
 import (
-	"bufio"
 	"encoding/binary"
 	"encoding/json"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,8 +31,9 @@ func testWakeDir(t *testing.T) string {
 	return dir
 }
 
-// localWakeSetup: Satellit im Modus local; das Mikrofon liefert 1 s Ruhe, "Hey Jarvis", dann Ruhe ohne Ende.
-func localWakeSetup(t *testing.T) (*testApp, *voiceSat, net.Conn, chan bool) {
+// localWakeSetup: Satellit im Modus local mit einer Attrappe von Home Assistant (noch nicht verbunden, connectHA); das
+// Mikrofon liefert 1 s Ruhe, "Hey Jarvis", dann Ruhe ohne Ende.
+func localWakeSetup(t *testing.T) (*testApp, *voiceSat, *fakeHA, chan bool) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
 		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", WakeWord: "hey_jarvis", Allow: "127.0.0.1"}
@@ -59,20 +59,20 @@ func localWakeSetup(t *testing.T) (*testApp, *voiceSat, net.Conn, chan bool) {
 		chimes <- rate == 48000 && ch == 2
 		return exec.Command("sh", "-c", "cat >/dev/null")
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	v.ln, v.state = ln, "idle"
-	go v.accept(ln)
+	l := &fakeHA{}
+	v.state = "idle"
 	go v.Run()
 	t.Cleanup(func() { stopVoice(t, v) })
-	c, err := net.Dial("tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
-	return ta, v, c, chimes
+	return ta, v, l, chimes
+}
+
+// connectHA: Home Assistant verbindet sich (wie nach dem Abonnieren über die ESPHome-API).
+func connectHA(v *voiceSat, l *fakeHA) {
+	v.mu.Lock()
+	v.active = l
+	v.mu.Unlock()
+	v.setState("idle")
+	v.wake()
 }
 
 // stopVoice beendet den Satelliten eines Tests und wartet, bis seine Mikrofon-Schleife zu Ende ist. v.Run läuft
@@ -94,58 +94,16 @@ func stopVoice(t *testing.T, v *voiceSat) {
 	}
 }
 
-// untilAudio liest bis zum ersten Ton an Home Assistant und prüft dabei info, detection und run-pipeline.
-func untilAudio(t *testing.T, c net.Conn, r *bufio.Reader) []string {
-	var seen []string
-	c.SetReadDeadline(time.Now().Add(5 * time.Second))
-	for len(seen) == 0 || seen[len(seen)-1] != "audio-chunk" {
-		ev, err := readWyoming(r)
-		if err != nil {
-			t.Fatalf("nach %v: %v", seen, err)
-		}
-		seen = append(seen, ev.Type)
-		ok := true
-		switch ev.Type {
-		case "info":
-			wake, _ := ev.Data["wake"].([]any)
-			ok = len(wake) == 1 && strings.Contains(strings.ToLower(jsonText(wake)), "hey jarvis")
-		case "detection":
-			ok = wyStr(ev.Data, "name") == "hey_jarvis"
-		case "run-pipeline":
-			ok = ev.Data["start_stage"] == "asr" && ev.Data["restart_on_end"] == false
-		}
-		if !ok {
-			t.Fatalf("%s: %v", ev.Type, ev.Data)
-		}
-	}
-	return seen
-}
-
-// quietAfter: nach dem Leeren der Leitung kommt nichts mehr.
-func quietAfter(c net.Conn, r *bufio.Reader) (string, bool) {
-	time.Sleep(200 * time.Millisecond)
-	c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-	for {
-		if _, err := readWyoming(r); err != nil {
-			break
-		}
-	}
-	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
-	if ev, err := readWyoming(r); err == nil {
-		return ev.Type, false
-	}
-	return "", true
-}
-
 // Modus local: Das Aktivierungswort erkennt der Lautsprecher selbst. Vorher geht kein Ton an Home Assistant; nach
 // dem Wort: Klang, detection, Pipeline ab der Spracherkennung, dann Ton bis zum erkannten Text.
 func TestVoiceLocalWake(t *testing.T) {
-	ta, v, c, chimes := localWakeSetup(t)
-	r := bufio.NewReader(c)
-	writeWyoming(c, "describe", nil, nil)
-	writeWyoming(c, "run-satellite", nil, nil)
-	if seen := untilAudio(t, c, r); strings.Join(seen, " ") != "info detection run-pipeline audio-chunk" {
-		t.Fatalf("Reihenfolge: %v", seen)
+	ta, v, l, chimes := localWakeSetup(t)
+	connectHA(v, l)
+	if !waitFor(func() bool { return slices.Contains(l.sent(), "audio") }) {
+		t.Fatalf("kein Ton an Home Assistant: %v", l.sent())
+	}
+	if seen := strings.Join(l.sent(), ", "); seen != "detection hey_jarvis, run Hey Jarvis, audio" {
+		t.Fatalf("Reihenfolge: %s", seen)
 	}
 	select {
 	case ok := <-chimes:
@@ -158,10 +116,16 @@ func TestVoiceLocalWake(t *testing.T) {
 	if !v.Status().Streaming {
 		t.Fatal("Mikrofon-LED aus, obwohl Ton an Home Assistant geht")
 	}
-	// erkannter Text: Ton hört auf, das Mikrofon hört weiter nur auf dem Gerät
-	writeWyoming(c, "transcript", map[string]any{"text": "Wie spät ist es"}, nil)
-	if typ, ok := quietAfter(c, r); !ok {
-		t.Fatalf("nach dem Text noch %s", typ)
+	// erkannter Text (Home Assistant: Ende der Spracherkennung): Ton hört auf, das Mikrofon hört weiter nur auf dem Gerät
+	v.mu.Lock()
+	v.ptt = time.Time{}
+	v.mu.Unlock()
+	v.wake()
+	time.Sleep(200 * time.Millisecond)
+	n := l.count()
+	time.Sleep(300 * time.Millisecond)
+	if l.count() != n {
+		t.Fatalf("nach dem Text noch Ton: %d -> %d Blöcke", n, l.count())
 	}
 	if st := v.Status(); st.Streaming || !st.Local {
 		t.Fatalf("nach dem Text: %+v", st)
@@ -223,24 +187,33 @@ func jsonText(v any) string {
 	return string(b)
 }
 
-// countLink zählt den Ton, der an Home Assistant ginge.
-type countLink struct {
+// fakeHA: Home Assistant als Attrappe der Verbindung; zählt den Ton und hält fest, was hinausginge
+// ("detection <Wort>", "run <Wortform>", "audio" für den ersten Block danach).
+type fakeHA struct {
 	mu     sync.Mutex
 	chunks int
+	events []string
 }
 
-func (l *countLink) sendAudio([]byte, int64) error {
+func (l *fakeHA) add(e string) {
 	l.mu.Lock()
-	l.chunks++
-	l.mu.Unlock()
-	return nil
+	defer l.mu.Unlock()
+	if e == "audio" {
+		l.chunks++
+		if n := len(l.events); n > 0 && l.events[n-1] == "audio" {
+			return
+		}
+	}
+	l.events = append(l.events, e)
 }
-func (l *countLink) startRun(string) error { return nil }
-func (l *countLink) detected(string)       {}
-func (l *countLink) endRun()               {}
-func (l *countLink) close()                {}
-func (l *countLink) String() string        { return "test" }
-func (l *countLink) count() int            { l.mu.Lock(); defer l.mu.Unlock(); return l.chunks }
+func (l *fakeHA) sendAudio([]byte, int64) error { l.add("audio"); return nil }
+func (l *fakeHA) startRun(p string) error       { l.add("run " + p); return nil }
+func (l *fakeHA) detected(name string)          { l.add("detection " + name) }
+func (l *fakeHA) endRun()                       {}
+func (l *fakeHA) close()                        {}
+func (l *fakeHA) String() string                { return "test" }
+func (l *fakeHA) count() int                    { l.mu.Lock(); defer l.mu.Unlock(); return l.chunks }
+func (l *fakeHA) sent() []string                { l.mu.Lock(); defer l.mu.Unlock(); return slices.Clone(l.events) }
 
 // Wechsel von "button" auf "local" während einer Aufnahme: Danach geht kein Ton mehr an Home Assistant, bis das
 // Aktivierungswort fällt (die Aufnahme startet mit Erkenner neu).
@@ -256,8 +229,7 @@ func TestCaptureRestartsOnModeChange(t *testing.T) {
 	v.arecord = func(string) *exec.Cmd {
 		return exec.Command("sh", "-c", "while :; do head -c 2048 /dev/zero; sleep 0.02; done")
 	}
-	v.aplay = func(rate, width, ch int) *exec.Cmd { return exec.Command("sh", "-c", "cat >/dev/null") }
-	l := &countLink{}
+	l := &fakeHA{}
 	v.mu.Lock()
 	v.active, v.state, v.ptt = l, "idle", time.Now().Add(500*time.Millisecond)
 	v.mu.Unlock()

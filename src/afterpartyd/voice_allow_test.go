@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"afterparty/esphomeapi"
 )
 
 func addrs(l []netip.Addr) string {
@@ -64,21 +66,24 @@ func TestHAAddressLookup(t *testing.T) {
 	}
 }
 
-// Ohne erlaubte Adresse bleibt der Port zu und die Oberfläche sagt, was fehlt; mit der URL von Home Assistant geht er
-// auf und bedient nur dessen Adresse.
+// Ohne erlaubte Adresse bleibt der Port der ESPHome-API zu und die Oberfläche sagt, was dem Sprachassistenten fehlt;
+// mit der URL von Home Assistant (als IP-Adresse) geht er auf und bedient nur diese Adresse.
 func TestVoiceFailsClosed(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
-	ta.st.Update(func(s *Settings) {
-		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "button", Port: freePort(t)}
-	})
+	ta.st.Update(func(s *Settings) { s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "button"} })
+	dir := t.TempDir()
+	portsFile, esphomeKeyFile = filepath.Join(dir, "ports.afterpartyd"), filepath.Join(dir, "esphome.key")
 	v := newVoice(ta.app)
 	ta.voice = v
+	s := newESPHome(ta.app)
+	s.addr, s.zc, s.mac = "127.0.0.1:0", nil, "02:00:00:00:00:01"
+	ta.esphome = s
+	t.Cleanup(s.stop)
 	v.Apply()
-	defer v.shutdown()
 	v.mu.Lock()
-	open, errEn := v.ln != nil, v.errEn
+	errEn := v.errEn
 	v.mu.Unlock()
-	if open {
+	if s.Addr() != "" {
 		t.Fatal("Port offen ohne erlaubte Adresse")
 	}
 	if !strings.Contains(errEn, "Home Assistant") {
@@ -87,30 +92,18 @@ func TestVoiceFailsClosed(t *testing.T) {
 	// Name statt Adresse: bleibt zu, ohne aufzulösen
 	ta.st.Update(func(s *Settings) { s.HA.URL = "http://homeassistant.local:8123" })
 	v.Apply()
-	v.mu.Lock()
-	open = v.ln != nil
-	v.mu.Unlock()
-	if open {
+	if s.Addr() != "" {
 		t.Fatal("Port offen mit einem Namen in der URL")
 	}
 	ta.st.Update(func(s *Settings) { s.HA.URL = "http://192.0.2.7:8123" })
 	v.Apply()
-	v.mu.Lock()
-	ln := v.ln
-	v.mu.Unlock()
-	if ln == nil {
+	if s.Addr() == "" {
 		t.Fatal("Port bleibt zu, obwohl die URL von Home Assistant eingetragen ist")
 	}
 	if a := v.allowList(); addrs(a) != "192.0.2.7" {
 		t.Fatalf("erlaubt: %v", a)
 	}
-	c, err := net.Dial("tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	writeWyoming(c, "describe", nil, nil)
-	if !closed(c) {
+	if _, err := esphomeapi.Dial(s.Addr(), s.Key()); err == nil {
 		t.Fatal("andere Adresse als Home Assistant bedient")
 	}
 }
@@ -118,7 +111,7 @@ func TestVoiceFailsClosed(t *testing.T) {
 // Ein API-Schlüssel ändert die erlaubten Adressen nie: weder über die Einstellungen noch nebenbei.
 func TestVoiceAllowNotByAPIKey(t *testing.T) {
 	ta := newTestApp(t, "2026-01-01 12:00:00")
-	ta.st.Update(func(s *Settings) { s.Voice = VoiceSettings{Enabled: true, Mic: "afterparty_mic", Port: 10700} })
+	ta.st.Update(func(s *Settings) { s.Voice = VoiceSettings{Enabled: true, Mic: "afterparty_mic"} })
 	ts := loadTokens(filepath.Join(t.TempDir(), "tokens.json"))
 	full, _, _ := ts.Create("Home Assistant", "full")
 	w := &webServer{app: ta.app, login: newLoginState(hashPassword("geheim1")), tokens: ts}
@@ -139,13 +132,4 @@ func TestVoiceAllowNotByAPIKey(t *testing.T) {
 	if s.Voice.Allow != "" || s.HA.URL != "" {
 		t.Fatalf("API-Schlüssel hat die Adresse gesetzt: allow %q, url %q", s.Voice.Allow, s.HA.URL)
 	}
-}
-
-func freePort(t *testing.T) int {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
 }

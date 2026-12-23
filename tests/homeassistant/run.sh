@@ -1,5 +1,6 @@
 #!/bin/sh
-# Tests der Home-Assistant-Integration (custom_components/afterparty).
+# Mit Home Assistant selbst: die Versionen der Update-Entität (ESPHome-API) in dessen Vergleich
+# (test_version_order.py).
 # Legt bei Bedarf ein venv an (Standard: ~/.cache/afterparty-ha-venv, änderbar mit HA_VENV) mit genau den Paketen aus
 # tools/ci/requirements-ha.txt (wie das CI-Image) und startet pytest. Ändert sich die Datei, wird das venv neu angelegt.
 # Aufruf aus beliebigem Verzeichnis: tests/homeassistant/run.sh [pytest-Optionen]

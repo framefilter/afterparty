@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// API-Schlüssel für Skripte, Home Assistant (custom_components/afterparty), andere Afterparty (Geräte-Übersicht) und
-// Prometheus: "Authorization: Bearer lf_<64 Hex>". Gespeichert wird nur der SHA-256 des Schlüssels
+// API-Schlüssel für Skripte, andere Afterparty (Geräte-Übersicht) und Prometheus: "Authorization: Bearer lf_<64 Hex>". Gespeichert wird nur der SHA-256 des Schlüssels
 // (/data/afterparty/tokens.json); der Schlüssel selbst wird nur einmal beim Anlegen angezeigt.
 // Umfang "read": nur lesen (GET, /api/events, /metrics); "full": alles außer Zugangsverwaltung (Schlüssel,
 // SSH-Schlüssel, Web-Passwort), die braucht eine angemeldete Sitzung.
@@ -124,6 +123,32 @@ func (ts *tokenStore) Check(tok string) string {
 		}
 	}
 	return ""
+}
+
+// migrateAPIKeys: Umzug auf "nur ESPHome" (settingsSchema 2). Bis dahin waren API-Schlüssel aus, solange Home Assistant
+// über ESPHome angebunden war; jetzt gelten sie in jedem Fall (Skripte, andere Lautsprecher, Prometheus). Schlüssel aus
+// dieser Zeit lebten sonst still wieder auf, auch längst vergessene: sie werden entfernt (nichts, was mit ihnen ging,
+// geht dadurch verloren). Danach speichert es die Einstellungen im neuen Stand, damit das nur einmal geschieht.
+func migrateAPIKeys(st *store, ts *tokenStore) {
+	if st.fromSchema >= settingsSchema {
+		return
+	}
+	if st.fromLink == "esphome" {
+		ts.mu.Lock()
+		n := len(ts.list)
+		ts.list = nil
+		err := ts.saveLocked()
+		ts.mu.Unlock()
+		if n > 0 {
+			logf("API keys: %d removed; they were off while Home Assistant used ESPHome and now work again, create new ones where needed", n)
+		}
+		if err != nil {
+			logf("API keys: %v", err)
+			return // beim nächsten Start noch einmal
+		}
+	}
+	logSave("settings", st.Update(func(*Settings) {}))
+	st.fromSchema = settingsSchema
 }
 
 // flush schreibt "zuletzt benutzt" gelegentlich (Hintergrundlauf).

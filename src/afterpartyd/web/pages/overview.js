@@ -86,12 +86,10 @@ function nowHTML() {
 const hc = (href, icon, title, line, st) => `<a class="hc" href="${href}" data-state="${st}">${ico(icon)}<b>${title}</b><span>${line}</span></a>`;
 const wakeName = n => esc(((wakeList && wakeList.models.find(m => m.name === n)) || {}).phrase || n.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
 function healthHA() {
-  const H = CFG.settings.homeAssistant || {}, e = S.esphome || {}, v = S.voice || {};
-  if (H.link === 'esphome') {
-    return e.connected ? ['ok', T('Connected via ESPHome', 'Verbunden über ESPHome')] : e.on ? ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')] : ['bad', T('ESPHome is off', 'ESPHome ist aus')];
-  }
-  if (v.connected) return ['ok', T('Connected', 'Verbunden') + ' (' + tt('voice', 'Sprache') + ')'];
-  return v.state && v.state !== 'off' ? ['bad', T('Not connected', 'Nicht verbunden')] : ['off', T('Not set up', 'Nicht eingerichtet')];
+  const e = S.esphome || {};
+  if (e.connected) return ['ok', T('Connected via ESPHome', 'Verbunden über ESPHome')];
+  if (e.on) return ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')];
+  return e.error ? ['bad', T('ESPHome is off', 'ESPHome ist aus')] : ['off', T('Not set up', 'Nicht eingerichtet')];
 }
 function healthMA() {
   const svc = (S.sys.services || []).find(x => x.group === 'sendspin'), src = (S.sources || []).find(x => x.name === 'sendspin');
@@ -122,7 +120,6 @@ function healthWake() {
   const st = v.connected ? (v.muted ? 'warn' : 'ok') : 'warn';
   if (v.muted) return [st, T('Microphone off', 'Mikrofon aus')];
   if (V.mode === 'button') return [st, T('Button only', 'Nur per Taste')];
-  if (V.mode !== 'local') return [st, T('Detected by Home Assistant', 'Erkennung in Home Assistant')];
   const w = wakeSlotsOf(V);
   return [st, w.length ? w.map(wakeName).join(', ') : T('No wake word (button only)', 'Kein Aktivierungswort (nur Taste)')];
 }
@@ -260,7 +257,7 @@ function tickOverview() {
 // setupDone = false, oder Standardpasswort ohne HA/MA; #/setup öffnet sie. Passwort zuletzt (meldet ab).
 const FR_KEY = 'lf-firstrun-off';
 const FR_STEPS = [['pw', 'Password', 'Passwort'], ['link', 'Connect', 'Anbinden'], ['name', 'Name & room', 'Name & Raum'], ['done', 'Done', 'Fertig']];
-const FR_LINKS = [['esphome', 'ESPHome', 'ESPHome'], ['legacy', 'Afterparty integration and Wyoming', 'Afterparty-Integration und Wyoming'], ['none', 'No Home Assistant', 'Ohne Home Assistant']];
+const FR_LINKS = [['esphome', 'With Home Assistant (ESPHome)', 'Mit Home Assistant (ESPHome)'], ['none', 'No Home Assistant', 'Ohne Home Assistant']];
 let fr = null; // { step, pw, link, name, room }
 const frDone = async () => { await api('/api/settings/setup', 'PUT', { done: true }); frOff(true); fr = null; };
 const frOff = on => { try { if (on) localStorage.setItem(FR_KEY, '1'); return localStorage.getItem(FR_KEY) === '1'; } catch (e) { return false; } };
@@ -268,7 +265,7 @@ const frWanted = () => CFG.settings.setupDone === false || (!!S.webDefaultPasswo
 function firstRunOpen(force) {
   if (fr || !(force || frWanted())) return;
   const H = CFG.settings.homeAssistant || {};
-  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.link === 'esphome' ? 'esphome' : H.url ? 'legacy' : 'none', name: CFG.device.name, room: (CFG.settings.voice || {}).area || '' };
+  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.url || (S.esphome || {}).on ? 'esphome' : 'none', name: CFG.device.name, room: (CFG.settings.voice || {}).area || '' };
 }
 function frStepHTML(k) {
   if (k === 'pw') return `<p>${T('Choose your own password for this page; the default one is known to everyone.', 'Wähle ein eigenes Passwort für diese Seite; das voreingestellte kennt jeder.')}</p>
@@ -295,10 +292,9 @@ function frKeep() {
   if (v('fr-name') !== null) { fr.name = v('fr-name') || fr.name; fr.room = v('fr-room'); }
 }
 async function frFinish() {
-  const V = CFG.settings.voice || {}, link = fr.link === 'esphome' ? 'esphome' : 'legacy', { pw } = fr, toHA = fr.link !== 'none';
+  const V = CFG.settings.voice || {}, { pw } = fr, toHA = fr.link !== 'none';
   if (fr.name !== CFG.device.name) { await api('/api/settings/device', 'PUT', { name: fr.name }); needsRestart(['DEVICE_NAME']); }
   if (fr.room !== (V.area || '')) await api('/api/settings/voice', 'PUT', { ...V, area: fr.room });
-  if (link !== ((CFG.settings.homeAssistant || {}).link || 'legacy')) await api('/api/settings/haLink', 'PUT', { link });
   await frDone();
   if (pw) { await api('/api/settings/device', 'PUT', { webPassword: pw }); location.reload(); return; }
   await loadCfg();

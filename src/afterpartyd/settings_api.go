@@ -75,9 +75,6 @@ var putHASettings = section((*HASettings).check, func(s *Settings, v HASettings)
 	if v.Token == "" && v.URL == s.HA.URL { // leer = unverändert, nur bei derselben Adresse samt Schema
 		v.Token = s.HA.Token
 	}
-	if v.Link == "" { // nicht geschickt = unverändert
-		v.Link = s.HA.Link
-	}
 	v.TokenSet = false // nur Anzeige (store.Redacted)
 	s.HA = v
 })
@@ -93,30 +90,20 @@ func putHA(w *webServer, r *http.Request) error {
 	return nil
 }
 
-// haLinkReq: Anbindung an Home Assistant (legacy: Afterparty-Integration und Wyoming; esphome: ESPHome-API).
+// haLinkReq: Anbindung an Home Assistant. Es gibt nur noch die ESPHome-API; "legacy" (eigene Integration und Wyoming)
+// nimmt der Bereich eine Version lang an, damit ältere Lautsprecher und Skripte nicht scheitern, und bleibt esphome.
 type haLinkReq struct {
 	Link string `json:"link"`
 }
 
 func (v *haLinkReq) check() error {
 	if v.Link != "legacy" && v.Link != "esphome" {
-		return uiErrorf("connection: legacy or esphome", "Anbindung: legacy oder esphome")
+		return uiErrorf("connection: esphome", "Anbindung: esphome")
 	}
 	return nil
 }
 
-var putHALinkSettings = section((*haLinkReq).check, func(s *Settings, v haLinkReq) { s.HA.Link = v.Link })
-
-// putHALink: speichern und anwenden (Wyoming und ESPHome-API starten bzw. stoppen).
-func putHALink(w *webServer, r *http.Request) error {
-	if err := putHALinkSettings(w, r); err != nil {
-		return err
-	}
-	if w.app.voice != nil {
-		w.app.voice.Apply()
-	}
-	return nil
-}
+var putHALink = section((*haLinkReq).check, func(s *Settings, _ haLinkReq) { s.HA.Link = "esphome" })
 
 var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) {
 	v.HiddenWakeWords = s.Voice.HiddenWakeWords // eigener Weg (PUT /api/voice/wake-words/<name>/hidden)

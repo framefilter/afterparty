@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Ports für den Hook: zusätzliche Ports, die afterpartyd braucht (Wyoming-Satellit oder ESPHome-API), für die
+// Ports für den Hook: zusätzliche Ports, die afterpartyd braucht (ESPHome-API), für die
 // Firewall des Hooks (/data/afterparty/ports.afterpartyd, gleiches Format wie ports.local).
 
 var portsMu sync.Mutex
@@ -16,15 +16,10 @@ func (a *app) writePorts() {
 	portsMu.Lock()
 	defer portsMu.Unlock()
 	var lines []string
-	if a.voice != nil {
-		if port := a.voice.listenPort(); port > 0 {
-			lines = append(lines, fmt.Sprintf("tcp %d sprachassistent", port))
-		}
-	}
 	if a.esphome != nil && a.esphome.running() {
 		lines = append(lines, fmt.Sprintf("tcp %d esphome", esphomePort))
 	}
-	body := "# von afterpartyd geschrieben (Sprachassistent, ESPHome-API), nicht von Hand ändern\n" + strings.Join(lines, "\n")
+	body := "# von afterpartyd geschrieben (ESPHome-API), nicht von Hand ändern\n" + strings.Join(lines, "\n")
 	if len(lines) > 0 {
 		body += "\n"
 	}

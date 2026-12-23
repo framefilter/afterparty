@@ -107,36 +107,28 @@ func TestESPHomeKey(t *testing.T) {
 	}
 }
 
-// Im ESPHome-Modus sind Wyoming und die API-Schlüssel (Afterparty-Integration) aus; zurück auf legacy: umgekehrt.
-func TestESPHomeReplacesLegacy(t *testing.T) {
+// ESPHome ist die einzige Anbindung: auch eine gespeicherte alte ("legacy") startet die API. Ohne erlaubte Adresse
+// von Home Assistant bleibt der Port zu, ohne Fehler (ein Lautsprecher ohne Home Assistant); eine andere Adresse als
+// die erlaubte bekommt keine Verbindung.
+func TestESPHomeIsTheConnection(t *testing.T) {
 	ta, s := esphomeSetup(t, "")
-	ta.voice.Apply()
-	ta.voice.mu.Lock()
-	wy := ta.voice.ln != nil
-	ta.voice.mu.Unlock()
-	if wy {
-		t.Fatal("Wyoming läuft im ESPHome-Modus")
-	}
 	ta.st.Update(func(st *Settings) { st.HA.Link = "legacy" })
 	s.Apply()
-	ta.voice.Apply()
-	if s.Addr() != "" {
-		t.Fatal("ESPHome-API läuft im Modus legacy")
+	if s.Addr() == "" {
+		t.Fatal("ESPHome-API aus mit einer alten Anbindung")
 	}
-	ta.voice.mu.Lock()
-	wy = ta.voice.ln != nil
-	ta.voice.mu.Unlock()
-	if !wy {
-		t.Fatal("Wyoming startet im Modus legacy nicht")
-	}
-	// ohne erlaubte Adresse von Home Assistant bleibt der Port zu
-	ta.st.Update(func(st *Settings) {
-		st.HA.Link, st.Voice.Allow, st.HA.URL = "esphome", "", "http://homeassistant.local:8123"
-	})
+	ta.st.Update(func(st *Settings) { st.Voice.Allow = "192.0.2.7" })
 	ta.voice.Apply()
-	s.Apply()
+	if _, err := esphomeapi.Dial(s.Addr(), s.Key()); err == nil {
+		t.Fatal("Verbindung von einer nicht erlaubten Adresse")
+	}
+	ta.st.Update(func(st *Settings) { st.Voice.Allow, st.HA.URL = "", "http://homeassistant.local:8123" })
+	ta.voice.Apply()
 	if s.Addr() != "" {
 		t.Fatal("ESPHome-API ohne erlaubte Adresse offen")
+	}
+	if st := s.Status(); st.Error != "" {
+		t.Fatalf("ohne Home Assistant ein Fehler: %q", st.Error)
 	}
 }
 
@@ -405,12 +397,12 @@ func TestESPHomeWithAioesphomeapi(t *testing.T) {
 	}
 }
 
-// Im ESPHome-Modus gelten API-Schlüssel (Afterparty-Integration) nicht; Schlüssel der ESPHome-API und Anbindung nur
-// mit Sitzung.
-func TestESPHomeTurnsOffAPIKeys(t *testing.T) {
+// API-Schlüssel gelten neben ESPHome (Skripte, andere Lautsprecher, Prometheus); der Schlüssel der ESPHome-API und die
+// Anbindung nur mit Sitzung.
+func TestAPIKeysWithESPHome(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ts := loadTokens(filepath.Join(t.TempDir(), "tokens.json"))
-	full, _, _ := ts.Create("Home Assistant", "full")
+	full, _, _ := ts.Create("Skript", "full")
 	w := &webServer{app: ta.app, login: newLoginState(hashPassword("geheim1")), tokens: ts}
 	srv := httptest.NewServer(w.auth(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { rw.Write([]byte("ok")) })))
 	defer srv.Close()
@@ -424,24 +416,29 @@ func TestESPHomeTurnsOffAPIKeys(t *testing.T) {
 		r.Body.Close()
 		return r.StatusCode
 	}
+	ta.st.Update(func(s *Settings) { s.HA.Link = "esphome" })
 	if c := get("/api/status"); c != 200 {
-		t.Fatalf("legacy: %d", c)
+		t.Fatalf("API-Schlüssel neben ESPHome: %d", c)
 	}
 	for _, p := range []string{"/api/esphome/key", "/api/settings/haLink"} {
 		if c := get(p); c != 403 {
 			t.Errorf("%s mit API-Schlüssel: %d", p, c)
 		}
 	}
-	ta.st.Update(func(s *Settings) { s.HA.Link = "esphome" })
-	if c := get("/api/status"); c != 403 {
-		t.Fatalf("ESPHome-Modus: API-Schlüssel angenommen (%d)", c)
-	}
 }
 
-// Anbindung: nur legacy oder esphome; ein Speichern der Home-Assistant-Einstellungen ohne Anbindung ändert sie nicht.
+// Anbindung: nur esphome; "legacy" eine Version lang angenommen und als esphome gespeichert. Ein Speichern der
+// Home-Assistant-Einstellungen ohne Anbindung lässt esphome stehen.
 func TestHALinkSetting(t *testing.T) {
 	if (&haLinkReq{Link: "mqtt"}).check() == nil || (&haLinkReq{}).check() == nil {
 		t.Fatal("ungültige Anbindung angenommen")
+	}
+	for _, l := range []string{"legacy", "esphome"} {
+		ta := newTestApp(t, "2026-10-05 07:00:00")
+		req := httptest.NewRequest("PUT", "/api/settings/haLink", strings.NewReader(`{"link":"`+l+`"}`))
+		if err := (&webServer{app: ta.app}).putSettings("haLink", req); err != nil || ta.st.Snapshot().HA.Link != "esphome" {
+			t.Fatalf("%s: %v, gespeichert %q", l, err, ta.st.Snapshot().HA.Link)
+		}
 	}
 	h := HASettings{URL: "http://192.168.1.10:8123", Link: "esphome"}
 	if h.check() != nil {

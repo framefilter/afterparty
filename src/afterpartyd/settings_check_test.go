@@ -177,18 +177,19 @@ func TestPutHAVoiceOld(t *testing.T) {
 		{name: "ha leer", section: "homeAssistant", body: `{"url":""}`},
 
 		{name: "voice Standard", section: "voice", body: `{"mic":" hw:1 ","duckDB":99}`, check: func(t *testing.T, s Settings) {
-			if v := s.Voice; v.Port != 10700 || v.Mode != "wake" || v.Mic != "hw:1" || v.DuckDB != 40 {
+			if v := s.Voice; v.Mode != "local" || v.Mic != "hw:1" || v.DuckDB != 40 {
 				t.Fatalf("%+v", v)
 			}
 		}},
-		{name: "voice Port unten", section: "voice", body: `{"port":80,"mode":"button"}`, check: func(t *testing.T, s Settings) {
-			if v := s.Voice; v.Port != 1024 || v.Mode != "button" {
+		{name: "voice Taste", section: "voice", body: `{"mode":"button"}`, check: func(t *testing.T, s Settings) {
+			if v := s.Voice; v.Mode != "button" {
 				t.Fatalf("%+v", v)
 			}
 		}},
-		{name: "voice Port oben", section: "voice", body: `{"port":70000}`, check: func(t *testing.T, s Settings) {
-			if s.Voice.Port != 65535 {
-				t.Fatalf("%+v", s.Voice)
+		// ältere Oberflächen und Lautsprecher schicken noch "wake" (Wort in Home Assistant) und den Wyoming-Port
+		{name: "voice alt wake und port", section: "voice", body: `{"mode":"wake","port":10700}`, check: func(t *testing.T, s Settings) {
+			if b, _ := json.Marshal(s.Voice); s.Voice.Mode != "local" || strings.Contains(string(b), "port") {
+				t.Fatalf("%s", b)
 			}
 		}},
 		{name: "voice zwei Wörter", section: "voice", body: `{"wakeWords":["user_mein_wort"," alexa ","alexa","okay_nabu"],"wakeOff":false}`, check: func(t *testing.T, s Settings) {

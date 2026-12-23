@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -72,7 +70,7 @@ func TestWakeUploadForm(t *testing.T) {
 func TestWakeVoicePutKeepsHidden(t *testing.T) {
 	ta := wakeStoreSetup(t)
 	ta.setWakeHidden("okay_nabu", true)
-	req := httptest.NewRequest(http.MethodPut, "/api/settings/voice", strings.NewReader(`{"enabled":true,"mode":"local","port":10700,"wakeWords":["user_x","hey_jarvis"]}`))
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/voice", strings.NewReader(`{"enabled":true,"mode":"local","wakeWords":["user_x","hey_jarvis"]}`))
 	if err := putVoiceSettings(&webServer{app: ta.app}, req); err != nil {
 		t.Fatal(err)
 	}
@@ -85,14 +83,9 @@ func TestWakeVoicePutKeepsHidden(t *testing.T) {
 // Probe: auch im Modus button hört das Mikrofon 20 s auf das Wort; ein Treffer zählt und klingt, startet aber
 // keinen Assistenten (keine detection, keine Pipeline an Home Assistant).
 func TestWakeLiveTest(t *testing.T) {
-	ta, v, c, chimes := localWakeSetup(t)
+	ta, v, l, chimes := localWakeSetup(t)
 	ta.st.Update(func(s *Settings) { s.Voice.Mode = "button" })
-	r := bufio.NewReader(c)
-	writeWyoming(c, "run-satellite", nil, nil)
-	deadline := time.Now().Add(3 * time.Second)
-	for !v.Status().Connected && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
+	connectHA(v, l)
 	if err := v.StartWakeTest("user_fehlt"); err == nil {
 		t.Fatal("Probe eines fehlenden Worts")
 	}
@@ -108,21 +101,7 @@ func TestWakeLiveTest(t *testing.T) {
 	if st == nil || st.Hits != 1 || st.Name != "hey_jarvis" || st.Peak <= 0.5 {
 		t.Fatalf("Probe: %+v", st)
 	}
-	if typ := sentToHA(c, r); typ != "" {
-		t.Fatalf("Probe schickt %s an Home Assistant", typ)
-	}
-}
-
-// sentToHA: erstes Ereignis, das einen Assistenten startet oder Ton schickt ("" : keines).
-func sentToHA(c net.Conn, r *bufio.Reader) string {
-	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
-	for {
-		ev, err := readWyoming(r)
-		if err != nil {
-			return ""
-		}
-		if ev.Type == "detection" || ev.Type == "run-pipeline" || ev.Type == "audio-chunk" {
-			return ev.Type
-		}
+	if sent := l.sent(); len(sent) > 0 {
+		t.Fatalf("Probe schickt %v an Home Assistant", sent)
 	}
 }

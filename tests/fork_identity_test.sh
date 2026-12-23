@@ -73,13 +73,13 @@ for line in out.splitlines():
     bad.append(line[:160])
 assert not bad, "\n".join(bad)
 P2'
-check "Links auf dieses Projekt zeigen auf den Fork" 'grep -q "https://github.com/framefilter/afterparty/issues" "$ROOT/custom_components/afterparty/manifest.json" && grep -q "api.github.com/repos/framefilter/afterparty/releases" "$ROOT/install.sh" && grep -q "api.github.com/repos/framefilter/afterparty/releases/latest" "$ROOT/src/afterpartyd/update.go"'
+check "Links auf dieses Projekt zeigen auf den Fork" 'grep -q "api.github.com/repos/framefilter/afterparty/releases" "$ROOT/install.sh" && grep -q "api.github.com/repos/framefilter/afterparty/releases/latest" "$ROOT/src/afterpartyd/update.go"'
 # Installation im README: Klonen vom Fork, jede genannte Datei gibt es, jede Option kennt das
 # Skript, das sie bekommt; der ungetestete Weg (Erstinstallation auf einem Invoke ab Werk) steht offen da.
 check "README: Installation nennt nur, was es gibt" 'python3 - "$ROOT" <<"P2"
 import os, re, sys
 root = sys.argv[1]
-paths = re.compile(r"(?<![\w/.-])(?:\./)?((?:scripts|tools|docs|device|targets|custom_components)/[\w.-]+(?:/[\w.-]+)*|install\.sh|build\.sh|uninstall\.sh|[\w-]+/setup\.sh)")
+paths = re.compile(r"(?<![\w/.-])(?:\./)?((?:scripts|tools|docs|device|targets)/[\w.-]+(?:/[\w.-]+)*|install\.sh|build\.sh|uninstall\.sh|[\w-]+/setup\.sh)")
 for readme, head in (("README.md", "## Install"),):
     text = open(os.path.join(root, readme), encoding="utf-8").read()
     m = re.search(r"^" + re.escape(head) + r"\n(.*?)(?=^## )", text, re.S | re.M)

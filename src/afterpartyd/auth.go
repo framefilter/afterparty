@@ -401,8 +401,6 @@ func (w *webServer) keyAuth(rw http.ResponseWriter, r *http.Request, tok string,
 	switch {
 	case scope == "":
 		fail(rw, http.StatusUnauthorized, uiErrorf("invalid API key", "API-Schlüssel ungültig"))
-	case w.app.esphomeLink():
-		fail(rw, http.StatusForbidden, uiErrorf("API keys are off: Home Assistant uses ESPHome", "API-Schlüssel sind aus: Home Assistant nutzt ESPHome"))
 	case !(strings.HasPrefix(p, "/api/") || p == "/metrics") || sessionOnly(p) || p == "/api/login" || p == "/api/logout":
 		fail(rw, http.StatusForbidden, uiErrorf("not allowed with an API key", "mit API-Schlüssel nicht erlaubt"))
 	case scope == "read" && (!readOnlyOK(r) || !readKeyRoutes[p]):
@@ -422,8 +420,7 @@ func keyScope(r *http.Request) string {
 }
 
 // auth lässt nur die Anmeldeseite samt Gestaltung ohne Sitzung durch; die API antwortet mit 401, Seiten leiten um.
-// API-Schlüssel (Authorization: Bearer) gelten nur für /api/ und /metrics, nicht für die Zugangsverwaltung, und nicht,
-// solange Home Assistant über ESPHome angebunden ist (die Afterparty-Integration ist dann ersetzt).
+// API-Schlüssel (Authorization: Bearer) gelten nur für /api/ und /metrics, nicht für die Zugangsverwaltung.
 func (w *webServer) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		securityHeaders(rw.Header())

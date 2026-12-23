@@ -1,8 +1,6 @@
 # What is over a structure limit today (tools/structure-check.py). An entry may shrink,
 # never grow; a raised or new entry needs its reason in the PR. Rewrite with --update.
 # Lines: exclude<TAB>glob | path<TAB>function or - for the file<TAB>metric=value ...
-custom_components/afterparty/api.py	events	nesting=5
-custom_components/afterparty/coordinator.py	_async_sse_loop	nesting=5
 device/src/afterparty-eq.c	run	ccn=18
 src/castrecv/main.go	handle	ccn=26 length=97
 src/afterpartyd/access_test.go	TestSSHKeys	ccn=16
