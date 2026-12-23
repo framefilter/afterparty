@@ -59,24 +59,27 @@ type WifiSettings struct {
 }
 
 type Settings struct {
-	Schema    int                          `json:"schema"`    // Stand der Datei (settingsSchema), für Umzüge beim Laden
-	SetupDone bool                         `json:"setupDone"` // Einrichtungsassistent der Oberfläche durchlaufen
-	Timezone  string                       `json:"timezone"`
-	Radio     []Preset                     `json:"radio"`
-	Alarms    []Alarm                      `json:"alarms"`
-	Timers    []Timer                      `json:"timers"`
-	Buttons   map[string]map[string]string `json:"buttons"` // Taste -> Druckart -> Aktion
-	Wifi      WifiSettings                 `json:"wifi"`
-	Viz       VizSettings                  `json:"viz"`      // Leuchtring als Visualizer (viz.go)
-	Sources   SourceSettings               `json:"sources"`  // Quellen-Regel und Lautstärkegrenzen (sources.go)
-	Eq        EqSettings                   `json:"eq"`       // Klang (eq.go)
-	Update    UpdateSettings               `json:"update"`   // Updates aus der Oberfläche (update.go)
-	Syslog    SyslogSettings               `json:"syslog"`   // Protokolle an einen Syslog-Server (logs.go)
-	Briefing  BriefingSettings             `json:"briefing"` // Morgen-Briefing (briefing.go)
-	HA        HASettings                   `json:"homeAssistant"`
-	Voice     VoiceSettings                `json:"voice"`  // Sprachassistent (voice.go)
-	Peers     []Peer                       `json:"peers"`  // andere Afterparty (peers.go)
-	Output    OutputSettings               `json:"output"` // Ausgabe der Tonkette (output.go); gerätebezogen, wird nicht zwischen Geräten kopiert
+	Schema int `json:"schema"` // Stand der Datei (settingsSchema), für Umzüge beim Laden
+	// Umzug auf settingsSchema 2 von einem Lautsprecher mit ESPHome: dessen API-Schlüssel sind zu entfernen. Steht in
+	// der Datei, bis migrateAPIKeys das Entfernen gespeichert hat; bis dahin gilt kein Schlüssel.
+	APIKeysPurge bool                         `json:"apiKeysPurge,omitempty"`
+	SetupDone    bool                         `json:"setupDone"` // Einrichtungsassistent der Oberfläche durchlaufen
+	Timezone     string                       `json:"timezone"`
+	Radio        []Preset                     `json:"radio"`
+	Alarms       []Alarm                      `json:"alarms"`
+	Timers       []Timer                      `json:"timers"`
+	Buttons      map[string]map[string]string `json:"buttons"` // Taste -> Druckart -> Aktion
+	Wifi         WifiSettings                 `json:"wifi"`
+	Viz          VizSettings                  `json:"viz"`      // Leuchtring als Visualizer (viz.go)
+	Sources      SourceSettings               `json:"sources"`  // Quellen-Regel und Lautstärkegrenzen (sources.go)
+	Eq           EqSettings                   `json:"eq"`       // Klang (eq.go)
+	Update       UpdateSettings               `json:"update"`   // Updates aus der Oberfläche (update.go)
+	Syslog       SyslogSettings               `json:"syslog"`   // Protokolle an einen Syslog-Server (logs.go)
+	Briefing     BriefingSettings             `json:"briefing"` // Morgen-Briefing (briefing.go)
+	HA           HASettings                   `json:"homeAssistant"`
+	Voice        VoiceSettings                `json:"voice"`  // Sprachassistent (voice.go)
+	Peers        []Peer                       `json:"peers"`  // andere Afterparty (peers.go)
+	Output       OutputSettings               `json:"output"` // Ausgabe der Tonkette (output.go); gerätebezogen, wird nicht zwischen Geräten kopiert
 }
 
 func defaultSettings() Settings {
@@ -121,9 +124,6 @@ type store struct {
 	S        Settings
 	now      func() time.Time
 	prevSave time.Time // letzte Kopie nach <path>.prev
-	// beim Laden: Stand und Anbindung der Datei vor dem Umzug (migrateAPIKeys)
-	fromSchema int
-	fromLink   string
 }
 
 // prevEvery: so oft höchstens wird die letzte gute Kopie (<path>.prev) beim Speichern nachgezogen
@@ -151,7 +151,7 @@ func adoptLegacySettings(path string) {
 }
 
 func loadStore(path string) *store {
-	st := &store{path: path, S: defaultSettings(), now: time.Now, fromSchema: settingsSchema}
+	st := &store{path: path, S: defaultSettings(), now: time.Now}
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return st
@@ -159,7 +159,6 @@ func loadStore(path string) *store {
 	if err == nil {
 		if s, ok := decodeSettings(b, path); ok {
 			st.S = s
-			st.fromSchema, st.fromLink = fileSchema(b)
 			st.copyPrev(b)
 			return st
 		}
@@ -173,7 +172,6 @@ func loadStore(path string) *store {
 		if s, ok := decodeSettings(pb, path+".prev"); ok {
 			logf("Settings: using the last good copy %s.prev", path)
 			st.S = s
-			st.fromSchema, st.fromLink = fileSchema(pb)
 			return st
 		}
 	}
@@ -197,18 +195,6 @@ func decodeSettings(b []byte, name string) (Settings, bool) {
 		s.SetupDone = true // vorhandene Installation: schon eingerichtet, kein Assistent
 	}
 	return mergeDefaults(s), true
-}
-
-// fileSchema: Stand und Anbindung an Home Assistant, wie sie in der Datei stehen (vor mergeDefaults).
-func fileSchema(b []byte) (int, string) {
-	var f struct {
-		Schema int `json:"schema"`
-		HA     struct {
-			Link string `json:"link"`
-		} `json:"homeAssistant"`
-	}
-	json.Unmarshal(b, &f)
-	return f.Schema, f.HA.Link
 }
 
 // copyPrev: letzte gute Kopie schreiben
@@ -257,6 +243,9 @@ func mergeDefaults(s Settings) Settings {
 	}
 	if s.Voice.Mode != "button" {
 		s.Voice.Mode = "local" // "wake" (Wort in Home Assistant) ging nur über Wyoming
+	}
+	if s.Schema < 2 && s.HA.Link == "esphome" {
+		s.APIKeysPurge = true // migrateAPIKeys
 	}
 	s.HA.Link = "esphome" // die einzige Anbindung; auch "legacy" und leer älterer Versionen
 	s.Schema = settingsSchema

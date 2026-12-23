@@ -143,8 +143,8 @@ func check104Briefing(t *testing.T, s Settings) {
 	}
 }
 
-// check104Link: die alte Anbindung ist ESPHome, Zuhören auf dem Lautsprecher; Adresse, Token und der Stand vor dem
-// Umzug (für migrateAPIKeys) bleiben.
+// check104Link: die alte Anbindung ist ESPHome, Zuhören auf dem Lautsprecher; Adresse und Token bleiben, die
+// API-Schlüssel (sie galten mit der alten Anbindung) auch.
 func check104Link(t *testing.T, st *store) {
 	t.Helper()
 	s := st.Snapshot()
@@ -152,7 +152,7 @@ func check104Link(t *testing.T, st *store) {
 		!s.Voice.Enabled || s.Schema != settingsSchema {
 		t.Fatalf("Anbindung: %+v %+v", s.HA, s.Voice)
 	}
-	if st.fromSchema != 0 || st.fromLink != "legacy" {
-		t.Fatalf("Stand vor dem Umzug: %d %q", st.fromSchema, st.fromLink)
+	if s.APIKeysPurge {
+		t.Fatal("alte Anbindung: API-Schlüssel zum Entfernen markiert")
 	}
 }

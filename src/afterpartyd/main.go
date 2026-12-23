@@ -76,6 +76,8 @@ func main() {
 	}
 	adoptLegacySettings(*dataPath)
 	st := loadStore(*dataPath)
+	tokens := loadTokens(filepath.Join(dataDir, "tokens.json"))
+	migrateAPIKeys(st, tokens) // vor allem, was die Einstellungen speichert
 	adoptConfigTimezone(st, cfg.Get("TIMEZONE", ""))
 	setProcessZone(st.Snapshot().Timezone)
 	a := newApp(cfg, st)
@@ -128,8 +130,6 @@ func main() {
 	}
 	go a.peers.Browse()
 	startVoice(a)
-	tokens := loadTokens(filepath.Join(dataDir, "tokens.json"))
-	migrateAPIKeys(a.st, tokens)
 	if webUIOff(cfg) {
 		logf("Web interface off (WEB_UI=\"off\"): no web port")
 		select {}

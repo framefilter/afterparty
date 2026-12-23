@@ -33,6 +33,7 @@ type tokenStore struct {
 	path  string
 	list  []apiToken
 	dirty bool
+	held  bool // Entfernen der alten Schlüssel nicht gespeichert (migrateAPIKeys): keiner gilt, keiner kommt dazu
 }
 
 func loadTokens(path string) *tokenStore {
@@ -63,6 +64,10 @@ func (ts *tokenStore) Create(name, scope string) (string, apiToken, error) {
 	}
 	if scope != "read" && scope != "full" {
 		return "", apiToken{}, uiErrorf("scope read or full", "Umfang read oder full")
+	}
+	if ts.isHeld() {
+		return "", apiToken{}, uiErrorf("old API keys could not be removed yet; restart the speaker, then create the key",
+			"alte API-Schlüssel ließen sich noch nicht entfernen; den Lautsprecher neu starten, dann den Schlüssel anlegen")
 	}
 	b := make([]byte, 32)
 	rand.Read(b)
@@ -113,6 +118,9 @@ func (ts *tokenStore) Check(tok string) string {
 	k := tokenKey(tok)
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
+	if ts.held {
+		return ""
+	}
 	for i := range ts.list {
 		if subtle.ConstantTimeCompare([]byte(ts.list[i].Hash), []byte(k)) == 1 {
 			if time.Since(ts.list[i].LastUsed) > time.Minute { // nicht bei jeder Anfrage schreiben
@@ -127,28 +135,35 @@ func (ts *tokenStore) Check(tok string) string {
 
 // migrateAPIKeys: Umzug auf "nur ESPHome" (settingsSchema 2). Bis dahin waren API-Schlüssel aus, solange Home Assistant
 // über ESPHome angebunden war; jetzt gelten sie in jedem Fall (Skripte, andere Lautsprecher, Prometheus). Schlüssel aus
-// dieser Zeit lebten sonst still wieder auf, auch längst vergessene: sie werden entfernt (nichts, was mit ihnen ging,
-// geht dadurch verloren). Danach speichert es die Einstellungen im neuen Stand, damit das nur einmal geschieht.
+// dieser Zeit lebten sonst still wieder auf, auch längst vergessene: Auf einem solchen Lautsprecher (Markierung
+// APIKeysPurge, gesetzt beim Laden) werden alle entfernt; welcher Schlüssel wofür angelegt wurde, ist nicht gespeichert,
+// und keiner ging dort zuletzt. Mit der alten Anbindung galten sie und bleiben. Die Markierung geht erst aus der Datei,
+// wenn das Entfernen gespeichert ist; bis dahin gilt kein Schlüssel (fail closed), und der nächste Start versucht es
+// erneut. Läuft direkt nach loadStore, vor allem, was die Einstellungen speichert.
 func migrateAPIKeys(st *store, ts *tokenStore) {
-	if st.fromSchema >= settingsSchema {
+	if !st.Snapshot().APIKeysPurge {
 		return
 	}
-	if st.fromLink == "esphome" {
-		ts.mu.Lock()
-		n := len(ts.list)
-		ts.list = nil
-		err := ts.saveLocked()
-		ts.mu.Unlock()
-		if n > 0 {
-			logf("API keys: %d removed; they were off while Home Assistant used ESPHome and now work again, create new ones where needed", n)
-		}
-		if err != nil {
-			logf("API keys: %v", err)
-			return // beim nächsten Start noch einmal
-		}
+	ts.mu.Lock()
+	n := len(ts.list)
+	ts.list = nil
+	err := ts.saveLocked()
+	ts.held = err != nil
+	ts.mu.Unlock()
+	if err != nil {
+		logf("API keys: removing %d old keys failed, no key is accepted until a restart removes them: %v", n, err)
+		return
 	}
-	logSave("settings", st.Update(func(*Settings) {}))
-	st.fromSchema = settingsSchema
+	if n > 0 {
+		logf("API keys: %d removed; they were off while Home Assistant used ESPHome and now work again, create new ones where needed", n)
+	}
+	logSave("settings", st.Update(func(s *Settings) { s.APIKeysPurge = false }))
+}
+
+func (ts *tokenStore) isHeld() bool {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	return ts.held
 }
 
 // flush schreibt "zuletzt benutzt" gelegentlich (Hintergrundlauf).
