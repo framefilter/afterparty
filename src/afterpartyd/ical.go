@@ -34,13 +34,7 @@ type icsEvent struct {
 	hasRecur             bool
 }
 
-// Windows-Zeitzonen (Outlook/Exchange) -> IANA, die häufigsten.
-var windowsTZ = map[string]string{
-	"W. Europe Standard Time": "Europe/Berlin", "Central Europe Standard Time": "Europe/Budapest",
-	"Romance Standard Time": "Europe/Paris", "Central European Standard Time": "Europe/Warsaw",
-	"GMT Standard Time": "Europe/London", "UTC": "UTC", "Eastern Standard Time": "America/New_York",
-	"Pacific Standard Time": "America/Los_Angeles", "Central Standard Time": "America/Chicago",
-}
+// windowsTZ (Windows-Zeitzonen von Outlook/Exchange -> IANA): ical_windowszones.go, erzeugt aus CLDR.
 
 func icsLocation(tzid string, def *time.Location) *time.Location {
 	tzid = strings.Trim(tzid, `"`)

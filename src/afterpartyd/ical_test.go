@@ -150,3 +150,33 @@ func TestICSManyFoldedLines(t *testing.T) {
 		t.Errorf("parseICS brauchte %v", d)
 	}
 }
+
+// Windows-Zeitzonen (Outlook/Exchange) aus aller Welt, nicht nur aus Europa und Nordamerika: die ganze Tabelle von
+// CLDR (windowsZones, Gebiet 001), jede Zone in der eingebauten Datenbank vorhanden.
+func TestICSWindowsZonesWorldwide(t *testing.T) {
+	for win, want := range map[string]string{
+		"AUS Eastern Standard Time":      "Australia/Sydney",
+		"India Standard Time":            "Asia/Calcutta",
+		"Tokyo Standard Time":            "Asia/Tokyo",
+		"E. South America Standard Time": "America/Sao_Paulo",
+		"South Africa Standard Time":     "Africa/Johannesburg",
+		"W. Europe Standard Time":        "Europe/Berlin",
+		"Eastern Standard Time":          "America/New_York",
+	} {
+		if l := icsLocation(win, time.UTC); l.String() != want {
+			t.Errorf("%s: %s, erwartet %s", win, l, want)
+		}
+	}
+	if len(windowsTZ) < 130 {
+		t.Fatalf("nur %d Windows-Zeitzonen", len(windowsTZ))
+	}
+	for w, z := range windowsTZ {
+		if _, err := time.LoadLocation(z); err != nil {
+			t.Errorf("%s -> %s: %v", w, z, err)
+		}
+	}
+	at, _, err := icsTime(map[string]string{"TZID": "Tokyo Standard Time"}, "20261001T090000", time.UTC)
+	if err != nil || !at.Equal(time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("9 Uhr in Tokio: %v %v", at, err)
+	}
+}

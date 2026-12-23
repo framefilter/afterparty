@@ -4,8 +4,8 @@
     python3 tools/pin-check.py            Markdown report on stdout; exit 0 all current, 3 something behind or unknown
 
 Checked: tools/pins (Go, actions, base images and their digests, the package snapshot date), the cross-gcc tool lines
-of tools/sendspin-cpp.versions (binutils, gcc, gmp, mpfr, mpc, cmake) and the top-level Python pins in
-tools/ci/requirements-*.in. sendspin-cpp itself has its own weekly check (sendspin-cpp-update.yml). Nothing is
+of tools/sendspin-cpp.versions (binutils, gcc, gmp, mpfr, mpc, cmake), the top-level Python pins in
+tools/ci/requirements-*.in and the CLDR release in tools/third-party.list (Windows time zones, tools/gen-windows-zones.py). sendspin-cpp itself has its own weekly check (sendspin-cpp-update.yml). Nothing is
 changed; bumping is a pull request (FORK_NOTES.md, "Version pins"). Only the standard library.
 PIN_CHECK_FIXTURES=<file.json> answers every request from that file (tests/pin_check_test.sh).
 """
@@ -227,6 +227,28 @@ def check_python(rep):
             rep.check(f"Python {m.group(1)} {m.group(2)} (tools/ci/{fn})", pypi_check(m.group(1), m.group(2)))
 
 
+def cldr_check(url):
+    def f():
+        m = re.search(r"/releases/download/(release-[0-9-]+)/", url)
+        if not m:
+            raise ValueError(f"no release tag in {url}")
+        latest = github("repos/unicode-org/cldr/releases/latest")["tag_name"]
+        if vkey(latest) <= vkey(m.group(1)):
+            return ""
+        return f"{m.group(1)} -> {latest} (cldr line in tools/third-party.list, then tools/gen-windows-zones.py)"
+    return f
+
+
+def check_cldr(rep):
+    path = os.path.join(ROOT, "tools/third-party.list")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        rows = [line.split() for line in fh if line.startswith("cldr ")]
+    for f in rows:
+        rep.check(f"CLDR {f[3].rsplit('/', 1)[-1]} (tools/third-party.list)", cldr_check(f[3]))
+
+
 def render(rep):
     out = ["Weekly comparison of the pins with upstream (`tools/pin-check.py`). Bump in a pull request: "
            "FORK_NOTES.md, section \"Version pins\"; CI checks the PR, then merge.", ""]
@@ -245,6 +267,7 @@ def main():
     check_pins(rep, today)
     check_tools(rep)
     check_python(rep)
+    check_cldr(rep)
     print(render(rep))
     return 3 if rep.behind or rep.unknown else 0
 
