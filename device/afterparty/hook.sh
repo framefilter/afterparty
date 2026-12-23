@@ -35,6 +35,8 @@
 #  - Härtung je Lautsprecher, aus, solange die config nichts sagt: Kernel-Einstellungen (HARDEN_SYSCTL="on") und Quellen
 #    je Port (FIREWALL_FROM) mit Probezeit; "hook.sh --confirm-firewall" (aus einer NEUEN SSH-Sitzung) bestätigt.
 #  - "hook.sh --firewall" setzt nur die Firewall (boot.sh beim Start, vor allem anderen).
+#  - Alle Einstellungen löschen: unterbrach ein Stromausfall das Löschen ($D/erase-pending), macht afterpartyd beim
+#    Start vor allen Diensten weiter (erase_resume; src/afterpartyd/erase_run.go).
 # Notbremse: /data/afterparty/disable-hook anlegen -> Skript macht nichts.
 D=${AFTERPARTY_DIR:-/data/afterparty}
 R=${AFTERPARTY_RUN:-/run}   # Laufzeit-Dateien (Tests setzen beides um)
@@ -542,6 +544,15 @@ update_interrupted(){
   return 0
 }
 
+# erase_resume (beim Start, vor den Diensten): ein unterbrochenes Löschen aller Einstellungen zu Ende bringen. Kehrt
+# meist nicht zurück (Neustart); nach dem letzten Schritt räumt es nur den Merker weg. Protokoll in $R (hook.log
+# wird dabei gelöscht).
+erase_resume(){
+  [ -f $D/erase-pending ] && [ -x $D/bin/afterpartyd ] || return 0
+  $D/bin/afterpartyd -erase-resume </dev/null >>$R/afterparty-erase.log 2>&1
+  return 0
+}
+
 # ---- Update beobachten: wiederholt ausfallende Dienste innerhalb von 10 Minuten -> vorigen Stand zurück ----
 update_watch(){
   [ -f $D/update-pending ] || return 0
@@ -676,6 +687,7 @@ export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPAR
 
 data_guard
 update_interrupted
+erase_resume
 quiet_boot
 sounds_mount
 target_init

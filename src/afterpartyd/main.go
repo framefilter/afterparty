@@ -16,9 +16,11 @@ var version = "dev"
 
 // helperCall: Aufrufe, die keinen Dienst starten. Aus librespot (--onevent) und shairport-sync: Ereignis weitergeben
 // und sofort enden (events.go). -wake-check: Prüfung eines fremden Modells für das Aktivierungswort im eigenen Prozess
-// (wake_check.go).
+// (wake_check.go). -erase-dry-run, -erase-now, -erase-resume: "Alle Einstellungen löschen" (erase_run.go).
 func helperCall(args []string) bool {
 	switch {
+	case len(args) == 2 && (args[1] == "-erase-dry-run" || args[1] == "-erase-now" || args[1] == "-erase-resume"):
+		os.Exit(eraseCommand(args[1], os.Stdout))
 	case len(args) >= 3 && args[1] == "-source-event":
 		sendSourceEvent(args[2], args[3:])
 		return true

@@ -40,6 +40,25 @@ var invokeCues = map[string]string{
 	"bt_cancelled": "/usr/share/sounds/podium/S_304_d_exitwifisetup.wav",
 }
 
+// invokeErase: "Alle Einstellungen löschen" auf dem Invoke, nach dem Vorbild von Harmans eigenem Zurücksetzen
+// (/usr/sbin/factory-reset): Anzeige, podium anhalten, /data leeren, dann SetFacDefault. Das löscht die
+// Libre-Einstellungen im NAND (WLAN, Name) und startet neu; danach öffnet das Gerät den Einrichtungs-Zugangspunkt.
+// Anders als Harman bleiben Afterparty und sein Autostart in /data (sonst wäre Afterparty weg).
+var invokeErase = &eraseSpec{
+	VendorData: "/data",
+	// Autostart (dnsmasq.conf und was es nennt) und die Verweise der Umbenennungen (migrate.sh entfernt sie selbst)
+	VendorKeep: []string{"dnsmasq.conf", "afterparty-dns", ".afterparty-migrate", "invoke", "leuchtfeuer", "leuchtfeuer-dns",
+		"leuchtfeuer-sendspin"},
+	// Werksdaten; Kalibrierung samt Vorgaben der Libre-Einstellungen (FENV.bin); Konfiguration der Hersteller-Software
+	Untouched: []string{"/factory_setting", "/caldata", "/config"},
+	Feedback: [][]string{{"test-wamp-client", "-c", "com.harman.ledOff"},
+		{"test-wamp-client", "-c", "com.harman.ledSet", "-a", `{"pos_args":["front"],"nam_args":{"mode":"fast-blink","color":"white"}}`}},
+	Stop:       [][]string{{"stop", "podium"}},
+	Network:    []string{"SetFacDefault"},
+	HoldButton: "reset-long",
+	SetupNet:   "192.168.43.0/24",
+}
+
 const (
 	invokeRingDev  = "/dev/i2c-0"
 	invokeRingAddr = 0x36
@@ -63,6 +82,7 @@ func init() {
 		// Kopplung/Verbunden/Abbruch (S_307/S_308/S_304); auf deren Lautheit (-26 LUFS wie S_307) angehoben.
 		StartSound: &startSoundSpec{Path: "/usr/share/sounds/cortana/S_311_d_pluggedin.wav",
 			Chime: "/usr/share/sounds/cortana/S_104_c_thinking.wav", From: 0.51, To: 1.55, Fade: 0.08, GainDB: 4},
+		Erase:     invokeErase,
 		newVolume: func(a *app) audioCtl { return newVolumeCtl(invokeHub()) },
 		start:     startInvoke,
 		linkOK:    func(a *app) bool { return invokeHub().Connected() },

@@ -39,6 +39,7 @@ type target struct {
 	ZoneLink     string            // beschreibbarer Link für die Systemzeitzone ("" = das System führt sie selbst)
 	OutputKeep   *outputKeepSpec   // Hardware-Ausgabe nach der ersten Nutzung offen halten (output_keep.go); nil = nicht
 	StartSound   *startSoundSpec   // Startklang der Hersteller-Software einstellbar (startsound.go); nil = nicht
+	Erase        *eraseSpec        // "Alle Einstellungen löschen" (erase_plan.go); nil = nur die eigenen Daten
 
 	newVolume func(a *app) audioCtl // Lautstärke (Pflicht)
 	start     func(a *app)          // Treiber starten (Ereignisse, Tasten); nil = nichts

@@ -7,6 +7,8 @@ identity framefilter <framefilter@proton.me>
 # DHCP-Bereich des Herstellers auf dem Invoke (dnsmasq, in keinem Netz)
 ip docs/RESEARCH-NOTES.md 6719034ac682
 ip install.sh 7364ca687b13
+# Netz des Einrichtungs-Zugangspunkts des Herstellers (192.168.43.1, HKHacking): dort kein erstes Web-Passwort
+ip src/afterpartyd/target_invoke.go e8e26a3cc205
 # Upstreams Test einer Home-Assistant-Antwort; Wetter-Test mit einer öffentlichen Großstadt
 ip src/afterpartyd/briefing_test.go 399c4dc07249
 coord src/afterpartyd/briefing_test.go 3a936a5c86da
@@ -198,8 +200,13 @@ name FORK_NOTES.md 44884b6b355e
 name FORK_NOTES.md b2e64321e03d
 name FORK_NOTES.md 6e33088186ef
 name FORK_NOTES.md c8545843449b
+# Alle Einstellungen löschen lässt die Verweise der Umbenennung stehen (migrate.sh entfernt sie selbst)
+name src/afterpartyd/target_invoke.go 9ba2b44d00db
+name src/afterpartyd/target_invoke.go 11b275de8360
 
 # Tests des Übergangs und der Prüfung selbst
+name src/afterpartyd/erase_test.go 09ba3054a0a2
+name src/afterpartyd/erase_test.go d15f19fb06fa
 name tests/fork_identity_test.sh ac5e7c2cedd1
 name tests/fork_identity_test.sh ebbb79d40804
 name tests/rename_migrate_test.sh a4f687523acb

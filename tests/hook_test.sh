@@ -264,4 +264,15 @@ update_watch
 check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ]'
 rm -f $T/bin/df; rm -rf $T/d/.prev
 
+# Alle Einstellungen löschen: ein unterbrochenes Löschen setzt der Start vor den Diensten fort, sonst nichts
+mkdir -p $T/d/bin
+printf '#!/bin/sh\necho "$*" >> %s/erase.calls\n' "$T" > $T/d/bin/afterpartyd; chmod 755 $T/d/bin/afterpartyd
+erase_resume
+check "ohne Merker kein Löschen" '[ ! -e $T/erase.calls ]'
+echo "files 0" > $T/d/erase-pending
+erase_resume
+check "Merker: afterpartyd -erase-resume" '[ "$(cat $T/erase.calls)" = "-erase-resume" ]'
+check "beim Start vor den Diensten" 'sed -n "/^update_interrupted$/,/^while :; do$/p" "$ROOT/device/afterparty/hook.sh" | grep -qx erase_resume'
+rm -f $T/d/erase-pending $T/d/bin/afterpartyd $T/erase.calls
+
 exit $fail
