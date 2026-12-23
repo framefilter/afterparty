@@ -118,7 +118,7 @@ func TestCheckCalendar(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.brief = newBriefing(ta.app)
 
-	// Zeitzone fest auf UTC: sonst zählt checkCalendar in Europe/Berlin (Vorgabe), und zwischen 22/23 und 24 Uhr UTC
+	// Zeitzone fest auf UTC: sonst zählt checkCalendar in Europe/Berlin (Zone der Test-App), und zwischen 22/23 und 24 Uhr UTC
 	// wäre dort schon morgen
 	ta.st.Update(func(s *Settings) { s.Timezone = "UTC" })
 
