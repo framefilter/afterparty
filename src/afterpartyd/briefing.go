@@ -72,10 +72,9 @@ type podcastPreset struct {
 	Lang string `json:"lang"`
 }
 
+// podcastPresets: Vorlagen in der Auswahl; nur internationale Nachrichten (eigene Feeds gehen immer). Mindestens eine:
+// ein neuer Podcast-Baustein und die Demo nehmen die erste.
 var podcastPresets = []podcastPreset{
-	{"tagesschau in 100 Sekunden", "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_100_sekunden/podcast-ts100-audio-100~podcast.xml", "de"},
-	{"Deutschlandfunk – Die Nachrichten", "https://www.deutschlandfunk.de/nachrichten-108.xml", "de"},
-	{"NPR News Now", "https://feeds.npr.org/500005/podcast.xml", "en"},
 	{"BBC Global News Podcast", "https://podcasts.files.bbci.co.uk/p02nq0gn.rss", "en"},
 }
 

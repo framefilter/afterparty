@@ -232,3 +232,10 @@ func TestBriefingTTSLanguageFallback(t *testing.T) {
 		t.Fatalf("Anfragen: %v", langs)
 	}
 }
+
+// Vorlagen für Nachrichten: nur internationale, keine eines einzelnen Landes. Gespeicherte Feeds bleiben, wie sie sind.
+func TestPodcastPresetsInternational(t *testing.T) {
+	if len(podcastPresets) != 1 || podcastPresets[0].Name != "BBC Global News Podcast" {
+		t.Fatalf("Vorlagen: %+v", podcastPresets)
+	}
+}
