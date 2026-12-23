@@ -146,7 +146,7 @@ This switch has not been run on a speaker with the original yet.
 
 To start over or give the speaker away, either hold the **reset button** (the pinhole) while the speaker is running
 until the light ring turns red, let go, and when the ring has run down and blinks, press the reset button briefly
-once more to confirm (any other button cancels), or use **System > Backup & update > Erase all settings** in the web
+once more to confirm (any other button cancels; after a cancel, wait 2 minutes), or use **System > Backup & update > Erase all settings** in the web
 interface, which asks for the web password again.
 
 > **Warning:** the speaker stays on its current Afterparty firmware: nothing is reinstalled or downgraded. All

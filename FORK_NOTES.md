@@ -2090,8 +2090,17 @@ factory reset: the speaker stays on Afterparty.
   passes the press on (the folder is root's, 0700: a user who runs the stub cannot write it). The only other callers
   of `factory-reset` are `factory-test` (runs only in Harman's factory and demo modes) and the OTA agent `engine`
   (cloud-triggered, its servers are blocked). afterpartyd accepts a press as proof only if that file is root's, in a
-  root-only folder, and at most 5 s old (`erase_proof.go`). The stub is rewritten and mounted again when it differs
-  (an update without a restart).
+  root-only folder, and at most 5 s old (`erase_proof.go`). Each proof counts once: whenever a short reset press is
+  handled, the file is renamed away inside the root-only folder and removed before its time is read, also when the
+  press ends up doing nothing. A confirmation counts only if the press is no earlier than the end of the countdown.
+  The stub is rewritten and mounted again when it differs (an update without a restart).
+- **A faked long press can only light the ring, and only now and then; no multi-press gesture.** Since any program
+  on the speaker can publish `reset-long` (above; not only root ones), one could start the countdown. It cannot
+  erase: that takes the proven short press of the recessed pinhole, which owners press only on purpose. After a
+  cancel or an unconfirmed countdown, no new countdown starts for 2 minutes, so nothing can keep the ring blinking.
+  A longer gesture (several presses) would add nothing the proven press does not already give, and would make the
+  erase harder for owners. Cost if wrong: an annoying red ring now and then on a speaker where some program is
+  already compromised.
 - **After the erase there is no web password, and setting one needs the speaker in hand.** Before this change a
   speaker always had a password (from `install.sh`, or generated and readable only by root), so an empty one would
   have been a new way for anyone on the network to take a speaker over. The marker `password-open` makes afterpartyd
@@ -2112,7 +2121,8 @@ factory reset: the speaker stays on Afterparty.
   over the reset sound. `reset-long` (over WAMP, so it could be faked) only starts a 5 s countdown on the ring (red,
   pulsing, emptying; it comes before the vendor's own ring displays); then the ring blinks red for 30 s, and only a
   proven short press of the reset button in that time starts the erase. Any other button cancels, and so does the end
-  of the 30 s; a short reset press during the countdown is ignored (it may be the release). Letting go early is
+  of the 30 s (then 2 minutes until the next countdown); a short reset press during the countdown is ignored (it may
+  be the release). Letting go early is
   therefore harmless: without the confirming press nothing happens. Against a stuck or noisy button: a repeated long
   press neither restarts nor shortens anything, short presses alone never erase, and a long press in the first 2
   minutes after start marks the button as stuck until it is pressed briefly.
@@ -2144,7 +2154,8 @@ with an old list entry, same network with a new password, unreadable),
 an update, first password once, only after a proven reset press and within 10 minutes, not after a faked one, only
 under the speaker's own names, not from the setup network by either address, the whole web interface refused from
 the setup network, the result shown until noted), `erase_hold_test.go` also covers the confirming press (only after
-the countdown, only within 30 s, only with the proof, not with an old one) and the root-only folder,
+the countdown, only within 30 s, only with the proof, not with an old one, each proof once, also when ignored), the
+2-minute pause after a cancel or an unconfirmed countdown, and the root-only folder,
 `hook_test.sh` (resume before the services) and `lockdown_test.sh` (stub mounted, the press recorded in the
 root-only folder, an old stub replaced and mounted again, sound silenced, the init service does nothing, a short
 press reaches afterpartyd, the web and HTTPS ports closed on the setup access point except 443).

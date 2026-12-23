@@ -374,7 +374,7 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   `./uninstall.sh` nehmen.
 - **Alle Einstellungen löschen:** Zum Neuanfang oder vor dem Weitergeben die **Reset-Taste** (das Loch) bei laufendem
   Lautsprecher halten, bis der Leuchtring rot wird, loslassen, und wenn er abgelaufen ist und blinkt, zur Bestätigung
-  noch einmal kurz drücken (jede andere Taste bricht ab), oder in der
+  noch einmal kurz drücken (jede andere Taste bricht ab; danach 2 Minuten warten), oder in der
   Weboberfläche **System > Sicherung & Update > Alle Einstellungen löschen** wählen (fragt noch einmal nach dem
   Web-Passwort).
 
