@@ -55,7 +55,7 @@ function viewSystem() {
     ${seg('hs-mode', [['', 'Off', 'Aus'], ['on', 'Own certificate', 'Eigenes Zertifikat'], ['acme', 'Let\'s Encrypt', 'Let\'s Encrypt']], HS.mode || '')}
     <div id="hs-on" class="stack ${HS.mode ? '' : 'hidden'}">${fld('hs-port', 'HTTPS port', 'HTTPS-Port', HS.port || 443, 'type="number" min="1" max="65535"')}</div>
     <div id="hs-acme" class="stack ${HS.mode === 'acme' ? '' : 'hidden'}">
-      ${fld('hs-domain', 'Domain name', 'Domainname', HS.domain || '', 'placeholder="lautsprecher.example.de" autocomplete="off"', 'acmedomain')}
+      ${fld('hs-domain', 'Domain name', 'Domainname', HS.domain || '', `placeholder="${tt('speaker.example.com', 'lautsprecher.example.de')}" autocomplete="off"`, 'acmedomain')}
       ${fld('hs-email', 'E-mail for Let\'s Encrypt (optional)', 'E-Mail für Let\'s Encrypt (optional)', HS.email || '', 'type="email" autocomplete="off"')}
       <div class="field"><label for="hs-dns">${T('DNS provider', 'DNS-Anbieter')}</label><select class="select" id="hs-dns"><option value="">${tt('Choose …', 'Wählen …')}</option>${(CFG.dnsProviders || []).map(d => `<option value="${d.id}" ${d.id === HS.dns ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
       <p class="small" id="hs-dns-hint">${dnsHint(HS.dns)}</p>

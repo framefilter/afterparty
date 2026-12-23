@@ -24,7 +24,7 @@ function viewRadio() {
   <div class="card" data-tier="cyan">
     ${head('Find stations', 'Sender suchen', ['Search the free directory radio-browser.info (only stations that worked at the last check). Listen first, then add.', 'Sucht im freien Verzeichnis radio-browser.info (nur Sender, die bei der letzten Prüfung liefen). Erst anhören, dann hinzufügen.'])}
     <div class="row" data-nodirty><label class="sr-only" for="rs-q">${tt('Search', 'Suche')}</label><input class="input" id="rs-q" placeholder="${tt('Name or genre, e.g. jazz – empty = most popular', 'Name oder Richtung, z. B. Jazz – leer = beliebteste')}" style="flex:1;min-width:10rem">
-      <label class="sr-only" for="rs-c">${tt('Country', 'Land')}</label><select class="select" id="rs-c" style="width:9rem"><option value="">${tt('All countries', 'Alle Länder')}</option>${COUNTRIES.map(c => `<option value="${c}" ${c === myCountry() ? 'selected' : ''}>${countryName(c)}</option>`).join('')}</select>
+      <label class="sr-only" for="rs-c">${tt('Country', 'Land')}</label><select class="select" id="rs-c" style="width:9rem"><option value="">${tt('All countries', 'Alle Länder')}</option>${countriesByName().map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select>
       <button class="btn btn-accent btn-sm" id="rs-go">${ico('search')}${T('Search', 'Suchen')}</button></div>
     <div class="list" id="rs-list"></div></div>
   <div class="card" data-nodirty>${head('Announcement', 'Durchsage', ['Plays over the music, which is lowered meanwhile. Home Assistant can also send speech or any audio address.', 'Spielt über die Musik, die solange leiser wird. Home Assistant kann auch Sprache oder jede Audio-Adresse schicken.'])}

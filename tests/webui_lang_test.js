@@ -56,10 +56,15 @@ async function drawPage(demo, r) {
   return { err: p.err, seen: p.html.flatMap(visible).concat(p.toasts.flatMap(pieces)) };
 }
 
+// englische Namen aller Gebiete (Intl), wie sie die Länderauswahl zeigt
+const REGIONS = new Set((() => { const n = new Intl.DisplayNames(['en'], { type: 'region' }), A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', o = [];
+  for (const a of A) for (const b of A) { try { o.push(n.of(a + b)); } catch (e) { /* kein Gebiet */ } } return o; })());
+
 function checkPage(r, { err, seen }) {
   const german = [...new Set(seen.filter(x => de.has(x) && !en.has(x)))];
   // fest eingetragenes Deutsch ohne T(): Umlaute kommen in den englischen Demodaten nicht vor
-  const umlaut = seen.filter(x => /[äöüÄÖÜß]/.test(x));
+  // (Ländernamen der Sendersuche kommen aus Intl in der Sprache der Oberfläche, etwa „Türkiye“: keine deutschen Texte)
+  const umlaut = seen.filter(x => /[äöüÄÖÜß]/.test(x) && !REGIONS.has(x));
   const broken = seen.filter(x => /\bundefined\b|\[object Object\]/.test(x));
   const list = (l, n = 3) => (l.length ? ': ' + l.slice(0, n).join(' | ') : '');
   ok(!err, `#/${r}: gezeichnet${err ? ' – ' + err : ''}`);

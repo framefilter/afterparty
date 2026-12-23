@@ -344,14 +344,21 @@ function voiceHTML(head = true) {
     ${v.error ? `<p class="small">${esc(say(v, 'error'))}</p>` : ''}`;
 }
 
-const COUNTRIES = ['DE', 'AT', 'CH', 'LU', 'BE', 'NL', 'DK', 'SE', 'NO', 'FI', 'PL', 'CZ', 'FR', 'IT', 'ES', 'PT', 'GB', 'IE', 'US', 'CA', 'AU'];
-// Land des Browsers (de-AT -> AT), sonst Deutschland bei deutscher Oberfläche
-const myCountry = () => { const c = ((navigator.language || '').split('-')[1] || '').toUpperCase(); return COUNTRIES.includes(c) ? c : document.documentElement.lang === 'de' ? 'DE' : ''; };
+// alle Länder nach ISO 3166-1 (und Kosovo, XK, wie bei radio-browser.info), für die Sendersuche
+const COUNTRIES = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD ' +
+  'CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF ' +
+  'GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN ' +
+  'KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA ' +
+  'NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI ' +
+  'SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI ' +
+  'VN VU WF WS XK YE YT ZA ZM ZW').split(' ');
 const countryName = c => { try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'region' }).of(c); } catch (e) { return c; } };
+// nach Namen in der Sprache der Oberfläche sortiert
+const countriesByName = () => COUNTRIES.map(c => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
 
 const browserTZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
 // alle Zeitzonen, die der Browser kennt (ältere Browser: eine kurze Liste)
-const timeZones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return ['Europe/Berlin', 'Europe/Vienna', 'Europe/Zurich', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'UTC']; } };
+const timeZones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Sao_Paulo', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Africa/Lagos', 'Africa/Johannesburg', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Australia/Sydney']; } };
 const DAYS = [[1, 'Mo', 'Mo'], [2, 'Tu', 'Di'], [3, 'We', 'Mi'], [4, 'Th', 'Do'], [5, 'Fr', 'Fr'], [6, 'Sa', 'Sa'], [0, 'Su', 'So']];
 
 // Suche im Netz (mDNS) und Treffer als Chips, die ein Feld füllen

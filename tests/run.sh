@@ -72,6 +72,7 @@ step "Weboberfläche: Startseite, Navigation, Rückfragen" node tests/webui_home
 step "Weboberfläche: englisch ohne deutsche Texte (Demo-Dienst)" node tests/webui_lang_test.js
 step "Weboberfläche: alle Bedienelemente und Hilfetexte noch da (Demo-Dienst)" node tests/webui_inventory_test.js
 step "Weboberfläche: Bereiche, alte Adressen, Anbindungsart, Hinweise (Demo-Dienst)" node tests/webui_sections_test.js
+step "Weboberfläche: keine regionalen Vorgaben (Demo-Dienst)" node tests/webui_neutral_test.js
 optional "Weboberfläche in Browser-Engines (übersprungen ohne Playwright)" sh tests/browsers/run.sh
 step "Home-Assistant-Integration" sh tests/homeassistant/run.sh
 step "ESPHome-API mit aioesphomeapi" sh tests/esphome/run.sh
