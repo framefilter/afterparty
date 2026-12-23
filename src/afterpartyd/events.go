@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// Ereignisse der Dienste an afterpartyd: librespot (--onevent) und shairport-sync (sessioncontrol) rufen
+// Ereignisse der Dienste an afterpartyd: librespot (--onevent), shairport-sync (sessioncontrol) und die Sperre von
+// Harmans Zurücksetzen (Quelle "button") rufen
 // `afterpartyd -source-event <quelle> [argumente]` auf. Dieser kurze Aufruf schickt das Ereignis (Argumente und die
 // librespot-Umgebung) als eine JSON-Zeile über den Unix-Socket /run/afterparty-events.sock an das laufende afterpartyd und
 // endet sofort; er wartet höchstens 1 s und meldet nie einen Fehler zurück (der Dienst soll nie hängen).
@@ -77,5 +78,9 @@ func (a *app) handleSourceEvent(ev sourceEvent) {
 		a.src.spotifyEvent(ev.Env)
 	case "airplay":
 		a.src.airplayEvent(ev.Args)
+	case "button": // kurzer Druck der Reset-Taste über die Sperre von Harmans Zurücksetzen (targets/invoke/target.sh)
+		if len(ev.Args) == 2 && ev.Args[0] == "reset" && ev.Args[1] == "short" {
+			a.onButton("reset", "short")
+		}
 	}
 }

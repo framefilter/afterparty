@@ -18,6 +18,7 @@
 #    "podium" (system-manager) einmal neu starten (ohne Cortana, Harman-Spotify, OTA, Absturzbericht-Upload)
 #  - aktueller CA-Bestand per Bind-Mount
 #  - Geräteschlüssel des Herstellers nur für root (0600-Kopie per Bind-Mount darüber)
+#  - Harmans Zurücksetzen (/usr/sbin/factory-reset) gesperrt: es löschte ganz /data samt Afterparty (vendor_reset_off)
 #  - init-Dienst "serviceport" aus (Schleife, die jede Sekunde ifconfig für einen Werks-Service-Port an eth0 startet,
 #    den der Invoke im Betrieb nicht hat); SERVICEPORT="on" in der config lässt ihn an. Zurück bis zum Neustart:
 #    "start serviceport"
@@ -77,6 +78,30 @@ vendor_sshd_off(){
     grep -q " $b " /proc/mounts && continue
     mount --bind $stub "$b" && log "Vendor dropbear $b disabled"
   done
+}
+
+# Harmans Zurücksetzen abfangen. mcu-interface ruft /usr/sbin/factory-reset bei jedem kurzen Druck der Reset-Taste
+# (nach dem Klang S_309), init als Dienst factory_reset; es löschte ganz /data (auch Afterparty und seinen Autostart)
+# und startete in ein offenes StockRoot. Darüber liegt bis zum Neustart eine Sperre, die den kurzen Druck als Taste
+# "reset" an afterpartyd gibt, und über dem Klang eine kurze Stille. Alle Einstellungen löscht nur afterpartyd
+# (Reset-Taste lange halten oder Weboberfläche, src/afterpartyd/erase_*.go); bis der Hook läuft, gilt Harmans Weg.
+VENDOR_RESET=${AFTERPARTY_VENDOR_RESET:-/usr/sbin/factory-reset}
+VENDOR_RESET_SOUND=${AFTERPARTY_VENDOR_RESET_SOUND:-/usr/share/sounds/cortana/S_309_d_pinreset.wav}
+vendor_reset_off(){
+  own_dir $RL 700 || return 1
+  stub=$RL/no-factory-reset
+  if [ ! -x $stub ]; then
+    printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\nexit 0\n' \
+      '[ "$1" = now ] && exit 0' "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &" > $stub.tmp &&
+      chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1
+  fi
+  if [ -f "$VENDOR_RESET" ] && ! bound "$VENDOR_RESET"; then
+    mount --bind $stub "$VENDOR_RESET" && log "Vendor reset $VENDOR_RESET replaced: a short press of the reset button goes to afterpartyd"
+  fi
+  q=$RL/pinreset-quiet.wav
+  [ -f "$VENDOR_RESET_SOUND" ] && ! bound "$VENDOR_RESET_SOUND" || return 0
+  [ -s $q ] || { head -c 44 "$VENDOR_RESET_SOUND" > $q.tmp && head -c 4800 /dev/zero >> $q.tmp && mv -f $q.tmp $q; } || return 1
+  mount --bind $q "$VENDOR_RESET_SOUND" && log "Vendor reset sound $VENDOR_RESET_SOUND silenced"
 }
 
 # Bluetooth-Funk (siehe oben): nur entsperren, was der Hook selbst gesperrt hat
@@ -258,6 +283,7 @@ serviceport_off(){
 }
 
 target_init(){
+  vendor_reset_off
   adb_off
   serviceport_off
   podium_trim
@@ -333,6 +359,7 @@ target_tick(){
   setup_home
   adb_off
   vendor_sshd_off
+  vendor_reset_off
   ssh_up
   ipv6_off
   bt_radio

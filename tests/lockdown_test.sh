@@ -314,6 +314,24 @@ vendor_sshd_off
 check "Hersteller-dropbear durch Sperre ersetzt" 'grep -qx "mount --bind $T/r/afterparty/no-sshd $T/usr/sbin/dropbearmulti" $T/calls && grep -qx "mount --bind $T/r/afterparty/no-sshd $T/usr/bin/dropbearmulti" $T/calls'
 check "Sperre startet nichts" '! sh $T/r/afterparty/no-sshd 2>/dev/null'
 
+# ---- Harmans Zurücksetzen (löschte ganz /data samt Afterparty): gesperrt, ein kurzer Druck geht an afterpartyd ----
+: > $T/calls; : > $T/mounts; mkdir -p $T/vreset $T/d/bin
+printf '#!/bin/sh\nrm -rf /data/*\n' > $T/vreset/factory-reset
+{ printf 'RIFF\000\000\000\000WAVEfmt \020\000\000\000\001\000\002\000\200\273\000\000\000\356\002\000\004\000\020\000data'; head -c 9000 /dev/urandom; } > $T/vreset/S_309.wav
+printf '#!/bin/sh\necho "$*" > %s/vreset/args\n' "$T" > $T/d/bin/afterpartyd; chmod 755 $T/d/bin/afterpartyd
+VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
+check "Hersteller-Zurücksetzen durch Sperre ersetzt" 'grep -qx "mount --bind $T/r/afterparty/no-factory-reset $T/vreset/factory-reset" $T/calls'
+check "Klang des Zurücksetzens still" 'grep -qx "mount --bind $T/r/afterparty/pinreset-quiet.wav $T/vreset/S_309.wav" $T/calls && [ "$(tail -c 4800 $T/r/afterparty/pinreset-quiet.wav | tr -d "\\000" | wc -c)" = 0 ]'
+sh $T/r/afterparty/no-factory-reset now; sleep 1
+check "init-Dienst factory_reset: nichts" '[ ! -e $T/vreset/args ]'
+sh $T/r/afterparty/no-factory-reset; sleep 1
+check "kurzer Druck: Taste reset an afterpartyd" '[ "$(cat $T/vreset/args)" = "-source-event button reset short" ]'
+echo "x $T/vreset/factory-reset x" > $T/mounts; echo "x $T/vreset/S_309.wav x" >> $T/mounts; : > $T/calls
+VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
+check "schon eingehängt: nichts doppelt" '[ ! -s $T/calls ]'
+check "in jedem Durchlauf und beim Start" 'sed -n "/^target_tick(){/,/^}/p;/^target_init(){/,/^}/p" $T/d/target.sh | grep -c vendor_reset_off | grep -qx 2'
+rm -f $T/d/bin/afterpartyd
+
 # ---- Cast-Player ohne root (CAST_PLAYER_UID) ----
 mkdir -p $T/d/bin $T/d/lib/ladspa $T/d/bluez/lib
 printf '#!/bin/sh\necho "$@" > %s/cast.args\necho "$ALSA_CONFIG" >> %s/cast.args\n' "$T" "$T" > $T/d/bin/castrecv

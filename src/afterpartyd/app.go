@@ -80,6 +80,7 @@ type app struct {
 	buttons  []buttonEvent
 	lastRadi int
 	presses  map[string]*pressState
+	hold     *eraseHold // langer Druck der Reset-Taste: "Alle Einstellungen löschen" (erase_hold.go); nil = keiner
 	listener map[int]func(kind string, data map[string]any)
 	nextL    int
 }
@@ -111,6 +112,9 @@ func newApp(cfg *shellConfig, st *store) *app {
 	a.pl = pl
 	a.ann = newAnnouncer(a, "afterparty_announce")
 	a.led = noLED{}
+	if hw.Erase != nil && hw.Erase.HoldButton != "" {
+		a.hold = newEraseHold(hw.Erase.HoldButton, a.started)
+	}
 	if hw.ring != nil {
 		a.led = hw.ring.led(a)
 	}
@@ -201,6 +205,9 @@ func (a *app) RadioIndex() int { a.mu.Lock(); defer a.mu.Unlock(); return a.last
 
 // onButton: Tastendruck des Geräts (Treiber im Zielgerät).
 func (a *app) onButton(name, val string) {
+	if a.holdButton(name) {
+		return
+	}
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}

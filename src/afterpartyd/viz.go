@@ -79,10 +79,11 @@ type visualizer struct {
 	showing atomic.Bool
 	playing atomic.Bool // Musik am Abgriff (für micScene)
 	scenes  []ringScene
+	urgent  ringScene // vor allem, auch vor den Anzeigen der Hersteller-Software (Countdown in erase_hold.go)
 }
 
 func newVisualizer(a *app, w ringWriter) *visualizer {
-	return &visualizer{app: a, ring: w, refDB: -30}
+	return &visualizer{app: a, ring: w, refDB: -30, urgent: a.eraseScene}
 }
 
 // Hold: Hersteller zeigt etwas an (Drehrad, Taste, einmalige Animation).
@@ -131,6 +132,14 @@ func (v *visualizer) Run() {
 	}
 }
 
+// writeScene: ein festes Bild (Szene, statisches Licht), kein Visualizer.
+func (v *visualizer) writeScene(fr *ringFrame) {
+	if err := v.ring.Write(fr); err == nil {
+		v.active = true
+		v.showing.Store(false)
+	}
+}
+
 func (v *visualizer) step(now time.Time) {
 	set := v.app.st.Viz()
 	_, muted, _ := v.app.vol.Get()
@@ -142,26 +151,24 @@ func (v *visualizer) step(now time.Time) {
 		playing = now.Sub(v.lastNew) < 300*time.Millisecond
 	}
 	v.playing.Store(playing)
+	var fr ringFrame
+	if v.urgent != nil && v.urgent(now, &fr) {
+		v.writeScene(&fr)
+		return
+	}
 	if v.held() {
 		v.stop(false)
 		return
 	}
-	var fr ringFrame
 	for _, sc := range v.scenes {
 		if sc(now, &fr) {
-			if err := v.ring.Write(&fr); err == nil {
-				v.active = true
-				v.showing.Store(false)
-			}
+			v.writeScene(&fr)
 			return
 		}
 	}
 	if set.Mode == "static" {
 		renderRing(&fr, nil, set, 0)
-		if err := v.ring.Write(&fr); err == nil {
-			v.active = true
-			v.showing.Store(false)
-		}
+		v.writeScene(&fr)
 		return
 	}
 	if set.Mode == "off" || muted {
