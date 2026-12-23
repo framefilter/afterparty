@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,20 +21,26 @@ import (
 // Ablauf von "Alle Einstellungen löschen" (Plan: erase_plan.go). Absturzsicher über den Merker dataDir/erase-pending
 // ("<Schritt> <Versuch>"), der vor allem anderen geschrieben wird:
 //
-//	files        Dateien löschen und zurücksetzen (wiederholbar), danach "wifi 1"
+//	files N      Dateien löschen und zurücksetzen (wiederholbar; N gescheiterte Versuche), danach "wifi 1"
 //	wifi N       Versuch N des Herstellerprogramms läuft (es löscht WLAN und startet neu)
-//	wifi-failed N  Versuch N kam zurück oder startete nicht neu: eigener Neustart, beim Start Versuch N+1
+//	wifi-failed N  Versuch N kam zurück, startete nicht neu oder das WLAN steht noch da: beim Start Versuch N+1
 //
-// Ausgelöst (Taste, Weboberfläche) schreibt afterpartyd "files" und startet `afterpartyd -erase-now` abgetrennt; das
+// Ausgelöst (Taste, Weboberfläche) schreibt afterpartyd "files 0" und startet `afterpartyd -erase-now` abgetrennt; das
 // beendet Watchdog (ordentlich), Hook und Dienste und arbeitet den Merker ab. Ein Stromausfall mittendrin: beim
 // nächsten Start ruft der Hook vor allen Diensten `afterpartyd -erase-resume` auf, das dort weitermacht. Steht der
-// Merker auf "wifi", kam der Neustart: fertig, Merker weg. Der Hook läuft erst wieder, wenn der Lautsprecher im WLAN
-// ist; im Einrichtungsmodus bleibt der Merker bis dahin liegen (er schadet nicht).
+// Merker auf "wifi", kam ein Neustart; ob das WLAN wirklich weg ist, zeigen die Libre-Einstellungen selbst (NetCheck).
+// Der Hook läuft erst wieder, wenn der Lautsprecher im WLAN ist; im Einrichtungsmodus bleibt der Merker bis dahin
+// liegen (er schadet nicht).
+//
+// Das Ergebnis bleibt in dataDir/erase-result ("done", "wifi-kept" oder "incomplete", dann der Grund), bis zum
+// nächsten Löschen oder bis der Besitzer es in der Weboberfläche zur Kenntnis nimmt. Nie "done", wenn etwas blieb.
 
 const (
 	eraseMarker      = "erase-pending"
 	passwordOpenName = "password-open"
 	eraseNetTries    = 3
+	eraseFileTries   = 3
+	eraseResultName  = "erase-result"
 	eraseLogName     = "afterparty-erase.log"
 )
 
@@ -82,7 +91,9 @@ func writeEraseMarker(dir, phase string, n int) error {
 type eraseRunner struct {
 	dir, run string
 	spec     *eraseSpec
-	exec     func(args []string) error // Programm starten und warten
+	exec     func(args []string) error           // Programm starten und warten
+	query    func(args []string) (string, error) // Programm starten, Ausgabe lesen
+	remove   func(path string) error             // löschen (os.RemoveAll)
 	reboot   func() error
 	sleep    func(time.Duration)
 	netWait  time.Duration // so lange auf den Neustart durch das Herstellerprogramm warten
@@ -91,7 +102,7 @@ type eraseRunner struct {
 }
 
 func newEraseRunner() *eraseRunner {
-	return &eraseRunner{dir: dataDir, run: runDir, spec: hw.Erase, exec: runTimed, reboot: rebootNow, sleep: time.Sleep,
+	return &eraseRunner{dir: dataDir, run: runDir, spec: hw.Erase, exec: runTimed, query: runOutput, remove: os.RemoveAll, reboot: rebootNow, sleep: time.Sleep,
 		netWait: time.Minute, stopWait: 10 * time.Second, log: os.Stderr}
 }
 
@@ -117,18 +128,131 @@ func (r *eraseRunner) proceed() error {
 	case !ok:
 		return nil
 	case phase == "wifi":
-		r.finish("")
-		return nil
+		return r.afterNetwork(n)
 	case phase == "wifi-failed" && n >= eraseNetTries:
-		r.finish(fmt.Sprintf("the vendor program did not erase the Wi-Fi after %d tries; the speaker keeps its Wi-Fi", n))
+		r.finish(resultWifiKept, fmt.Sprintf("the vendor program did not erase the Wi-Fi in %d tries", n))
 		return nil
 	case phase == "wifi-failed":
 		return r.network(n + 1)
 	}
-	if err := r.files(); err != nil {
+	return r.filesStep(n)
+}
+
+// filesStep: ein Versuch des Löschens. Bleibt etwas, versucht es der nächste Start wieder (eraseFileTries); danach
+// "incomplete" und kein Löschen des WLANs, damit der Lautsprecher erreichbar bleibt und es zeigen kann.
+func (r *eraseRunner) filesStep(n int) error {
+	err := r.files()
+	switch {
+	case err == nil:
+		return r.network(1)
+	case errors.Is(err, errEraseRefused):
 		return err
 	}
-	return r.network(1)
+	n++
+	if n >= eraseFileTries {
+		r.finish(resultIncomplete, fmt.Sprintf("%d tries could not remove everything (%v); the Wi-Fi was left as it was", n, err))
+		return r.reboot()
+	}
+	if werr := writeEraseMarker(r.dir, "files", n); werr != nil {
+		return werr
+	}
+	r.note(fmt.Sprintf("not everything could be removed (%v); trying again after the restart (%d of %d)", err, n+1, eraseFileTries))
+	return r.reboot()
+}
+
+var errEraseRefused = errors.New("refused")
+
+// afterNetwork: nach dem Neustart durch das Herstellerprogramm. Gilt als gescheitert (neuer Versuch) nur, wenn die
+// WLAN-Einstellungen nachweislich noch die von vorher sind: Der Hook läuft erst wieder, wenn der Lautsprecher im
+// WLAN ist, und das kann schon das neu eingerichtete sein; das darf nie noch einmal gelöscht werden.
+func (r *eraseRunner) afterNetwork(n int) error {
+	now, err := r.netValues()
+	switch {
+	case err == nil && now == "":
+		r.finish(resultDone, "")
+	case err == nil && now == r.netBefore():
+		r.logf("Wi-Fi not erased (try %d): the vendor settings are unchanged", n)
+		if werr := writeEraseMarker(r.dir, "wifi-failed", n); werr != nil {
+			return werr
+		}
+		return r.proceed()
+	case err == nil && r.netBefore() != "":
+		r.finish(resultDone, "") // schon neu eingerichtet
+	case err == nil:
+		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased (its settings could not be read before)")
+	default:
+		r.finish(resultWifiKept, "could not confirm that the Wi-Fi was erased ("+err.Error()+")")
+	}
+	return nil
+}
+
+const eraseNetBeforeName = "erase-wifi-before"
+
+// netValues: Fingerabdruck der WLAN-Einstellungen (Salz aus erase-wifi-before, SHA-256; "" = alle leer). Die Werte
+// selbst stehen nirgends.
+func (r *eraseRunner) netValues() (string, error) {
+	if r.spec == nil || len(r.spec.NetCheck) == 0 {
+		return "", nil
+	}
+	var all strings.Builder
+	for _, k := range r.spec.NetKeys {
+		out, err := r.query(append(append([]string(nil), r.spec.NetCheck...), k))
+		v, known := libreValue(out, k)
+		if !known {
+			return "", fmt.Errorf("could not read the vendor setting %s: %v", k, err)
+		}
+		fmt.Fprintf(&all, "%s=%q\n", k, v)
+		if v != "" {
+			all.WriteString("set\n")
+		}
+	}
+	if !strings.Contains(all.String(), "set\n") {
+		return "", nil
+	}
+	salt, _, _ := strings.Cut(readSmall(filepath.Join(r.dir, eraseNetBeforeName)), " ")
+	sum := sha256.Sum256([]byte(salt + "\n" + all.String()))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// netBefore: Fingerabdruck vor dem ersten Versuch ("" = unbekannt oder schon leer).
+func (r *eraseRunner) netBefore() string {
+	_, fp, _ := strings.Cut(readSmall(filepath.Join(r.dir, eraseNetBeforeName)), " ")
+	return strings.TrimSpace(fp)
+}
+
+// rememberNet: vor dem ersten Versuch den Fingerabdruck ablegen (nur root lesbar, nach dem Ende gelöscht).
+func (r *eraseRunner) rememberNet() {
+	p := filepath.Join(r.dir, eraseNetBeforeName)
+	if _, err := os.Stat(p); err == nil {
+		return
+	}
+	writePrivate(p, []byte(randomHex(16)+" \n"))
+	fp, err := r.netValues()
+	if err != nil {
+		r.logf("Wi-Fi settings not readable before the erase: %v", err)
+	}
+	salt, _, _ := strings.Cut(readSmall(p), " ")
+	writePrivate(p, []byte(salt+" "+fp+"\n"))
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// libreValue liest die Ausgabe von "getenv <Name>" (testenv): Wert, und ob die Ausgabe verstanden wurde.
+func libreValue(out, key string) (string, bool) {
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if v, ok := strings.CutPrefix(l, "ENV: Value found "+key+" :"); ok {
+			return strings.TrimSpace(v), true
+		}
+		if l == "ENV: ERROR "+key+" not found" {
+			return "", true
+		}
+	}
+	return "", false
 }
 
 // files: der wiederholbare Teil. Gelöscht wird nach dem Plan, der beim Auslösen geprüft wurde.
@@ -147,35 +271,50 @@ func (r *eraseRunner) files() error {
 	if p.Problem != "" {
 		r.note("not done: " + p.Problem)
 		os.Remove(eraseMarkerPath(r.dir))
-		return errors.New(p.Problem)
+		return fmt.Errorf("%w: %s", errEraseRefused, p.Problem)
 	}
 	// zuerst der Merker für das erste Passwort: ohne ihn erzeugte afterpartyd ein Passwort, das niemand kennt
 	if err := writePrivate(filepath.Join(r.dir, passwordOpenName), nil); err != nil {
 		return err
 	}
 	failed := r.apply(p)
+	for _, e := range p.Errors {
+		r.logf("cannot read %s", e)
+	}
+	failed += len(p.Errors)
 	syscall.Sync()
 	if failed > 0 {
-		r.note(fmt.Sprintf("settings erased, %d entries could not be removed (see %s)", failed, eraseLogName))
-	} else {
-		r.note("settings erased")
+		return fmt.Errorf("%d entries could not be removed, see %s", failed, eraseLogName)
 	}
+	r.note("settings erased")
 	return nil
 }
 
-// apply löscht und setzt zurück; Fehler einzelner Einträge halten nichts auf (der nächste Lauf versucht es wieder).
+// apply: erst löschen (macht Platz), dann zurücksetzen; Fehler einzelner Einträge halten nichts auf.
 func (r *eraseRunner) apply(p erasePlan) (failed int) {
-	for _, e := range p.Own {
-		if err := r.applyOwn(e); err != nil {
-			failed++
-			r.logf("%s: %v", e.Path, err)
+	for _, pass := range []eraseAct{actDelete, actReset} {
+		for _, e := range p.Own {
+			if e.Act != pass {
+				continue
+			}
+			if err := r.applyOwn(e); err != nil {
+				failed++
+				r.logf("%s: %v", e.Path, err)
+			}
+		}
+		if pass == actDelete {
+			failed += r.applyVendor(p)
 		}
 	}
+	return failed
+}
+
+func (r *eraseRunner) applyVendor(p erasePlan) (failed int) {
 	for _, e := range p.Others {
 		if e.Act != actDelete {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(p.Vendor, strings.TrimSuffix(e.Path, "/"))); err != nil {
+		if err := r.remove(filepath.Join(p.Vendor, strings.TrimSuffix(e.Path, "/"))); err != nil {
 			failed++
 			r.logf("%s: %v", e.Path, err)
 		}
@@ -189,21 +328,21 @@ func (r *eraseRunner) applyOwn(e eraseEntry) error {
 	case e.Act == actReset:
 		return r.reset(e.Path)
 	case e.Act == actDelete && strings.HasSuffix(e.Path, "/*"):
-		return removeChildren(full)
+		return r.removeChildren(full)
 	case e.Act == actDelete:
-		return os.RemoveAll(full)
+		return r.remove(full)
 	}
 	return nil
 }
 
-func removeChildren(dir string) error {
-	ents, err := os.ReadDir(dir)
+func (r *eraseRunner) removeChildren(dir string) error {
+	ents, err := eraseReadDir(dir)
 	if err != nil {
 		return err
 	}
 	var first error
 	for _, e := range ents {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil && first == nil {
+		if err := r.remove(filepath.Join(dir, e.Name())); err != nil && first == nil {
 			first = err
 		}
 	}
@@ -260,9 +399,10 @@ func eraseConfig(pubkey string) string {
 // netWait neu, zählt der Versuch als gescheitert und das Gerät startet selbst neu (der nächste Start versucht es wieder).
 func (r *eraseRunner) network(n int) error {
 	if r.spec == nil || len(r.spec.Network) == 0 || !programExists(r.spec.Network[0]) {
-		r.finish("no vendor program for the Wi-Fi on this device; the speaker keeps its network")
+		r.finish(resultWifiKept, "there is no vendor program for the Wi-Fi on this device")
 		return r.reboot()
 	}
+	r.rememberNet()
 	if err := writeEraseMarker(r.dir, "wifi", n); err != nil {
 		return err
 	}
@@ -279,14 +419,44 @@ func (r *eraseRunner) network(n int) error {
 	return r.reboot()
 }
 
-func (r *eraseRunner) finish(warn string) {
-	os.Remove(eraseMarkerPath(r.dir))
-	if warn != "" {
-		r.note("done, but " + warn)
-	} else {
-		r.note("done: set up the speaker again (Wi-Fi, web password, Home Assistant)")
+const (
+	resultDone       = "done"
+	resultWifiKept   = "wifi-kept"
+	resultIncomplete = "incomplete"
+)
+
+// finish: Ergebnis dauerhaft ablegen, dann den Merker entfernen (dazwischen ein Stromausfall: es endet noch einmal).
+func (r *eraseRunner) finish(kind, reason string) {
+	if err := writePrivate(filepath.Join(r.dir, eraseResultName), []byte(kind+"\n"+reason+"\n")); err != nil {
+		r.logf("result not saved: %v", err)
 	}
 	syscall.Sync()
+	os.Remove(eraseMarkerPath(r.dir))
+	os.Remove(filepath.Join(r.dir, eraseNetBeforeName))
+	switch kind {
+	case resultDone:
+		r.note("done: set up the speaker again (Wi-Fi, web password, Home Assistant)")
+	case resultWifiKept:
+		r.note("done, but the Wi-Fi was KEPT: " + reason + ". The speaker stays on its network. To set the web password, press the Action button, then open the web page.")
+	default:
+		r.note("NOT COMPLETE: " + reason + ". Some settings may still be on the speaker; see " + eraseLogName + " and try again from the web page.")
+	}
+	syscall.Sync()
+}
+
+// eraseResult: Ergebnis des letzten Löschens (Kind "" = keines oder zur Kenntnis genommen).
+type eraseResult struct {
+	Kind   string `json:"result,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func readEraseResult(dir string) eraseResult {
+	b, err := os.ReadFile(filepath.Join(dir, eraseResultName))
+	if err != nil {
+		return eraseResult{}
+	}
+	kind, reason, _ := strings.Cut(string(b), "\n")
+	return eraseResult{Kind: strings.TrimSpace(kind), Reason: strings.TrimSpace(reason)}
 }
 
 // stopOthers (nur -erase-now): Watchdog ordentlich schließen (kein Neustart mitten im Löschen), dann Hook und
@@ -324,6 +494,13 @@ func runTimed(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return exec.CommandContext(ctx, args[0], args[1:]...).Run()
+}
+
+func runOutput(args []string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
+	return string(out), err
 }
 
 func rebootNow() error {

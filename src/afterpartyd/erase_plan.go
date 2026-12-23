@@ -39,8 +39,14 @@ type eraseSpec struct {
 	Feedback   [][]string // Anzeige am Gerät wie beim Zurücksetzen des Herstellers (Fehler egal)
 	Stop       [][]string // vor dem Löschen anhalten (Hersteller-Dienste, die /data beschreiben)
 	Network    []string   // löscht die Einstellungen der Hersteller-Software samt WLAN und startet neu
+	NetCheck   []string   // liest eine dieser Einstellungen (+ Name): nach dem Neustart prüfen, ob das WLAN weg ist
+	NetKeys    []string   // die Namen, die danach leer sein müssen
 	HoldButton string     // Tastenname des langen Drucks, der den Countdown startet ("" = keiner)
-	SetupNet   string     // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort
+	// kurzer Druck, der das Setzen des ersten Passworts 10 Minuten lang erlaubt (Nachweis, dass jemand vor dem
+	// Lautsprecher steht); "" = keiner, dann geht es ohne
+	ClaimButton string
+	ButtonGuard func() error // nil = Tastenereignisse sind vertrauenswürdig (erase_guard.go)
+	SetupNet    string       // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort
 }
 
 type eraseAct int
@@ -68,6 +74,7 @@ type erasePlan struct {
 	Own      []eraseEntry // unter Dir (ohne die Paketdateien)
 	Others   []eraseEntry // unter Vendor
 	Problem  string       // Grund, warum nicht gelöscht werden darf (englisch); "" = in Ordnung
+	Errors   []string     // Verzeichnisse, die sich nicht lesen ließen (ihr Inhalt bliebe: zählt als nicht gelöscht)
 	Network  []string     // Programm für WLAN und Neustart (nil = keines)
 	NetFound bool         // Programm vorhanden
 }
@@ -94,6 +101,9 @@ var eraseResetPaths = map[string]string{
 
 // Verzeichnisse, deren Inhalt gelöscht wird, die aber bleiben (Dienste erwarten sie).
 var eraseKeepDirs = map[string]bool{"log": true, "bluez/var": true}
+
+// eraseReadDir: os.ReadDir (Tests lassen es scheitern; als root scheitert es an Rechten nie).
+var eraseReadDir = os.ReadDir
 
 const manifestRel = "lib/afterparty-manifest.sha256"
 
@@ -141,7 +151,10 @@ func buildErasePlan(dir string, spec *eraseSpec) erasePlan {
 		p.NetFound = len(spec.Network) > 0 && programExists(spec.Network[0])
 		if v := vendorRoot(dir, spec.VendorData); v != "" {
 			p.Vendor = v
-			p.Others = vendorEntries(v, dir, spec.VendorKeep)
+			var err error
+			if p.Others, err = vendorEntries(v, dir, spec.VendorKeep); err != nil {
+				p.Errors = append(p.Errors, err.Error())
+			}
 		}
 	}
 	return p
@@ -155,8 +168,9 @@ func addParents(dirs map[string]bool, f string) {
 
 // walkOwn ordnet ein Verzeichnis unter dataDir ein (rel "" = dataDir selbst).
 func (p *erasePlan) walkOwn(dir, rel string, pkg, dirs map[string]bool) {
-	ents, err := os.ReadDir(filepath.Join(dir, rel))
+	ents, err := eraseReadDir(filepath.Join(dir, rel))
 	if err != nil {
+		p.Errors = append(p.Errors, err.Error())
 		return
 	}
 	for _, e := range ents {
@@ -196,7 +210,7 @@ func ownWhy(r string) string {
 		"ports.afterpartyd": "ports opened for Home Assistant", "firewall-from.confirmed": "firewall sources",
 		"hook.log": "log", "hook.log.1": "log", "updates": "update files put here by hand", "tidal": "Tidal state",
 		"quiet-boot": "state", "watchdog-unstable": "state",
-		"alarm-state.json": "alarm state",
+		"alarm-state.json": "alarm state", eraseResultName: "result of the last erase",
 	}
 	if w, ok := known[strings.TrimSuffix(r, "/")]; ok {
 		return w
@@ -243,10 +257,10 @@ func vendorRoot(dir, root string) string {
 	return root
 }
 
-func vendorEntries(root, dir string, keep []string) []eraseEntry {
-	ents, err := os.ReadDir(root)
+func vendorEntries(root, dir string, keep []string) ([]eraseEntry, error) {
+	ents, err := eraseReadDir(root)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	k := map[string]bool{filepath.Base(dir): true}
 	for _, n := range keep {
@@ -263,7 +277,7 @@ func vendorEntries(root, dir string, keep []string) []eraseEntry {
 		}
 		out = append(out, ent)
 	}
-	return out
+	return out, nil
 }
 
 func programExists(p string) bool {
@@ -292,6 +306,12 @@ func (p erasePlan) print(w io.Writer, spec *eraseSpec) {
 		fmt.Fprintf(w, "\nVendor data (%s):\n", p.Vendor)
 		printEntries(w, p.Others)
 	}
+	if len(p.Errors) > 0 {
+		fmt.Fprintf(w, "\nCANNOT READ (the erase would count as incomplete):\n")
+		for _, e := range p.Errors {
+			fmt.Fprintf(w, "  %s\n", e)
+		}
+	}
 	if spec != nil && len(spec.Untouched) > 0 {
 		fmt.Fprintf(w, "\nNever touched:\n")
 		for _, u := range spec.Untouched {
@@ -311,7 +331,8 @@ func (p erasePlan) print(w io.Writer, spec *eraseSpec) {
 	default:
 		fmt.Fprintf(w, "  %s (vendor): erases the vendor settings including Wi-Fi and restarts into setup mode\n", strings.Join(p.Network, " "))
 	}
-	fmt.Fprintf(w, "\nAfterwards: the web page asks for a new password; add the speaker to Home Assistant again.\n")
+	fmt.Fprintf(w, "\nAfterwards: press the Action button on the speaker, then the web page asks for a new password; add the\n"+
+		"speaker to Home Assistant again.\n")
 }
 
 func printEntries(w io.Writer, es []eraseEntry) {

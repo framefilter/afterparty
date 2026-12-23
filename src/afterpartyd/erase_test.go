@@ -88,6 +88,20 @@ type fakeRunner struct {
 	reboots int
 	onNet   func() // beim Aufruf des WLAN-Programms (Merker prüfen)
 	netErr  error
+	// Libre-Einstellungen für NetCheck ("getenv"); nil = Prüfung antwortet nicht verständlich
+	env     map[string]string
+	remove  func(string) error // nil = os.RemoveAll
+	removed []string
+}
+
+func (fr *fakeRunner) getenv(k string) string {
+	if fr.env == nil {
+		return "binder: service not found"
+	}
+	if v, ok := fr.env[k]; ok {
+		return "ENV: Value found " + k + " : " + v + "\n"
+	}
+	return "ENV: ERROR " + k + " not found\n"
 }
 
 func (f *eraseFixture) runner(fr *fakeRunner) *eraseRunner {
@@ -101,6 +115,14 @@ func (f *eraseFixture) runner(fr *fakeRunner) *eraseRunner {
 				return fr.netErr
 			}
 			return nil
+		},
+		query: func(args []string) (string, error) { return fr.getenv(args[len(args)-1]), nil },
+		remove: func(p string) error {
+			fr.removed = append(fr.removed, p)
+			if fr.remove != nil {
+				return fr.remove(p)
+			}
+			return os.RemoveAll(p)
 		},
 		reboot: func() error { fr.reboots++; return nil }, sleep: func(time.Duration) {}, log: io.Discard}
 }
@@ -288,8 +310,11 @@ func TestEraseGivesUpOnTheWiFiAfterThreeTries(t *testing.T) {
 		t.Fatalf("nach %d Versuchen: Merker %v, %v", eraseNetTries, ok, fr.cmds)
 	}
 	b, _ := os.ReadFile(filepath.Join(f.dir, "hook.log"))
-	if !strings.Contains(string(b), "keeps its Wi-Fi") {
+	if !strings.Contains(string(b), "Wi-Fi was KEPT") {
 		t.Fatalf("hook.log: %s", b)
+	}
+	if r := readEraseResult(f.dir); r.Kind != resultWifiKept || !strings.Contains(r.Reason, "3 tries") {
+		t.Fatalf("Ergebnis: %+v", r)
 	}
 }
 
