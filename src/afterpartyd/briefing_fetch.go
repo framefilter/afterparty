@@ -253,9 +253,7 @@ func (b *briefing) Geocode(q, lang string) ([]geoPlace, error) {
 	if len([]rune(q)) < 2 {
 		return nil, uiErrorf("at least 2 characters", "mindestens 2 Zeichen")
 	}
-	if lang != "en" {
-		lang = "de"
-	}
+	lang = briefLang(lang)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	var r struct {

@@ -76,11 +76,7 @@ func main() {
 	}
 	adoptLegacySettings(*dataPath)
 	st := loadStore(*dataPath)
-	if st.S.Timezone == "" || st.S.Timezone == "Europe/Berlin" {
-		if tz := cfg.Get("TIMEZONE", ""); tz != "" {
-			logSave("time zone", st.Update(func(s *Settings) { s.Timezone = tz }))
-		}
-	}
+	adoptConfigTimezone(st, cfg.Get("TIMEZONE", ""))
 	setProcessZone(st.Snapshot().Timezone)
 	a := newApp(cfg, st)
 	a.applyZone()

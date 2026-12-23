@@ -20,8 +20,9 @@ DHCP_HOSTNAME="invoke"
 # "always" = dauerhaft sichtbar und koppelbereit (jeder in Reichweite kann koppeln).
 BLUETOOTH_PAIRING="button"
 
-# Zeitzone für Wecker und Timer (das Gerät selbst läuft auf Pacific Time). IANA-Name, z. B. Europe/Berlin.
-TIMEZONE="Europe/Berlin"
+# Zeitzone für Wecker und Timer (das Gerät selbst läuft auf Pacific Time). IANA-Name, z. B. America/New_York
+# oder Europe/Berlin; der Installer trägt die Zeitzone des Rechners ein.
+TIMEZONE="UTC"
 
 # Dienste ein- und ausschalten (auch in der Weboberfläche, Einstellungen > Dienste). Ausgeschaltete Dienste startet der
 # Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast und Cast

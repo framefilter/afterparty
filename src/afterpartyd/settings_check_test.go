@@ -139,7 +139,7 @@ func TestPutSourcesEqBriefing(t *testing.T) {
 		}},
 
 		{name: "briefing Sprache", section: "briefing", body: `{"lang":"fr"}`, check: func(t *testing.T, s Settings) {
-			if s.Briefing.Lang != "de" {
+			if s.Briefing.Lang != "en" { // unbekannt: Englisch
 				t.Fatalf("%+v", s.Briefing)
 			}
 		}},

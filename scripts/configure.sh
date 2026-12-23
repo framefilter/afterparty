@@ -14,7 +14,7 @@
 #   {"haLink": {"link": "esphome"},
 #    "voice": {"enabled": true, "port": 10700, "mic": "afterparty_mic", "mode": "local", "duckDB": 20,
 #              "muted": false, "allow": "192.168.1.10", "wakeWord": "hey_jarvis"},
-#    "timezone": {"timezone": "Europe/Berlin"}}
+#    "timezone": {"timezone": "America/New_York"}}
 # A section replaces the whole section on the speaker (send all of its fields).
 set -euo pipefail
 cd "$(dirname "$0")/.."

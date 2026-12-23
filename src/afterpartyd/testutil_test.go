@@ -117,6 +117,7 @@ func newTestApp(t *testing.T, start string) *testApp {
 	cfg := &shellConfig{path: filepath.Join(dir, "config")}
 	cfg.Set(map[string]string{"DEVICE_NAME": "Test"})
 	st := loadStore(filepath.Join(dir, "afterpartyd.json"))
+	st.S.Timezone = "Europe/Berlin" // Zone der Uhr im Test (die Vorgabe einer neuen Installation ist UTC)
 	loc, _ := time.LoadLocation("Europe/Berlin")
 	now, err := time.ParseInLocation("2006-01-02 15:04:05", start, loc)
 	if err != nil {

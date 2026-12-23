@@ -27,9 +27,7 @@ func (it *BriefItem) check(n int) error {
 // check setzt die Sprache, prüft Ort, Bausteine, dann die Ausgabe. Bausteine entfernter Arten fallen still weg.
 func (v *BriefingSettings) check() error {
 	v.Items = dropRemovedBriefItems(v.Items)
-	if v.Lang != "en" {
-		v.Lang = "de"
-	}
+	v.Lang = briefLang(v.Lang)
 	if v.Lat < -90 || v.Lat > 90 || v.Lon < -180 || v.Lon > 180 {
 		return uiErrorf("location: invalid coordinates", "Ort: Koordinaten ungültig")
 	}

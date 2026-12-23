@@ -177,7 +177,7 @@ fi
 say "Step 5: settings" "Schritt 5: Einstellungen"
 d_srv=""
 host_tz(){ local t; t=$(timedatectl show -p Timezone --value 2>/dev/null || true); [ -n "$t" ] || t=$(cat /etc/timezone 2>/dev/null || true)
-  [ -n "$t" ] || t=$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||'); echo "${t:-Europe/Berlin}"; }
+  [ -n "$t" ] || t=$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||'); echo "${t:-UTC}"; }
 if [ -n "$CONFIG" ]; then
   [ -f "$CONFIG" ] || die "settings file $CONFIG not found" "Einstellungsdatei $CONFIG nicht gefunden"
   ok "using $CONFIG" "verwende $CONFIG"
@@ -226,8 +226,8 @@ sichtbar und koppelbereit (schon gekoppelte Handys verbinden sich immer von selb
 jeder in Reichweite kann koppeln."
     ask s_bt "Bluetooth pairing (button/always)" "Bluetooth-Kopplung (button/always)" "$d_bt"
     case $s_bt in button|always) ;; *) warn "unknown value, using 'button'" "unbekannter Wert, nehme 'button'"; s_bt=button ;; esac
-    note "Alarms and timers use this time zone (IANA name, e.g. Europe/Berlin). The speaker itself runs on Pacific time." \
-         "Wecker und Timer nutzen diese Zeitzone (IANA-Name, z. B. Europe/Berlin). Der Lautsprecher selbst läuft auf Pacific Time."
+    note "Alarms and timers use this time zone (IANA name, e.g. America/New_York or Europe/Berlin). The speaker itself runs on Pacific time." \
+         "Wecker und Timer nutzen diese Zeitzone (IANA-Name, z. B. America/New_York oder Europe/Berlin). Der Lautsprecher selbst läuft auf Pacific Time."
     ask s_tz "Time zone" "Zeitzone" "$d_tz"
     if ask_yn "Enable the AirPlay receiver (iPhone, iPad, Mac)?" "AirPlay-Empfänger aktivieren (iPhone, iPad, Mac)?" "$([ "$d_air" = off ] && echo n || echo y)"; then s_air=on; else s_air=off; fi
     CONFIG="$STAGE/config.chosen"

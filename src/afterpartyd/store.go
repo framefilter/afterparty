@@ -92,11 +92,11 @@ type Settings struct {
 
 func defaultSettings() Settings {
 	return Settings{
-		Timezone: "Europe/Berlin",
+		Timezone: defaultTimezone,
+		// Sender für Hörer überall (hörerfinanzierte Internetsender), keine eines einzelnen Landes
 		Radio: []Preset{
 			{Name: "SomaFM Groove Salad", URL: "http://ice1.somafm.com/groovesalad-128-mp3"},
 			{Name: "Radio Paradise", URL: "http://stream.radioparadise.com/mp3-128"},
-			{Name: "Deutschlandfunk", URL: "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3"},
 		},
 		Buttons: map[string]map[string]string{
 			"mic": {"short": "mute_toggle"},
@@ -108,6 +108,17 @@ func defaultSettings() Settings {
 		Eq:       defaultEq(),
 		Briefing: defaultBriefing(),
 		Voice:    defaultVoice(),
+	}
+}
+
+// defaultTimezone: Zeitzone einer neuen Installation, bis der Installer (TIMEZONE) oder die Oberfläche eine setzt
+const defaultTimezone = "UTC"
+
+// adoptConfigTimezone: die Zeitzone der Konfiguration (TIMEZONE, vom Installer) gilt, solange die Einstellung leer ist
+// oder die Vorgabe trägt.
+func adoptConfigTimezone(st *store, tz string) {
+	if tz != "" && (st.S.Timezone == "" || st.S.Timezone == defaultTimezone) {
+		logSave("time zone", st.Update(func(s *Settings) { s.Timezone = tz }))
 	}
 }
 

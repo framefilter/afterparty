@@ -34,7 +34,7 @@ type BriefItem struct {
 }
 
 type BriefingSettings struct {
-	Lang   string      `json:"lang"`  // de | en
+	Lang   string      `json:"lang"`  // en | de
 	Place  string      `json:"place"` // Ort (Anzeige und Wetter-Ansage)
 	Lat    float64     `json:"lat"`
 	Lon    float64     `json:"lon"`
@@ -57,13 +57,20 @@ type HASettings struct {
 }
 
 func defaultBriefing() BriefingSettings {
-	return BriefingSettings{Lang: "de", Items: []BriefItem{
+	return BriefingSettings{Lang: "en", Items: []BriefItem{
 		{Type: "greeting", On: true},
 		{Type: "weather", On: true},
-		{Type: "calendar", On: false, Name: "Kalender"},
-		{Type: "calendar", On: false, Name: "Müllabfuhr", Days: 1},
+		{Type: "calendar", On: false, Name: "Calendar"},
 		{Type: "podcast", On: true, Name: podcastPresets[0].Name, URL: podcastPresets[0].URL},
 	}}
+}
+
+// briefLang: de oder en; alles andere (leer, unbekannt) wird Englisch
+func briefLang(l string) string {
+	if l == "de" {
+		return "de"
+	}
+	return "en"
 }
 
 type podcastPreset struct {
@@ -226,9 +233,7 @@ func (b *briefing) tts(ctx context.Context, set BriefingSettings, ha HASettings,
 // Mit speak werden die Texte gleich in Sprachausgabe-Adressen verwandelt.
 func (b *briefing) Build(at time.Time, speak bool) []briefSegment {
 	set, ha := b.settings()
-	if set.Lang != "en" {
-		set.Lang = "de"
-	}
+	set.Lang = briefLang(set.Lang)
 	items := []BriefItem{}
 	for _, it := range set.Items {
 		if it.On && briefTypes[it.Type] {
