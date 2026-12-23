@@ -357,6 +357,11 @@ func (v *voiceSat) capture(w voiceLink) {
 		v.mu.Unlock()
 		v.a.emit("voice", nil)
 	}()
+	// Inzwischen abgeschaltet (zwischen micWanted und micOn): nichts mehr laden. Wer micOn aus gesehen hat, darf
+	// sich darauf verlassen, dass hier nichts mehr geschieht (stopVoice in den Tests).
+	if _, want := v.micWanted(); !want {
+		return
+	}
 	words := v.listenWords(set)
 	var grp *wakeword.Group
 	if len(words) > 0 {
