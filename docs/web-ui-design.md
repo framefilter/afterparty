@@ -72,25 +72,22 @@ parts stays.
 | Home (`#/`) | status tiles, now playing and volume, timers and alarms; a "Problems" tile when a service keeps failing |
 | Listen (`listen`) | Radio (`radio`, with announcements), Alarms & timers (`alarms`), Briefing (`briefing`) |
 | Speaker (`speaker`) | Sound, Sounds, Light ring (if the device has one), Buttons (if it has buttons), Output & Bluetooth (`output`) |
-| Home Assistant (`ha`) | connection mode, voice assistant, wake words, address and token, Wyoming, MQTT, API keys |
+| Home Assistant (`ha`) | ESPHome connection and key, voice assistant, wake words, address and token, API keys |
 | Network (`network`) | Wi-Fi & network (`wifi`), Speakers (`speakers`) |
 | System (`system`) | Services (`services`), Backup & update (`maint`), Access & logs (`access`) |
 
 Old addresses (`#/alarms`, `#/settings/sound`, `#/devices`, `#/system` …) are replaced by the new one for the same
 part (`OLD_ROUTES`, `resolveRoute()`), so bookmarks and links in help texts keep working.
 
-The Home Assistant section follows the connection mode the daemon reports (`settings.homeAssistant.link`). With
-ESPHome a short "Managed in Home Assistant" card is shown, and what does not apply there moves into one "Other ways to
-connect" disclosure: API keys, MQTT, and the Wyoming card with the port, the listening mode and the wake-word slots
-(the speaker always detects the wake word itself and Home Assistant picks it, `voice.go` `settings()`). Microphone,
-mute, area (sent as suggested area), ducking, the allowed address (the ESPHome API accepts only that address) and
-"Listen now" stay visible, as does "Home Assistant for the speaker" (the briefing uses it in every mode). Nothing is
-removed, and the mode can be switched back on the same page. ESPHome selected but its API not running (no allowed
-address, port taken) shows as a warning with the daemon's reason. With the Afterparty integration or no Home Assistant everything is shown inline. Entity and area lists
-are fetched only when an address and a token are stored (`tokenSet`; the token itself is never sent).
+The Home Assistant section has one connection, ESPHome, and shows everything inline: its state and key, a short
+"Managed in Home Assistant" card, the voice assistant (listening mode, wake-word slots, microphone, mute, area sent as
+suggested area, ducking, the allowed address the ESPHome API accepts), "Home Assistant for the speaker" (used by the
+briefing) and API keys (scripts, other speakers, Prometheus). With no allowed address the API stays closed and the card
+says so calmly (the speaker works on its own); a real failure (port taken) shows as a warning with the daemon's reason.
+Entity and area lists are fetched only when an address and a token are stored (`tokenSet`; the token itself is never sent).
 
 First run: while `setupDone` is false, or the web password is the default and neither Home Assistant nor Music
-Assistant is connected, Home starts with a short setup card: password, how to connect (ESPHome, integration, none),
+Assistant is connected, Home starts with a short setup card: password, how to use it (with Home Assistant over ESPHome, or without),
 name and room. It only uses existing endpoints and saves the password last (that signs out every browser). "Not now"
 hides it (stored on the speaker and in the browser); System > Backup & update opens it again (`#/setup`).
 
@@ -124,10 +121,10 @@ sideways scrolling, popovers open and close, the bottom bar works. It is skipped
 | Grouped navigation instead of 10 tabs + 6 settings chips | Two levels of tabs were hard to scan and scrolled sideways on a phone; settings and connections are now found by what they are about. |
 | Six sections with parts instead of 15 pages; old routes redirect | Fewer places to look; related settings (all of Home Assistant, all of the speaker) on one page. |
 | Explanations behind `?` popovers instead of paragraphs and "Learn more" | Cards show what to set, not how it works; the text is one tap away and still all there. |
-| Home Assistant section follows the connection mode | With ESPHome, Wyoming, MQTT and API keys do nothing; folding them away leaves what matters. |
+| Home Assistant section has one connection (ESPHome) | One way to connect needs no mode switch and no folded "other ways"; everything on the page applies. |
 | First-run card on Home instead of a separate setup page | Asks only what is needed before anything else (password, connection, name and room); the rest has sensible defaults. |
 | Confirm dialog (`ask()`) replaces `window.confirm` | Native dialogs can be suppressed by the browser (then the action silently does nothing), cannot name the action on the button, and look foreign. The dialog names the action ("Delete", "Install") and marks destructive ones. |
-| Advanced and rarely needed parts folded (`details.more`): per-source volume limits, the long Home Assistant explanations, adding wake-word models, MQTT TLS options, monitoring/syslog | The everyday settings fit on one screen; the rest is one click away and never hidden behind a mode. |
+| Advanced and rarely needed parts folded (`details.more`): per-source volume limits, the long Home Assistant explanations, adding wake-word models, monitoring/syslog | The everyday settings fit on one screen; the rest is one click away and never hidden behind a mode. |
 | Section labels in sentence case, no monospace caps | Easier to read, calmer, and the same in both languages. |
 | The vendored design kit, its fonts and its script removed; a 2 KB `boot.js` sets the language before first paint (the stored choice, else German for a German browser, else English) | Web folder 1.81 MB → 0.28 MB in the binary's flash, 685 KB → 99 KB gzip to download on a phone. |
 | Pre-login allow-list: the design kit's paths removed, `/boot.js` added | Fewer unauthenticated paths. |

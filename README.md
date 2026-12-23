@@ -102,16 +102,14 @@ password, it makes one up and shows it once. Scripted installs:
 ## Connect to Home Assistant
 
 1. Open `http://<speaker-ip>/` and sign in. A setup card asks for a new password, the name and room, and how Home
-   Assistant connects: choose **ESPHome**.
+   Assistant connects: choose **With Home Assistant (ESPHome)**.
 2. On the **Home Assistant** page, under **Voice assistant (Assist)**, enter the **Home Assistant address (IP)** and
    save. The speaker accepts Home Assistant only from this address. For voice, also switch **Enabled** on.
 3. Press **Show ESPHome key** and copy the key.
 4. In Home Assistant, the speaker appears under *Settings > Devices & services* as a discovered ESPHome device. If it
    doesn't, add the **ESPHome** integration by hand with the speaker's address and port 6053. Enter the key.
 
-The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it. Other
-ways to connect (Afterparty's own integration with Wyoming, or MQTT): [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md)
-(German).
+The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 
 ## Updates
 

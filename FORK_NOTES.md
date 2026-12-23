@@ -75,9 +75,8 @@ AirPlay config and build-script checks, structure check.
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
    mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
    volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
-7. **Voice entities**: keep the integration's `voice_assistant` sensor next to the Wyoming satellite entity, or
-   disable it by default? Keep `last_heard` (transcripts in Home Assistant history) enabled, disabled by default, or
-   remove it?
+7. **Voice entities**: settled by removing the integration and Wyoming (section "Regional cleanup and ESPHome only");
+   the ESPHome device has the voice assistant entity Home Assistant provides itself.
 
 ## Before going public (checklist)
 
@@ -109,11 +108,11 @@ in the commit that does it.
 - [ ] **B11** Reproducible packages (`--mtime=@$SOURCE_DATE_EPOCH --numeric-owner`).
 - [x] **B12** `WEB_UI="off"`: no listener, firewall port closed (release 8: no web port, no announcement in the
   network, no HTTPS start; the hook leaves 80/443 closed; tests `TestWebUIOffSwitch`, `hook_test.sh`).
-- [ ] **B13** "Known limits" and "Switching from Leuchtfeuer" in the README, an English `HOMEASSISTANT.md`. *"Switching
-  from Leuchtfeuer" is in the README's install section since B1; open: "Known limits", an English `HOMEASSISTANT.md`.*
+- [ ] **B13** "Known limits" and "Switching from Leuchtfeuer" in the README. *"Switching from Leuchtfeuer" is in the
+  README's install section since B1; open: "Known limits". `HOMEASSISTANT.md` is gone with the integration; the
+  README's "Connect to Home Assistant" covers ESPHome.*
 - [ ] **B14** Run the first install over adb on a fresh Invoke.
-- [ ] **B15** HACS and MQTT: version and codeowners, English names, `default_entity_id`, a clear "speaker is in
-  ESPHome mode" error.
+- [x] **B15** HACS and MQTT: obsolete, both removed (section "Regional cleanup and ESPHome only").
 - [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
   stays and is tested (release 6; section "Renamed to Afterparty").
 - [ ] **B17** `config.example`: `SERVICE_TIDAL` off.
@@ -1968,3 +1967,56 @@ The project supports the Harman Kardon Invoke only; the generic Linux target (`t
   (`generic_e2e.sh`, `module_test.sh`, the soft volume) were removed.
 - **History stays as published:** the original's release notes in `CHANGELOG.md` and on the project page still list
   the generic packages of 1.0.2.
+
+## Regional cleanup and ESPHome only
+
+The rule: keep what makes the Invoke a good speaker on its own, for anyone, anywhere, with or without Home Assistant
+(radio, receivers, alarms, timers, the web interface; translations and the original's German texts stay). Remove
+data sources, rules, presets and defaults that only fit one region, and code for other platforms. Where a feature
+mixes both, keep the feature and drop or replace the regional part. Home Assistant connects one way: ESPHome.
+
+Removed: the German public holiday engine (and the per-alarm switch), the briefing items severe weather warnings and
+pollen (German weather service), the German and US national news presets, the regional station and country presets,
+the Germany-first defaults (time zone, briefing language, stations, the waste collection slot), MQTT, Afterparty's own
+Home Assistant integration (`custom_components/afterparty`, `hacs.json`) and the Wyoming voice satellite. Replaced or
+added: the full CLDR Windows time zone table, °C/°F and 12/24-hour briefing settings, and on the ESPHome device what
+only MQTT offered (now playing, timer number and count, alarm state, Wi-Fi loss, last boot, door bell and beep, the
+device buttons as event entities).
+
+### Migrations (on load; tested)
+
+- Briefing items of the removed types (`warnings`, `pollen`) and their `region` field drop out of saved settings, and
+  out of a briefing saved by an older speaker, a backup or the API (`dropRemovedBriefItems`; `TestSettingsFrom104Cleaned`
+  with `testdata/settings-1.0.4.json`, shaped like a speaker's file).
+- `holidays` and per-alarm `skipHolidays` are ignored and vanish at the next save. A saved `mqtt` section, password
+  included, too.
+- Settings schema 2: any saved `homeAssistant.link` becomes `esphome`; voice mode `wake` (wake word in Home Assistant,
+  Wyoming only) becomes `local`; the Wyoming `port` is dropped (`TestSettingsFrom104Cleaned`, `settings_check_test.go`).
+- API keys: they were refused while Home Assistant used ESPHome and now work in every mode. On a speaker that was in
+  ESPHome mode, all keys are removed once (which key was made for what is not stored, and none worked there), so
+  forgotten keys do not come back to life. A marker in the settings (`apiKeysPurge`) stays until the emptied key file
+  is saved; until then no key is accepted and none can be created, and the next start retries
+  (`TestMigrateAPIKeys`, `TestMigrateAPIKeysSaveFails`). Speakers on the integration keep their keys.
+- The ESPHome API opens whenever a Home Assistant address is allowed (`voice.allow` or an IP in the Home Assistant
+  URL), whatever the old link; with none it stays closed without an error (`TestESPHomeIsTheConnection`).
+
+### To remove in the next release
+
+- [ ] The `ignoredSection` entries `holidays` and `mqtt` in `settings_api.go` (older speakers copying settings here).
+- [ ] `HASettings.Link` and the `haLink` section's acceptance of `legacy`/empty (kept so a rollback finds `esphome`
+  and an older interface can still save).
+- [ ] `migrateAPIKeys` and `apiKeysPurge`, once no speaker from before schema 2 is expected; keep the `wake` → `local`
+  and dropped-item rules longer, since backups can be old.
+
+### Data that needs regenerating
+
+- `tools/gen-windows-zones.py` builds the Windows time zone table from the CLDR archive pinned in
+  `tools/third-party.list`; the weekly pin check reports a new CLDR release. Regenerate, review the diff, update the
+  pin and the licence files (`tools/third-party.py licenses`).
+
+### Merging from upstream
+
+Upstream still has the holiday engine, the German presets, MQTT, the integration and Wyoming. When merging, drop
+changes to those files and settings instead of reviving them; port a fix only if it touches shared code (the voice
+core in `voice.go`, the alarm scheduler, the briefing). Watch new regional defaults (time zone, language, stations,
+feeds) and anything that reads `homeAssistant.link` or adds an MQTT topic: map it to an ESPHome entity instead.

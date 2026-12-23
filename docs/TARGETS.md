@@ -9,7 +9,7 @@ target is the one place to look for anything that is specific to the Invoke.
 |---|---|---|
 | `invoke` | Harman Kardon Invoke (Marvell BG2CD, vendor software "podium"); guide: [INVOKE.md](INVOKE.md) | buttons, ring, vendorSounds, vendorVolume |
 
-The web interface, the Home Assistant entities (ESPHome and MQTT discovery) and the API follow `device.capabilities`
+The web interface, the Home Assistant entities (ESPHome) and the API follow `device.capabilities`
 from `GET /api/status`, so a part that needs an extension (ring card, sunrise light, Speaker > Buttons) is shown only
 when the target has it.
 

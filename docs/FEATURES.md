@@ -22,18 +22,21 @@ The sound can also go out to a Bluetooth speaker instead of the built-in one (Sp
 
 ## Home Assistant and voice
 
-- **ESPHome device** (Home Assistant's built-in ESPHome integration, the recommended way): media player, voice
-  assistant with the wake word detected on the speaker, timers, announcements, an update entity, the light ring,
-  buttons and sensors.
-- **Alternatives:** Afterparty's own integration (`custom_components/afterparty`, Home Assistant 2024.11 or newer) with
-  a voice satellite over Wyoming, or MQTT discovery (volume, mute, web radio, Bluetooth pairing, timers, alarm buttons,
-  announcements, now playing, sensors). MQTT also works next to ESPHome.
+- **ESPHome device**, through Home Assistant's built-in ESPHome integration (no extra integration to install):
+  - media player (volume, mute, play/pause/stop, media and announcements);
+  - voice assistant with the wake word detected on the speaker, timers, announcements and follow-up questions;
+  - station, start-up sound and update channel selects, and an update entity;
+  - switches for the microphone, Bluetooth pairing and Bluetooth, the light ring as a light, a sleep timer;
+  - sensors: Wi-Fi signal and loss, temperature, active source, next alarm, alarm state, running timers, now playing
+    (title, artist), last boot;
+  - buttons: briefing, stop all, chime, door bell, beep, listen, alarm off and snooze, timer off, restart, and a number
+    that starts a timer;
+  - the speaker's own buttons as events (short, double, triple and long press) for automations.
 - **Wake word** on the speaker with microWakeWord models: "Hey Jarvis", "Okay Nabu" or your own; up to two at once.
-  Until the wake word, the sound stays on the speaker. The wake word can also be left to Home Assistant, or the speaker
-  can listen only after a button press.
-- **Voice port:** only Home Assistant's address may connect.
+  Until the wake word, the sound stays on the speaker. The speaker can also listen only after a button press.
+- **ESPHome port:** only Home Assistant's address may connect (encrypted; port 6053).
 
-Setup and all entities: [HOMEASSISTANT.md](HOMEASSISTANT.md) (German).
+Setup: [README](../README.md#connect-to-home-assistant).
 
 ## The speaker's hardware
 

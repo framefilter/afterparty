@@ -321,7 +321,7 @@ Bis dahin: Multiroom über Snapcast oder Music Assistant (Sendspin), AirPlay 1 f
   lauter Musik wird das Aktivierungswort schlechter erkannt (Absenken hilft erst nach der Erkennung).
 - **Watchdog:** ob `/dev/watchdog` existiert und ob ein Hersteller-Dienst (z. B. `device_auto_recovery.sh`) ihn schon hält,
   zeigt `smoke.sh`. Erst danach `WATCHDOG="on"`.
-- **mDNS:** afterpartyd meldet `_afterparty._tcp` (und `_wyoming._tcp`) mit eigener Antwort auf Port 5353 wie castrecv; ob
+- **mDNS:** afterpartyd meldet `_afterparty._tcp` (und `_esphomelib._tcp`) mit eigener Antwort auf Port 5353 wie castrecv; ob
   librespot (libmdns), castrecv, avahi (Tidal) und afterpartyd sich dort vertragen, am Gerät mit `avahi-browse -a` prüfen.
 - **Überblenden:** amixer-Aufrufe je Schritt kosten auf dem BG2CD vermutlich 10-20 ms; bei Knacken `rampSteps` senken.
 - **Klänge der Hersteller-Software:** Wo Start- und Fehlerton liegen (Pfad, Format) und wer sie spielt, ist offen; die

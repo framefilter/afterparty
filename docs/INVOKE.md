@@ -254,9 +254,8 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   and switches only to a clearly better access point of your network; otherwise it stays. If the router ignores the check
   while the radio link is fine, it pauses the check instead of switching. With a weak signal it scans now and then, which
   lets wpa_supplicant roam by itself. "Find access points" lists them and lets you switch by hand; *Dry run* only logs.
-- **Home Assistant:** Home Assistant section: connect through ESPHome or the Afterparty integration, or enter your MQTT
-  broker (with ESPHome under "Other ways to connect"). Over MQTT the speaker registers itself via MQTT discovery (device with
-  volume, mute, web radio, pairing, timers, alarm buttons, sensors, button events).
+- **Home Assistant:** Home Assistant section: Home Assistant adds the speaker as an ESPHome device (media player, voice,
+  web radio, pairing, timers, alarm buttons, sensors, button events), see the README's "Connect to Home Assistant".
 - **Light ring:** can follow the music of all receivers as a visualizer (Speaker > Light ring: spectrum, level or pulse,
   colour, brightness, start LED; off by default) or glow as a lamp in any colour. A running timer shows its remaining time
   as a filling ring. Volume knob, mute, alarm, timer and buttons keep their own animations. In Home Assistant the ring is a
@@ -294,7 +293,7 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   again) and is never shown or put into the diagnostics package. Against someone with root on the speaker this does not
   help, so give the token the smallest rights the provider offers (only DNS, only this zone). With a *challenge domain*
   (`ACME_DNS_ALIAS`) `_acme-challenge.<name>` points by CNAME to a name in another zone (e.g. a free deSEC zone), and the
-  speaker only needs a token for that zone; recommended with netcup, whose API key may change every zone of the account. MQTT can use TLS too (Home Assistant section).
+  speaker only needs a token for that zone; recommended with netcup, whose API key may change every zone of the account.
 - **Clock:** the speaker sets its clock by NTP after start and every 6 h (`NTP_SERVER`); the Home page warns if it is off by
   more than 2 s.
 

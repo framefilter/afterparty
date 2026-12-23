@@ -264,9 +264,9 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   Router die Prüfung bei einwandfreier Funkstrecke, pausiert er die Prüfung, statt zu wechseln. Bei schwachem Signal sucht er
   ab und zu; dabei wechselt wpa_supplicant oft selbst. „Access Points suchen“ listet sie auf und erlaubt den Wechsel von
   Hand; *Probelauf* protokolliert nur.
-- **Home Assistant:** Bereich Home Assistant: über ESPHome oder die Afterparty-Integration anbinden oder den MQTT-Broker
-  eintragen (bei ESPHome unter „Andere Wege der Anbindung“). Über MQTT meldet sich der Lautsprecher per MQTT-Erkennung selbst an
-  (Gerät mit Lautstärke, Stumm, Webradio, Kopplung, Timern, Wecker-Tasten, Sensoren, Tasten-Ereignissen).
+- **Home Assistant:** Bereich Home Assistant: Home Assistant bindet den Lautsprecher als ESPHome-Gerät an (Mediaplayer,
+  Sprache, Webradio, Kopplung, Timer, Wecker-Tasten, Sensoren, Tasten-Ereignisse), siehe „Connect to Home Assistant“ im
+  README.
 - **Leuchtring:** kann als Visualizer der Musik aller Empfänger folgen (Lautsprecher > Leuchtring: Spektrum, Pegel oder
   Puls, Farbe, Helligkeit, Start-LED; anfangs aus) oder als Lampe in jeder Farbe leuchten. Ein laufender Timer zeigt seine
   Restzeit als Füllstand. Drehrad, Stumm, Wecker, Timer und Tasten zeigen weiter ihre eigenen Animationen. In Home Assistant
@@ -308,8 +308,7 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   geben, die der Anbieter erlaubt (nur DNS, nur diese Zone). Mit einer *Challenge-Domain* (`ACME_DNS_ALIAS`) zeigt
   `_acme-challenge.<name>` per CNAME auf einen Namen in einer anderen Zone (z. B. eine kostenlose deSEC-Zone), und der
   Lautsprecher braucht nur ein Token für diese Zone; empfohlen bei netcup, dessen API-Schlüssel alle Zonen des Kontos
-  ändern darf. Auch MQTT kann TLS nutzen (Bereich
-  Home Assistant).
+  ändern darf.
 - **Uhr:** Der Lautsprecher stellt seine Uhr nach dem Start und alle 6 h per NTP (`NTP_SERVER`); die Startseite warnt, wenn
   sie mehr als 2 s falsch geht.
 

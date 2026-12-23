@@ -18,20 +18,19 @@ fork supports.
 | Path | Its one task |
 |---|---|
 | `src/afterpartyd/` | The service on the speaker, one Go program, one file per topic: alarms and timers (`sched`), sources, briefing with calendar, announcements, sound, light ring, voice satellite, other speakers, updates, backup, HTTPS, access. |
-| `src/afterpartyd/web.go`, `mqtt.go`, `bus.go`, `events.go` | The ways in: the HTTP API with the web interface (`web.go` builds the mux; each topic's addresses stand in `<topic>_api.go`), Home Assistant over MQTT, the local bus for the own receivers, the events of foreign receivers. |
+| `src/afterpartyd/web.go`, `esphome*.go`, `bus.go`, `events.go` | The ways in: the HTTP API with the web interface (`web.go` builds the mux; each topic's addresses stand in `<topic>_api.go`), Home Assistant over the ESPHome API, the local bus for the own receivers, the events of foreign receivers. |
 | `src/afterpartyd/app.go` | The core's state, the small interfaces it works against (volume, player, LED), web radio (play, stop), the device's buttons (multiple press, button to action), and `Do`, which gives actions a name and runs them through the functions of the topics. |
 | `src/afterpartyd/store.go`, `cfg.go` | The settings: the service's own (JSON) and the shell configuration the hook shares. Each section's `check()` sits in the file of its topic; `settings_api.go` maps a section of `PUT /api/settings` to its check. |
 | `src/afterpartyd/target.go`, `target_<id>.go` | What a device provides: volume (required), and the extensions buttons, light ring, vendor sounds. The only Go files that know a device. |
 | `src/afterpartyd/web/` | The web interface in the browser: `app.js` (frame: navigation, header, the tick that calls the open page), `core.js` (shared helpers, state, labels of the sources), `live.js` (live updates that rewrite only what changed), `pages/<page>.js` (one file per page: view, handlers, its own tick, registered in `PAGES`), `roomeq.js` (analysis of the room measurement), `dnsfields.js` (the HTTPS fields of each DNS provider, from the service's table), login; `app.css` (the design system: tokens and components, `docs/web-ui-design.md`), `boot.js` (language before the first paint). |
 | `src/castrecv/`, `src/btagent/` | The own receivers: Cast, and the Bluetooth agent (pairing, volume, media keys). |
 | `src/lfbus/`, `src/wamp/`, `src/relsign/`, `src/mediaurl/` | The client of the local bus; the client for the Invoke's vendor software; signing and checking a release (`src/relsign/release`: the signed version, device package and checksum, also used by afterpartyd); the check every address passes before it reaches GStreamer (afterpartyd, castrecv). |
-| `src/afterpartyd/esphome*.go` | The speaker as an ESPHome device (setting `homeAssistant.link` = `esphome`): key on the device, listener behind the voice allowlist, mDNS `_esphomelib._tcp`, entities mapped from the Afterparty integration and Wyoming (media player, select, switches, light, number, sensors, buttons, update) and the voice assistant over the API (`voiceLink`, shared core with Wyoming). Media addresses from Home Assistant are fetched by the daemon and fed to gst-launch over stdin (`mediafetch.go`). |
+| `src/afterpartyd/esphome*.go` | The speaker as an ESPHome device, the one way to Home Assistant: key on the device, listener behind the voice allowlist, mDNS `_esphomelib._tcp`, entities (media player, select, switches, light, number, sensors, text sensors, buttons, events, update) and the voice assistant over the API (`voiceLink`, its core in `voice.go`). Media addresses from Home Assistant are fetched by the daemon and fed to gst-launch over stdin (`mediafetch.go`). |
 | `src/esphomeapi/` | Server side of the ESPHome native API (the protocol Home Assistant's core ESPHome integration speaks): a small protobuf codec for the messages the speaker needs, the Noise handshake (`Noise_NNpsk0_25519_ChaChaPoly_SHA256`, encryption mandatory) and a server that answers the common messages and hands the rest to the device. Tested against aioesphomeapi (`tests/esphome/run.sh`). |
 | `src/wakeword/` | Wake word detection on the speaker (mode `local` of the voice assistant): the feature front end of TensorFlow Lite Micro and an interpreter for the streaming int8 microWakeWord models, both in pure Go and bit-exact against the references; `cmd/wakeword-bench` measures detection and CPU on a device. Models: fetched at build time by `tools/build-wake-models.sh` (newest version, checked with `cmd/wakeword-check`). |
 | `device/afterparty/` | The shared part installed on the device: the hook (services, firewall, logs, updates, watchdog), the audio chain, one start script per receiver in `services/`, update and migration. |
 | `device/src/` | The audio plug-ins in C: equalizer, the tap for the visualizer, two shims. |
 | `targets/<id>/` | The device's part: its hook functions (`target.sh`), audio output, own services, packaging, optional modules (Tidal). |
-| `custom_components/afterparty/` | The Home Assistant integration (installed through HACS). |
 | `tools/`, `build.sh`, `scripts/` | Building each program (`build-*.sh`, Docker toolchains), the release package, the structure check; assembling and checking an installation. The Invoke's tools for flashing and backup lie here too, beside the shared ones. |
 | `install.sh`, `uninstall.sh` | Installing on and removing from the Invoke over the network. An exception at the top level, where the guides point. |
 | `tests/` | Everything that runs without a speaker (`run.sh`); Go tests lie beside their file. |
@@ -40,13 +39,13 @@ fork supports.
 ## Layers
 
 ```
- browser (web/)   Home Assistant                            castrecv, btagent   librespot, shairport
-      │           (integration)   (MQTT)   (ESPHome API)        │ src/lfbus          │
-      ▼                │            │            │              ▼                    ▼
-   web.go: HTTP API ◄──┘         mqtt.go    esphome*.go       bus.go             events.go
-      │                             │            │              │                    │
-      └───────────────────┬─────────┴────────────┴──────────────┴────────────────────┘
-                          ▼
+ browser (web/)   Home Assistant         castrecv, btagent   librespot, shairport
+      │           (ESPHome API)              │ src/lfbus          │
+      ▼                │                     ▼                    ▼
+   web.go: HTTP API    esphome*.go         bus.go             events.go
+      │                │                     │                    │
+      └────────────────┴──────────┬──────────┴────────────────────┘
+                                  ▼
    the core: app.go (state, named actions) and one file per topic
                           │                         │
                           ▼                         ▼
@@ -91,10 +90,10 @@ fork supports.
 
 | Change | Touch |
 |---|---|
-| A new receiver | Its start script in `device/afterparty/services/` (or `targets/<id>/services/`), `tools/build-<name>.sh` and `build.sh`, the packaging (`targets/invoke/assemble.sh`, `install.sh`), its name in `mixer.go`, the audio chain; until they are derived, its labels in `web/core.js`, `web/pages/settings.js` and `custom_components/afterparty/` |
-| A new named action | Its steps in the file of their topic, the action in `Do` and the list of names in `app.go`; `docs/API.md`; until they are derived, the labels in `web/pages/buttons.js` and the lists in `custom_components/afterparty/` |
+| A new receiver | Its start script in `device/afterparty/services/` (or `targets/<id>/services/`), `tools/build-<name>.sh` and `build.sh`, the packaging (`targets/invoke/assemble.sh`, `install.sh`), its name in `mixer.go`, the audio chain; until they are derived, its labels in `web/core.js` and `web/pages/settings.js` |
+| A new named action | Its steps in the file of their topic, the action in `Do` and the list of names in `app.go`; `docs/API.md`; until they are derived, the labels in `web/pages/buttons.js`; for Home Assistant a button or select in `esphome_entities.go` where it is worth one |
 | A new setting | `store.go` (field and default), its check, the page in `web/`, `docs/API.md` |
-| A new address of the API | Its routes function in `<topic>_api.go`, called from `newMux` in `web.go`; `routes_test.go`; `docs/API.md`; for Home Assistant also `custom_components/afterparty/api.py` |
+| A new address of the API | Its routes function in `<topic>_api.go`, called from `newMux` in `web.go`; `routes_test.go`; `docs/API.md` |
 | A new source for the briefing | `briefing_fetch.go` (fetching) and `briefing.go` (its text), with a test; its editor in `web/pages/briefing.js`, `docs/API.md` |
 | A new DNS provider for HTTPS | `https.go` (a file `dns_<name>.go` where no library has it), with a test |
 | Something only the Invoke has | `target_invoke.go`, `targets/invoke/` |
@@ -105,8 +104,6 @@ fork supports.
 
 - The setup help still uses the briefing's HTTP client and its calendar loader
   (`options.go` through `a.brief`).
-- The MQTT light-ring command writes its settings without the section's check and
-  repeats its limits.
 - Three HTTP handlers add steps of their own: `/api/briefing/stop` also stops the
   player, `/api/sounds/play` manages a temporary file, `/api/restore` restarts all
   services.
