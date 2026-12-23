@@ -247,6 +247,22 @@ type SelectCommandRequest struct {
 	Key   uint32 `pb:"1,fixed"`
 	State string `pb:"2"`
 }
+
+// Ereignis (Tastendruck): nur vom Gerät, ohne Zustand.
+type ListEntitiesEventResponse struct {
+	ObjectID          string   `pb:"1"`
+	Key               uint32   `pb:"2,fixed"`
+	Name              string   `pb:"3"`
+	Icon              string   `pb:"5"`
+	DisabledByDefault bool     `pb:"6"`
+	EntityCategory    uint32   `pb:"7"`
+	DeviceClass       string   `pb:"8"`
+	EventTypes        []string `pb:"9"`
+}
+type EventResponse struct {
+	Key       uint32 `pb:"1,fixed"`
+	EventType string `pb:"2"`
+}
 type ListEntitiesButtonResponse struct {
 	ObjectID          string `pb:"1"`
 	Key               uint32 `pb:"2,fixed"`
@@ -523,6 +539,8 @@ func (VoiceAssistantRequest) ID() uint16                 { return 90 }
 func (VoiceAssistantResponse) ID() uint16                { return 91 }
 func (VoiceAssistantEventResponse) ID() uint16           { return 92 }
 func (VoiceAssistantAudio) ID() uint16                   { return 106 }
+func (ListEntitiesEventResponse) ID() uint16             { return 107 }
+func (EventResponse) ID() uint16                         { return 108 }
 func (ListEntitiesUpdateResponse) ID() uint16            { return 116 }
 func (UpdateStateResponse) ID() uint16                   { return 117 }
 func (UpdateCommandRequest) ID() uint16                  { return 118 }

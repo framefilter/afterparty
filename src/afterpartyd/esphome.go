@@ -55,6 +55,7 @@ type esphomeSvc struct {
 	ext     wakeExt   // Aktivierungswörter aus Home Assistant (esphome_wake.go)
 	tsync   timerSync // Abgleich der Timer nach einer Trennung (esphome_timers.go)
 	tts     *player   // Antworten des Sprachassistenten (Gerät afterparty_announce)
+	boot    time.Time // Start des Geräts (Sensor last_boot), unter mu
 
 	// austauschbar für Tests
 	addr string                                           // Adresse des Listeners
@@ -324,7 +325,7 @@ func (s *esphomeSvc) Closed(c *esphomeapi.Conn) {
 
 // sensorDeadband: Messwerte, die erst ab dieser Änderung (oder nach sensorMaxAge) neu gemeldet werden; jede Meldung
 // landet in der Datenbank von Home Assistant. Das WLAN-Signal schwankt sonst bei jeder Prüfung um 1-2 dB.
-var sensorDeadband = map[uint32]float32{esphomeKey("wifi_signal"): 3}
+var sensorDeadband = map[uint32]float32{esphomeKey("wifi_signal"): 3, esphomeKey("wifi_loss"): 5}
 
 const sensorMaxAge = 5 * time.Minute
 
@@ -382,7 +383,12 @@ func (s *esphomeSvc) kick() {
 // Entitäten (Radiosender), trennt es: Home Assistant liest sie beim Verbinden neu.
 func (s *esphomeSvc) watch(stop, done chan struct{}) {
 	defer close(done)
-	unlisten := s.a.Listen(func(string, map[string]any) { s.kick() })
+	unlisten := s.a.Listen(func(kind string, data map[string]any) {
+		if kind == "button" {
+			s.buttonEvent(data)
+		}
+		s.kick()
+	})
 	defer unlisten()
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()

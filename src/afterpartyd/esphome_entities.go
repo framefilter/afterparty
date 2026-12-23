@@ -32,6 +32,8 @@ var espButtons = []struct{ id, name, icon, action string }{
 	{"alarm_stop", "Alarm stop", "mdi:alarm-off", "alarm_stop"},
 	{"alarm_snooze", "Alarm snooze", "mdi:alarm-snooze", "alarm_snooze"},
 	{"timer_dismiss", "Timer dismiss", "mdi:timer-off-outline", "timer_dismiss"},
+	{"bell", "Door bell", "mdi:doorbell", ""},
+	{"beep", "Beep", "mdi:volume-high", ""},
 	{"restart", "Restart", "", ""},
 }
 
@@ -50,6 +52,7 @@ func (s *esphomeSvc) entities() []espEntity {
 			Key: esphomeKey("bluetooth"), Name: "Bluetooth", Icon: "mdi:bluetooth"}, state: s.btState})
 	}
 	out = append(out, s.sensorEntities()...)
+	out = append(out, s.moreEntities()...)
 	out = append(out, s.updateEntities()...)
 	if hw.StartSound != nil {
 		out = append(out, s.startSoundEntity())
@@ -235,6 +238,8 @@ func (s *esphomeSvc) command(m esphomeapi.Message) {
 	case *esphomeapi.NumberCommandRequest:
 		if m.Key == esphomeKey("sleep_timer") {
 			s.a.sch.SetSleep(clamp(int(math.Round(float64(m.State))), 0, 180))
+		} else if m.Key == esphomeKey("start_timer") {
+			s.startTimer(m)
 		}
 	case *esphomeapi.ButtonCommandRequest:
 		s.button(m.Key)
@@ -266,6 +271,8 @@ func (s *esphomeSvc) button(key uint32) {
 			continue
 		}
 		switch {
+		case b.id == "bell" || b.id == "beep":
+			logErr("ESPHome: "+b.id, s.a.ann.Play(announceReq{Tone: b.id}))
 		case b.id == "listen" && s.a.voice != nil:
 			logErr("ESPHome: listen", s.a.voice.PushToTalk())
 		case b.id == "restart":

@@ -9,6 +9,7 @@ import sys
 
 from aioesphomeapi import (
     APIClient,
+    EventInfo,
     LightInfo,
     MediaPlayerInfo,
     MediaPlayerState,
@@ -85,6 +86,8 @@ async def main(host: str, port: int, key: str, answer_url: str) -> int:
     check("Mikrofon-Schalter", isinstance(by_id.get("microphone"), SwitchInfo))
     check("Sender-Auswahl", isinstance(by_id.get("radio_station"), SelectInfo))
     check("Leuchtring", isinstance(by_id.get("light_ring"), LightInfo))
+    mic = by_id.get("button_mic")
+    check("Taste als Ereignis", isinstance(mic, EventInfo) and "double" in mic.event_types, mic)
 
     states = {}
     cli.subscribe_states(lambda s: states.__setitem__(s.key, s))

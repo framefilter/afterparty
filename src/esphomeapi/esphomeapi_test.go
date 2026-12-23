@@ -28,6 +28,12 @@ func TestPBRoundTrip(t *testing.T) {
 	if err := Unmarshal(Marshal(l), l2); err != nil || !reflect.DeepEqual(l, l2) {
 		t.Fatalf("%v %+v", err, l2)
 	}
+	ev := &ListEntitiesEventResponse{ObjectID: "button_mic", Key: 2, Name: "Mic button", DeviceClass: "button",
+		EventTypes: []string{"short", "long"}}
+	ev2 := &ListEntitiesEventResponse{}
+	if err := Unmarshal(Marshal(ev), ev2); err != nil || !reflect.DeepEqual(ev, ev2) || ev.ID() != 107 || (EventResponse{}).ID() != 108 {
+		t.Fatalf("%v %+v", err, ev2)
+	}
 	// Felder, wie sie protobuf in Python schreibt: fixed32-Schlüssel, float, negatives int32, Liste einzeln
 	raw := []byte{0x0d, 1, 0, 0, 0, 0x15, 0, 0, 0x80, 0x3f, 0x38, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01}
 	var s struct {
