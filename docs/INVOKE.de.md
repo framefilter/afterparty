@@ -372,6 +372,23 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   Hook nichts, aber der Start hält adb und den SSH-Server des Herstellers trotzdem an: **Der Lautsprecher hat dann
   kein SSH, kein adb und keine Weboberfläche, und übers Netz lässt sich das nicht rückgängig machen.** Zum Abschalten
   `./uninstall.sh` nehmen.
+- **Alle Einstellungen löschen:** Zum Neuanfang oder vor dem Weitergeben die **Reset-Taste** (das Loch) bei laufendem
+  Lautsprecher etwa 10 Sekunden halten, bis der Leuchtring rot wird und abläuft (jede Taste bricht ab), oder in der
+  Weboberfläche **System > Sicherung & Update > Alle Einstellungen löschen** wählen (fragt noch einmal nach dem
+  Web-Passwort).
+
+  > **Achtung:** Der Lautsprecher behält seine jetzige Afterparty-Firmware: Nichts wird neu installiert oder
+  > zurückgestuft. Alle Einstellungen werden gelöscht, du richtest ihn danach neu ein: WLAN, das Web-Passwort und das
+  > erneute Hinzufügen zu Home Assistant.
+
+  Gelöscht werden Kopplung und ESPHome-Schlüssel von Home Assistant, Web-Passwort, Anmeldungen und API-Schlüssel, alle
+  Einstellungen, eigene Aktivierungswörter und Klänge, Bluetooth-Kopplungen, Spotify- und andere Anmeldungen,
+  Zertifikate, SSH-Schlüssel, Protokolle, der Netzwerkname und das WLAN. Es bleiben die installierte Software samt
+  Rücknahme-Kopie und Harmans Gerätedaten (Kalibrierung, MAC-Adresse). Der Lautsprecher startet neu und öffnet sein
+  Einrichtungsnetz `HK Invoke_XXXXXX` (falls nicht: die Mikrofon-Taste 5 Sekunden halten). Danach: ins WLAN bringen wie
+  in Teil 3, `http://<ip>/` öffnen und ein neues Web-Passwort wählen (danach startet die Einrichtung), in Home Assistant
+  das alte Gerät löschen und neu hinzufügen (es hat einen neuen Schlüssel). Wie es arbeitet:
+  [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
 - **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (entfernt den Autostart-Haken, stellt
   `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/afterparty`).
 - **Werkszustand:** Die Hersteller-Firmware lässt sich mit dem Hersteller-Werkzeug erneut flashen (`l2nand -m 83` mit

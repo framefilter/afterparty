@@ -10,11 +10,15 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - ESPHome: what is playing (title, artist), a number that starts a timer, the count of running timers, the alarm state, Wi-Fi packet loss, the time of the last boot, door bell and beep buttons, and the speaker's buttons as event entities (short, double, triple and long press) for automations.
 - Briefing: weather in °C or °F (choosing a place in a country that uses °F switches to it), and the spoken time in 12 or 24 hours.
 - API keys now work in every mode, also while Home Assistant is connected over ESPHome (scripts, other speakers, Prometheus).
+- **Erase all settings:** hold the reset button for about 10 seconds (the light ring turns red and runs down; any button cancels), or use System > Backup & update, which asks for the web password. It erases every setting, login, pairing and key, and the Wi-Fi, and keeps the installed Afterparty; the speaker restarts in setup mode. Then put it on the Wi-Fi, choose a new web password and add it to Home Assistant again. Home Assistant cannot trigger it.
 
 #### Improved
 - Calendars from Outlook and Exchange in any Windows time zone are read at the right time; before, only nine European and North American zones were known.
 - The station search offers every country, with none preselected.
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
+
+#### Fixed
+- The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
 
 #### Note
 - **Public holidays:** the German holiday list is gone. Alarms that were set to skip public holidays now ring on holidays too; "Skip next" still works.
@@ -31,11 +35,15 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - ESPHome: was gerade läuft (Titel, Interpret), eine Zahl, die einen Timer startet, die Zahl laufender Timer, der Zustand des Weckers, WLAN-Paketverlust, die Zeit des letzten Starts, Knöpfe für Türklingel und Piepton, und die Tasten des Lautsprechers als Ereignis-Entitäten (kurz, doppelt, dreifach, lang) für Automationen.
 - Briefing: Wetter in °C oder °F (wer einen Ort in einem Land mit °F wählt, bekommt °F), und die gesprochene Uhrzeit in 12 oder 24 Stunden.
 - API-Schlüssel gelten jetzt in jedem Fall, auch während Home Assistant über ESPHome angebunden ist (Skripte, andere Lautsprecher, Prometheus).
+- **Alle Einstellungen löschen:** die Reset-Taste etwa 10 Sekunden halten (der Leuchtring wird rot und läuft ab; jede Taste bricht ab) oder unter System > Sicherung & Update, das nach dem Web-Passwort fragt. Gelöscht werden alle Einstellungen, Anmeldungen, Kopplungen und Schlüssel und das WLAN; die installierte Afterparty-Fassung bleibt. Der Lautsprecher startet im Einrichtungsmodus neu. Danach ins WLAN bringen, ein neues Web-Passwort wählen und erneut zu Home Assistant hinzufügen. Home Assistant kann es nicht auslösen.
 
 #### Verbessert
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.
 - Die Sendersuche bietet jedes Land an, ohne Vorauswahl.
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
+
+#### Behoben
+- Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
 
 #### Hinweis
 - **Feiertage:** Die deutsche Feiertagsliste ist entfernt. Wecker, die an Feiertagen aussetzen sollten, klingeln jetzt auch an Feiertagen; „Nächstes Mal aussetzen“ geht weiter.

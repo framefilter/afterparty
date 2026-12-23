@@ -25,7 +25,8 @@ over the ESPHome native API instead (`haLink` below).
   `GET /api/audio/level`, `GET /api/briefing/preview`, `POST /api/briefing/check-calendar`, `GET /api/ha/options`,
   `GET /api/discover`, `GET /api/wifi/scan`, `POST /api/voice/ha-address`, `/api/voice/wake-test` and the wake word
   models (`/api/voice/wake-words/…`).
-- `POST /api/login {"password"}` and `POST /api/logout` (ends the session) never accept a key.
+- `POST /api/login {"password"}` and `POST /api/logout` (ends the session) never accept a key, nor does
+  `/api/first-password` (below).
 - **Cross-origin protection:** a request with a session cookie that changes something (`POST`, `PUT`) must come from
   the speaker's own page. The `Origin` (or `Referer`) host must match `Host`; otherwise the answer is `403`. Requests
   with an API key carry no cookie and are not checked.
@@ -273,6 +274,12 @@ Further helpers for the settings:
 - `POST /api/update/install`: install it.
 - `POST /api/update/upload`: multipart `file` + `sig`.
 - `POST /api/update/rollback`: back to the previous version.
+- `POST /api/system/erase {"password"}`: erase all settings (README, "Erase all settings"). Session only, and the
+  current web password again (wrong passwords count like failed sign-ins). The speaker then restarts in setup mode.
+  `400` while an update runs or an erase is already under way.
+- `GET /api/first-password` → `{"open"}`, `POST /api/first-password {"password"}`: after an erase there is no web
+  password; the sign-in page sets the new one once and gets a session. Without a key, without a session, not over the
+  speaker's setup access point; `409` once a password is set.
 
 Packages are per target; the only one is `afterparty-<version>-invoke.tar.gz`, which the update check picks.
 

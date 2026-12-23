@@ -142,6 +142,27 @@ the Spotify login and the keys. From then on the speaker accepts only Afterparty
 the speaker over ESPHome as above, then remove the old integration and check automations that used its entities.
 This switch has not been run on a speaker with the original yet.
 
+## Erase all settings
+
+To start over or give the speaker away, either hold the **reset button** (the pinhole) for about 10 seconds while the
+speaker is running, until the light ring turns red and runs down (any button cancels), or use **System > Backup &
+update > Erase all settings** in the web interface, which asks for the web password again.
+
+> **Warning:** the speaker stays on its current Afterparty firmware: nothing is reinstalled or downgraded. All
+> settings are erased, so you set it up again afterwards: Wi-Fi, the web password, and adding it to Home Assistant
+> again.
+
+It erases the Home Assistant pairing and ESPHome key, the web password, sign-ins and API keys, every setting, your own
+wake words and sounds, Bluetooth pairings, the Spotify and other service logins, certificates, SSH keys, logs, the
+network name and the Wi-Fi. It keeps the installed software with its update rollback copy, and Harman's device data
+(calibration, MAC address). The speaker restarts and opens its setup network `HK Invoke_XXXXXX`; if it doesn't, hold
+the mic button for 5 seconds. Then:
+
+1. Put it on your Wi-Fi as in step 3 of the install (`scripts/wifi-setup.sh`).
+2. Open `http://<speaker-ip>/`: the page asks for a new web password, then the setup card starts.
+3. In Home Assistant, delete the old device, then add it again as in [Connect to Home Assistant](#connect-to-home-assistant)
+   (it has a new key).
+
 ## Uninstall
 
 ```sh

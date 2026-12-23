@@ -2020,3 +2020,98 @@ Upstream still has the holiday engine, the German presets, MQTT, the integration
 changes to those files and settings instead of reviving them; port a fix only if it touches shared code (the voice
 core in `voice.go`, the alarm scheduler, the briefing). Watch new regional defaults (time zone, language, stations,
 feeds) and anything that reads `homeAssistant.link` or adds an MQTT topic: map it to an ESPHome entity instead.
+
+## Erase all settings
+
+An owner can start over without a PC: hold the reset button about 10 seconds, or use System > Backup & update in the
+web interface (current password required). Everything the owner set is erased and the speaker restarts unconfigured, in
+setup mode; the installed Afterparty and its rollback copy stay. The user-facing name is "Erase all settings" /
+"Alle Einstellungen löschen", kept once per language: `eraseLabelEn`/`eraseLabelDe` (`erase_plan.go`, log lines and
+errors) and `ERASE_TEXT` (`web/pages/settings.js`, label and warning). Internal names say `erase`. It is not called a
+factory reset: the speaker stays on Afterparty.
+
+### What the stock software does (read from its programs, nothing run)
+
+- **Wi-Fi.** The credentials live in the Libre settings in NAND (`ssid`, `security`, `passphrase` and the
+  `HN_SSID_*`/`HN_PASSPHRASE_*` lists), written by the setup page of the access point (`HandleSACConfiguration` in
+  `libreconnect.so`) and kept by the `LibreEnv` service. `/data/wifi/wpa_supplicant.conf` is rebuilt from
+  `/system/etc/wpa_supplicant.conf.in` at every start, so it is not where they are kept. With empty Libre settings the
+  speaker opens the setup access point `HK Invoke_XXXXXX` (192.168.43.1).
+- **Harman's reset** is `/usr/sbin/factory-reset`: LED feedback, `stop podium`, `rm -rf /data/*`, then
+  `SetFacDefault`, which erases the Libre settings in NAND and restarts (it restarts even if the erase fails). The
+  factory data (`/factory_setting`, `/caldata` with the Libre defaults) is not touched.
+- **The reset button.** The MCU decides short versus long; `mcu-interface` gets a code, never a press or a release.
+  A short press of the reset button plays `S_309_d_pinreset.wav` and runs `factory-reset` directly (it is never
+  published); the long press is published as `com.harman.test.inputEvent ["reset-long", "0"]`, and no stock program
+  reacts to it. **So on an Afterparty speaker a poke of the reset pinhole deleted all of `/data`, Afterparty and its
+  autostart included, and left plain StockRoot with its open adb root shell.**
+
+### Rulings (decision, why, cost if wrong)
+
+- **Wi-Fi goes the vendor's way:** the last step is `SetFacDefault`, the same program Harman's reset ends with. Why:
+  it is the path that is known to bring the setup access point back; writing the Libre settings ourselves is not.
+  Cost if wrong: a speaker that keeps its Wi-Fi (everything else is erased), not one without any network.
+- **Vendor data in `/data` is emptied like Harman's reset, except Afterparty and its autostart** (`dnsmasq.conf`,
+  `afterparty-dns`, the rename links and `.afterparty-migrate`): the vendor recreates its own folders at boot, and a
+  missing `dnsmasq.conf` would be recreated without the autostart line.
+- **Inside `/data/afterparty`, the package list decides.** Every file named in `lib/afterparty-manifest.sha256` stays,
+  and so do the rollback copy and update state, the SSH host keys of this install, `disable-adb`, `disable-hook` and
+  the vendor's original autostart file. `config` goes back to the template's defaults (`device/afterparty/config.example`,
+  checked by a test) and keeps only `UPDATE_PUBKEY`; `authorized_keys` is emptied; the Bluetooth name in `main.conf`
+  goes back to "HK Invoke". Everything else is erased, unknown files included. Without the package list nothing is
+  erased. Cost if wrong: a program installed outside the package would be erased (the dry run below found none).
+- **Crash-safe by a marker written first** (`erase-pending`: `files`, then `wifi N` before each try of the vendor
+  program, `wifi-failed N` when it returned or did not restart within a minute). The trigger writes it and starts
+  `afterpartyd -erase-now` detached; that closes the watchdog cleanly (no restart mid-way), stops the hook and the
+  services and waits for them (afterpartyd saves on exit). After a power cut the hook runs
+  `afterpartyd -erase-resume` at start, before any service, and it carries on. Three failed Wi-Fi tries: done anyway,
+  the speaker keeps its Wi-Fi and says so in `hook.log`. The update lock is held throughout and an erase is refused
+  while an update or rollback runs; the restart is not counted as a failed update (service state lives in `/run`).
+  Left open: a power cut in the second between the marker `wifi 1` and the vendor erase, or the vendor erase failing
+  while still restarting, ends as "done" with the Wi-Fi kept.
+- **After the erase there is no web password.** A marker `password-open` makes afterpartyd skip the generated
+  password (only root could read it) and the sign-in page asks for a new one once (`/api/first-password`, not over
+  the setup access point, not with an API key). Then the setup card runs, as after an install.
+- **Button: hold, count down, cancel with any button.** The stock reset is replaced while Afterparty runs:
+  `vendor_reset_off` in `targets/invoke/target.sh` mounts a stub over `/usr/sbin/factory-reset` (it passes a short
+  press on as the button `reset`, short; the init service `factory_reset` gets nothing) and a short silence over the
+  reset sound. `reset-long` starts a 5 s countdown on the ring (red, pulsing, emptying; it comes before the vendor's
+  own ring displays), any button cancels it and does nothing else, then the erase starts. Because a release cannot be
+  seen, letting go early cancels only if the MCU reports it as a short press; any button always does. Against a stuck
+  or noisy button: a repeated long press neither restarts nor shortens the countdown, short presses can only cancel,
+  and a long press in the first 2 minutes after start marks the button as stuck until it is pressed briefly, so a
+  stuck button cannot erase in a loop.
+- **Not from Home Assistant:** there is no action for it in `app.Do`, so neither ESPHome nor the API can start it;
+  `/api/system/erase` takes a browser session and the current password (rate-limited like the sign-in).
+
+### Checked on the speaker (dry run only)
+
+`afterpartyd -erase-dry-run` lists what would be erased, reset and kept and changes nothing. Run on one speaker from a
+copy in `/tmp` (the installed program untouched): 90 package files kept; rollback copy (13 files), update state, host
+keys, `disable-adb` and `dnsmasq.conf.orig` kept; `config`, `authorized_keys` and `bluez/etc/bluetooth/main.conf`
+reset; settings, sessions, API keys, ESPHome key, own certificate, sounds, wake words, Spotify cache, Sendspin
+identity, Bluetooth pairings, logs and alarm state erased. In `/data`: Afterparty, `afterparty-dns`, `dnsmasq.conf` and
+the rename links kept; `wifi`, `bluetooth`, `misc`, `property`, `crash`, `data`, `upgrade`, `audio-ui`, the DNS and
+DHCP files and the old Sendspin folder erased. `/factory_setting`, `/caldata` and `/config` are present and never
+touched; `SetFacDefault` is found. The dry run first showed the host keys' `.pub` files and the rename links as
+erased; they are kept now.
+
+### Tests
+
+`erase_test.go` (kept versus erased on a speaker-shaped tree, dry run changes nothing, no package list means no
+erase, resume after a power cut in each step, three Wi-Fi tries, defaults equal the template, services stopped
+first), `erase_hold_test.go` (fires at the threshold and once, cancels on any button, repeated long presses and
+bouncing never fire, stuck button after start, no button action from the countdown, the forwarded short press),
+`erase_web_test.go` (session and password required, API key refused, cross-origin refused, rate limit, refused during
+an update, first password once and not from the setup network), `hook_test.sh` (resume before the services) and
+`lockdown_test.sh` (stub mounted, sound silenced, the init service does nothing, a short press reaches afterpartyd).
+
+### Not confirmed on a device
+
+- A real erase has not been run on a speaker; the setup access point coming back rests on the vendor's own reset.
+- How long the MCU waits before it reports `reset-long`, whether it repeats it while held, and whether a release
+  after it sends a short press. The "about 10 seconds" assumes about 5 s to the long press plus the 5 s countdown.
+- Whether the hook runs while the setup access point is up (dnsmasq starts once `wlan0` is up). Until the hook has
+  mounted the stub after power-on, the reset button still runs Harman's reset.
+- After the erase Home Assistant still knows the device under the same MAC address and asks for the new key; the docs
+  say to delete the old device and add it again.

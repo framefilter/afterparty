@@ -285,7 +285,7 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   switched-off service is not started and its ports stay closed. A service that keeps crashing is restarted with growing
   pauses (30 s ... 30 min) and marked as failing.
 - **Back up and restore** (System > Backup & update): one file with settings, pairings, Spotify login and SSH keys (contains secrets);
-  restoring it brings everything back, e.g. after a factory reset, except the access data for Let's Encrypt (stored
+  restoring it brings everything back, e.g. after Erase all settings or a reinstall, except the access data for Let's Encrypt (stored
   encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings without
   secrets, logs) is meant for bug reports.
 - **HTTPS:** System > Access & logs (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
@@ -353,6 +353,9 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 - **Do not use `disable-hook` to switch Afterparty off.** After a reboot with `/data/afterparty/disable-hook` the
   hook does nothing, but the boot step still stops adb and the vendor SSH server: **the speaker then has no SSH, no
   adb and no web interface, and nothing over the network can undo it.** To switch Afterparty off, use `./uninstall.sh`.
+- **Erase all settings** (reset button held about 10 s, or System > Backup & update): every setting and the Wi-Fi go,
+  the installed Afterparty stays. Read the warning and the steps afterwards in the
+  [README](../README.md#erase-all-settings) first. How it works: [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
 - **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores
   `dnsmasq.conf`, reboots; `--purge` also deletes `/data/afterparty`).
 - **Factory state:** the vendor firmware can be flashed again with the vendor tool (`l2nand -m 83` with the vendor
