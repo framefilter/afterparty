@@ -38,6 +38,14 @@ const CALHELP = {
 // Länder, die Temperaturen in °F angeben: bei der Ortswahl dort °F vorschlagen
 const FAHRENHEIT = ['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'BS', 'BZ', 'KY', 'LR', 'PW', 'FM', 'MH'];
 const unitsFor = c => FAHRENHEIT.includes(c) ? 'imperial' : 'metric';
+const placeCardHTML = (B, radios) => `<div class="card" data-tier="cyan"><h3>${T('Place and language', 'Ort und Sprache')}</h3>
+    <p class="mono">${B.place ? esc(B.place) + ` <span class="muted small">(${(+B.lat).toFixed(2)}, ${(+B.lon).toFixed(2)})</span>` : T('No place set.', 'Kein Ort eingestellt.')}</p>
+    <div class="row" data-nodirty><label class="sr-only" for="bi-geo">${tt('Search a place', 'Ort suchen')}</label><input class="input" id="bi-geo" placeholder="${tt('Search a place', 'Ort suchen')}" style="flex:1;min-width:9rem"><button class="btn btn-outline btn-sm" id="bi-geo-go">${ico('search')}${T('Search', 'Suchen')}</button></div>
+    <div class="list" id="bi-geo-list"></div>
+    <div class="field"><span class="field-label">${T('Language', 'Sprache')}</span>${seg('bi-lang', [['de', 'German', 'Deutsch'], ['en', 'English', 'Englisch']], B.lang || 'en')}</div>
+    <div class="field"><span class="field-label">${T('Temperature', 'Temperatur')}</span>${seg('bi-units', [['metric', '°C', '°C'], ['imperial', '°F', '°F']], B.units || 'metric')}</div>
+    <div class="field"><span class="field-label">${T('Spoken time', 'Gesprochene Uhrzeit')}</span>${seg('bi-clock', [['', 'By language', 'Nach Sprache'], ['12', '12 hours', '12 Stunden'], ['24', '24 hours', '24 Stunden']], B.clock || '')}</div>
+    <div class="field"><label for="bi-then">${T('Afterwards', 'Danach')}</label><select class="select" id="bi-then"><option value="">${tt('Nothing', 'Nichts')}</option>${radios.map((r, k) => `<option value="radio:${k}" ${B.then === 'radio:' + k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>`;
 function viewBriefing() {
   const B = draft.briefing || (draft.briefing = JSON.parse(JSON.stringify(CFG.settings.briefing)));
   const H = CFG.settings.homeAssistant || {};
@@ -52,14 +60,7 @@ function viewBriefing() {
       <button class="btn btn-outline btn-sm" id="bi-play">${ico('play')}${T('Play now', 'Jetzt abspielen')}</button>
       <button class="btn btn-outline btn-sm" id="bi-stop">${ico('stop')}${T('Stop', 'Stopp')}</button></div></div>
   <div class="stack" style="gap:1.2rem" data-for="bi-save">
-  <div class="card" data-tier="cyan"><h3>${T('Place and language', 'Ort und Sprache')}</h3>
-    <p class="mono">${B.place ? esc(B.place) + ` <span class="muted small">(${(+B.lat).toFixed(2)}, ${(+B.lon).toFixed(2)})</span>` : T('No place set.', 'Kein Ort eingestellt.')}</p>
-    <div class="row" data-nodirty><label class="sr-only" for="bi-geo">${tt('Search a place', 'Ort suchen')}</label><input class="input" id="bi-geo" placeholder="${tt('Search a place', 'Ort suchen')}" style="flex:1;min-width:9rem"><button class="btn btn-outline btn-sm" id="bi-geo-go">${ico('search')}${T('Search', 'Suchen')}</button></div>
-    <div class="list" id="bi-geo-list"></div>
-    <div class="field"><span class="field-label">${T('Language', 'Sprache')}</span>${seg('bi-lang', [['de', 'German', 'Deutsch'], ['en', 'English', 'Englisch']], B.lang || 'en')}</div>
-    <div class="field"><span class="field-label">${T('Temperature', 'Temperatur')}</span>${seg('bi-units', [['metric', '°C', '°C'], ['imperial', '°F', '°F']], B.units || 'metric')}</div>
-    <div class="field"><span class="field-label">${T('Spoken time', 'Gesprochene Uhrzeit')}</span>${seg('bi-clock', [['', 'By language', 'Nach Sprache'], ['12', '12 hours', '12 Stunden'], ['24', '24 hours', '24 Stunden']], B.clock || '')}</div>
-    <div class="field"><label for="bi-then">${T('Afterwards', 'Danach')}</label><select class="select" id="bi-then"><option value="">${tt('Nothing', 'Nichts')}</option>${radios.map((r, k) => `<option value="radio:${k}" ${B.then === 'radio:' + k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
+  ${placeCardHTML(B, radios)}
   <div class="card">${head('Speech', 'Sprachausgabe', ['Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.', 'Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau.'])}
     ${B.items.length ? '' : ''}${seg('bi-tts', [['', 'None', 'Keine'], ['ha', 'Home Assistant', 'Home Assistant'], ['url', 'Own address', 'Eigene Adresse']], B.tts || '')}
     <p class="small ${B.tts === 'ha' ? '' : 'hidden'}" id="bi-tts-ha">${H.url && H.ttsEngine ? T('Uses ', 'Nutzt ') + esc(H.ttsEngine) + ' @ ' + esc(H.url) : T('Set address, token and TTS entity under Home Assistant.', 'Adresse, Token und TTS-Entität unter Home Assistant eintragen.')}</p>

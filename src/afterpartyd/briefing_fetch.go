@@ -77,22 +77,27 @@ func roundInt(v float64) int {
 	return int(v + 0.5)
 }
 
-func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, error) {
-	if set.Lat == 0 && set.Lon == 0 {
-		return "", uiErrorf("no location set", "kein Ort eingestellt")
-	}
+// weatherQuery: Abfrage bei Open-Meteo in den gewählten Einheiten und ab wann es windig ist.
+func weatherQuery(set BriefingSettings) (url.Values, float64) {
 	q := url.Values{
 		"latitude": {strconv.FormatFloat(set.Lat, 'f', 4, 64)}, "longitude": {strconv.FormatFloat(set.Lon, 'f', 4, 64)},
 		"current":  {"temperature_2m,weather_code,wind_speed_10m"},
 		"daily":    {"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"},
 		"timezone": {"auto"}, "forecast_days": {"1"},
 	}
-	windy := 40.0 // km/h
 	if set.Units == "imperial" {
 		q.Set("temperature_unit", "fahrenheit")
 		q.Set("wind_speed_unit", "mph")
-		windy = 25
+		return q, 25 // mph
 	}
+	return q, 40 // km/h
+}
+
+func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, error) {
+	if set.Lat == 0 && set.Lon == 0 {
+		return "", uiErrorf("no location set", "kein Ort eingestellt")
+	}
+	q, windy := weatherQuery(set)
 	var r struct {
 		Current struct {
 			Temp float64 `json:"temperature_2m"`
@@ -115,15 +120,8 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 	l := set.Lang
 	deg := func(v float64) string { return strconv.Itoa(roundInt(v)) }
 	var sb strings.Builder
-	if set.Place != "" {
-		sb.WriteString(tr{"Das Wetter in " + set.Place + ": ", "The weather in " + set.Place + ": "}.in(l))
-	} else {
-		sb.WriteString(tr{"Das Wetter: ", "The weather: "}.in(l))
-	}
-	unit := ""
-	if set.Units == "imperial" {
-		unit = " Fahrenheit"
-	}
+	sb.WriteString(weatherIntro(set))
+	unit := map[bool]string{true: " Fahrenheit"}[set.Units == "imperial"]
 	sb.WriteString(tr{"zurzeit " + deg(r.Current.Temp) + " Grad" + unit, "currently " + deg(r.Current.Temp) + " degrees" + unit}.in(l))
 	if w := weatherText(r.Current.Code, l); w != "" {
 		sb.WriteString(tr{" und ", " and "}.in(l) + w)
@@ -145,6 +143,13 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 		sb.WriteString(tr{" Es ist windig.", " It is windy."}.in(l))
 	}
 	return sb.String(), nil
+}
+
+func weatherIntro(set BriefingSettings) string {
+	if set.Place != "" {
+		return tr{"Das Wetter in " + set.Place + ": ", "The weather in " + set.Place + ": "}.in(set.Lang)
+	}
+	return tr{"Das Wetter: ", "The weather: "}.in(set.Lang)
 }
 
 // ---- Kalender ----
