@@ -39,6 +39,7 @@ type BriefingSettings struct {
 	Lat    float64     `json:"lat"`
 	Lon    float64     `json:"lon"`
 	Units  string      `json:"units,omitempty"` // Wetter: "" oder metric (°C, km/h) | imperial (°F, mph)
+	Clock  string      `json:"clock,omitempty"` // gesprochene Uhrzeit: "" (nach Sprache) | 12 | 24
 	Items  []BriefItem `json:"items"`
 	Then   string      `json:"then"`   // danach: "" oder "radio:<Index>"
 	TTS    string      `json:"tts"`    // "" (keine) | ha | url
@@ -163,15 +164,41 @@ var monthNames = map[string][]string{
 	"en": {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},
 }
 
-// sayTime: Uhrzeit so, wie eine Sprachausgabe sie gut vorliest ("7 Uhr 30" / "7:30 AM").
-func sayTime(t time.Time, lang string) string {
+// sayTime: Uhrzeit so, wie eine Sprachausgabe sie gut vorliest ("7 Uhr 30" / "7:30 AM"). clock: "12" oder "24"
+// Stunden; leer = nach Sprache (Deutsch 24, Englisch 12).
+func sayTime(t time.Time, lang, clock string) string {
+	if clock == "" && lang == "en" {
+		clock = "12"
+	}
+	h, m := t.Hour(), t.Minute()
 	if lang == "en" {
+		if clock == "24" {
+			return t.Format("15:04")
+		}
 		return t.Format("3:04 PM")
 	}
-	if t.Minute() == 0 {
-		return fmt.Sprintf("%d Uhr", t.Hour())
+	part := ""
+	if clock == "12" {
+		switch {
+		case h < 5:
+			part = " nachts"
+		case h < 12:
+			part = " morgens"
+		case h == 12:
+			part = " mittags"
+		case h < 18:
+			part = " nachmittags"
+		default:
+			part = " abends"
+		}
+		if h = h % 12; h == 0 {
+			h = 12
+		}
 	}
-	return fmt.Sprintf("%d Uhr %d", t.Hour(), t.Minute())
+	if m == 0 {
+		return fmt.Sprintf("%d Uhr%s", h, part)
+	}
+	return fmt.Sprintf("%d Uhr %d%s", h, m, part)
 }
 
 func sayDate(t time.Time, lang string) string {
@@ -181,7 +208,7 @@ func sayDate(t time.Time, lang string) string {
 	return fmt.Sprintf("%s, der %d. %s", weekdayNames["de"][t.Weekday()], t.Day(), monthNames["de"][t.Month()-1])
 }
 
-func (b *briefing) greeting(at time.Time, lang string) string {
+func (b *briefing) greeting(at time.Time, lang, clock string) string {
 	g := tr{"Guten Morgen.", "Good morning."}
 	switch h := at.Hour(); {
 	case h >= 18 || h < 4:
@@ -190,7 +217,7 @@ func (b *briefing) greeting(at time.Time, lang string) string {
 		g = tr{"Hallo.", "Hello."}
 	}
 	return g.in(lang) + " " + tr{"Heute ist ", "Today is "}.in(lang) + sayDate(at, lang) + ". " +
-		tr{"Es ist ", "It is "}.in(lang) + sayTime(at, lang) + "."
+		tr{"Es ist ", "It is "}.in(lang) + sayTime(at, lang, clock) + "."
 }
 
 // ---- Home Assistant ----

@@ -193,11 +193,34 @@ func TestBriefingAlarmFlow(t *testing.T) {
 
 func TestSayTimeAndRSSDate(t *testing.T) {
 	loc, _ := time.LoadLocation("Europe/Berlin")
-	if s := sayTime(time.Date(2026, 1, 1, 14, 5, 0, 0, loc), "de"); s != "14 Uhr 5" {
-		t.Fatal(s)
+	// Uhrzeit: ohne Wahl nach Sprache (Deutsch 24 Stunden, Englisch 12), sonst wie gewählt
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, loc) }
+	for _, c := range []struct {
+		t           time.Time
+		lang, clock string
+		want        string
+	}{
+		{at(14, 5), "de", "", "14 Uhr 5"},
+		{at(14, 5), "en", "", "2:05 PM"},
+		{at(14, 5), "en", "24", "14:05"},
+		{at(9, 0), "en", "24", "09:00"},
+		{at(14, 5), "de", "12", "2 Uhr 5 nachmittags"},
+		{at(7, 0), "de", "12", "7 Uhr morgens"},
+		{at(0, 30), "de", "12", "12 Uhr 30 nachts"},
+		{at(12, 0), "de", "12", "12 Uhr mittags"},
+		{at(20, 15), "de", "12", "8 Uhr 15 abends"},
+		{at(0, 30), "en", "12", "12:30 AM"},
+		{at(20, 15), "de", "24", "20 Uhr 15"},
+	} {
+		if s := sayTime(c.t, c.lang, c.clock); s != c.want {
+			t.Errorf("%s %s %q: %q, erwartet %q", c.t.Format("15:04"), c.lang, c.clock, s, c.want)
+		}
 	}
-	if s := sayTime(time.Date(2026, 1, 1, 14, 5, 0, 0, loc), "en"); s != "2:05 PM" {
-		t.Fatal(s)
+	for in, ok := range map[string]bool{"": true, "12": true, "24": true, "13": false} {
+		v := BriefingSettings{Clock: in}
+		if err := v.check(); (err == nil) != ok {
+			t.Errorf("Uhr %q: %v", in, err)
+		}
 	}
 	if _, err := parseRSSDate("Thu, 01 Oct 2026 14:45:00 +0200"); err != nil {
 		t.Fatal(err)

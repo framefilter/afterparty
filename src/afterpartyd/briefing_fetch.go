@@ -149,7 +149,7 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 
 // ---- Kalender ----
 
-func (b *briefing) calendar(ctx context.Context, it BriefItem, at time.Time, lang string) (string, error) {
+func (b *briefing) calendar(ctx context.Context, it BriefItem, at time.Time, lang, clock string) (string, error) {
 	evs, err := b.loadCalendar(ctx, it.URL, at.Location())
 	if errors.Is(err, errCalURL) {
 		return "", uiErrorf("calendar %q: no address", "Kalender %q: keine Adresse", it.Name)
@@ -192,7 +192,7 @@ func (b *briefing) calendar(ctx context.Context, it BriefItem, at time.Time, lan
 		if e.AllDay {
 			parts = append(parts, e.Summary)
 		} else {
-			parts = append(parts, tr{"um ", "at "}.in(lang)+sayTime(e.Start, lang)+" "+e.Summary)
+			parts = append(parts, tr{"um ", "at "}.in(lang)+sayTime(e.Start, lang, clock)+" "+e.Summary)
 		}
 	}
 	return label + when.in(lang) + ": " + strings.Join(parts, ", ") + ".", nil
@@ -311,11 +311,11 @@ func (b *briefing) fetchItem(ctx context.Context, it BriefItem, set BriefingSett
 	var err error
 	switch it.Type {
 	case "greeting":
-		seg.Text = b.greeting(at, set.Lang)
+		seg.Text = b.greeting(at, set.Lang, set.Clock)
 	case "weather":
 		seg.Text, err = b.weather(ctx, set)
 	case "calendar":
-		seg.Text, err = b.calendar(ctx, it, at, set.Lang)
+		seg.Text, err = b.calendar(ctx, it, at, set.Lang, set.Clock)
 	case "podcast":
 		seg.Audio, err = b.podcast(ctx, it)
 	case "ha":

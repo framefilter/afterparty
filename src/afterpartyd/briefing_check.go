@@ -28,6 +28,9 @@ func (it *BriefItem) check(n int) error {
 func (v *BriefingSettings) check() error {
 	v.Items = dropRemovedBriefItems(v.Items)
 	v.Lang = briefLang(v.Lang)
+	if v.Clock != "" && v.Clock != "12" && v.Clock != "24" {
+		return uiErrorf("spoken time: 12 or 24 hours", "gesprochene Uhrzeit: 12 oder 24 Stunden")
+	}
 	if v.Units != "" && v.Units != "metric" && v.Units != "imperial" {
 		return uiErrorf("weather units: metric or imperial", "Einheiten fürs Wetter: metric oder imperial")
 	}

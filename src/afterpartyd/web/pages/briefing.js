@@ -58,6 +58,7 @@ function viewBriefing() {
     <div class="list" id="bi-geo-list"></div>
     <div class="field"><span class="field-label">${T('Language', 'Sprache')}</span>${seg('bi-lang', [['de', 'German', 'Deutsch'], ['en', 'English', 'Englisch']], B.lang || 'en')}</div>
     <div class="field"><span class="field-label">${T('Temperature', 'Temperatur')}</span>${seg('bi-units', [['metric', '°C', '°C'], ['imperial', '°F', '°F']], B.units || 'metric')}</div>
+    <div class="field"><span class="field-label">${T('Spoken time', 'Gesprochene Uhrzeit')}</span>${seg('bi-clock', [['', 'By language', 'Nach Sprache'], ['12', '12 hours', '12 Stunden'], ['24', '24 hours', '24 Stunden']], B.clock || '')}</div>
     <div class="field"><label for="bi-then">${T('Afterwards', 'Danach')}</label><select class="select" id="bi-then"><option value="">${tt('Nothing', 'Nichts')}</option>${radios.map((r, k) => `<option value="radio:${k}" ${B.then === 'radio:' + k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
   <div class="card">${head('Speech', 'Sprachausgabe', ['Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.', 'Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau.'])}
     ${B.items.length ? '' : ''}${seg('bi-tts', [['', 'None', 'Keine'], ['ha', 'Home Assistant', 'Home Assistant'], ['url', 'Own address', 'Eigene Adresse']], B.tts || '')}
@@ -78,7 +79,7 @@ function collectBriefing() {
     if (it.type === 'ha' || it.type === 'text') it.text = v('bi-text');
     return it;
   });
-  B.lang = segVal('bi-lang') || 'en'; B.units = segVal('bi-units') || 'metric'; B.then = $('#bi-then').value; B.tts = segVal('bi-tts'); B.ttsUrl = $('#bi-tts-url').value.trim();
+  B.lang = segVal('bi-lang') || 'en'; B.units = segVal('bi-units') || 'metric'; B.clock = segVal('bi-clock'); B.then = $('#bi-then').value; B.tts = segVal('bi-tts'); B.ttsUrl = $('#bi-tts-url').value.trim();
   return B;
 }
 function bindBriefing() {
