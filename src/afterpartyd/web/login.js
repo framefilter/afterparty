@@ -24,7 +24,7 @@ np.addEventListener('submit', async e => {
   if (a !== b) { say(ne, { errorEn: 'The two passwords differ.', error: 'Die beiden Passwörter sind verschieden.' }); return; }
   await send('/api/first-password', { password: a }, ne, document.getElementById('np-go'));
 });
-// Nach dem Löschen: erst der Druck der Action-Taste am Lautsprecher (Nachweis vor Ort), dann das Formular. Die Seite
+// Nach dem Löschen: erst ein kurzer Druck der Reset-Taste am Lautsprecher (Nachweis vor Ort), dann das Formular. Die Seite
 // fragt alle 2 Sekunden nach, bis das Fenster offen ist.
 let shown = false;
 function firstPassword() {

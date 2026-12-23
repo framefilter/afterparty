@@ -7,19 +7,22 @@ import (
 	"time"
 )
 
-// Auslöser Taste: die Reset-Taste lange halten. Die Tasten melden keinen Druck und kein Loslassen, sondern nur, was
-// der Mikrocontroller daraus macht (mcu-interface, FORK_NOTES.md): einen kurzen Druck oder, einmal, den langen Druck
-// ("reset-long"). Darauf beginnt ein Countdown auf dem Leuchtring (rot, leert sich); jede Taste bricht ihn ab, nach
-// dessen Ende beginnt das Löschen. Ein kurzer Druck der Reset-Taste kommt über die Sperre des Hersteller-Programms
-// (targets/invoke/target.sh, vendor_reset_off) als Taste "reset" an und tut, was dort eingestellt ist.
+// Auslöser Taste: die Reset-Taste lange halten, dann einmal kurz drücken. Die Tasten melden keinen Druck und kein
+// Loslassen, sondern nur, was der Mikrocontroller daraus macht (mcu-interface, FORK_NOTES.md): einen kurzen Druck oder,
+// einmal, den langen Druck ("reset-long"). Der lange Druck kommt über WAMP, den auf dem Gerät jedes Programm
+// vortäuschen kann (erase_proof.go); er startet nur den Countdown auf dem Leuchtring (rot, leert sich). Danach blinkt
+// der Ring 30 Sekunden lang rot: Erst ein kurzer Druck der Reset-Taste, der nachweislich vom Gerät kommt, löst das
+// Löschen aus. Jede andere Taste bricht ab, ebenso das Ende der 30 Sekunden. Ein kurzer Druck der Reset-Taste während
+// des Countdowns zählt nicht (vielleicht das Loslassen). Sonst kommt der kurze Druck über die Sperre des
+// Hersteller-Programms (targets/invoke/target.sh, vendor_reset_off) als Taste "reset" an und tut, was dort eingestellt ist.
 //
-// Gegen eine klemmende oder prellende Taste: weitere lange Drücke während des Countdowns zählen nicht (weder neu
-// noch vorzeitig), Prellen erzeugt kurze Drücke und bricht damit nur ab. Ein langer Druck in den ersten 2 Minuten
-// nach dem Start von afterpartyd gilt als klemmende Taste (sie war beim Start schon gedrückt): ignoriert, bis die
-// Taste einmal kurz gedrückt wurde. So wird aus einer klemmenden Taste keine Schleife aus Löschen und Neustart.
+// Gegen eine klemmende oder prellende Taste: weitere lange Drücke zählen nicht (weder neu noch vorzeitig). Ein langer
+// Druck in den ersten 2 Minuten nach dem Start von afterpartyd gilt als klemmende Taste (sie war beim Start schon
+// gedrückt): ignoriert, bis die Taste einmal kurz gedrückt wurde.
 
 const (
 	holdCountdown  = 5 * time.Second
+	holdConfirm    = 30 * time.Second // nach dem Countdown: so lange auf den bestätigenden kurzen Druck warten
 	holdStartGuard = 2 * time.Minute
 )
 
@@ -41,33 +44,35 @@ func newEraseHold(long string, start time.Time) *eraseHold {
 type holdResult int
 
 const (
-	holdPass    holdResult = iota // keine Wirkung, normal als Taste behandeln
-	holdArmed                     // Countdown begonnen
-	holdCancel                    // Countdown abgebrochen (das Ereignis zählt nicht als Taste)
-	holdIgnored                   // gehört zum Halten, aber ohne Wirkung (wiederholt, klemmend, Löschen läuft)
-	holdStuck                     // erster langer Druck kurz nach dem Start: ab jetzt als klemmend
+	holdPass      holdResult = iota // keine Wirkung, normal als Taste behandeln
+	holdArmed                       // Countdown begonnen
+	holdCancel                      // abgebrochen (das Ereignis zählt nicht als Taste)
+	holdIgnored                     // gehört zum Halten, aber ohne Wirkung (wiederholt, klemmend, Löschen läuft)
+	holdStuck                       // erster langer Druck kurz nach dem Start: ab jetzt als klemmend
+	holdConfirmed                   // kurzer Druck nach dem Countdown: löschen, wenn er vom Gerät kommt
 )
 
 func (h *eraseHold) press(now time.Time, name string) holdResult {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	switch {
-	case h.fired:
+	if h.fired {
 		return holdIgnored
-	case name == h.long && now.Sub(h.start) < holdStartGuard:
-		if h.stuck {
-			return holdIgnored
-		}
-		h.stuck = true
-		return holdStuck
-	case name == h.long && (h.stuck || !h.armed.IsZero()):
-		return holdIgnored
-	case name == h.long:
-		h.armed = now
-		return holdArmed
+	}
+	if name == h.long {
+		return h.longPress(now)
+	}
+	if !h.armed.IsZero() && now.Sub(h.armed) > holdCountdown+holdConfirm {
+		h.armed = time.Time{} // abgelaufen
 	}
 	if name == h.short {
 		h.stuck = false // die Taste wurde losgelassen und neu gedrückt
+		switch {
+		case h.armed.IsZero():
+			return holdPass
+		case now.Sub(h.armed) < holdCountdown:
+			return holdIgnored
+		}
+		return holdConfirmed
 	}
 	if !h.armed.IsZero() {
 		h.armed = time.Time{}
@@ -76,25 +81,38 @@ func (h *eraseHold) press(now time.Time, name string) holdResult {
 	return holdPass
 }
 
-// due: Countdown abgelaufen (genau einmal true).
-func (h *eraseHold) due(now time.Time) bool {
+func (h *eraseHold) longPress(now time.Time) holdResult {
+	switch {
+	case now.Sub(h.start) < holdStartGuard && !h.stuck:
+		h.stuck = true
+		return holdStuck
+	case h.stuck || (!h.armed.IsZero() && now.Sub(h.armed) <= holdCountdown+holdConfirm):
+		return holdIgnored
+	}
+	h.armed = now
+	return holdArmed
+}
+
+// fire: der bestätigende Druck kam vom Gerät (genau einmal true, nur in der Wartezeit nach dem Countdown).
+func (h *eraseHold) fire(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.fired || h.armed.IsZero() || now.Sub(h.armed) < holdCountdown {
+	if h.fired || h.armed.IsZero() || now.Sub(h.armed) < holdCountdown || now.Sub(h.armed) > holdCountdown+holdConfirm {
 		return false
 	}
 	h.fired = true
 	return true
 }
 
-// left: verbleibender Anteil des Countdowns (1 ... 0); running=false ohne Countdown. Nach dem Auslösen 0 und true.
+// left: verbleibender Anteil des Countdowns (1 ... 0); running=false ohne Countdown. In der Wartezeit danach und nach
+// dem Auslösen 0 und true.
 func (h *eraseHold) left(now time.Time) (frac float64, running bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.fired {
 		return 0, true
 	}
-	if h.armed.IsZero() {
+	if h.armed.IsZero() || now.Sub(h.armed) > holdCountdown+holdConfirm {
 		return 0, false
 	}
 	return clamp01(1 - float64(now.Sub(h.armed))/float64(holdCountdown)), true
@@ -107,21 +125,19 @@ func (h *eraseHold) abort() {
 	h.mu.Unlock()
 }
 
-// holdButton: aus onButton. true = das Ereignis gehört dem Countdown und ist keine normale Taste.
+// holdButton: aus onButton. true = das Ereignis gehört dem Halten und ist keine normale Taste.
 func (a *app) holdButton(name string) bool {
 	h := a.hold
 	if h == nil {
 		return false
 	}
-	switch h.press(time.Now(), name) {
+	now := time.Now()
+	switch h.press(now, name) {
 	case holdArmed:
-		if err := buttonGuard(); err != nil {
-			h.abort()
-			logf("%s: reset button hold not accepted: %v", eraseLabelEn, err)
-			return true
-		}
-		logf("%s: reset button held, %d s countdown on the light ring (press any button to cancel)", eraseLabelEn, int(holdCountdown.Seconds()))
-		time.AfterFunc(holdCountdown, func() { a.holdDue(h) })
+		logf("%s: reset button held, %d s countdown on the light ring; then press the reset button briefly to confirm (any other button cancels)", eraseLabelEn, int(holdCountdown.Seconds()))
+		return true
+	case holdConfirmed:
+		a.holdConfirmed(h, now)
 		return true
 	case holdCancel:
 		logf("%s: cancelled (button %s)", eraseLabelEn, name)
@@ -135,13 +151,12 @@ func (a *app) holdButton(name string) bool {
 	return false
 }
 
-func (a *app) holdDue(h *eraseHold) {
-	if !h.due(time.Now()) {
+func (a *app) holdConfirmed(h *eraseHold, now time.Time) {
+	if err := pressProof(now); err != nil {
+		logf("%s: confirmation not accepted: %v", eraseLabelEn, err)
 		return
 	}
-	if err := buttonGuard(); err != nil { // noch einmal: zwischen Halten und Auslösen geändert?
-		logf("%s: not started: %v", eraseLabelEn, err)
-		h.abort()
+	if !h.fire(now) {
 		return
 	}
 	if err := a.startErase("button"); err != nil {
@@ -150,8 +165,17 @@ func (a *app) holdDue(h *eraseHold) {
 	}
 }
 
-// eraseScene: der Countdown auf dem Leuchtring. Rot und pulsierend, leert sich im Uhrzeigersinn; nach dem Ende
-// ganz rot, bis afterpartyd beendet wird. Vor allem anderen, auch vor den Anzeigen der Hersteller-Software.
+// waiting: Countdown abgelaufen, der bestätigende Druck steht aus.
+func (h *eraseHold) waiting(now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d := now.Sub(h.armed)
+	return !h.fired && !h.armed.IsZero() && d >= holdCountdown && d <= holdCountdown+holdConfirm
+}
+
+// eraseScene: der Countdown auf dem Leuchtring. Rot und pulsierend, leert sich im Uhrzeigersinn; danach blinkt er
+// ganz rot, bis die Reset-Taste kurz gedrückt wird, dann ganz rot, bis afterpartyd beendet wird. Vor allem anderen,
+// auch vor den Anzeigen der Hersteller-Software.
 func (a *app) eraseScene(now time.Time, fr *ringFrame) bool {
 	if a.hold == nil {
 		return false
@@ -161,9 +185,12 @@ func (a *app) eraseScene(now time.Time, fr *ringFrame) bool {
 		return false
 	}
 	lit, pulse := float64(vizLEDs), 1.0
-	if frac > 0 {
+	switch {
+	case frac > 0:
 		lit = math.Ceil(frac * vizLEDs)
 		pulse = 0.55 + 0.45*math.Abs(math.Cos(math.Pi*float64(now.UnixMilli()%1000)/1000))
+	case a.hold.waiting(now) && now.UnixMilli()/400%2 == 1:
+		lit = 0
 	}
 	rot := a.st.Viz().Rotate
 	for i := 0; i < vizLEDs; i++ {

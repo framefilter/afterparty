@@ -242,7 +242,7 @@ func (w *webServer) newMux() *http.ServeMux {
 }
 
 func (w *webServer) routes() http.Handler {
-	return wrapAuth(w, w.newMux())
+	return setupNetGuard(wrapAuth(w, w.newMux()))
 }
 
 // postRoute registers POST-only handlers that answer {"ok":true} or 400 with the error.

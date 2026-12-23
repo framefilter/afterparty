@@ -17,6 +17,16 @@ ssid src/afterpartyd/erase_retry_test.go 57c759fb7e75
 ssid src/afterpartyd/erase_retry_test.go ea445577fdba
 ssid src/afterpartyd/erase_retry_test.go 8059583e5033
 ssid src/afterpartyd/erase_retry_test.go fdc36ae60906
+ssid src/afterpartyd/erase_retry_test.go b869d1c1cb6f
+ip src/afterpartyd/erase_web_test.go cc2978417769
+ip src/afterpartyd/erase_web_test.go f1a3d7120340
+ssid src/afterpartyd/erase_retry_test.go 7ca3e17e39db
+ssid src/afterpartyd/erase_retry_test.go 8a2924713747
+ssid src/afterpartyd/erase_retry_test.go a32a3bb71214
+ssid src/afterpartyd/erase_retry_test.go ae79cca3aab1
+ssid src/afterpartyd/erase_retry_test.go f79a42a14d2e
+ssid src/afterpartyd/erase_retry_test.go f983a7e5fc3d
+ssid src/afterpartyd/erase_retry_test.go fca8d9aac243
 # Upstreams Test einer Home-Assistant-Antwort; Wetter-Test mit einer öffentlichen Großstadt
 ip src/afterpartyd/briefing_test.go 399c4dc07249
 coord src/afterpartyd/briefing_test.go 3a936a5c86da

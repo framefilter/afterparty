@@ -326,26 +326,26 @@ sh $T/r/afterparty/no-factory-reset now; sleep 1
 check "init-Dienst factory_reset: nichts" '[ ! -e $T/vreset/args ]'
 sh $T/r/afterparty/no-factory-reset; sleep 1
 check "kurzer Druck: Taste reset an afterpartyd" '[ "$(cat $T/vreset/args)" = "-source-event button reset short" ]'
+check "kurzer Druck: Zeit im Verzeichnis nur für root" '[ -s $T/r/afterparty/reset-pressed ] && [ "$(stat -c %a $T/r/afterparty)" = 700 ]'
+printf '#!/bin/sh\nold stub\n' > $T/r/afterparty/no-factory-reset
+echo "x $T/vreset/factory-reset x" > $T/mounts; : > $T/calls
+VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
+check "alte Sperre nach einem Update erneuert und neu eingehängt" 'grep -q reset-pressed $T/r/afterparty/no-factory-reset && grep -qx "umount $T/vreset/factory-reset" $T/calls'
+: > $T/mounts
 echo "x $T/vreset/factory-reset x" > $T/mounts; echo "x $T/vreset/S_309.wav x" >> $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
 check "schon eingehängt: nichts doppelt" '[ ! -s $T/calls ]'
 check "in jedem Durchlauf und beim Start" 'sed -n "/^target_tick(){/,/^}/p;/^target_init(){/,/^}/p" $T/d/target.sh | grep -c vendor_reset_off | grep -qx 2'
 rm -f $T/d/bin/afterpartyd
 
-# ---- WAMP-Router des Herstellers: auf dem Gerät nur für root (sonst ließen sich Tastendrücke vortäuschen) ----
-printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\ncase "$1" in -C) exit 1 ;; esac\n' > $T/bin/iptables
-: > $T/calls; rm -f $T/r/afterparty-wamp-guard.failed
-vendor_wamp_guard
-check "WAMP: Regel je Port, nur root" 'for p in 9998 9999; do grep -qx -- "iptables -I OUTPUT 1 -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT" $T/calls || exit 1; done'
-printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables; : > $T/calls
-vendor_wamp_guard
-check "WAMP: schon gesetzt, nichts doppelt" '! grep -q -- "-I OUTPUT" $T/calls'
-printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\nexit 2\n' > $T/bin/iptables; : > $T/calls
-vendor_wamp_guard; vendor_wamp_guard
-check "WAMP: ohne owner im Kernel einmal gemeldet" '[ "$(grep -c "owner rule for port" $T/d/hook.log)" = 1 ]'
-check "WAMP: in jedem Durchlauf und beim Start" 'sed -n "/^target_tick(){/,/^}/p;/^target_init(){/,/^}/p" $T/d/target.sh | grep -c vendor_wamp_guard | grep -qx 2'
+# ---- Weboberfläche nicht über den offenen Einrichtungs-Zugangspunkt (p2p0) ----
 printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables
 check "Weboberfläche nicht über den Einrichtungs-Zugangspunkt" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 80 -j DROP"'
+printf 'WEB_TLS="on"\nWEB_TLS_PORT="8443"\n' > $T/d/config
+check "HTTPS-Port ebenso" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 8443 -j DROP"'
+printf 'WEB_TLS="acme"\n' > $T/d/config
+check "HTTPS auf 443 (braucht der Hersteller): offen, afterpartyd weist ab" '! target_fw_rules | grep -q -- "--dport 443 -j DROP" && target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 80 -j DROP"'
+: > $T/d/config
 
 # ---- Cast-Player ohne root (CAST_PLAYER_UID) ----
 mkdir -p $T/d/bin $T/d/lib/ladspa $T/d/bluez/lib

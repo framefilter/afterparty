@@ -45,8 +45,8 @@ type eraseSpec struct {
 	// kurzer Druck, der das Setzen des ersten Passworts 10 Minuten lang erlaubt (Nachweis, dass jemand vor dem
 	// Lautsprecher steht); "" = keiner, dann geht es ohne
 	ClaimButton string
-	ButtonGuard func() error // nil = Tastenereignisse sind vertrauenswürdig (erase_guard.go)
-	SetupNet    string       // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort
+	PressProof  bool   // kurze Drücke der Reset-Taste nur mit Beweis (erase_proof.go)
+	SetupNet    string // Netz des Einrichtungs-Zugangspunkts: von dort kein erstes Passwort
 }
 
 type eraseAct int
@@ -331,7 +331,7 @@ func (p erasePlan) print(w io.Writer, spec *eraseSpec) {
 	default:
 		fmt.Fprintf(w, "  %s (vendor): erases the vendor settings including Wi-Fi and restarts into setup mode\n", strings.Join(p.Network, " "))
 	}
-	fmt.Fprintf(w, "\nAfterwards: press the Action button on the speaker, then the web page asks for a new password; add the\n"+
+	fmt.Fprintf(w, "\nAfterwards: press the reset button briefly, then the web page asks for a new password; add the\n"+
 		"speaker to Home Assistant again.\n")
 }
 

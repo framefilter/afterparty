@@ -61,8 +61,8 @@ var invokeErase = &eraseSpec{
 	NetCheck:    []string{"getenv"},
 	NetKeys:     append([]string{"ssid", "passphrase"}, numbered("HN_SSID_", 8)...),
 	HoldButton:  "reset-long",
-	ClaimButton: "action",
-	ButtonGuard: invokeButtonGuard,
+	ClaimButton: "reset", // der einzige Druck, der nachweislich vom Gerät kommt (erase_proof.go)
+	PressProof:  true,
 	SetupNet:    "192.168.43.0/24",
 }
 

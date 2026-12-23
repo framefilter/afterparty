@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -145,7 +144,7 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+full) }); code != 403 {
 		t.Fatalf("mit API-Schlüssel: %d", code)
 	}
-	pressAction(t, w, srv)
+	pressReset(t, w, srv)
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"kurz"}`, nil); code != 400 {
 		t.Fatalf("zu kurz: %d", code)
 	}
@@ -167,14 +166,14 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 	}
 }
 
-// pressAction: ohne Tastendruck abgelehnt, nach dem Druck der Action-Taste 10 Minuten offen.
-func pressAction(t *testing.T, w *webServer, srv *httptest.Server) {
+// pressReset: ohne Tastendruck abgelehnt, nach einem echten kurzen Druck der Reset-Taste 10 Minuten offen.
+func pressReset(t *testing.T, w *webServer, srv *httptest.Server) {
 	t.Helper()
-	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "Action") {
+	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "reset button") {
 		t.Fatalf("ohne Tastendruck: %d %s", code, b)
 	}
-	stubButtonGuard(t, nil)
-	w.app.onButton("action", "0")
+	stubPress(t, time.Now())
+	w.app.onButton("reset", "short")
 	if left := claimLeft(time.Now()); left < claimWindow-time.Minute {
 		t.Fatalf("Fenster nach dem Druck: %v", left)
 	}
@@ -217,6 +216,31 @@ func TestFirstPasswordNotFromTheSetupNetwork(t *testing.T) {
 	}
 }
 
+// Die ganze Weboberfläche ist aus dem Einrichtungsnetz nicht erreichbar (auch über 443, das die Firewall dort für
+// den Hersteller offen lässt).
+func TestWebRefusedFromTheSetupNetwork(t *testing.T) {
+	w, _, _, _ := eraseWebServer(t)
+	h := w.routes()
+	for _, c := range []struct {
+		local, remote string
+		code          int
+	}{
+		{"192.168.43.1:443", "192.168.43.7:5000", 403},
+		{"10.0.0.3:443", "192.168.43.7:5000", 403},
+		{"10.0.0.3:443", "10.0.0.9:5000", 401},
+	} {
+		req := httptest.NewRequest("GET", "/api/status", nil)
+		req.RemoteAddr = c.remote
+		a, _ := net.ResolveTCPAddr("tcp", c.local)
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, net.Addr(a)))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.code {
+			t.Errorf("%s von %s: %d", c.local, c.remote, rec.Code)
+		}
+	}
+}
+
 // Nur unter einer Adresse oder einem eigenen Namen des Lautsprechers (gegen DNS-Rebinding).
 func TestFirstPasswordNeedsTheSpeakersName(t *testing.T) {
 	w, srv, _, _ := eraseWebServer(t)
@@ -241,36 +265,37 @@ func TestFirstPasswordNeedsTheSpeakersName(t *testing.T) {
 	}
 }
 
-// Der Tastendruck zählt nur ohne Passwort, nur mit geschütztem Tastenkanal, und das Fenster schließt nach 10 Minuten.
+// Der Tastendruck zählt nur ohne Passwort, nur wenn er nachweislich vom Gerät kommt (über WAMP lässt er sich
+// vortäuschen), nur die Reset-Taste, und das Fenster schließt nach 10 Minuten.
 func TestFirstPasswordButtonWindow(t *testing.T) {
 	w, srv, _, _ := eraseWebServer(t)
 	cfg := w.app.cfg
 	setClaim(time.Time{})
 	t.Cleanup(func() { setClaim(time.Time{}) })
-	guard := stubButtonGuard(t, nil)
-	w.app.onButton("action", "0")
+	stubPress(t, time.Now())
+	w.app.onButton("reset", "short")
 	if claimLeft(time.Now()) != 0 {
 		t.Fatal("Fenster ohne Löschen geöffnet")
 	}
 	os.WriteFile(passwordOpenFile(cfg), nil, 0o600)
 	cfg.Set(map[string]string{"WEB_PASSWORD_HASH": ""})
-	*guard = errors.New("port 9999 open to the network")
-	w.app.onButton("action", "0")
+	stubPress(t, time.Time{})
+	w.app.onButton("reset", "short")
 	if claimLeft(time.Now()) != 0 {
-		t.Fatal("Fenster trotz offenem Tastenkanal")
+		t.Fatal("vorgetäuschter Druck öffnet das Fenster")
 	}
-	*guard = nil
-	w.app.onButton("micmute", "0")
+	stubPress(t, time.Now())
+	w.app.onButton("action", "0")
 	if claimLeft(time.Now()) != 0 {
 		t.Fatal("andere Taste öffnet das Fenster")
 	}
-	w.app.onButton("action", "0")
+	w.app.onButton("reset", "short")
 	if claimLeft(time.Now().Add(claimWindow-time.Second)) == 0 || claimLeft(time.Now().Add(claimWindow+time.Second)) != 0 {
 		t.Fatal("Fenster nicht 10 Minuten")
 	}
 	w.login.setHash("")
 	setClaim(time.Now().Add(-time.Second))
-	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "Action") {
+	if code, b, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); code != 403 || !strings.Contains(b, "reset button") {
 		t.Fatalf("nach dem Fenster: %d %s", code, b)
 	}
 }

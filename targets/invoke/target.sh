@@ -19,7 +19,6 @@
 #  - aktueller CA-Bestand per Bind-Mount
 #  - Geräteschlüssel des Herstellers nur für root (0600-Kopie per Bind-Mount darüber)
 #  - Harmans Zurücksetzen (/usr/sbin/factory-reset) gesperrt: es löschte ganz /data samt Afterparty (vendor_reset_off)
-#  - WAMP-Router des Herstellers (Tasten, LEDs, Lautstärke) auf dem Gerät nur für root (vendor_wamp_guard)
 #  - init-Dienst "serviceport" aus (Schleife, die jede Sekunde ifconfig für einen Werks-Service-Port an eth0 startet,
 #    den der Invoke im Betrieb nicht hat); SERVICEPORT="on" in der config lässt ihn an. Zurück bis zum Neustart:
 #    "start serviceport"
@@ -84,17 +83,22 @@ vendor_sshd_off(){
 # Harmans Zurücksetzen abfangen. mcu-interface ruft /usr/sbin/factory-reset bei jedem kurzen Druck der Reset-Taste
 # (nach dem Klang S_309), init als Dienst factory_reset; es löschte ganz /data (auch Afterparty und seinen Autostart)
 # und startete in ein offenes StockRoot. Darüber liegt bis zum Neustart eine Sperre, die den kurzen Druck als Taste
-# "reset" an afterpartyd gibt, und über dem Klang eine kurze Stille. Alle Einstellungen löscht nur afterpartyd
+# "reset" an afterpartyd gibt, und über dem Klang eine kurze Stille. Die Sperre schreibt vorher die Zeit nach
+# $RL/reset-pressed (nur root): So weiß afterpartyd, dass der Druck vom Gerät kam (mcu-interface läuft als root); über
+# WAMP lässt sich ein Tastendruck von jedem Programm auf dem Gerät vortäuschen (src/afterpartyd/erase_proof.go). Alle Einstellungen löscht nur afterpartyd
 # (Reset-Taste lange halten oder Weboberfläche, src/afterpartyd/erase_*.go); bis der Hook läuft, gilt Harmans Weg.
 VENDOR_RESET=${AFTERPARTY_VENDOR_RESET:-/usr/sbin/factory-reset}
 VENDOR_RESET_SOUND=${AFTERPARTY_VENDOR_RESET_SOUND:-/usr/share/sounds/cortana/S_309_d_pinreset.wav}
 vendor_reset_off(){
   own_dir $RL 700 || return 1
   stub=$RL/no-factory-reset
-  if [ ! -x $stub ]; then
-    printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\nexit 0\n' \
-      '[ "$1" = now ] && exit 0' "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &" > $stub.tmp &&
-      chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1
+  body=$(printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\n%s\nexit 0' \
+    '[ "$1" = now ] && exit 0' "date +%s > $RL/reset-pressed 2>/dev/null" \
+    "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &")
+  if [ ! -x $stub ] || [ "$(cat $stub)" != "$body" ]; then
+    printf '%s\n' "$body" > $stub.tmp && chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1
+    # eine eingehängte ältere Fassung (Update ohne Neustart) zeigt weiter die alte Datei: neu einhängen
+    bound "$VENDOR_RESET" && umount "$VENDOR_RESET"
   fi
   if [ -f "$VENDOR_RESET" ] && ! bound "$VENDOR_RESET"; then
     mount --bind $stub "$VENDOR_RESET" && log "Vendor reset $VENDOR_RESET replaced: a short press of the reset button goes to afterpartyd"
@@ -195,28 +199,11 @@ target_fw_rules(){
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
   # die eigene Weboberfläche nie über den offenen Einrichtungs-Zugangspunkt (dort ist jeder in Reichweite); 443
   # braucht die Einrichtung des Herstellers selbst
+  # die vom Hersteller selbst gebrauchten bleiben offen; afterpartyd weist dort jede Anfrage aus diesem Netz ab
   wp=$(cfg WEB_PORT | grep -E '^[0-9]+$' || echo 80)
-  case $wp in 443|12345|53) ;; *) echo "-i p2p0 -p tcp --dport $wp -j DROP" ;; esac
-}
-
-# Der WAMP-Router des Herstellers (bonefish) nimmt auf 9998/9999 jeden an; wer dort veröffentlicht, kann Tastendrücke
-# vortäuschen (auch das Halten der Reset-Taste, das alle Einstellungen löscht) und LEDs oder Lautstärke steuern. Aus
-# dem Netz verwirft die Kette AFTERPARTY beide Ports (TARGET_FW_CLOSE); auf dem Gerät lässt diese Regel nur root
-# durch. Alle WAMP-Teilnehmer der Hersteller-Software laufen als root, von Afterparty nur afterpartyd; Dienste ohne
-# root-Rechte (SENDSPIN_UID ...) brauchen ihn nicht. afterpartyd prüft die Regel, bevor es einer Taste vertraut
-# (erase_guard.go, gleicher Wortlaut).
-WAMP_GUARD_PORTS="9998 9999"
-vendor_wamp_guard(){
-  command -v iptables >/dev/null 2>&1 || return 0
-  for p in $WAMP_GUARD_PORTS; do
-    # shellcheck disable=SC2086
-    iptables -C OUTPUT -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT 2>/dev/null && continue
-    if iptables -I OUTPUT 1 -o lo -p tcp --dport $p -m owner ! --uid-owner 0 -j REJECT 2>/dev/null; then
-      log "WAMP: port $p only for root on the device"
-    elif [ ! -e $R/afterparty-wamp-guard.failed ]; then
-      : > $R/afterparty-wamp-guard.failed
-      log "WAMP: owner rule for port $p not available (kernel without the owner match?); closed to the network only"
-    fi
+  case "$(cfg WEB_TLS)" in on|acme) wp="$wp $(cfg WEB_TLS_PORT | grep -E '^[0-9]+$' || echo 443)" ;; esac
+  for p in $wp; do
+    case $p in 443|12345|53) ;; *) echo "-i p2p0 -p tcp --dport $p -j DROP" ;; esac
   done
 }
 
@@ -310,7 +297,6 @@ serviceport_off(){
 
 target_init(){
   vendor_reset_off
-  vendor_wamp_guard
   adb_off
   serviceport_off
   podium_trim
@@ -387,7 +373,6 @@ target_tick(){
   adb_off
   vendor_sshd_off
   vendor_reset_off
-  vendor_wamp_guard
   ssh_up
   ipv6_off
   bt_radio
