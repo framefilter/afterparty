@@ -1,7 +1,7 @@
 'use strict';
 // Bereiche der Weboberfläche.   node tests/webui_sections_test.js   (braucht go im PATH)
 // - Alte Adressen (#/alarms, #/settings/sound …) führen zum richtigen Bereich und Teil und ersetzen die Adresse.
-// - Anbindung: Mit ESPHome stehen Wyoming, API-Schlüssel und MQTT unter „Andere Wege der Anbindung“ (zugeklappt), dazu
+// - Anbindung: Mit ESPHome stehen Wyoming und API-Schlüssel unter „Andere Wege der Anbindung“ (zugeklappt), dazu
 //   der Hinweis „In Home Assistant verwaltet“; mit der Afterparty-Integration ist beides nicht da und alles offen.
 // - Auswahllisten aus Home Assistant (/api/ha/options) nur mit Adresse und hinterlegtem Token (tokenSet).
 // - Hinweis-Knöpfe: jeder zeigt auf sein popover (popovertarget, aria-controls, aria-describedby) und hat einen Namen;
@@ -40,17 +40,17 @@ async function redirects(demo) {
 }
 
 // Lage im HTML: Kennung steht innerhalb von <details id="ha-other">?
-const inOther = (html, id) => { const a = html.indexOf('id="ha-other"'), b = html.indexOf(`id="${id}"`); return a >= 0 && b > a && b < html.indexOf('</details>', html.lastIndexOf('id="m-save"')) + 10; };
+const inOther = (html, id) => { const a = html.indexOf('id="ha-other"'), b = html.indexOf(`id="${id}"`); return a >= 0 && b > a && b < html.indexOf('</details>', html.lastIndexOf('id="vo-port"')) + 10; };
 async function modes(demo) {
   const esp = (await D.drawPage(demo, 'ha', { mode: 'esphome' })).view, leg = (await D.drawPage(demo, 'ha', { mode: 'legacy' })).view;
   ok(/<details class="more other" id="ha-other">/.test(esp) && !/id="ha-other" open/.test(esp), 'ESPHome: „Andere Wege der Anbindung“ zugeklappt');
   // was mit ESPHome nicht gilt (voice.go: Wyoming-Port, Zuhören wird „Wort auf dem Lautsprecher“, Plätze wählt Home Assistant)
-  for (const id of ['tk-add', 'vo-port', 'vo-mode', 'm-save', 'm-host', 'vo-ww']) ok(inOther(esp, id), `ESPHome: ${id} unter „Andere Wege“`);
+  for (const id of ['tk-add', 'vo-port', 'vo-mode', 'vo-ww']) ok(inOther(esp, id), `ESPHome: ${id} unter „Andere Wege“`);
   // was gilt: Mikrofon, Stumm, Bereich (SuggestedArea), Absenken, erlaubte Adresse (auch für die ESPHome-API), Zuhören auf Knopfdruck
   for (const id of ['vo-en', 'vo-mute', 'vo-mic', 'vo-area', 'vo-duck', 'vo-allow', 'vo-allow-ha', 'mic-chk', 'vo-listen', 'ha-url', 'ha-tts', 'ww-up', 'link-save', 'esp-show']) ok(esp.includes(`id="${id}"`) && !inOther(esp, id), `ESPHome: ${id} offen sichtbar`);
   ok(esp.includes('id="ha-managed"') && /Managed in Home Assistant/.test(esp), 'ESPHome: Hinweis „In Home Assistant verwaltet“');
   ok(!leg.includes('id="ha-other"') && !leg.includes('id="ha-managed"'), 'Afterparty-Integration: keine Klappe, kein Hinweis');
-  for (const id of ['tk-add', 'vo-port', 'm-save', 'vo-ww', 'link-save']) ok(leg.includes(`id="${id}"`), `Afterparty-Integration: ${id} sichtbar`);
+  for (const id of ['tk-add', 'vo-port', 'vo-ww', 'link-save']) ok(leg.includes(`id="${id}"`), `Afterparty-Integration: ${id} sichtbar`);
   ok(!leg.includes('id="esp-show"'), 'Afterparty-Integration: kein ESPHome-Schlüssel');
   ok(leg.includes('id="vo-mode"') && !inOther(leg, 'vo-mode'), 'Afterparty-Integration: Zuhören sichtbar');
   ok(/id="vo-allow-ha" aria-label="Look up Home Assistant's address">/.test(esp), '„Ermitteln“: Name sagt, was ermittelt wird');

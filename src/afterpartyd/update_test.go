@@ -200,7 +200,7 @@ func TestBackupRoundTrip(t *testing.T) {
 }
 
 func TestDiagRedactsSecrets(t *testing.T) {
-	in := []byte("DEVICE_NAME=\"A\"\nWEB_PASSWORD_HASH=\"pbkdf2-sha256:1:aa:bb\"\nMQTT_PASS=\"x\"\nUPDATE_PUBKEY=\"k\"\n")
+	in := []byte("DEVICE_NAME=\"A\"\nWEB_PASSWORD_HASH=\"pbkdf2-sha256:1:aa:bb\"\nSYSLOG_PASS=\"x\"\nUPDATE_PUBKEY=\"k\"\n")
 	out := string(secretKeys.ReplaceAll(in, []byte("${1}\"(entfernt)\"")))
 	if strings.Contains(out, "pbkdf2") || strings.Contains(out, `"x"`) || !strings.Contains(out, `DEVICE_NAME="A"`) {
 		t.Fatal(out)
@@ -244,27 +244,6 @@ func TestEqEffectiveAndEncode(t *testing.T) {
 	}
 	if len(cleanPEQ(make([]PEQBand, 9))) != maxPEQ {
 		t.Fatal("zu viele Filter")
-	}
-}
-
-func TestMQTTRingCommand(t *testing.T) {
-	ta := newTestApp(t, "2026-10-01 20:00:00")
-	m := &mqttBridge{app: ta.app}
-	m.ringCommand(`{"state":"ON","color":{"r":255,"g":0,"b":10},"brightness":40}`)
-	v := ta.st.Snapshot().Viz
-	if v.Mode != "static" || v.Color != "custom" || v.RGB != [3]int{255, 0, 10} || v.Brightness != 40 {
-		t.Fatalf("%+v", v)
-	}
-	m.ringCommand(`{"state":"ON","effect":"Spektrum"}`)
-	if ta.st.Snapshot().Viz.Mode != "spectrum" {
-		t.Fatal("Effekt")
-	}
-	if !strings.Contains(m.ringState(), `"effect":"Spektrum"`) {
-		t.Fatal(m.ringState())
-	}
-	m.ringCommand(`{"state":"OFF"}`)
-	if ta.st.Snapshot().Viz.Mode != "off" {
-		t.Fatal("aus")
 	}
 }
 

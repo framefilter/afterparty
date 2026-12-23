@@ -95,7 +95,6 @@ func main() {
 	}
 	go a.bus.Serve(busSock)
 	go a.wifi.Run()
-	go a.mq.Run()
 	go a.src.Run()
 	go a.serveEvents()
 	go a.readAirplayMeta()

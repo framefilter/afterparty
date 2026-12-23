@@ -29,9 +29,9 @@ function home() {
 }
 const STATUS = () => ({
   volume: 50, volumeKnown: true, muted: false, device: { link: '', capabilities: ['ring', 'buttons'] }, player: { kind: '' }, alarm: {}, sources: [],
-  sys: { services: [] }, wifi: {}, update: {}, voice: { state: 'off' }, esphome: {}, mqtt: false, bluetooth: {}, btMode: 'button', timers: [],
+  sys: { services: [] }, wifi: {}, update: {}, voice: { state: 'off' }, esphome: {}, bluetooth: {}, btMode: 'button', timers: [],
 });
-const SETTINGS = () => ({ settings: { homeAssistant: {}, mqtt: {}, voice: {}, radio: [] }, version: '1.0' });
+const SETTINGS = () => ({ settings: { homeAssistant: {}, voice: {}, radio: [] }, version: '1.0' });
 const H = home();
 const state = (fn, s, c) => { H.S = Object.assign(STATUS(), s); H.CFG = SETTINGS(); if (c) c(H.CFG.settings); H.run('S = this.S; CFG = this.CFG'); return H.run(fn + '()'); };
 const st = (fn, s, c) => state(fn, s, c)[0];
@@ -46,8 +46,6 @@ ok(st('healthWifi', { wifi: {} }) === 'off', 'WLAN ohne Messwert: unbekannt, nic
 ok(st('healthHA', { esphome: { on: true, connected: true } }, c => { c.homeAssistant.link = 'esphome'; }) === 'ok', 'ESPHome verbunden');
 ok(st('healthHA', { esphome: { on: true, connected: false } }, c => { c.homeAssistant.link = 'esphome'; }) === 'warn', 'ESPHome wartet');
 ok(st('healthHA', { esphome: { on: false } }, c => { c.homeAssistant.link = 'esphome'; }) === 'bad', 'ESPHome gewählt, aber aus: Fehler');
-ok(st('healthHA', { mqtt: true }) === 'ok', 'MQTT verbunden');
-ok(st('healthHA', {}, c => { c.mqtt.enabled = true; }) === 'bad', 'MQTT eingeschaltet, nicht verbunden: Fehler');
 ok(st('healthHA', {}) === 'off', 'nichts eingerichtet: aus, kein Fehler');
 // Music Assistant (Sendspin)
 const svc = o => ({ sys: { services: [Object.assign({ group: 'sendspin', enabled: true, running: true }, o)] } });
@@ -91,7 +89,7 @@ ok(!/Problems/.test(state('healthHTML', {})) && !/Keeps failing/.test(state('war
 const fr = (s, c) => state('frWanted', s, c);
 ok(fr({}, c => { c.setupDone = false; }) === true, 'erste Einrichtung: frische Installation');
 ok(fr({ webDefaultPassword: true }) === true, 'erste Einrichtung: Standardpasswort, nichts verbunden');
-ok(fr({ webDefaultPassword: true, mqtt: true }) === false, 'keine Einrichtung: Home Assistant verbunden');
+ok(fr({ webDefaultPassword: true, esphome: { on: true, connected: true } }, c => { c.homeAssistant.link = 'esphome'; }) === false, 'keine Einrichtung: Home Assistant verbunden');
 ok(fr({ webDefaultPassword: true, ...svc({}) }) === false, 'keine Einrichtung: Music Assistant bereit');
 ok(fr({}) === false, 'keine Einrichtung: eigenes Passwort, eingerichtet');
 

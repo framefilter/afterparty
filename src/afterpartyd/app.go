@@ -47,7 +47,6 @@ type app struct {
 	led     ledAPI
 	sch     *scheduler
 	wifi    *wifiWatch
-	mq      *mqttBridge
 	viz     *visualizer // nil im Demo-Modus
 	src     *sourceHub
 	mix     *mixSync // nil im Demo-Modus
@@ -71,7 +70,6 @@ type app struct {
 	clkFn  func() clockStatus
 	wifiFn func() wifiStatus
 	btFn   func() btState
-	mqttOK func() bool
 	// austauschbar für Tests (nil: signalHook bzw. Ton über die Durchsage)
 	wakeHook func()
 	playCue  func(path string)
@@ -121,17 +119,15 @@ func newApp(cfg *shellConfig, st *store) *app {
 	a.sounds = newSoundStore()
 	a.sch = newScheduler(a)
 	a.wifi = newWifiWatch(a)
-	a.mq = newMQTT(a)
 	a.sysFn = cachedSys(collectSys, 5*time.Second)
 	a.svcFn = func() []serviceInfo { return serviceStatus(cfg, time.Now().Unix()) }
 	a.clkFn = clockState
 	a.wifiFn = a.wifi.Status
 	a.btFn = readBT
-	a.mqttOK = a.mq.connected
 	return a
 }
 
-// emit meldet ein Ereignis an alle Zuhörer (MQTT, ...).
+// emit meldet ein Ereignis an alle Zuhörer (ESPHome-API, Ereignisstrom der Oberfläche, ...).
 func (a *app) emit(kind string, data map[string]any) {
 	a.mu.Lock()
 	ls := make([]func(string, map[string]any), 0, len(a.listener))

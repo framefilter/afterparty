@@ -14,7 +14,7 @@ import (
 //   - Erweiterung Leuchtring: Bilder schreiben (Visualizer, Lichtwecker, Timer, Sprachassistent) und
 //     Animationen mit eigenen Namen (alarm, timer, success, bt_open, bt_closed) abspielen.
 //
-// Die Oberfläche, MQTT und die API zeigen nur, was das Gerät kann (Status: device.capabilities).
+// Die Oberfläche, die ESPHome-API und die API zeigen nur, was das Gerät kann (Status: device.capabilities).
 // Einziges Zielgerät ist der Invoke (target_invoke.go); die Tests melden ein weiteres nur für sich an.
 // Auswahl: AFTERPARTY_TARGET (setzt der Hook aus targets/<ziel>/target.sh), sonst TARGET in der Shell-Konfiguration
 // (Beschreibung: docs/TARGETS.md).
@@ -80,7 +80,7 @@ func selectTarget(id string) {
 	hw = t
 }
 
-// capabilities: Erweiterungen des Geräts (für Oberfläche, MQTT, API).
+// capabilities: Erweiterungen des Geräts (für Oberfläche, ESPHome-API, API).
 func (t target) capabilities() []string {
 	c := []string{}
 	if t.buttons {

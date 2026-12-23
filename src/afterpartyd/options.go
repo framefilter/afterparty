@@ -136,7 +136,7 @@ func (a *app) haOptions() (map[string][]haOption, error) {
 	return map[string][]haOption{"tts": tts, "areas": areas, "sensors": sensors}, nil
 }
 
-// ---- Suche im Netz (mDNS): Music Assistant (Sendspin), MQTT-Broker, Home Assistant ----
+// ---- Suche im Netz (mDNS): Music Assistant (Sendspin), Home Assistant ----
 
 type foundService struct {
 	Name string `json:"name"`
@@ -145,7 +145,7 @@ type foundService struct {
 	URL  string `json:"url,omitempty"` // Home Assistant: Adresse aus dem TXT-Eintrag
 }
 
-var discoverTypes = map[string]string{"sendspin": "_sendspin-server._tcp", "mqtt": "_mqtt._tcp", "ha": "_home-assistant._tcp"}
+var discoverTypes = map[string]string{"sendspin": "_sendspin-server._tcp", "ha": "_home-assistant._tcp"}
 
 // discover sucht 3 s nach einem Dienst-Typ im WLAN. Im Demo-Modus nichts (kein echtes Netz).
 func discover(kind string) ([]foundService, error) {

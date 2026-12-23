@@ -4,7 +4,6 @@
 // nur mit ESPHome: API aus ist dann ein Fehler
 const espHTML = () => { const e = S.esphome || {}; return !e.on ? `<div class="callout callout-warn"><b>${T('ESPHome API is not running', 'ESPHome-API läuft nicht')}</b>${e.error ? ': ' + esc(say(e, 'error')) : ''}</div>` : `<p class="mono">${e.connected ? T('ESPHome: Home Assistant connected', 'ESPHome: Home Assistant verbunden') : T('ESPHome: waiting for Home Assistant (port 6053)', 'ESPHome: wartet auf Home Assistant (Port 6053)')}</p>`; };
 const openIf = c => (c ? ' open' : '');
-const mqttHTML = () => S.mqtt ? T('Connected to the MQTT broker.', 'Mit dem MQTT-Broker verbunden.') : T('Not connected.', 'Nicht verbunden.');
 // ESPHome: Wyoming und API-Schlüssel sind aus (auth.go, voice.go), ihre Karten stehen unter einer Klappe
 const espMode = () => (CFG.settings.homeAssistant || {}).link === 'esphome';
 function linkCardHTML(H) {
@@ -15,7 +14,7 @@ function linkCardHTML(H) {
     <details class="more"><summary>${T('How to set it up', 'So richtest du es ein')}</summary>
     <p class="small">${T('Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (card "API keys" below, scope "full"); voice runs over Wyoming (card below).', 'Afterparty-Integration (custom_components/afterparty, auch über HACS): findet den Lautsprecher von selbst, braucht einen API-Schlüssel (Karte „API-Schlüssel“ unten, Umfang „voll“); Sprache läuft über Wyoming (Karte unten).')}</p>
     <p class="small">${T('ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. API keys and Wyoming are off meanwhile; the allowed Home Assistant address below applies.', 'ESPHome: Home Assistant fügt den Lautsprecher wie seine anderen Sprachgeräte hinzu (Einstellungen > Geräte > Integration hinzufügen > ESPHome, Port 6053, Schlüssel unten). Mediaplayer, Sprachassistent mit dem Aktivierungswort auf dem Lautsprecher, Leuchtring, Sensoren und Knöpfe. API-Schlüssel und Wyoming sind dann aus; es gilt die erlaubte Adresse von Home Assistant unten.')}</p>
-    <p class="small">${T('MQTT (below) keeps working in addition.', 'MQTT (unten) funktioniert weiterhin zusätzlich.')}</p></details>
+</details>
     ${esp ? `<div class="field wide hidden" id="esp-keyf" data-nodirty><label for="esp-key">${T('Encryption key', 'Schlüssel')}</label><input class="input mono" id="esp-key" readonly autocomplete="off"></div>` : ''}
     <div class="row">${saveBtn('link-save')}${esp ? `<button class="btn btn-outline btn-sm" id="esp-show" data-nodirty>${ico('key')}${T('Show ESPHome key', 'ESPHome-Schlüssel zeigen')}</button>` : ''}</div></div>`;
 }
@@ -51,24 +50,12 @@ function haCardHTML(H) {
     <datalist id="ha-areas">${(haOpts ? haOpts.areas : []).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <div class="row">${saveBtn('ha-save')}<button class="btn btn-outline btn-sm" id="ha-test" data-nodirty>${ico('test')}${T('Test connection', 'Verbindung testen')}</button></div><p class="small" id="ha-test-res"></p></div>`;
 }
-function mqttCardHTML(m, H) {
-  return `<div class="card">${head('MQTT', 'MQTT', ['Enter the broker that Home Assistant uses (Mosquitto add-on). The speaker then shows up automatically as a device with volume, mute, web radio, Bluetooth pairing, timers, alarm buttons, sensors (temperature, Wi-Fi, uptime) and button events.', 'Trage den Broker ein, den Home Assistant nutzt (Mosquitto-Add-on). Der Lautsprecher erscheint dann automatisch als Gerät mit Lautstärke, Stumm, Webradio, Bluetooth-Kopplung, Timern, Wecker-Tasten, Sensoren (Temperatur, WLAN, Laufzeit) und Tasten-Ereignissen.'])}
-    <div class="lab"><span class="small" id="mq-st">${mqttHTML()}</span>${hp(can('ring') ? ['Also offered: the light ring as a light (colour, brightness, effects), announcements (text entity: audio address or chime / bell / beep), sleep timer, now playing, briefing and voice buttons.', 'Außerdem: der Leuchtring als Licht (Farbe, Helligkeit, Effekte), Durchsagen (Text-Entität: Audio-Adresse oder chime / bell / beep), Schlummertimer, „Läuft gerade“, Knöpfe für Briefing und Sprachassistent.'] : ['Also offered: announcements (text entity: audio address or chime / bell / beep), sleep timer, now playing, briefing and voice buttons.', 'Außerdem: Durchsagen (Text-Entität: Audio-Adresse oder chime / bell / beep), Schlummertimer, „Läuft gerade“, Knöpfe für Briefing und Sprachassistent.'], tt('MQTT', 'MQTT'))}</div>
-    ${sw('m-en', m.enabled, 'Enabled', 'Aktiv')}
-    <div class="row"><button type="button" class="btn btn-outline btn-sm" id="m-find" data-nodirty>${ico('search')}${T('Find broker', 'Broker suchen')}</button></div><div id="m-found"></div>
-    <div class="alarm">${fld('m-host', 'Broker host', 'Broker-Adresse', m.host || ((H.url || '').match(/\/\/([^:/]+)/) || [])[1] || '', 'placeholder="homeassistant.local"', 'broker')}${fld('m-port', 'Port', 'Port', m.port, 'type="number"')}
-      ${fld('m-user', 'User', 'Benutzer', m.user)}<div class="field"><label for="m-pass">${T('Password', 'Passwort')}</label><input class="input" id="m-pass" type="password" autocomplete="new-password" placeholder="${tt('empty = keep', 'leer = behalten')}"></div>
-      ${fld('m-disc', 'Discovery prefix', 'Präfix', m.discovery, 'placeholder="homeassistant"', 'discovery')}</div>
-    <details class="more"${openIf(m.tls)}><summary>${T('Encryption', 'Verschlüsselung')}</summary>
-    ${sw('m-tls', m.tls, 'Encrypted (TLS, port 8883)', 'Verschlüsselt (TLS, Port 8883)')}${sw('m-ins', m.insecure, 'Accept self-signed broker certificate', 'Selbst signiertes Broker-Zertifikat annehmen')}</details>
-    <div class="row">${saveBtn('m-save')}</div></div>`;
-}
 function viewHA() {
-  const m = CFG.settings.mqtt, H = CFG.settings.homeAssistant || {}, V = CFG.settings.voice || {}, esp = espMode();
-  const other = tokensCardHTML() + wyomingCardHTML(V, esp) + mqttCardHTML(m, H);
+  const H = CFG.settings.homeAssistant || {}, V = CFG.settings.voice || {}, esp = espMode();
+  const other = tokensCardHTML() + wyomingCardHTML(V, esp);
   return `<div class="grid">${linkCardHTML(H)}${esp ? managedHTML() : ''}${voiceCardHTML(V, esp)}${wakeCardHTML()}${haCardHTML(H)}${esp ? '' : other}</div>
   ${esp ? `<details class="more other" id="ha-other"><summary>${T('Other ways to connect', 'Andere Wege der Anbindung')}</summary>
-    <p class="small">${T('Wyoming, API keys and MQTT: off or not needed while Home Assistant uses ESPHome.', 'Wyoming, API-Schlüssel und MQTT: aus oder nicht nötig, solange Home Assistant ESPHome nutzt.')}</p><div class="grid">${other}</div></details>` : ''}`;
+    <p class="small">${T('Wyoming and API keys: off while Home Assistant uses ESPHome.', 'Wyoming und API-Schlüssel: aus, solange Home Assistant ESPHome nutzt.')}</p><div class="grid">${other}</div></details>` : ''}`;
 }
 // Mikrofonpegel live: alle 0,8 s ein kurzer Pegel vom gewählten Gerät (oder aus der laufenden Aufnahme des Sprachassistenten)
 let micPoll = null;
@@ -124,7 +111,6 @@ function bindHA() {
   $$('#vo-mode button').forEach(b => b.addEventListener('click', () => $('#vo-wwf').classList.toggle('hidden', b.dataset.v !== 'local')));
   $('#mic-chk').onclick = () => { micPoll ? stopMic() : startMic(); $('#mic-chk').innerHTML = ico('mic') + (micPoll ? T('Stop', 'Stopp') : T('Check level', 'Pegel prüfen')); };
   $('#ha-find').onclick = () => discoverInto('ha', $('#ha-found'), f => { $('#ha-url').value = f.url; markDirtyIds(['ha-save']); });
-  $('#m-find').onclick = () => discoverInto('mqtt', $('#m-found'), f => { $('#m-host').value = f.host; $('#m-port').value = f.port; markDirtyIds(['m-save']); });
   $('#ha-test').onclick = async () => {
     const out = $('#ha-test-res'); out.textContent = tt('Testing …', 'Teste …');
     try {
@@ -133,11 +119,6 @@ function bindHA() {
         + (r.admin ? tt(`Administrator token: templates and lists work (${r.tts} text-to-speech entities).`, `Administrator-Token: Vorlagen und Auswahllisten gehen (${r.tts} Sprachausgabe-Entitäten).`) : friendly(say(r, 'message') || '403'));
     } catch (e) { out.textContent = friendly(e.message); }
   };
-  $('#m-tls').addEventListener('change', () => { const p = $('#m-port'); if (p.value === '1883' || p.value === '8883' || !p.value) p.value = swVal('m-tls') ? 8883 : 1883; });
-  saver('m-save', async () => {
-    await api('/api/settings/mqtt', 'PUT', { enabled: swVal('m-en'), host: $('#m-host').value.trim(), port: +$('#m-port').value || 1883, user: $('#m-user').value, pass: $('#m-pass').value, discovery: $('#m-disc').value.trim() || 'homeassistant', tls: swVal('m-tls'), insecure: swVal('m-ins') });
-    await loadCfg();
-  });
   saver('ha-save', async () => { await api('/api/settings/homeAssistant', 'PUT', { url: $('#ha-url').value.trim(), token: $('#ha-tok').value.trim(), ttsEngine: $('#ha-tts').value.trim() }); $('#ha-tok').value = ''; await loadCfg(); haOpts = null; haOptsErr = ''; dirty = false; loadHAOptions(); });
   saver('vo-save', async () => {
     const wc = wakeChoice();
@@ -153,7 +134,6 @@ function bindHA() {
 }
 
 function tickHA() {
-  patch($('#mq-st'), mqttHTML());
   patch($('#vo-st'), voiceHTML(false));
   if (espMode()) patch($('#esp-st'), espHTML());
   tickWake();

@@ -86,13 +86,12 @@ function nowHTML() {
 const hc = (href, icon, title, line, st) => `<a class="hc" href="${href}" data-state="${st}">${ico(icon)}<b>${title}</b><span>${line}</span></a>`;
 const wakeName = n => esc(((wakeList && wakeList.models.find(m => m.name === n)) || {}).phrase || n.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
 function healthHA() {
-  const H = CFG.settings.homeAssistant || {}, e = S.esphome || {}, v = S.voice || {}, m = CFG.settings.mqtt || {};
+  const H = CFG.settings.homeAssistant || {}, e = S.esphome || {}, v = S.voice || {};
   if (H.link === 'esphome') {
     return e.connected ? ['ok', T('Connected via ESPHome', 'Verbunden über ESPHome')] : e.on ? ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')] : ['bad', T('ESPHome is off', 'ESPHome ist aus')];
   }
-  const on = [S.mqtt ? 'MQTT' : '', v.connected ? tt('voice', 'Sprache') : ''].filter(Boolean);
-  if (on.length) return ['ok', T('Connected', 'Verbunden') + ' (' + esc(on.join(', ')) + ')'];
-  return m.enabled || (v.state && v.state !== 'off') ? ['bad', T('Not connected', 'Nicht verbunden')] : ['off', T('Not set up', 'Nicht eingerichtet')];
+  if (v.connected) return ['ok', T('Connected', 'Verbunden') + ' (' + tt('voice', 'Sprache') + ')'];
+  return v.state && v.state !== 'off' ? ['bad', T('Not connected', 'Nicht verbunden')] : ['off', T('Not set up', 'Nicht eingerichtet')];
 }
 function healthMA() {
   const svc = (S.sys.services || []).find(x => x.group === 'sendspin'), src = (S.sources || []).find(x => x.name === 'sendspin');
@@ -269,7 +268,7 @@ const frWanted = () => CFG.settings.setupDone === false || (!!S.webDefaultPasswo
 function firstRunOpen(force) {
   if (fr || !(force || frWanted())) return;
   const H = CFG.settings.homeAssistant || {};
-  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.link === 'esphome' ? 'esphome' : H.url || (CFG.settings.mqtt || {}).enabled ? 'legacy' : 'none', name: CFG.device.name, room: (CFG.settings.voice || {}).area || '' };
+  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.link === 'esphome' ? 'esphome' : H.url ? 'legacy' : 'none', name: CFG.device.name, room: (CFG.settings.voice || {}).area || '' };
 }
 function frStepHTML(k) {
   if (k === 'pw') return `<p>${T('Choose your own password for this page; the default one is known to everyone.', 'Wähle ein eigenes Passwort für diese Seite; das voreingestellte kennt jeder.')}</p>

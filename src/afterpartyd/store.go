@@ -48,17 +48,6 @@ type Timer struct {
 	Voice string    `json:"voice,omitempty"` // per Sprache gestellt: Kennung des Timers in Home Assistant
 }
 
-type MQTTSettings struct {
-	Enabled   bool   `json:"enabled"`
-	TLS       bool   `json:"tls"`      // verschlüsselt (mqtts, meist Port 8883)
-	Insecure  bool   `json:"insecure"` // Zertifikat nicht prüfen (selbst signierter Broker)
-	Host      string `json:"host"`
-	Port      int    `json:"port"`
-	User      string `json:"user"`
-	Pass      string `json:"pass"`
-	Discovery string `json:"discovery"` // Präfix der HA-Erkennung, Standard "homeassistant"
-}
-
 type WifiSettings struct {
 	Enabled     bool `json:"enabled"`
 	IntervalSec int  `json:"intervalSec"`
@@ -76,7 +65,6 @@ type Settings struct {
 	Alarms    []Alarm                      `json:"alarms"`
 	Timers    []Timer                      `json:"timers"`
 	Buttons   map[string]map[string]string `json:"buttons"` // Taste -> Druckart -> Aktion
-	MQTT      MQTTSettings                 `json:"mqtt"`
 	Wifi      WifiSettings                 `json:"wifi"`
 	Viz       VizSettings                  `json:"viz"`      // Leuchtring als Visualizer (viz.go)
 	Sources   SourceSettings               `json:"sources"`  // Quellen-Regel und Lautstärkegrenzen (sources.go)
@@ -101,7 +89,6 @@ func defaultSettings() Settings {
 		Buttons: map[string]map[string]string{
 			"mic": {"short": "mute_toggle"},
 		},
-		MQTT:     MQTTSettings{Port: 1883, Discovery: "homeassistant"},
 		Wifi:     WifiSettings{Enabled: true, IntervalSec: 20, LossPct: 20, RttMs: 150, Prefer5GHz: false, PenaltyMins: 30},
 		Viz:      VizSettings{Mode: "off", Color: "rainbow", Brightness: 60, TimerRing: true},
 		Sources:  SourceSettings{Policy: "last", Limits: map[string]SourceLimit{}, DuckDB: 15},
@@ -222,12 +209,6 @@ func mergeDefaults(s Settings) Settings {
 	if s.Buttons == nil {
 		s.Buttons = d.Buttons
 	}
-	if s.MQTT.Port == 0 {
-		s.MQTT.Port = d.MQTT.Port
-	}
-	if s.MQTT.Discovery == "" {
-		s.MQTT.Discovery = d.MQTT.Discovery
-	}
 	if s.Wifi.IntervalSec == 0 {
 		s.Wifi = d.Wifi
 	}
@@ -315,7 +296,6 @@ func (st *store) VizTimers() (VizSettings, []Timer) {
 // Leere Geheimnisse bedeuten beim Speichern "unverändert".
 func (st *store) Redacted() Settings {
 	s := st.Snapshot()
-	s.MQTT.Pass = ""
 	s.HA.TokenSet, s.HA.Token = s.HA.Token != "", ""
 	for i := range s.Peers {
 		s.Peers[i].Token = ""
@@ -357,20 +337,6 @@ func checkButtons(m *map[string]map[string]string) error {
 				return uiErrorf("button %s/%s: unknown action %q", "Taste %s/%s: unbekannte Aktion %q", b, p, act)
 			}
 		}
-	}
-	return nil
-}
-
-// check setzt Standardwerte; TLS ohne eigenen Port wechselt auf den TLS-Port.
-func (v *MQTTSettings) check() error {
-	if v.Port == 0 {
-		v.Port = 1883
-	}
-	if v.Discovery == "" {
-		v.Discovery = "homeassistant"
-	}
-	if v.TLS && v.Port == 1883 {
-		v.Port = 8883
 	}
 	return nil
 }

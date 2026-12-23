@@ -102,7 +102,6 @@ func TestBriefingListedAndMetered(t *testing.T) {
 	ta.clkFn = func() clockStatus { return clockStatus{} }
 	ta.wifiFn = func() wifiStatus { return wifiStatus{} }
 	ta.btFn = func() btState { return btState{} }
-	ta.mqttOK = func() bool { return false }
 	ta.logs = newLogHub(nil)
 	var out strings.Builder
 	(&webServer{app: ta.app}).writeMetrics(&out)

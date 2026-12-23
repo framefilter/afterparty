@@ -18,7 +18,6 @@ src/afterpartyd/ical.go	eventsOn	ccn=17
 src/afterpartyd/ical.go	parseICS	ccn=34 length=81
 src/afterpartyd/main.go	main	ccn=22 length=131
 src/afterpartyd/mixer.go	sync	ccn=23
-src/afterpartyd/mqtt.go	command	ccn=25
 src/afterpartyd/output.go	Set	ccn=18
 src/afterpartyd/output_test.go	TestOutputBluetooth	ccn=22
 src/afterpartyd/output_test.go	TestOutputCardsAndConf	ccn=18

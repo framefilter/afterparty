@@ -152,13 +152,6 @@
     "ago_secs": 5400
    }
   ],
-  "mqtt": {
-   "host": "studio-pi.studio-weber.example.test",
-   "port": 1883,
-   "user": "afterparty",
-   "discovery": "homeassistant",
-   "connected": true
-  },
   "led": {
    "mode": "vu",
    "brightness": 60,
@@ -177,6 +170,7 @@
   "demo_time": "18:20",
   "config": {
    "bluetooth_pairing": "button",
+   "sendspin_host": "studio-pi.studio-weber.example.test",
    "sendspin_port": 8927,
    "airplay": "on",
    "web_password": "demo"

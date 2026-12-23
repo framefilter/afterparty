@@ -95,8 +95,9 @@ func TestAdoptLegacySettings(t *testing.T) {
 }
 
 // Eine Einstellungsdatei der Version 1.0.4 (testdata, Form wie auf einem Lautsprecher) lädt nach dem Aufräumen:
-// Bausteine der entfernten Arten (Unwetterwarnungen, Pollenflug) fallen still weg, alles andere bleibt, auch
-// gespeicherte Podcast-Adressen; beim nächsten Speichern ist nichts davon mehr in der Datei.
+// Bausteine der entfernten Arten (Unwetterwarnungen, Pollenflug) fallen still weg, ebenso Feiertage und MQTT samt
+// Passwort; alles andere bleibt, auch gespeicherte Podcast-Adressen. Beim nächsten Speichern ist nichts davon mehr in
+// der Datei.
 func TestSettingsFrom104Cleaned(t *testing.T) {
 	b, err := os.ReadFile("testdata/settings-1.0.4.json")
 	if err != nil {
@@ -123,7 +124,7 @@ func TestSettingsFrom104Cleaned(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, _ := os.ReadFile(p)
-	for _, gone := range []string{`"warnings"`, `"pollen"`, `"region"`, `"holidays"`, `"skipHolidays"`} {
+	for _, gone := range []string{`"warnings"`, `"pollen"`, `"region"`, `"holidays"`, `"skipHolidays"`, `"mqtt"`, "example-password"} {
 		if strings.Contains(string(saved), gone) {
 			t.Errorf("%s noch gespeichert", gone)
 		}

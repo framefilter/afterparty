@@ -13,7 +13,6 @@ func fullTestApp(t *testing.T) *testApp {
 	ta.clkFn = func() clockStatus { return clockStatus{} }
 	ta.wifiFn = func() wifiStatus { return wifiStatus{} }
 	ta.btFn = func() btState { return btState{} }
-	ta.mqttOK = func() bool { return false }
 	ta.peers = newPeerHub(ta.app)
 	return ta
 }

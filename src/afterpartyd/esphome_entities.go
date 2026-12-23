@@ -154,7 +154,10 @@ func (s *esphomeSvc) radioEntity() espEntity {
 
 // ---- Leuchtring (Licht) ----
 
-var espEffects = []string{"Static", "Spectrum", "Level", "Pulse"} // in der Reihenfolge von ringEffects
+// ringModes: Modi des Rings (Viz.Mode) zu den Effekten in Home Assistant, in derselben Reihenfolge.
+var ringModes = []string{"static", "spectrum", "level", "pulse"}
+
+var espEffects = []string{"Static", "Spectrum", "Level", "Pulse"} // in der Reihenfolge von ringModes
 
 func (s *esphomeSvc) lightEntity() espEntity {
 	return espEntity{info: &esphomeapi.ListEntitiesLightResponse{ObjectID: "light_ring", Key: esphomeKey("light_ring"),
@@ -171,10 +174,8 @@ func (s *esphomeSvc) lightState() esphomeapi.Message {
 	}
 	st := &esphomeapi.LightStateResponse{Key: esphomeKey("light_ring"), State: v.Mode != "off", Brightness: float32(v.Brightness) / 100,
 		ColorMode: esphomeapi.ColorModeRGB, ColorBrightness: 1, Red: float32(c[0]), Green: float32(c[1]), Blue: float32(c[2])}
-	for i, e := range ringEffects {
-		if e[0] == v.Mode {
-			st.Effect = espEffects[i]
-		}
+	if i := indexOf(ringModes, v.Mode); i >= 0 {
+		st.Effect = espEffects[i]
 	}
 	return st
 }
@@ -187,7 +188,7 @@ func (s *esphomeSvc) lightCommand(m *esphomeapi.LightCommandRequest) {
 			return
 		}
 		if i := indexOf(espEffects, m.Effect); m.HasEffect && i >= 0 {
-			v.Mode = ringEffects[i][0]
+			v.Mode = ringModes[i]
 		} else if v.Mode == "off" {
 			v.Mode = "static"
 		}

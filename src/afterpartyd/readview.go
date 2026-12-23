@@ -21,7 +21,7 @@ var readStatusSpec = map[string]any{
 	"sys": map[string]any{"tempC": true, "uptimeSecs": true, "load1": true, "memTotalMB": true, "memFreeMB": true,
 		"dataFreeMB": true, "dataSizeMB": true,
 		"services": map[string]any{"name": true, "running": true, "enabled": true, "fails": true, "restarts": true, "failing": true}},
-	"now": true, "timezone": true, "activeSource": true, "sleepSecs": true, "briefing": true, "mqtt": true,
+	"now": true, "timezone": true, "activeSource": true, "sleepSecs": true, "briefing": true,
 	"sources": map[string]any{"name": true, "state": true, "title": true, "artist": true, "album": true, "since": true, "muted": true},
 }
 

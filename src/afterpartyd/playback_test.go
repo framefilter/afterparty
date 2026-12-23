@@ -207,7 +207,7 @@ func TestPlayerRejectsBadURL(t *testing.T) {
 	}
 }
 
-// Durchsage und Stream von Home Assistant/MQTT: eine unsichere Adresse ist ein Fehler, keine stille Ablehnung.
+// Durchsage und Stream von Home Assistant: eine unsichere Adresse ist ein Fehler, keine stille Ablehnung.
 func TestAnnounceRejectsBadURL(t *testing.T) {
 	an := &announcer{}
 	if err := an.check(announceReq{URL: "http://x/a\tb"}); err == nil {

@@ -30,15 +30,9 @@ func section[T any](check func(*T) error, set func(s *Settings, v T)) sectionFn 
 }
 
 var sections = map[string]sectionFn{
-	"radio":   section(checkRadio, func(s *Settings, v []Preset) { s.Radio = v }),
-	"alarms":  section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
-	"buttons": section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
-	"mqtt": section((*MQTTSettings).check, func(s *Settings, v MQTTSettings) {
-		if v.Pass == "" && sameBroker(v, s.MQTT) { // leer = unverändert, nur bei derselben Verbindung
-			v.Pass = s.MQTT.Pass
-		}
-		s.MQTT = v
-	}),
+	"radio":         section(checkRadio, func(s *Settings, v []Preset) { s.Radio = v }),
+	"alarms":        section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
+	"buttons":       section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
 	"wifi":          section((*WifiSettings).check, func(s *Settings, v WifiSettings) { s.Wifi = v }),
 	"viz":           section((*VizSettings).check, func(s *Settings, v VizSettings) { s.Viz = v }),
 	"sources":       section((*SourceSettings).check, func(s *Settings, v SourceSettings) { s.Sources = v }),
@@ -47,9 +41,11 @@ var sections = map[string]sectionFn{
 	"homeAssistant": putHA,
 	"voice":         putVoice,
 	"haLink":        putHALink,
-	"holidays":      ignoredSection, // entfernt; eine Version lang angenommen (FORK_NOTES.md, "Regional cleanup")
-	"update":        section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
-	"syslog":        section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
+	// entfernt; eine Version lang angenommen (FORK_NOTES.md, "Regional cleanup and ESPHome only")
+	"holidays": ignoredSection,
+	"mqtt":     ignoredSection,
+	"update":   section((*UpdateSettings).check, func(s *Settings, v UpdateSettings) { s.Update = v }),
+	"syslog":   section((*SyslogSettings).check, func(s *Settings, v SyslogSettings) { s.Syslog = v }),
 	"setup": section(nil, func(s *Settings, v struct {
 		Done bool `json:"done"`
 	}) {
@@ -65,12 +61,6 @@ var sections = map[string]sectionFn{
 func ignoredSection(_ *webServer, r *http.Request) error {
 	var v json.RawMessage
 	return decode(r, &v)
-}
-
-// sameBroker: dieselbe Verbindung (Rechner, Port, Benutzer, TLS, Zertifikatsprüfung). Sonst ginge das gespeicherte
-// Passwort an einen anderen Broker, an ein anderes Konto oder ungeschützt (TLS aus, Zertifikat nicht geprüft).
-func sameBroker(a, b MQTTSettings) bool {
-	return a.Host == b.Host && a.Port == b.Port && a.User == b.User && a.TLS == b.TLS && a.Insecure == b.Insecure
 }
 
 func (w *webServer) putSettings(name string, r *http.Request) error {

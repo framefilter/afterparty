@@ -909,7 +909,21 @@
   "a-hol-1": "German public holidays removed",
   "a-hol-2": "German public holidays removed",
   "hol": "German public holidays removed",
-  "hol-save": "German public holidays removed"
+  "hol-save": "German public holidays removed",
+  "m-disc": "MQTT removed: ESPHome is the way to connect",
+  "m-en": "MQTT removed: ESPHome is the way to connect",
+  "m-find": "MQTT removed: ESPHome is the way to connect",
+  "m-host": "MQTT removed: ESPHome is the way to connect",
+  "m-ins": "MQTT removed: ESPHome is the way to connect",
+  "m-pass": "MQTT removed: ESPHome is the way to connect",
+  "m-port": "MQTT removed: ESPHome is the way to connect",
+  "m-save": "MQTT removed: ESPHome is the way to connect",
+  "m-tls": "MQTT removed: ESPHome is the way to connect",
+  "m-user": "MQTT removed: ESPHome is the way to connect",
+  "Also offered: the light ring as a light (colour, brightness, effects), announcements (text entity: audio address or chime / bell / beep), sleep timer, now playing, briefing and voice buttons.": "MQTT removed: ESPHome is the way to connect",
+  "Enter the broker that Home Assistant uses (Mosquitto add-on). The speaker then shows up automatically as a device with volume, mute, web radio, Bluetooth pairing, timers, alarm buttons, sensors (temperature, Wi-Fi, uptime) and button events.": "MQTT removed: ESPHome is the way to connect",
+  "The MQTT server, usually the Mosquitto add-on of Home Assistant: then the address of Home Assistant.": "MQTT removed: ESPHome is the way to connect",
+  "Topic prefix under which Home Assistant looks for new devices. Keep \"homeassistant\" unless you changed it in the MQTT integration.": "MQTT removed: ESPHome is the way to connect"
  },
  "modeOnly": {
   "esp-key": "esphome",
@@ -935,16 +949,6 @@
   "vo-mode": "esphome",
   "vo-ww": "esphome",
   "vo-ww2": "esphome",
-  "vo-port": "esphome",
-  "m-en": "esphome",
-  "m-find": "esphome",
-  "m-host": "esphome",
-  "m-port": "esphome",
-  "m-user": "esphome",
-  "m-pass": "esphome",
-  "m-disc": "esphome",
-  "m-tls": "esphome",
-  "m-ins": "esphome",
-  "m-save": "esphome"
+  "vo-port": "esphome"
  }
 }

@@ -26,6 +26,17 @@ const ok = (cond, msg) => { console.log((cond ? 'ok     ' : 'FEHLER ') + msg); i
 const CONTROL = /<(?:input|select|textarea|button)\b[^>]*?\sid="([^"]+)"|<div class="seg" id="([^"]+)"/g;
 const idsOf = html => [...html.matchAll(CONTROL)].map(m => m[1] || m[2]);
 
+// detailsAt: das <details>, das bei at beginnt, samt verschachtelten
+function detailsAt(html, at) {
+  const tag = /<details\b|<\/details>/g;
+  tag.lastIndex = at;
+  for (let depth = 0, m; (m = tag.exec(html));) {
+    depth += m[0] === '</details>' ? -1 : 1;
+    if (!depth) return html.slice(at, m.index + m[0].length);
+  }
+  return html.slice(at);
+}
+
 // alle Routen einer Anbindung zeichnen: Kennungen und Textpaare
 async function survey(demo, routes, mode) {
   const ids = new Set(), pairs = new Map(), errs = [];
@@ -66,7 +77,7 @@ async function check(demo) {
     const lost = want.filter(id => !s.ids.has(id));
     ok(!lost.length, `${m}: alle ${want.length} Bedienelemente erreichbar${lost.length ? ' – fehlt: ' + lost.join(', ') : ''}`);
     const ha = (await D.drawPage(demo, 'ha', { mode: m })).view, at = ha.indexOf('id="ha-other"');
-    const inside = at < 0 ? [] : idsOf(ha.slice(at, ha.indexOf('</details>', ha.lastIndexOf('id="m-save"')) + 10));
+    const inside = at < 0 ? [] : idsOf(detailsAt(ha, at));
     const fold = Object.keys(inv.folded).filter(id => inv.folded[id] === m);
     const miss = fold.filter(id => !inside.includes(id)), extra = inside.filter(id => !fold.includes(id));
     ok(!miss.length && !extra.length, `${m}: unter „Andere Wege“ genau ${fold.length} Bedienelemente${miss.length ? ' – fehlt dort: ' + miss.join(', ') : ''}${extra.length ? ' – zusätzlich: ' + extra.join(', ') : ''}`);

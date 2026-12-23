@@ -95,18 +95,13 @@ type demoSpeaker struct {
 		Ago    int    `json:"ago_secs"`
 		Action string `json:"action"`
 	} `json:"button_log"`
-	MQTT struct {
-		Host      string `json:"host"`
-		Port      int    `json:"port"`
-		User      string `json:"user"`
-		Discovery string `json:"discovery"`
-	} `json:"mqtt"`
 	Services []string `json:"services_running"`
 
 	// Was die Oberfläche sonst noch zeigt (world: speaker)
 	DemoTime string `json:"demo_time"`
 	Config   struct {
 		BluetoothPairing string `json:"bluetooth_pairing"`
+		SendspinHost     string `json:"sendspin_host"`
 		SendspinPort     int    `json:"sendspin_port"`
 		Airplay          string `json:"airplay"`
 		WebPassword      string `json:"web_password"`
@@ -312,13 +307,12 @@ func runDemo(listen string) {
 	cfgPath := dir + "/config"
 	c := sp.Config
 	os.WriteFile(cfgPath, []byte(fmt.Sprintf("DEVICE_NAME=%q\nDHCP_HOSTNAME=%q\nBLUETOOTH_PAIRING=%q\nSENDSPIN_SERVER=\"%s:%d\"\nAIRPLAY=%q\nWEB_PASSWORD=%q\n",
-		sp.Name, sp.Hostname, c.BluetoothPairing, sp.MQTT.Host, c.SendspinPort, c.Airplay, c.WebPassword)), 0o600)
+		sp.Name, sp.Hostname, c.BluetoothPairing, c.SendspinHost, c.SendspinPort, c.Airplay, c.WebPassword)), 0o600)
 	st := loadStore(dir + "/afterpartyd.json")
 	st.Update(func(s *Settings) {
 		s.Timezone = world.Timezone
 		s.Radio = sp.Radio
 		s.Buttons = sp.Buttons
-		s.MQTT = MQTTSettings{Enabled: true, Host: sp.MQTT.Host, Port: sp.MQTT.Port, User: sp.MQTT.User, Discovery: sp.MQTT.Discovery}
 		s.Alarms = nil
 		for i, a := range sp.Alarms {
 			s.Alarms = append(s.Alarms, Alarm{ID: fmt.Sprintf("a%d", i+1), Name: a.Name.in(lang), Time: a.Time, Days: a.Days, Enabled: a.Enabled,
@@ -421,7 +415,6 @@ func runDemo(listen string) {
 			time.Sleep(5 * time.Second)
 		}
 	}()
-	a.mqttOK = func() bool { return true }
 	for _, e := range sp.ButtonLog {
 		a.buttons = append(a.buttons, buttonEvent{Time: now.Add(-time.Duration(e.Ago) * time.Second), Name: e.Name, Value: e.Value, Do: e.Action})
 	}

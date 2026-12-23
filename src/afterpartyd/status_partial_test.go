@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Status, solange Teile (WLAN, System, Bluetooth, Uhr, MQTT, Dienste) noch keine Abfrage haben: Antwort mit leeren
+// Status, solange Teile (WLAN, System, Bluetooth, Uhr, Dienste) noch keine Abfrage haben: Antwort mit leeren
 // Werten (unbekannt) statt Absturz. Gefunden mit einer Test-App ohne diese Teile; GET /api/status brach dort mit
 // "nil pointer dereference" ab (vom HTTP-Server abgefangen).
 func TestStatusWithoutProviders(t *testing.T) {
@@ -30,8 +30,8 @@ func TestStatusWithoutProviders(t *testing.T) {
 		t.Fatalf("GET /api/status: %d", r.StatusCode)
 	}
 	s := w.status()
-	if s.Wifi.RSSI != 0 || s.Wifi.Good || s.MQTT || len(s.Sys.Services) != 0 {
-		t.Errorf("ohne Abfrage nicht leer: %+v %v %v", s.Wifi, s.MQTT, s.Sys.Services)
+	if s.Wifi.RSSI != 0 || s.Wifi.Good || len(s.Sys.Services) != 0 {
+		t.Errorf("ohne Abfrage nicht leer: %+v %v", s.Wifi, s.Sys.Services)
 	}
 }
 

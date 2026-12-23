@@ -109,42 +109,40 @@ func TestDoBTPairingToggles(t *testing.T) {
 	wantPairing(t, c, "toggle")
 }
 
-func TestMQTTCommands(t *testing.T) {
+// Knöpfe für Home Assistant (ESPHome) und Tasten lösen dieselben Aktionen aus.
+func TestAlarmAndTimerActions(t *testing.T) {
 	ta := newTestApp(t, "2026-10-01 07:00:00")
-	m := &mqttBridge{app: ta.app}
 
 	ringAlarm(t, ta, "a", "07:30")
-	m.command("alarm_snooze", "PRESS")
+	ta.Do("alarm_snooze")
 	if ta.sch.State().State == "ringing" {
 		t.Fatal("alarm_snooze ohne Wirkung")
 	}
 
 	ringAlarm(t, ta, "b", "07:31")
-	m.command("alarm_stop", "PRESS")
+	ta.Do("alarm_stop")
 	if ta.sch.State().State != "idle" {
 		t.Fatal("alarm_stop ohne Wirkung")
 	}
 
 	ta.pl.PlayURL("timer", "t", "")
-	m.command("timer_dismiss", "PRESS")
+	ta.Do("timer_dismiss")
 	if k, _, _, _ := ta.pl.Info(); k == "timer" {
 		t.Fatal("timer_dismiss ohne Wirkung")
 	}
 }
 
-func TestMQTTChime(t *testing.T) {
+func TestChimeAction(t *testing.T) {
 	ta := newTestApp(t, "2026-10-01 07:00:00")
-	m := &mqttBridge{app: ta.app}
-	m.command("chime", "PRESS")
+	ta.Do("chime")
 	waitChime(t, ta)
 }
 
-func TestMQTTPairing(t *testing.T) {
+func TestPairingOpenClose(t *testing.T) {
 	ta := newTestApp(t, "2026-10-01 07:00:00")
 	c := subBus(ta)
-	m := &mqttBridge{app: ta.app}
-	m.command("pairing", "ON")
+	ta.Pair(pairOpen)
 	wantPairing(t, c, "open")
-	m.command("pairing", "OFF")
+	ta.Pair(pairClose)
 	wantPairing(t, c, "close")
 }

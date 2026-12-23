@@ -94,7 +94,6 @@ var allRoutes = []routeCase{
 	{"/api/settings/device", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/https", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/homeAssistant", http.MethodGet, 405, "/api/settings/", true},
-	{"/api/settings/mqtt", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/voice", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/update", http.MethodGet, 405, "/api/settings/", true},
 	{"/api/settings/syslog", http.MethodGet, 405, "/api/settings/", true},

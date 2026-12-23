@@ -22,7 +22,7 @@ import (
 //
 // Sicherung (tar.gz): Shell-Konfiguration, Einstellungen von afterpartyd, SSH-Schlüssel (erlaubte Schlüssel und die
 // Host-Schlüssel, damit der Fingerabdruck gleich bleibt), Bluetooth-Kopplungen, Spotify-Anmeldung. Sie enthält damit
-// Geheimnisse (Passwort-Hash, MQTT-Passwort, Schlüssel): sicher aufbewahren.
+// Geheimnisse (Passwort-Hash, Token von Home Assistant, Schlüssel): sicher aufbewahren.
 // Wiederherstellen schreibt nur diese Dateien zurück und startet danach die Dienste neu.
 // Diagnose (tar.gz): Status, Einstellungen ohne Geheimnisse, Protokolle (je die letzten 256 KiB), dmesg, Firewall,
 // Prozesse, freier Speicher. Zum Anhängen an ein Issue.

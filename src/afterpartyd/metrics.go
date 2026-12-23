@@ -107,7 +107,6 @@ func (w *webServer) writeMetrics(out io.Writer) {
 	m.gauge("afterparty_volume_percent", "Lautstärke", float64(s.Volume))
 	m.gauge("afterparty_muted", "Stumm", b2f(s.Muted))
 	m.gauge("afterparty_wamp_connected", "Verbindung zu audio-ui", b2f(s.WampOK))
-	m.gauge("afterparty_mqtt_connected", "Verbindung zum MQTT-Broker", b2f(s.MQTT))
 	if s.Clock.Checked.Unix() > 0 {
 		m.gauge("afterparty_clock_offset_seconds", "Abweichung der Uhr (Server minus Gerät)", float64(s.Clock.OffsetMs)/1000)
 	}

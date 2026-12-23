@@ -71,7 +71,6 @@ type statusResp struct {
 	Sys        sysStatus       `json:"sys"`
 	Bluetooth  btState         `json:"bluetooth"`
 	BTMode     string          `json:"btMode"`
-	MQTT       bool            `json:"mqtt"`
 	Buttons    []buttonEvent   `json:"buttons"`
 	Now        string          `json:"now"`
 	Timezone   string          `json:"timezone"`
@@ -114,7 +113,7 @@ func (w *webServer) status() statusResp {
 		Name: a.cfg.Get("DEVICE_NAME", hw.DefaultName), Version: a.version, Volume: vol, Muted: muted, VolKnown: known,
 		WampOK: hw.linkOK == nil || hw.linkOK(a), Device: deviceStatus{ID: hw.ID, Model: hw.Model, Capabilities: hw.capabilities(), Link: hw.Link, LinkOK: hw.linkOK == nil || hw.linkOK(a)}, Player: map[string]any{"kind": kind, "name": name, "state": state, "title": title},
 		Alarm: a.sch.State(), Wifi: orZero(a.wifiFn), Sys: orZero(a.sysFn), Bluetooth: orZero(a.btFn),
-		BTMode: a.cfg.Get("BLUETOOTH_PAIRING", "button"), MQTT: orZero(a.mqttOK), Buttons: a.Buttons(),
+		BTMode: a.cfg.Get("BLUETOOTH_PAIRING", "button"), Buttons: a.Buttons(),
 		Now: a.sch.Now().Format(time.RFC3339), Timezone: set.Timezone, Demo: demoMode, WebDefault: generatedPasswordActive(a.cfg),
 		Viz:     map[string]bool{"tap": demoMode, "active": false},
 		Sources: a.src.List(), Active: a.src.Active(), SleepSecs: a.sch.SleepRemaining(), Clock: orZero(a.clkFn),

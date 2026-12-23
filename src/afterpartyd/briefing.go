@@ -20,7 +20,7 @@ import (
 // eingestellten TTS-Entität) oder eine eigene Adresse ({text} wird ersetzt, z. B. ein Piper-Server). Ohne Sprachausgabe
 // spielt das Briefing nur Podcasts; die Texte stehen in der Vorschau der Oberfläche.
 //
-// Start: Taste/Aktion "briefing", Oberfläche, Home Assistant (MQTT-Knopf, API) oder als Weckton (Wecker-Ton
+// Start: Taste/Aktion "briefing", Oberfläche, Home Assistant (ESPHome-Knopf, API) oder als Weckton (Wecker-Ton
 // "Briefing": erst ein Gong, dann das Briefing, danach optional ein Sender). Vor einem Weck-Briefing lädt afterpartyd die
 // Daten schon einige Minuten vorher, damit es pünktlich beginnt.
 
