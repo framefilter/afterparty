@@ -239,3 +239,46 @@ func TestPodcastPresetsInternational(t *testing.T) {
 		t.Fatalf("Vorlagen: %+v", podcastPresets)
 	}
 }
+
+// Wetter in °F: Open-Meteo liefert Fahrenheit und mph, "windig" ab 25 mph; ohne Angabe Celsius wie bisher.
+// Die Ortssuche nennt das Land als Code, damit die Oberfläche °F für Länder mit Fahrenheit vorschlagen kann.
+func TestBriefingWeatherUnits(t *testing.T) {
+	var q []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/forecast", func(w http.ResponseWriter, r *http.Request) {
+		q = append(q, r.URL.RawQuery)
+		io.WriteString(w, `{"current":{"temperature_2m":53,"weather_code":0,"wind_speed_10m":27},
+			"daily":{"weather_code":[0],"temperature_2m_max":[61.2],"temperature_2m_min":[46.6],"precipitation_probability_max":[0]}}`)
+	})
+	mux.HandleFunc("/v1/search", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"results":[{"name":"Chicago","admin1":"Illinois","country":"United States","country_code":"US","latitude":41.85,"longitude":-87.65}]}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	b := newBriefing(ta.app)
+	for k := range b.base {
+		b.base[k] = srv.URL
+	}
+	set := BriefingSettings{Lang: "en", Place: "Chicago", Lat: 41.85, Lon: -87.65, Units: "imperial"}
+	txt, err := b.weather(context.Background(), set)
+	if err != nil || txt != "The weather in Chicago: currently 53 degrees Fahrenheit and clear. Today 47 to 61 degrees. It is windy." {
+		t.Fatalf("°F: %q %v", txt, err)
+	}
+	if !strings.Contains(q[0], "temperature_unit=fahrenheit") || !strings.Contains(q[0], "wind_speed_unit=mph") {
+		t.Fatalf("Anfrage: %s", q[0])
+	}
+	set.Units = ""
+	if b.weather(context.Background(), set); strings.Contains(q[1], "fahrenheit") || strings.Contains(q[1], "mph") {
+		t.Fatalf("Celsius: %s", q[1])
+	}
+	if pl, err := b.Geocode("Chicago", "en"); err != nil || len(pl) != 1 || pl[0].Code != "US" {
+		t.Fatalf("Ortssuche: %+v %v", pl, err)
+	}
+	for in, ok := range map[string]bool{"": true, "metric": true, "imperial": true, "kelvin": false} {
+		v := BriefingSettings{Units: in}
+		if err := v.check(); (err == nil) != ok {
+			t.Errorf("Einheiten %q: %v", in, err)
+		}
+	}
+}

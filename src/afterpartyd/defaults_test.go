@@ -49,7 +49,9 @@ func TestBriefingLangFallback(t *testing.T) {
 	}
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	b := newBriefing(ta.app)
-	ta.st.Update(func(s *Settings) { s.Briefing = BriefingSettings{Lang: "", Items: []BriefItem{{Type: "greeting", On: true}}} })
+	ta.st.Update(func(s *Settings) {
+		s.Briefing = BriefingSettings{Lang: "", Items: []BriefItem{{Type: "greeting", On: true}}}
+	})
 	if segs := b.Build(ta.sch.Now(), false); len(segs) != 1 || !strings.HasPrefix(segs[0].Text, "Good morning.") {
 		t.Errorf("ohne Sprache: %+v", segs)
 	}

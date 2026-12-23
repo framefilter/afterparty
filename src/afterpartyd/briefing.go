@@ -38,6 +38,7 @@ type BriefingSettings struct {
 	Place  string      `json:"place"` // Ort (Anzeige und Wetter-Ansage)
 	Lat    float64     `json:"lat"`
 	Lon    float64     `json:"lon"`
+	Units  string      `json:"units,omitempty"` // Wetter: "" oder metric (°C, km/h) | imperial (°F, mph)
 	Items  []BriefItem `json:"items"`
 	Then   string      `json:"then"`   // danach: "" oder "radio:<Index>"
 	TTS    string      `json:"tts"`    // "" (keine) | ha | url

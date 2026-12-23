@@ -28,6 +28,9 @@ func (it *BriefItem) check(n int) error {
 func (v *BriefingSettings) check() error {
 	v.Items = dropRemovedBriefItems(v.Items)
 	v.Lang = briefLang(v.Lang)
+	if v.Units != "" && v.Units != "metric" && v.Units != "imperial" {
+		return uiErrorf("weather units: metric or imperial", "Einheiten fürs Wetter: metric oder imperial")
+	}
 	if v.Lat < -90 || v.Lat > 90 || v.Lon < -180 || v.Lon > 180 {
 		return uiErrorf("location: invalid coordinates", "Ort: Koordinaten ungültig")
 	}

@@ -2,6 +2,7 @@
 // Keine regionalen Vorgaben in der Oberfläche.   node tests/webui_neutral_test.js   (braucht go im PATH)
 // - Sendersuche: alle Länder zur Auswahl, keines vorgewählt (auch nicht nach Sprache oder Region des Browsers).
 // - Englische Oberfläche: kein deutsches Beispiel (Domain unter HTTPS).
+// - Briefing: Temperatur in °C oder °F; die Ortswahl schlägt °F für Länder mit Fahrenheit vor.
 const D = require('./webui_demo.js');
 
 let fails = 0;
@@ -23,11 +24,18 @@ async function englishExamples(demo) {
   ok(!/\.example\.de/.test(p.view), 'System: kein deutsches Beispiel in der englischen Oberfläche');
 }
 
+async function weatherUnits(demo) {
+  const p = await D.drawPage(demo, 'listen/briefing');
+  ok(!p.err && /id="bi-units"/.test(p.view) && /data-v="metric"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-v="metric"/.test(p.view.slice(p.view.indexOf('id="bi-units"'))), 'Briefing: °C/°F-Wahl, °C ohne Angabe');
+  ok(p.B.run("[unitsFor('US'), unitsFor('LR'), unitsFor('DE'), unitsFor('IN'), unitsFor(undefined)].join()") === 'imperial,imperial,metric,metric,metric', 'Ortswahl: °F nur für Länder mit Fahrenheit');
+}
+
 (async () => {
   const demo = await D.startDemo();
   try {
     await radioCountries(demo);
     await englishExamples(demo);
+    await weatherUnits(demo);
   } finally { demo.stop(); }
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

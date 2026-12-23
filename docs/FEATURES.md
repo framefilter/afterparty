@@ -56,7 +56,7 @@ how Home Assistant connects, and the name and room.
 - **Web radio** with a station search (radio-browser.info) and favourites on buttons
 - **Alarms** (fade-in, snooze, radio, beeps or any stream address, skip once, fade out),
   **timers** and a **sleep timer**
-- A **morning briefing**: greeting, weather, calendars (ICS, also waste collection),
+- A **morning briefing**: greeting, weather (°C or °F), calendars (ICS, also waste collection),
   news podcasts, Home Assistant templates; spoken through Home Assistant's text-to-speech; also as an alarm sound
 - **Sound** (bass, treble, loudness, night mode, applied at once) and **room correction** measured with your phone
 - **Source rules** (the newest source plays, the others pause), **volume limits** and a start volume per source

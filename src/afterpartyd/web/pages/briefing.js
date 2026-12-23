@@ -35,6 +35,9 @@ const CALHELP = {
   icloud: ['Apple iCloud', 'iCloud calendar > share icon beside the calendar > "Public calendar" > copy the webcal:// link.', 'iCloud-Kalender > Teilen-Symbol neben dem Kalender > „Öffentlicher Kalender“ > webcal://-Link kopieren.'],
   waste: [['Waste collection', 'Abfuhrkalender'], 'Most towns offer the collection dates as an .ics file or a subscription link on their waste website (look for "iCal", "Kalender abonnieren").', 'Die meisten Städte bieten die Abfuhrtermine als .ics-Datei oder Abo-Link auf ihrer Abfall-Seite an (nach „iCal“ oder „Kalender abonnieren“ suchen).'],
 };
+// Länder, die Temperaturen in °F angeben: bei der Ortswahl dort °F vorschlagen
+const FAHRENHEIT = ['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'BS', 'BZ', 'KY', 'LR', 'PW', 'FM', 'MH'];
+const unitsFor = c => FAHRENHEIT.includes(c) ? 'imperial' : 'metric';
 function viewBriefing() {
   const B = draft.briefing || (draft.briefing = JSON.parse(JSON.stringify(CFG.settings.briefing)));
   const H = CFG.settings.homeAssistant || {};
@@ -54,6 +57,7 @@ function viewBriefing() {
     <div class="row" data-nodirty><label class="sr-only" for="bi-geo">${tt('Search a place', 'Ort suchen')}</label><input class="input" id="bi-geo" placeholder="${tt('Search a place', 'Ort suchen')}" style="flex:1;min-width:9rem"><button class="btn btn-outline btn-sm" id="bi-geo-go">${ico('search')}${T('Search', 'Suchen')}</button></div>
     <div class="list" id="bi-geo-list"></div>
     <div class="field"><span class="field-label">${T('Language', 'Sprache')}</span>${seg('bi-lang', [['de', 'German', 'Deutsch'], ['en', 'English', 'Englisch']], B.lang || 'en')}</div>
+    <div class="field"><span class="field-label">${T('Temperature', 'Temperatur')}</span>${seg('bi-units', [['metric', '°C', '°C'], ['imperial', '°F', '°F']], B.units || 'metric')}</div>
     <div class="field"><label for="bi-then">${T('Afterwards', 'Danach')}</label><select class="select" id="bi-then"><option value="">${tt('Nothing', 'Nichts')}</option>${radios.map((r, k) => `<option value="radio:${k}" ${B.then === 'radio:' + k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
   <div class="card">${head('Speech', 'Sprachausgabe', ['Texts are spoken by a text-to-speech service. Without one, the briefing plays only the news and shows the texts in the preview.', 'Texte spricht ein Sprachausgabe-Dienst. Ohne ihn spielt das Briefing nur die Nachrichten und zeigt die Texte in der Vorschau.'])}
     ${B.items.length ? '' : ''}${seg('bi-tts', [['', 'None', 'Keine'], ['ha', 'Home Assistant', 'Home Assistant'], ['url', 'Own address', 'Eigene Adresse']], B.tts || '')}
@@ -74,7 +78,7 @@ function collectBriefing() {
     if (it.type === 'ha' || it.type === 'text') it.text = v('bi-text');
     return it;
   });
-  B.lang = segVal('bi-lang') || 'en'; B.then = $('#bi-then').value; B.tts = segVal('bi-tts'); B.ttsUrl = $('#bi-tts-url').value.trim();
+  B.lang = segVal('bi-lang') || 'en'; B.units = segVal('bi-units') || 'metric'; B.then = $('#bi-then').value; B.tts = segVal('bi-tts'); B.ttsUrl = $('#bi-tts-url').value.trim();
   return B;
 }
 function bindBriefing() {
@@ -113,7 +117,7 @@ function bindBriefing() {
     try {
       const r = await api('/api/briefing/geocode?lang=' + document.documentElement.lang + '&q=' + encodeURIComponent($('#bi-geo').value));
       box.innerHTML = r.map((p, i) => `<div class="item"><div><div class="t">${esc(p.name)}</div><div class="s">${esc([p.admin, p.country].filter(Boolean).join(', '))}</div></div><button class="btn btn-outline btn-sm" data-geo="${i}">${T('Choose', 'Wählen')}</button></div>`).join('') || `<p>${T('Nothing found.', 'Nichts gefunden.')}</p>`;
-      $$('[data-geo]', box).forEach(b => b.onclick = () => { keep(); const p = r[+b.dataset.geo]; Object.assign(draft.briefing, { place: p.name, lat: p.lat, lon: p.lon }); markDirtyIds(['bi-save']); render('briefing'); });
+      $$('[data-geo]', box).forEach(b => b.onclick = () => { keep(); const p = r[+b.dataset.geo]; Object.assign(draft.briefing, { place: p.name, lat: p.lat, lon: p.lon, units: unitsFor(p.countryCode) }); markDirtyIds(['bi-save']); render('briefing'); });
     } catch (e) { box.innerHTML = ''; toast(e.message, 'error'); }
   };
   $('#bi-geo-go').onclick = geo;

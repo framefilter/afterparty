@@ -87,6 +87,12 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 		"daily":    {"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"},
 		"timezone": {"auto"}, "forecast_days": {"1"},
 	}
+	windy := 40.0 // km/h
+	if set.Units == "imperial" {
+		q.Set("temperature_unit", "fahrenheit")
+		q.Set("wind_speed_unit", "mph")
+		windy = 25
+	}
 	var r struct {
 		Current struct {
 			Temp float64 `json:"temperature_2m"`
@@ -114,7 +120,11 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 	} else {
 		sb.WriteString(tr{"Das Wetter: ", "The weather: "}.in(l))
 	}
-	sb.WriteString(tr{"zurzeit " + deg(r.Current.Temp) + " Grad", "currently " + deg(r.Current.Temp) + " degrees"}.in(l))
+	unit := ""
+	if set.Units == "imperial" {
+		unit = " Fahrenheit"
+	}
+	sb.WriteString(tr{"zurzeit " + deg(r.Current.Temp) + " Grad" + unit, "currently " + deg(r.Current.Temp) + " degrees" + unit}.in(l))
 	if w := weatherText(r.Current.Code, l); w != "" {
 		sb.WriteString(tr{" und ", " and "}.in(l) + w)
 	}
@@ -131,7 +141,7 @@ func (b *briefing) weather(ctx context.Context, set BriefingSettings) (string, e
 		}
 	}
 	sb.WriteString(".")
-	if r.Current.Wind >= 40 {
+	if r.Current.Wind >= windy {
 		sb.WriteString(tr{" Es ist windig.", " It is windy."}.in(l))
 	}
 	return sb.String(), nil
@@ -244,6 +254,7 @@ type geoPlace struct {
 	Name    string  `json:"name"`
 	Admin   string  `json:"admin"`
 	Country string  `json:"country"`
+	Code    string  `json:"countryCode"` // ISO 3166, z. B. US (die Oberfläche schlägt danach °F vor)
 	Lat     float64 `json:"lat"`
 	Lon     float64 `json:"lon"`
 }
@@ -261,6 +272,7 @@ func (b *briefing) Geocode(q, lang string) ([]geoPlace, error) {
 			Name    string  `json:"name"`
 			Admin1  string  `json:"admin1"`
 			Country string  `json:"country"`
+			Code    string  `json:"country_code"`
 			Lat     float64 `json:"latitude"`
 			Lon     float64 `json:"longitude"`
 		} `json:"results"`
@@ -271,7 +283,7 @@ func (b *briefing) Geocode(q, lang string) ([]geoPlace, error) {
 	}
 	out := []geoPlace{}
 	for _, x := range r.Results {
-		out = append(out, geoPlace{x.Name, x.Admin1, x.Country, x.Lat, x.Lon})
+		out = append(out, geoPlace{x.Name, x.Admin1, x.Country, x.Code, x.Lat, x.Lon})
 	}
 	return out, nil
 }
