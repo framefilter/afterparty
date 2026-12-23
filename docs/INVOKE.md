@@ -86,6 +86,12 @@ the stock image runs with `-B`: root without a password) is stopped as soon as W
 
 ## Installation
 
+> **Built on the HKHacking jailbreak.** Parts 1 to 3 are the work of [coggy9/HKHacking](https://github.com/coggy9/HKHacking):
+> its "StockRoot" rooted firmware image and its flashing procedure open the Invoke, and Afterparty starts where they
+> leave off. Harman's reflashing tools reached the community through HKHacking's
+> [HarmanFlash release](https://github.com/coggy9/HKHacking/releases/tag/HarmanFlash), first shared by Reddit user
+> theace69 and later posted on Harman's support website.
+
 Complete path from a factory Invoke to a running Afterparty. The hardware parts (1-3) were done once on one device; the
 software part (4) is automated by `build.sh` and `install.sh`.
 

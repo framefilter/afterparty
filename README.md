@@ -2,6 +2,12 @@
 
 <p align="center"><em>A Home Assistant voice satellite and network speaker for the Harman Kardon Invoke</em></p>
 
+> **Built on the HKHacking jailbreak.** Afterparty starts where [coggy9/HKHacking](https://github.com/coggy9/HKHacking)
+> leaves off: its "StockRoot" rooted firmware image and its flashing procedure open the Invoke, and Afterparty is
+> installed on top. Harman's reflashing tools reached the community through HKHacking's
+> [HarmanFlash release](https://github.com/coggy9/HKHacking/releases/tag/HarmanFlash), first shared by Reddit user
+> theace69 and later posted on Harman's support website.
+
 ## What it does
 
 Afterparty is new software for the Harman Kardon Invoke, the discontinued Cortana speaker. It turns the Invoke into

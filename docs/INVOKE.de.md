@@ -91,6 +91,12 @@ sobald das WLAN steht, und kann nicht mehr starten.
 
 ## Installation
 
+> **Aufgebaut auf dem Jailbreak von HKHacking.** Die Teile 1 bis 3 sind die Arbeit von
+> [coggy9/HKHacking](https://github.com/coggy9/HKHacking): Sein gerootetes Firmware-Abbild „StockRoot“ und sein Weg
+> zum Flashen öffnen den Invoke, und Afterparty setzt dort an, wo sie aufhören. Harmans Werkzeuge zum Neu-Flashen kamen
+> über das [HarmanFlash-Release](https://github.com/coggy9/HKHacking/releases/tag/HarmanFlash) von HKHacking in die
+> Gemeinschaft, zuerst geteilt vom Reddit-Nutzer theace69 und später auf Harmans Support-Website veröffentlicht.
+
 Der vollständige Weg vom Werkszustand eines Invoke bis zu einem laufenden Afterparty. Die Hardware-Teile (1-3) wurden
 einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` und `install.sh` automatisiert.
 
