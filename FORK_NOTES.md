@@ -71,7 +71,8 @@ AirPlay config and build-script checks, structure check.
    at the fork's releases (`framefilter/afterparty`), of which there are none yet. Updates come with `install.sh` or
    `scripts/rollout.sh`.
 4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check.
-5. **Tidal**: keep (off) or remove?
+5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
+   web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
    mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
    volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
@@ -86,16 +87,18 @@ in the commit that does it.
 - [x] **B1** Upstream addresses in docs, `install.sh`, the update check, the integration manifest and CI: switch all
   in one commit once the fork has an address; `fork_identity_test.sh` then fails on an upstream address outside the
   thanks and the history; the Gitea steps go. *Done: section "Project address".*
-- [ ] **B2** Project page `docs/index.html`: Afterparty heading, footer with thanks and "fork of", upstream history
-  under its own heading, absolute `og:image`.
+- [x] **B2** Project page `docs/index.html`: Afterparty heading, footer with thanks and "fork of", upstream history
+  under its own heading, absolute `og:image`. *Done; the page also no longer promises HDMI or USB output, which the
+  Invoke does not have.*
 - [x] **B3** Release check off by default until the fork's channel exists, then pointed at it. *Off by default since
   release 8 (only `UPDATE_CHECK="on"` asks); it points at the fork's releases since B1.*
 - [x] **B4** A file-by-file sweep before publishing: every tracked file got a verdict; the original's agent rules,
   review guide and audit, its shared demo data and stale notes went (section "Sweep before publishing").
 - [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, re-check just before
   applying. Automatic installs stay off until then.
-- [ ] **B6** Update: roll back when the new hook never reaches its loop (`restart_all` waits for a fresh heartbeat
-  and a daemon pid; `boot.sh` rolls back on a stale `update-pending`).
+- [x] **B6** Update: roll back when the new hook never reaches its loop (`restart_all` waits for a fresh heartbeat
+  and a daemon pid; `boot.sh` rolls back on a stale `update-pending`). *Done: section "Update whose hook never
+  starts".*
 - [ ] **B7** `/data` reserve also for sound and wake-word uploads, settings saves and backup restore; remove the
   vendor OTA/OOBE logs once. *Since release 8 own tones, replaced sounds, wake words and a restored backup leave the
   8 MB reserve free, so settings and state still have room (`checkDataReserve`, test `TestUploadsKeepDataReserve`).
@@ -108,14 +111,14 @@ in the commit that does it.
 - [ ] **B11** Reproducible packages (`--mtime=@$SOURCE_DATE_EPOCH --numeric-owner`).
 - [x] **B12** `WEB_UI="off"`: no listener, firewall port closed (release 8: no web port, no announcement in the
   network, no HTTPS start; the hook leaves 80/443 closed; tests `TestWebUIOffSwitch`, `hook_test.sh`).
-- [ ] **B13** "Known limits" and "Switching from Leuchtfeuer" in the README. *"Switching from Leuchtfeuer" is in the
-  README's install section since B1; open: "Known limits". `HOMEASSISTANT.md` is gone with the integration; the
-  README's "Connect to Home Assistant" covers ESPHome.*
+- [x] **B13** "Known limits" and the switch from the original project in the README. *Both done. `HOMEASSISTANT.md` is
+  gone with the integration; the README's "Connect to Home Assistant" covers ESPHome.*
 - [ ] **B14** Run the first install over adb on a fresh Invoke.
 - [x] **B15** HACS and MQTT: obsolete, both removed (section "Regional cleanup and ESPHome only").
 - [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
   stays and is tested (release 6; section "Renamed to Afterparty").
-- [ ] **B17** `config.example`: `SERVICE_TIDAL` off.
+- [x] **B17** `config.example`: `SERVICE_TIDAL`. *Stays "on": the switch does nothing unless Tidal was chosen in the
+  installer, and whoever chose it expects it to work.*
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH): firmware fix pending.
 - [ ] **C11 (code half)** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them.
 
@@ -1880,6 +1883,23 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
   fresh heartbeat, and after 300 s at the latest.
 - Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
   `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
+
+## Update whose hook never starts
+
+- **Gap (B6):** only the hook's loop watched an update. A new version whose hook hangs or dies before its first pass
+  was never rolled back: no services, no web interface, no way back without SSH.
+- **In the same start:** `apply-update.sh` keeps running after the restart, with its functions in memory and the update
+  lock held, so nothing in the new package can break it. It waits for a heartbeat (`afterparty-hook.alive`) newer
+  than the restart and a running afterpartyd, 120 tries of 2 s. Why so long: a pass with a slow firewall step has taken
+  over 30 s on a speaker. Without them it rolls back with the reason "hook did not start". The update counts as busy
+  for those seconds, so a second update or an erase waits.
+- **Across restarts** (watchdog, power): `boot.sh` counts starts by dnsmasq with `update-pending` or `update-applying`
+  present in `update-starts`; the hook's first complete pass deletes it. The third such start rolls back instead of
+  starting the hook. Not counted: calls by the installer or the update itself, and restarts of Erase all settings, which
+  restarts before the loop on purpose. Cost if wrong: someone who cuts the power three times within the first
+  half minute after an update gets the previous version back.
+- **Not covered:** a new `boot.sh` that is itself broken, and an update installed without a rollback copy.
+- Test: `tests/update_start_test.sh`. Not yet run on a speaker.
 
 ## Playback and a hung daemon (release 7)
 

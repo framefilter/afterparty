@@ -177,6 +177,23 @@ pairings, logs). The speaker then runs plain StockRoot again, **with its open ro
 Harman's services back on**. This script has not been run on a speaker yet. To go back to the factory firmware, flash
 the vendor image with the vendor tool ([docs/INVOKE.md](docs/INVOKE.md#6-maintenance)).
 
+## Known limits
+
+- **The old system underneath stays.** Harman's 2018 Linux gets no security fixes, and Afterparty can't replace it. Keep
+  the speaker on a network you trust and never open it to the internet
+  ([details](docs/INVOKE.md#the-devices-old-system-software-important)).
+- **Voice needs Home Assistant.** The speaker hears the wake word itself; everything after it is Home Assistant's work.
+- **AirPlay is AirPlay 1**, so no AirPlay multiroom. For multiroom use Snapcast or Music Assistant.
+- **Cast works with Music Assistant, Home Assistant and VLC**, not with apps that check for a Google-certified device.
+- **Anyone on your network can play music on it**, as with most network speakers. AirPlay can have a password, and each
+  receiver can be switched off under System > Services.
+- **Tidal Connect is only there if you build from source** and choose it in the installer. It is a proprietary program
+  that may not be passed on, so signed packages don't contain it.
+- **The reset button is Harman's until Afterparty has started.** For the first moments after power-on, and possibly for
+  as long as the speaker has no Wi-Fi, a short press still runs Harman's own reset, which deletes Afterparty.
+- **Not yet run on a speaker:** the first install on a factory-fresh Invoke, Erase all settings, the switch from
+  the original project and the uninstall script. They are reviewed and tested without the hardware.
+
 ## Where this comes from
 
 Afterparty started from [Leuchtfeuer](https://github.com/shrippen/leuchtfeuer) by shrippen. Their reverse-engineering
