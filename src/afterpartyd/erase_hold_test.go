@@ -117,6 +117,7 @@ func TestHoldButtonsInTheApp(t *testing.T) {
 	dataDir, eraseSpawn = t.TempDir(), func() error { return nil } // falls der Countdown abläuft: nichts zu löschen
 	t.Cleanup(func() { dataDir, eraseSpawn = oldDir, oldSpawn })
 	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
+	t.Cleanup(ta.hold.abort) // der echte Timer (5 s) löst sonst in einem späteren Test aus
 	ta.st.S.Buttons = map[string]map[string]string{"micmute": {"short": "mute_toggle"}}
 	ta.onButton("reset-long", "0")
 	if _, on := ta.hold.left(time.Now()); !on {
@@ -150,6 +151,7 @@ func TestHoldCountdownStartsTheErase(t *testing.T) {
 	os.MkdirAll(filepath.Join(dataDir, "lib"), 0o755) // installiert, sonst lehnt startErase ab
 	os.WriteFile(filepath.Join(dataDir, manifestRel), []byte("0 755 ./bin/afterpartyd\n0 755 ./hook.sh\n"), 0o644)
 	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
+	t.Cleanup(ta.hold.abort) // der echte Timer (5 s) löst sonst in einem späteren Test aus
 	ta.onButton("reset-long", "0")
 	ta.onButton("volumeup", "0") // abgebrochen
 	ta.holdDue(ta.hold)          // der Zeitgeber des abgebrochenen Countdowns
