@@ -20,8 +20,9 @@
 #  - Protokolle: $D/log/<name>.log und hook.log werden ab 1 MiB gekürzt (die letzten 256 KiB -> .1); das geht auch
 #    bei laufenden Diensten, die Datei bleibt dieselbe.
 #  - Update-Rückfall: Nach einem Update ($D/update-pending) beobachtet der Hook 10 Minuten lang die Dienste;
-#    fällt einer wiederholt aus, stellt apply-update.sh den vorigen Stand wieder her. Nach bestandener Beobachtung wird
-#    die Rücknahme-Kopie (.prev) bei weniger als 60 MB freiem Platz verworfen.
+#    fällt einer wiederholt aus, stellt apply-update.sh den vorigen Stand wieder her. Erreicht der neue Hook seine
+#    Schleife nie, nehmen apply-update.sh (confirm_start) oder nach Neustarts boot.sh das Update zurück. Die
+#    Rücknahme-Kopie (.prev) bleibt nach bestandener Beobachtung.
 #  - Hardware-Watchdog (WATCHDOG="on" in config, falls /dev/watchdog da ist): "afterpartyd -watchdog" setzt die Frist auf
 #    60 s und füttert ihn nur, solange dieser Hook läuft (Lebenszeichen $R/afterparty-hook.alive je Durchlauf). Hängt das
 #    System oder der Hook, startet das Gerät neu. Schutz vor einer Neustart-Schleife: Nach 3 Starts mit scharfem
@@ -554,7 +555,9 @@ erase_resume(){
 }
 
 # ---- Update beobachten: wiederholt ausfallende Dienste innerhalb von 10 Minuten -> vorigen Stand zurück ----
+# Dieser Durchlauf beweist, dass der Hook seine Schleife erreicht: der Zähler von boot.sh beginnt von vorn.
 update_watch(){
+  [ ! -e $D/update-starts ] || rm -f $D/update-starts
   [ -f $D/update-pending ] || return 0
   update_busy && return 0
   t=$(head -n 1 $D/update-pending 2>/dev/null); now=$(date +%s)

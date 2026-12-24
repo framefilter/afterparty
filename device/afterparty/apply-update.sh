@@ -7,7 +7,9 @@
 #                                               /data/afterparty/.prev gesichert; <Stufe>/.remove listet Dateien, die
 #                                               entfallen. Danach update-pending setzen: der Hook beobachtet die
 #                                               Dienste 10 Minuten und nimmt das Update bei Ausfällen zurück
-#                                               (nowatch: nicht, z. B. bei der Erstinstallation).
+#                                               (nowatch: nicht, z. B. bei der Erstinstallation). Nach dem Neustart
+#                                               wartet es, bis der neue Hook seine Schleife erreicht und afterpartyd
+#                                               läuft; bleibt das aus, nimmt es das Update selbst zurück.
 #   apply-update.sh rollback [Grund]            vorigen Stand aus .prev wiederherstellen, Dienste neu starten.
 #
 # podium.conf und ca-certificates.crt sind per Bind-Mount eingehängt: sie werden an Ort und Stelle überschrieben
@@ -96,11 +98,40 @@ restart_all(){
   PHASE=stopped
   busy_keep
   stop_all
+  START_UP=$(up_s)
   # Hersteller-Software neu starten (Zielgerät): ein Fehler darin hält den Neustart der Dienste nicht auf
   target_update_restart || log "restarting the stock software failed (exit $?), continuing"
   rm -f $R/afterparty-fw.rules $R/afterparty-svc-*.state || true
   PHASE=
   sh $D/boot.sh init
+}
+
+up_s(){ u=0; { read -r u _ < /proc/uptime; } 2>/dev/null || :; echo "${u%%.*}"; }
+
+# hook_started: Lebenszeichen des Hooks von nach dem Neustart (START_UP; es entsteht in jedem Durchlauf, nach Firewall
+# und target_init) und afterpartyd läuft? Wartet höchstens 120 x 2 s: ein Durchlauf mit langsamer Firewall dauerte auf
+# einem Lautsprecher schon über 30 s.
+hook_started(){
+  n=0
+  while [ $n -lt 120 ]; do
+    a=; { read -r a _ < $R/afterparty-hook.alive; } 2>/dev/null || :; a=${a%%.*}
+    if [ -n "$a" ] && [ "$a" -gt "$START_UP" ] 2>/dev/null; then
+      [ -x $D/services/afterpartyd.sh ] || return 0
+      p=; { read -r p < $R/afterparty-svc-afterpartyd.pid; } 2>/dev/null || :
+      [ -n "$p" ] && kill -0 "$p" 2>/dev/null && return 0
+    fi
+    sleep 2; n=$((n + 1))
+  done
+  return 1
+}
+
+# confirm_start: nach dem Neustart eines Updates. Der Hook beobachtet die Dienste - aber erst in seiner Schleife. Kommt er
+# nie dort an, nähme niemand das Update zurück. Hier läuft noch dieses Skript (alles im Speicher, Sperre gehalten).
+confirm_start(){
+  [ -e $D/update-pending ] && [ -d "$P" ] && [ ! -e $D/disable-hook ] || return 0
+  hook_started && return 0
+  log "the new version did not start (no sign of life from the hook or afterpartyd), restoring the previous version"
+  rollback "hook did not start"; restart_all
 }
 
 # stop_all: Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), auf ihr Ende warten
@@ -199,6 +230,7 @@ apply(){
   chmod 755 $D/*.sh $D/bin/* $D/services/*.sh 2>/dev/null || true
   PHASE=
   cd $D; rm -rf "$S" || true
+  rm -f $D/update-starts || true
   if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
   scrub_logs || log "removing pairing tokens from the logs failed"
@@ -226,7 +258,7 @@ rollback(){
   [ ! -f .new-files ] || while read -r f; do [ -z "$f" ] || rm -f "$D/$f" || true; done < .new-files
   [ -f VERSION ] && cp VERSION $D/VERSION
   cd $D; rm -rf "$P"
-  rm -f $D/update-pending
+  rm -f $D/update-pending $D/update-starts
   echo "$(date +%s) ${1:-}" > $D/update-rolledback
   sync; rm -f $D/update-applying
   # Rückfall auf eine Version vor der Umbenennung (Oktober 2026): deren Hook sucht das eigene dropbear unter dem alten
@@ -242,7 +274,7 @@ case ${1:-} in
   apply)
     WATCH=1; RESTART=1
     for o in "${3:-}" "${4:-}"; do case $o in nowatch) WATCH=0 ;; norestart) RESTART=0 ;; esac; done
-    lock; apply "${2:?staging dir missing}"; [ $RESTART = 0 ] || restart_all ;;
+    lock; apply "${2:?staging dir missing}"; [ $RESTART = 0 ] || { restart_all; confirm_start; } ;;
   rollback) lock; rollback "${2:-}"; restart_all ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

@@ -15,7 +15,7 @@ mkdir -p "$D/bin" "$D/services" "$R" "$T/pkg/bin" "$T/pkg/services"
 # installierter Stand v1.0.0
 echo gleich > "$D/bin/gleich"; echo alt > "$D/bin/anders"; echo weg > "$D/services/alt.sh"; echo v1.0.0 > "$D/VERSION"
 cp "$ROOT/device/afterparty/apply-update.sh" "$D/apply-update.sh"
-printf '#!/bin/sh\nexit 0\n' > "$D/boot.sh"; : > "$D/hook.log"
+printf '#!/bin/sh\necho 999999999 > "$AFTERPARTY_RUN/afterparty-hook.alive"\n' > "$D/boot.sh"; : > "$D/hook.log"
 pub=$(relsign keygen "$T/k") || { echo "FEHLER keygen"; exit 1; }
 printf 'TARGET="invoke"\nUPDATE_PUBKEY="%s"\n' "$pub" > "$D/config"
 state(){ (cd "$D" && find . -type f ! -name hook.log ! -name update-rolledback ! -name update-heldback ! -path "./.prev/*" | sort | xargs sha256sum); }

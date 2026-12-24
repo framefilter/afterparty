@@ -35,5 +35,20 @@ sh "$(dirname "$0")/hook.sh" --firewall </dev/null >/dev/null 2>&1
 pf=${AFTERPARTY_RUN:-/run}/afterparty-hook.pid
 pid=; [ ! -L "$pf" ] && [ "$(stat -c %u "$pf" 2>/dev/null)" = "$(id -u)" ] && { read -r pid < "$pf"; } 2>/dev/null
 [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
+# Update, dessen Hook seine Schleife nie erreicht (das Gerät startet vorher neu, etwa durch den Watchdog oder von
+# Hand): zwei solche Starts, dann beim dritten den vorigen Stand zurück; apply-update.sh startet danach alles. Der Hook
+# löscht den Zähler in seinem ersten Durchlauf. Nicht beim Löschen aller Einstellungen (startet absichtlich vorher neu).
+d=$(dirname "$0")
+if [ "$how" = dnsmasq-start ] && [ -d "$d/.prev" ] && [ ! -e "$d/disable-hook" ] && [ ! -e "$d/erase-pending" ] &&
+   { [ -e "$d/update-pending" ] || [ -e "$d/update-applying" ]; }; then
+  n=; { read -r n < "$d/update-starts"; } 2>/dev/null
+  case $n in ''|*[!0-9]*) n=0 ;; esac
+  if [ "$n" -ge 2 ]; then
+    rm -f "$d/update-starts"
+    setsid sh "$d/apply-update.sh" rollback "hook did not start" </dev/null >/dev/null 2>&1 &
+    exit 0
+  fi
+  { echo $((n + 1)) > "$d/update-starts"; } 2>/dev/null; sync
+fi
 setsid /data/afterparty/hook.sh </dev/null >/dev/null 2>&1 &
 exit 0

@@ -25,8 +25,8 @@ printf '#!/bin/sh\necho "umount $*" >> "$CALLS"\n' > $T/bin/umount
 printf '#!/bin/sh\necho "12-20 18:16:19.685 I/bonefish( 1201): publish com.harman.heartbeat"\n' > $T/bin/logcat
 printf '#!/bin/sh\n:\n' > $T/bin/sleep
 chmod 755 $T/bin/*
-# boot.sh init (startet Hook und Dienste) als Protokollzeile
-sed "s|sh \$D/boot.sh init|echo boot >> $T/calls|g" "$ROOT/device/afterparty/apply-update.sh" > $T/au.sh
+# boot.sh init (startet Hook und Dienste) als Protokollzeile, mit dem Lebenszeichen des Hooks
+sed "s|sh \$D/boot.sh init|{ echo boot >> $T/calls; echo 999999999 > $T/r/afterparty-hook.alive; }|g" "$ROOT/device/afterparty/apply-update.sh" > $T/au.sh
 
 # Lautsprecher mit v1, Paket v2 mit geänderter podium.conf (eingehängt wie auf dem Invoke)
 setup(){

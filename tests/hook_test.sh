@@ -260,7 +260,9 @@ trap - USR1
 mkdir -p $T/d/.prev/bin; echo alt > $T/d/.prev/bin/x; echo 0 > $T/d/update-pending; echo 5000 > $T/now
 printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted"\necho "/dev/x 125952 100000 20000 80%% /data"\n' > $T/bin/df
 chmod 755 $T/bin/df
+echo 2 > $T/d/update-starts
 update_watch
+check "Durchlauf erreicht: Zähler der Starts gelöscht" '[ ! -e $T/d/update-starts ]'
 check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ]'
 rm -f $T/bin/df; rm -rf $T/d/.prev
 

@@ -104,6 +104,7 @@ step "ALSA-Mischprotokoll ausgefiltert" sh tests/alsa_quiet_test.sh
 step "apply-update.sh" sh tests/apply_update_test.sh
 step "Updates: eines zur Zeit, Unterbrechung zurückgenommen" sh tests/update_lock_test.sh
 step "Neustart nach Update: Fehler entbehrlicher Schritte" sh tests/update_restart_test.sh
+step "Update: neuer Hook startet nicht" sh tests/update_start_test.sh
 step "Update bis Rückfall (afterpartyd + apply-update.sh)" sh tests/update_rollback_test.sh
 step "Umzug älterer Installationen" sh tests/migrate_test.sh
 step "Umbenennung: Umzug auf dem Gerät" sh tests/rename_migrate_test.sh

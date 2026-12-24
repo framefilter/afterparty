@@ -33,7 +33,8 @@ sleep 60 & S1=$!; echo $S1 > $R/afterparty-svc-x.pid
 # ein cat, das bei PID-Dateien hängt (auf einem Lautsprecher beobachtet)
 mkdir -p $T/hang; printf '#!/bin/sh\ncase "$*" in *.pid) sleep 30 ;; esac\nexec /bin/cat "$@"\n' > $T/hang/cat; chmod 755 $T/hang/cat
 t0=$(date +%s)
-PATH=$T/hang:$PATH sh $T/s/apply-update.sh apply $T/s >/dev/null 2>&1
+# nowatch: der Hook ist eine Attrappe ohne Lebenszeichen (das Warten darauf prüft update_start_test.sh)
+PATH=$T/hang:$PATH sh $T/s/apply-update.sh apply $T/s nowatch >/dev/null 2>&1
 check "PID-Dateien ohne cat gelesen (kein Warten auf ein hängendes Programm)" '[ $(( $(date +%s) - t0 )) -lt 25 ]'
 check "nach dem Umzug: installiert, Dienst beendet, neu gestartet" '[ "$(cat $DA/afterparty/VERSION)" = v3 ] && ! kill -0 $S1 2>/dev/null && [ -s $T/booted ]'
 check "nach dem Umzug: Starter entfernt, Verweis bleibt (bis dnsmasq neu startet)" '[ ! -e $M ] && [ -L $DA/$O ]'

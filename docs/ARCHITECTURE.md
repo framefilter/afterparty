@@ -262,8 +262,13 @@ in 8 steps of 60 ms, linear in dB. Softvol has 256 steps over −51…0 dB, and 
 are first copied to `/data/afterparty/.prev` (new files are listed there), `podium.conf` and the CA bundle are overwritten in
 place (they are bind-mounted), then `update-pending` is written. The hook watches the services for 10 minutes: when one
 fails three times in a row, `apply-update.sh rollback` restores `.prev`, deletes the new files and restarts everything;
-`update-rolledback` tells the web interface why. Once the 10 minutes pass, the hook discards `.prev` when less than 60 MB
-are free (on the Invoke it holds about 40 MB of old binaries); only the manual rollback is lost then. `install.sh` (over SSH) and the web interface use the same script.
+`update-rolledback` tells the web interface why. `.prev` stays after the 10 minutes for a rollback by hand, until the next
+update replaces it.
+
+The hook can only watch once it runs, so two checks cover a new version that never gets that far. After the restart
+`apply-update.sh` waits up to 4 minutes for a fresh heartbeat from the hook and a running afterpartyd, and rolls back
+without them. If the speaker restarts before that, `boot.sh` counts the starts in `update-starts` (the hook's first pass
+deletes it) and rolls back on the third. `install.sh` (over SSH) and the web interface use the same script.
 
 The web interface can update itself from a release channel (`stable` or `beta`: a signed `manifest.json` among the GitHub release assets or in a mirror directory, `Settings.Update.URL`, `update_channel.go`; optionally installed automatically in a night window, `update_auto.go`) or from an uploaded package:
 `afterparty-<version>-<package>.tar.gz` (`invoke`; layout of the installation directory, from
