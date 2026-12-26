@@ -2237,3 +2237,17 @@ finds it, sends the Wi-Fi name and password, and gets "connected" or "unable to 
 
 The protocol part comes from a test program that worked on a speaker with Home Assistant's Improv library. The service itself
 has not run on a speaker yet, and neither has any of this without a Wi-Fi.
+
+## One card per speaker in Home Assistant
+
+The first real try showed two cards for one speaker: ESPHome and "DLNA Digital Media Renderer". Compared with the discovery
+rules of all integrations in Home Assistant 2026.12.3: of what the speaker can announce, only ESPHome, UPnP/DLNA and Cast
+make a card. Spotify, AirPlay, Sendspin, Snapcast and the web page do not. Cast was already off; UPnP/DLNA now is too, for
+new installs and after *Erase all settings*. The template writes the setting out, so speakers in use keep theirs, and one
+without the line keeps the old behavior (`# default: on` in `gmrender.sh`). During setup over Bluetooth there is one card
+as well (Improv), which Home Assistant replaces with ESPHome.
+
+## Release signing
+
+Decided on 2026-12-26: releases are signed with the project's own key file, not with hardware keys, because updates come
+often. The key is used for nothing else and never goes to CI.

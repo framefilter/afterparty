@@ -25,10 +25,11 @@ BLUETOOTH_PAIRING="button"
 TIMEZONE="UTC"
 
 # Dienste ein- und ausschalten (auch in der Weboberfläche, Einstellungen > Dienste). Ausgeschaltete Dienste startet der
-# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast und Cast
-# (Cast: ohne Anmeldung aus dem ganzen LAN steuerbar, daher nur auf Wunsch).
+# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast, Cast und UPnP/DLNA
+# (Cast: ohne Anmeldung aus dem ganzen LAN steuerbar, daher nur auf Wunsch; UPnP/DLNA: Home Assistant zeigte den
+# Lautsprecher sonst zweimal zum Hinzufügen an).
 SERVICE_SPOTIFY="on"
-SERVICE_UPNP="on"
+SERVICE_UPNP="off"
 SERVICE_CAST="off"
 SERVICE_AIRPLAY="on"
 SERVICE_SENDSPIN="on"

@@ -16,8 +16,8 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   back; the switch from the original project; `uninstall.sh`.
 - [ ] **T3** `build.sh` from a fresh clone in one go. Every part except Tidal has been built from a fresh clone, one script
   at a time, with rootless podman; open: `build.sh` start to finish, and the same with Docker.
-- [ ] **B10** Release signing with keys that cannot be copied from a computer, more than one accepted key, and written
-  steps for replacing a lost one.
+- [ ] **B10** Release signing stays with the project's key file (decided; no hardware keys). Open: a second copy of it in a
+  safe place, and written steps for replacing a lost one.
 - [ ] **B11** Reproducible packages: two builds of a version give the same file.
 - [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
   it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into

@@ -70,6 +70,7 @@ check "HTTPS aus: kein HTTPS-Port" '! echo "$(fw_rules)" | grep -q -- "^-p tcp -
 : > $T/d/config
 check "Cast ohne Schalter aus (nur auf Wunsch an)" '! svc_on "$ROOT/device/afterparty/services/castrecv.sh"'
 check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example"'
+check "config.example: UPnP/DLNA aus (sonst zwei Karten in Home Assistant)" 'grep -q "^SERVICE_UPNP=\"off\"" "$ROOT/device/afterparty/config.example"'
 
 : > $T/ipt.log
 firewall

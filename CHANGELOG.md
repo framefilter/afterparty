@@ -10,6 +10,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Home Assistant adds the speaker with one click.** It finds the speaker by itself, sets the encryption key and asks for the room; no address, key or token to enter. The voice assistant is on once the speaker is added.
 - **Home Assistant: the *Microphone* switch is now *Mute*, the other way around,** as on Home Assistant Voice. Automations that used `switch.…_microphone` need the new switch.
 - **Spotify finds the speaker in busy networks.** With many Spotify devices around, apps ask in several packets, and librespot ignored those, so the speaker could disappear from the list after a minute.
+- **UPnP/DLNA is off on new installs.** With it, Home Assistant offered the same speaker twice. Speakers already in use keep their setting; the switch is under *System > Services*.
 - ESPHome: what is playing (title, artist), a number that starts a timer, the count of running timers, the alarm state, Wi-Fi packet loss, the time of the last boot, door bell and beep buttons, and the speaker's buttons as event entities (short, double, triple and long press) for automations.
 - Briefing: weather in °C or °F (choosing a place in a country that uses °F switches to it), and the spoken time in 12 or 24 hours.
 - API keys now work in every mode, also while Home Assistant is connected over ESPHome (scripts, other speakers, Prometheus).
@@ -43,6 +44,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Home Assistant fügt den Lautsprecher mit einem Klick hinzu.** Es findet ihn von selbst, setzt den Schlüssel und fragt nach dem Raum; keine Adresse, kein Schlüssel, kein Token einzutragen. Der Sprachassistent ist nach dem Hinzufügen an.
 - **Home Assistant: Der Schalter *Microphone* heißt jetzt *Mute* und wirkt umgekehrt,** wie bei Home Assistant Voice. Automationen mit `switch.…_microphone` brauchen den neuen Schalter.
 - **Spotify findet den Lautsprecher auch in vollen Netzen.** Bei vielen Spotify-Geräten fragen Apps in mehreren Paketen, und die überging librespot; so konnte der Lautsprecher nach einer Minute aus der Liste verschwinden.
+- **UPnP/DLNA ist bei neuen Installationen aus.** Home Assistant bot denselben Lautsprecher sonst zweimal an. Lautsprecher in Gebrauch behalten ihre Einstellung; der Schalter ist unter *System > Dienste*.
 - ESPHome: was gerade läuft (Titel, Interpret), eine Zahl, die einen Timer startet, die Zahl laufender Timer, der Zustand des Weckers, WLAN-Paketverlust, die Zeit des letzten Starts, Knöpfe für Türklingel und Piepton, und die Tasten des Lautsprechers als Ereignis-Entitäten (kurz, doppelt, dreifach, lang) für Automationen.
 - Briefing: Wetter in °C oder °F (wer einen Ort in einem Land mit °F wählt, bekommt °F), und die gesprochene Uhrzeit in 12 oder 24 Stunden.
 - API-Schlüssel gelten jetzt in jedem Fall, auch während Home Assistant über ESPHome angebunden ist (Skripte, andere Lautsprecher, Prometheus).

@@ -418,7 +418,7 @@ func (r *eraseRunner) reset(rel string) error {
 // TARGET und DEVICE_NAME kommen vom Zielgerät, UPDATE_PUBKEY bleibt.
 var eraseConfigDefaults = [][2]string{
 	{"SENDSPIN_SERVER", ""}, {"DHCP_HOSTNAME", "invoke"}, {"BLUETOOTH_PAIRING", "button"}, {"TIMEZONE", "UTC"},
-	{"SERVICE_SPOTIFY", "on"}, {"SERVICE_UPNP", "on"}, {"SERVICE_CAST", "off"}, {"SERVICE_AIRPLAY", "on"},
+	{"SERVICE_SPOTIFY", "on"}, {"SERVICE_UPNP", "off"}, {"SERVICE_CAST", "off"}, {"SERVICE_AIRPLAY", "on"},
 	{"SERVICE_SENDSPIN", "on"}, {"SERVICE_BLUETOOTH", "on"}, {"SERVICE_TIDAL", "on"}, {"SERVICE_SNAPCAST", "off"},
 	{"AIRPLAY_PASSWORD", ""}, {"SNAPCAST_SERVER", ""}, {"NTP_SERVER", "pool.ntp.org"}, {"WEB_TLS", "off"}, {"WEB_UI", ""},
 	{"UPDATE_CHECK", ""}, {"WATCHDOG", "off"}, {"HARDEN_SYSCTL", ""}, {"FIREWALL_FROM", ""}, {"DNSMASQ_USER", ""},

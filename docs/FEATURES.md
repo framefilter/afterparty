@@ -10,7 +10,7 @@ After the install the speaker shows up under its name (at first "HK Invoke") in:
 | What | How | Notes |
 |---|---|---|
 | **Spotify Connect** | [librespot](https://github.com/librespot-org/librespot) | needs a Spotify Premium account |
-| **UPnP / DLNA renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | works with apps such as Symfonium, BubbleUPnP, foobar2000 |
+| **UPnP / DLNA renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | off by default; works with apps such as Symfonium, BubbleUPnP, foobar2000 |
 | **Sendspin** (Music Assistant) | [sendspin-cli](https://github.com/Sendspin/sendspin-cpp-cli) (sendspin-cpp) when a Sendspin server is set, otherwise [sendspin-go](https://github.com/Sendspin/sendspin-go) | sendspin-cli speaks the current protocol with encryption; sendspin-go only the unencrypted "legacy" dialect, for which Music Assistant shows a notice |
 | **AirPlay** (AirPlay 1) | [shairport-sync](https://github.com/mikebrady/shairport-sync) | iPhone, iPad, Mac; optional password |
 | **Google Cast** (audio) | own receiver (`src/castrecv`), an independent implementation of the protocol | for senders that don't verify the device with Google: Music Assistant, Home Assistant, VLC, pychromecast. Off by default, because the Cast protocol has no login; switch it on under System > Services |

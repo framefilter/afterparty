@@ -21,7 +21,7 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
   - Spotify Connect (with Spotify Premium)
   - Music Assistant, over Sendspin
   - Google Cast for audio from Music Assistant, Home Assistant and VLC (switch it on under System > Services)
-  - UPnP/DLNA apps such as BubbleUPnP and Symfonium
+  - UPnP/DLNA apps such as BubbleUPnP and Symfonium (switch it on under System > Services)
   - Bluetooth: press the Bluetooth button and pair your phone; it reconnects by itself later
   - Snapcast, for multiroom in sync with your other Snapcast speakers
 - **Uses the hardware.** The volume knob sets every source. The light ring shows the music, works as a lamp, brightens
