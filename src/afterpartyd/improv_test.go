@@ -188,7 +188,7 @@ func improvRun(t *testing.T, r *fakeRadio, setup *atomic.Bool, joined func() boo
 	t.Helper()
 	auth := &improvAuth{}
 	auth.press()
-	im := &improv{name: "Afterparty 000001", radio: r, auth: auth, setup: setup.Load, online: joined, join: join, joined: joined, tick: 5 * time.Millisecond,
+	im := &improv{name: "Afterparty 000001", radio: r, auth: auth, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
 		pause: time.Millisecond, gone: 100 * time.Millisecond, linger: 30 * time.Millisecond, quiet: 60 * time.Millisecond, show: 30 * time.Millisecond, idle: time.Second, logf: t.Logf}
 	done = make(chan error, 1)
 	go func() { done <- im.run() }()
@@ -254,15 +254,16 @@ func TestImprovJoinsThenStops(t *testing.T) {
 	}
 }
 
-// Das Einrichtungsnetz steht nach dem Beitritt noch kurz: Der Dienst startet das Programm dann wieder, und es darf sich
-// nicht noch einmal als uneingerichtet ankündigen.
-func TestImprovNotAgainOnWifi(t *testing.T) {
-	var setup atomic.Bool
-	setup.Store(true)
-	r := &fakeRadio{conns: make(chan io.ReadWriteCloser)}
-	improvEnd(t, improvRun(t, r, &setup, func() bool { return true }, nil))
-	if on, off, _ := r.count(); on != 0 || off == 0 {
-		t.Fatalf("auf dem WLAN, trotzdem angekündigt als % x", r.states)
+// Das Ende sagt dem Dienst, wie es weitergeht (services/blesetup.sh): nach einem Beitritt nicht gleich wieder anbieten.
+func TestImprovExitCode(t *testing.T) {
+	for _, c := range []struct {
+		joined bool
+		err    error
+		want   int
+	}{{false, nil, 0}, {true, nil, 3}, {false, errors.New("hci0"), 1}, {false, errNotSetupNet, 4}} {
+		if got := improvExit(c.joined, c.err, t.Logf); got != c.want {
+			t.Errorf("%v %v: %d statt %d", c.joined, c.err, got, c.want)
+		}
 	}
 }
 

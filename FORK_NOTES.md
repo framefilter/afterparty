@@ -2245,13 +2245,15 @@ finds it, sends the Wi-Fi name and password, and gets "connected" or "unable to 
 - **After joining it says once that it is set up:** 20 s after the join it shows the state "provisioned" for 15 s, not
   connectable, and ends. Home Assistant ignores a device whose advertisement stays the same, so without this its card did
   not come back after "Erase all settings" (replayed against Home Assistant's own code with a stand-in scanner). Not
-  earlier: its setup flow waits up to 10 s for the next step. The program does not start again on a Wi-Fi, although the
-  setup network stays up for a moment. Home Assistant's client drops a connection after 90 s without an answer to its
+  earlier: its setup flow waits up to 10 s for the next step. The program then ends with 3, and `blesetup.sh` does not
+  start it again until the setup network, which stays up for a moment, is gone. Home Assistant's client drops a connection after 90 s without an answer to its
   request for a press; it then asks again.
 
 The protocol part comes from a test program that worked on a speaker with Home Assistant's Improv library. The
 service has since set up a speaker without a Wi-Fi twice, the second time after "Erase all settings", up to the voice wizard.
 Not yet tried on a speaker: the "provisioned" part above.
+Open: once, a speaker in setup mode did not show up over Bluetooth at all (build dd3431e, which also looked for a Wi-Fi
+address before it started; that check is gone). The cause is not known yet; its log has not been read.
 
 ## One card per speaker in Home Assistant
 

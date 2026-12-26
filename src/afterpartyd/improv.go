@@ -26,7 +26,6 @@ type improv struct {
 	name   string
 	radio  improvRadio
 	setup  func() bool // Einrichtungsnetz offen?
-	online func() bool // schon in einem WLAN?
 	join   func(ssid, pass string) error
 	joined func() bool // über uns im WLAN
 	tick   time.Duration
@@ -49,7 +48,7 @@ type improv struct {
 // run kehrt zurück, wenn es nichts mehr einzurichten gibt.
 func (m *improv) run() error {
 	defer m.radio.stop()
-	if !m.setup() || m.online() { // schon eingerichtet, das Einrichtungsnetz steht nur noch kurz
+	if !m.setup() {
 		return nil
 	}
 	m.lastSetup = time.Now()
@@ -179,34 +178,49 @@ func withoutSetupAddr(ips []string) []string {
 	return slices.DeleteFunc(ips, func(ip string) bool { return ip == own })
 }
 
-// improvCommand: das Programm hinter "-ble-setup". 0: nichts (mehr) einzurichten.
+var errNotSetupNet = errors.New("not the speaker's own setup network")
+
+// improvCommand: das Programm hinter "-ble-setup".
 func improvCommand() int {
-	if err := runImprov(logf); err != nil {
+	joined, err := runImprov(logf)
+	return improvExit(joined, err, logf)
+}
+
+// improvExit: 0 nichts mehr einzurichten, 3 über uns beigetreten (der Dienst bietet es nicht wieder an, solange das
+// Einrichtungsnetz noch steht), 4 fremdes Netz mit demselben Adressbereich, 1 Fehler.
+func improvExit(joined bool, err error, logf func(string, ...any)) int {
+	switch {
+	case errors.Is(err, errNotSetupNet):
+		return 4
+	case err != nil:
 		logf("Setup over Bluetooth: %v", err)
 		return 1
+	case joined:
+		return 3
 	}
 	return 0
 }
 
-func runImprov(logf func(string, ...any)) error {
+func runImprov(logf func(string, ...any)) (joined bool, err error) {
 	own := setupAddr()
 	setup := func() bool { return own != "" && slices.Contains(allIPv4(), own) }
 	if !setup() {
-		return nil
+		return false, errNotSetupNet
 	}
 	mac := deviceMAC()
 	name := "Afterparty " + announceHost(mac)[len("afterparty-"):]
 	r, err := openImprovRadio(mac, name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	j := newImprovJoiner("https://"+own+"/goform/HandleSACConfiguration", func() bool { return len(announceIPs()) > 0 }, logf)
 	auth := &improvAuth{}
-	m := &improv{name: name, auth: auth, radio: r, setup: setup, online: j.up, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
+	m := &improv{name: name, auth: auth, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
 		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, quiet: 15 * time.Second, show: 15 * time.Second, idle: 5 * time.Minute, logf: logf}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go auth.listenButtons(ctx, busSock, 2*time.Second)
 	go showSetup(ctx, busSock, m.waiting.Load)
-	return m.run()
+	err = m.run()
+	return j.joined(), err
 }
