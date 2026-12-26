@@ -474,7 +474,14 @@ func runDemo(listen string) {
 		w.tokens.Create(t.Name, t.Scope)
 	}
 	logf("Demo (%s) on %s", lang, listen)
-	w.Run(listen)
+	serveDemo(w, listen)
+}
+
+func serveDemo(w *webServer, listen string) {
+	if _, err := w.serve(listen); err != nil {
+		log.Fatal(err)
+	}
+	select {}
 }
 
 func toStrings(v any) []string {

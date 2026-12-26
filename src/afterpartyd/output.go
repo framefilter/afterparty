@@ -293,6 +293,15 @@ func (m *outputMgr) restartAudio() {
 	logf("Output changed: %d audio services restarted", n)
 }
 
+// wake weckt den Hook (Tests: eigener Ersatz).
+func (a *app) wake() {
+	if a.wakeHook != nil {
+		a.wakeHook()
+	} else {
+		signalHook()
+	}
+}
+
 // signalHook weckt den Hook (SIGUSR1): er gleicht die Dienste sofort ab statt in bis zu 30 s.
 func signalHook() {
 	if b, err := os.ReadFile(filepath.Join(runDir, "afterparty-hook.pid")); err == nil {

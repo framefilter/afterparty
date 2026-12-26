@@ -120,6 +120,19 @@ func (t *connTracker) removeLocked(c *trackedConn) {
 	}
 }
 
+// closeAll trennt alle (Weboberfläche ausgeschaltet).
+func (t *connTracker) closeAll() {
+	t.mu.Lock()
+	var all []*trackedConn
+	for c := range t.conns {
+		all = append(all, c)
+	}
+	t.mu.Unlock()
+	for _, c := range all {
+		c.Close()
+	}
+}
+
 // reap schließt Verbindungen ohne Anmeldung, die länger als t.idle ruhen.
 func (t *connTracker) reap(now time.Time) {
 	var old []*trackedConn

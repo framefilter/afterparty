@@ -52,6 +52,9 @@ func (s *esphomeSvc) entities() []espEntity {
 		out = append(out, espEntity{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "bluetooth",
 			Key: esphomeKey("bluetooth"), Name: "Bluetooth", Icon: "mdi:bluetooth"}, state: s.btState})
 	}
+	if s.a.page != nil {
+		out = append(out, s.webPageEntities()...)
+	}
 	out = append(out, s.sensorEntities()...)
 	out = append(out, s.moreEntities()...)
 	out = append(out, s.updateEntities()...)
@@ -262,12 +265,21 @@ func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 			act = pairOpen
 		}
 		logErr("ESPHome: pairing", s.a.Pair(act))
+	case esphomeKey("web_page"):
+		if s.a.page != nil {
+			logErr("ESPHome: web page", s.a.page.Set(m.State))
+			s.a.emit("settings", nil)
+		}
 	case esphomeKey("bluetooth"):
 		logErr("ESPHome: Bluetooth", s.a.setServiceGroup("bluetooth", m.State))
 	}
 }
 
 func (s *esphomeSvc) button(key uint32) {
+	if key == esphomeKey("web_page_new_password") && s.a.page != nil {
+		s.a.page.NewPassword()
+		s.a.emit("settings", nil)
+	}
 	for _, b := range espButtons {
 		if esphomeKey(b.id) != key {
 			continue

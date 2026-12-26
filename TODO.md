@@ -57,7 +57,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
   real speaker.
 - [ ] **I6** (requested) `install.sh` asks early on how the speaker will be used: 1 with Home Assistant, 2 on its own. No
   preselected answer; `--ha` and `--solo` skip the menu.
-  - With Home Assistant: the ESPHome connection is on and announced; no room question; the last screen says to open Home
+  - With Home Assistant: the ESPHome connection is on and announced; the web page is off (the switch *Web page* in Home
+    Assistant exists already) and its password is not asked for; no room question; the last screen says to open Home
     Assistant and click *Add*.
   - On its own: that connection is off, not announced and its port closed; no Home Assistant questions or hints; the last
     screen lists the apps that are on. Music Assistant (Sendspin) starts off, with a switch on the web page.

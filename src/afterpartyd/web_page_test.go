@@ -1,0 +1,172 @@
+package main
+
+import (
+	"bytes"
+	"crypto/tls"
+	"encoding/base64"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"afterparty/esphomeapi"
+)
+
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	return port
+}
+
+func newTestPage(ta *testApp, port string) (p *webPage, announced *int) {
+	announced = new(int)
+	p = newWebPage(ta.app, &webServer{app: ta.app, login: newLoginState(""), tokens: loadTokens(filepath.Join(filepath.Dir(ta.cfg.path), "tokens.json"))}, "127.0.0.1:"+port)
+	p.announce = func(port int, _ bool) func() { *announced = port; return func() { *announced = 0 } }
+	ta.page = p
+	return p, announced
+}
+
+// Schalter "Web page" in Home Assistant: schaltet die Weboberfläche ohne Neustart ein und aus, merkt es sich in der config
+// und weckt den Hook für die Firewall; Home Assistant bleibt verbunden.
+func TestWebPageSwitchInHomeAssistant(t *testing.T) {
+	start, _ := newSpeaker(t)
+	s := start()
+	ta := &testApp{app: s.a}
+	ta.cfg.Set(map[string]string{"WEB_UI": "off"})
+	woke := 0
+	ta.wakeHook = func() { woke++ }
+	port := freePort(t)
+	p, announced := newTestPage(ta, port)
+	t.Cleanup(func() { p.Set(false) })
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	up := func() bool {
+		r, err := (&http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Get("http://127.0.0.1:" + port + "/")
+		if err == nil {
+			r.Body.Close()
+		}
+		return err == nil
+	}
+	if up() || *announced != 0 {
+		t.Fatal("WEB_UI=off: Seite erreichbar")
+	}
+	s.stop() // wie beim Hochfahren: die Seite steht vor der ESPHome-API fest
+	s = start()
+	c := pairedESPHome(t, s)
+	key := esphomeKey("web_page")
+	c.Send(&esphomeapi.SubscribeStatesRequest{})
+	for i, on := range []bool{true, false, true} {
+		c.Send(&esphomeapi.SwitchCommandRequest{Key: key, State: on})
+		var sw esphomeapi.SwitchStateResponse
+		for sw.Key != key || sw.State != on {
+			sw = esphomeapi.SwitchStateResponse{}
+			esphomeapi.Unmarshal(expectMsg(t, c, 26), &sw)
+		}
+		if up() != on || webUIOff(ta.cfg) == on || (*announced != 0) != on || woke != i+1 {
+			t.Fatalf("Schalter %v: erreichbar %v, config %q, angekündigt %d, Hook %d", on, up(), ta.cfg.Get("WEB_UI", ""), *announced, woke)
+		}
+	}
+}
+
+// pairedESPHome: in Home Assistant hinzugefügt und mit dem neuen Schlüssel verbunden.
+func pairedESPHome(t *testing.T, s *esphomeSvc) *esphomeapi.Client {
+	t.Helper()
+	key := bytes.Repeat([]byte{7}, 32)
+	add := dialESPHome(t, s, make([]byte, 32))
+	add.Send(&esphomeapi.NoiseEncryptionSetKeyRequest{Key: []byte(base64.StdEncoding.EncodeToString(key))})
+	expectMsg(t, add, 125)
+	return dialESPHome(t, s, key)
+}
+
+// Das Passwort der Seite steht in Home Assistant, solange sie an ist und das erzeugte Passwort gilt; ein Knopf erzeugt ein
+// neues und meldet alle ab. Ein eigenes zeigt der Lautsprecher nie (er kennt nur den Hash).
+func TestWebPagePasswordInHomeAssistant(t *testing.T) {
+	start, _ := newSpeaker(t)
+	s := start()
+	ta := &testApp{app: s.a}
+	ta.cfg.Set(map[string]string{"WEB_UI": "off"})
+	os.WriteFile(passwordOpenFile(ta.cfg), nil, 0o600) // nach "Alle Einstellungen löschen": noch keines
+	ta.wakeHook = func() {}
+	p, _ := newTestPage(ta, freePort(t))
+	t.Cleanup(func() { p.Set(false) })
+	shown := func() string {
+		m := s.webPasswordState().(*esphomeapi.TextSensorStateResponse)
+		if m.MissingState != (m.State == "") {
+			t.Fatalf("%+v", m)
+		}
+		return m.State
+	}
+	valid := func(pw string) bool { return pw != "" && verifyPassword(pw, p.base.login.currentHash()) }
+	if shown() != "" {
+		t.Fatal("Passwort bei ausgeschalteter Seite")
+	}
+	p.Set(true)
+	first := shown()
+	if !valid(first) || passwordOpen(ta.cfg) {
+		t.Fatalf("eingeschaltet: %q gilt nicht, oder jeder im Netz kann noch das erste setzen", first)
+	}
+	p.Set(false)
+	p.Set(true)
+	if shown() != first {
+		t.Fatal("jedes Einschalten ändert das Passwort")
+	}
+	p.base.login.sessions["x"] = time.Now().Add(time.Hour)
+	pairedESPHome(t, s).Send(&esphomeapi.ButtonCommandRequest{Key: esphomeKey("web_page_new_password")})
+	if !waitFor(func() bool { return shown() != first }) || !valid(shown()) || valid(first) || len(p.base.login.sessions) != 0 {
+		t.Fatal("Knopf: kein neues gültiges Passwort, oder noch jemand angemeldet")
+	}
+	h, _ := storePassword(ta.cfg, "eigenes-1")
+	p.base.login.setHash(h)
+	p.Set(false)
+	p.Set(true)
+	if shown() != "" || !valid("eigenes-1") {
+		t.Fatal("eigenes Passwort ersetzt")
+	}
+}
+
+// Mit HTTPS: Ausschalten schließt beide Ports und auch offene Verbindungen.
+func TestWebPageOffClosesOpenConnections(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	oldDir := dataDir
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir = oldDir })
+	port, tlsPort := freePort(t), freePort(t)
+	ta.cfg.Set(map[string]string{"WEB_TLS": "on", "WEB_TLS_PORT": tlsPort})
+	p, announced := newTestPage(ta, port)
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for _, port := range []string{port, tlsPort} {
+		c, err := tls.Dial("tcp", "127.0.0.1:"+port, &tls.Config{InsecureSkipVerify: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		defer func() {
+			c.SetReadDeadline(time.Now().Add(3 * time.Second))
+			if _, err := c.Read(make([]byte, 1)); err == nil {
+				t.Error("Antwort nach dem Ausschalten")
+			} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				t.Errorf("Port %s: Verbindung noch offen", port)
+			}
+			if c, err := net.Dial("tcp", "127.0.0.1:"+port); err == nil {
+				c.Close()
+				t.Errorf("Port %s noch offen", port)
+			}
+		}()
+	}
+	if want := tlsPort; *announced == 0 {
+		t.Fatalf("nicht angekündigt (%s)", want)
+	}
+	if err := p.Set(false); err != nil {
+		t.Fatal(err)
+	}
+}

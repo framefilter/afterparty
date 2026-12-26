@@ -2260,3 +2260,14 @@ When the satellite appeared some seconds later, it renamed all entities twice ("
 and the voice setup stopped. Reproduced in a real browser with a speaker that had voice saved as off and a name and room
 entered on that page. After the fix, that speaker and a new one both go straight to the voice setup, without an error.
 Home Assistant's first attempt without encryption after the key was set is its own way of loading the new key.
+
+## The web page as a switch in Home Assistant
+
+Decided: a speaker set up for Home Assistant has its management page off, and Home Assistant can switch it on. If Home
+Assistant is gone, *Erase all settings* is the way back; there is no other way in. Done: the switch *Web page*, live
+(`web_page.go`). Off closes the ports, open connections, the announcement and the firewall, and stays off after a restart
+(`WEB_UI`). Open: the choice in `install.sh` that starts a speaker this way (TODO I6). Speakers in use keep their page.
+
+The generated password is a text sensor, shown only while the page is on and that password counts. It reaches Home Assistant
+encrypted, but everyone with an account there can see it, and its history keeps it: a password set on the page is never
+shown. Switching the page on never leaves the first password to whoever opens it first.

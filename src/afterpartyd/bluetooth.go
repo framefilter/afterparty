@@ -23,11 +23,7 @@ func (a *app) setServiceGroup(group string, on bool) error {
 	}
 	logf("Service group %s %s", group, map[bool]string{true: "on", false: "off"}[on])
 	a.emit("settings", nil)
-	if a.wakeHook != nil {
-		a.wakeHook()
-	} else {
-		signalHook()
-	}
+	a.wake()
 	return nil
 }
 

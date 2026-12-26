@@ -1,15 +1,12 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"log"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -600,39 +597,4 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-}
-
-// Run startet die Weboberfläche; mit WEB_TLS="on" oder "acme" zusätzlich HTTPS (HTTP leitet dann um).
-func (w *webServer) Run(addr string) {
-	h := w.routes()
-	conns := newConnTracker(webConnsPerIP, webConnsMax, preAuthIdle) // alle Ports zusammen
-	if w.https != nil {
-		port := w.app.cfg.Get("WEB_TLS_PORT", "443")
-		w.login.secure = true
-		w.https.Start(context.Background())
-		go func() {
-			// HTTP-Port: TLS dort direkt, sonst Umleitung auf HTTPS an demselben Port (tls_sniff.go)
-			ln, err := net.Listen("tcp", addr)
-			if err != nil {
-				log.Print(err)
-				return
-			}
-			logf("HTTP on %s: HTTPS on the same port, plain HTTP redirects to it", addr)
-			log.Print(serveSniffed(conns.listen(ln), h, w.https.TLSConfig(), []string{hostName(w.app.cfg), "localhost"}, sniffTimeout))
-		}()
-		srv := newWebHTTPServer(h, conns)
-		srv.TLSConfig, srv.ErrorLog = w.https.TLSConfig(), tlsErrorLog()
-		ln, err := net.Listen("tcp", ":"+port)
-		if err != nil {
-			log.Fatal(err)
-		}
-		logf("Web interface on :%s (HTTPS, %s)", port, map[string]string{"on": "self-signed certificate", "acme": "Let's Encrypt"}[w.https.mode])
-		log.Fatal(srv.ServeTLS(conns.listen(ln), "", ""))
-	}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatal(err)
-	}
-	logf("Web interface on %s", addr)
-	log.Fatal(newWebHTTPServer(h, conns).Serve(conns.listen(ln)))
 }

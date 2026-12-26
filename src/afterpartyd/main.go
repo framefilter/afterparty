@@ -4,10 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 	_ "time/tzdata" // alle Zeitzonen, die die Oberfläche anbietet, auch ohne /usr/share/zoneinfo
 )
@@ -134,23 +134,10 @@ func main() {
 	a.brief = newBriefing(a)
 	go a.brief.Run()
 	a.peers = newPeerHub(a)
-	var https *httpsMgr
-	if !webUIOff(cfg) {
-		var err error
-		if https, err = newHTTPS(cfg, dataDir); err != nil {
-			logf("HTTPS: %v - continuing with HTTP only", err)
-		}
-	}
-	if p := announcePort(cfg, *listen, https != nil); p > 0 {
-		go a.peers.Announce(p, https != nil)
-	}
 	go a.peers.Browse()
+	w := &webServer{app: a, login: newLoginState(hash), tokens: tokens}
+	a.page = newWebPage(a, w, *listen)
 	startVoice(a)
-	if webUIOff(cfg) {
-		logf("Web interface off (WEB_UI=\"off\"): no web port")
-		select {}
-	}
-	w := &webServer{app: a, login: newLoginState(hash), tokens: tokens, https: https}
 	w.login.load(*sessPath)
 	go w.login.janitor()
 	go func() {
@@ -158,7 +145,10 @@ func main() {
 			w.tokens.flush()
 		}
 	}()
-	w.Run(*listen)
+	if err := a.page.Start(); err != nil {
+		log.Fatal(err)
+	}
+	select {}
 }
 
 // webUIOff: WEB_UI="off" - afterpartyd ohne Weboberfläche: kein Port, keine Ankündigung, kein HTTPS; die Firewall
@@ -170,7 +160,8 @@ func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
 	if webUIOff(cfg) {
 		return 0
 	}
-	p, _ := strconv.Atoi(strings.TrimPrefix(listen, ":"))
+	_, port, _ := net.SplitHostPort(listen)
+	p, _ := strconv.Atoi(port)
 	if tlsOn {
 		p, _ = strconv.Atoi(cfg.Get("WEB_TLS_PORT", "443"))
 	}

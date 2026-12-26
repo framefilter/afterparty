@@ -60,6 +60,7 @@ type app struct {
 	esphome *esphomeSvc // ESPHome-API für Home Assistant (esphome.go)
 	updates *updater    // Update-Prüfung nach Plan, nächtliche Installation (update_auto.go)
 	peers   *peerHub    // andere Afterparty (peers.go)
+	page    *webPage    // Weboberfläche (web_page.go)
 	logs    *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
 	started time.Time
 	version string

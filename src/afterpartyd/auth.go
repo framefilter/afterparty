@@ -140,6 +140,11 @@ func ensurePassword(cfg *shellConfig) string {
 		logf("Web interface: no password after \"%s\", the sign-in page asks for a new one", eraseLabelEn)
 		return ""
 	}
+	return generatePassword(cfg)
+}
+
+// generatePassword setzt ein zufälliges Passwort und legt es in initialPasswordFile ab.
+func generatePassword(cfg *shellConfig) string {
 	pw := randomPassword()
 	hash, err := storePassword(cfg, pw)
 	if err != nil {

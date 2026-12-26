@@ -68,7 +68,7 @@ NTP_SERVER="pool.ntp.org"
 #   Hand eingetragener Klartext wird beim nächsten Start von afterpartyd verschlüsselt.
 WEB_TLS="off"
 # Weboberfläche ganz aus: "off" = kein Port, keine Ankündigung im Netz, die Firewall lässt ihre Ports zu. Wecker,
-# Timer, Home Assistant (ESPHome), Sprachassistent und Dienste laufen weiter; einstellen dann nur über SSH und config.
+# Timer, Home Assistant (ESPHome), Sprachassistent und Dienste laufen weiter. In Home Assistant schaltet "Web page" sie ein und aus.
 WEB_UI=""
 
 # Updates aus der Weboberfläche: öffentlicher Ed25519-Schlüssel (Base64) des Release-Signierers. Leer = Updates nur mit

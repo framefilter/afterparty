@@ -64,7 +64,6 @@ type peerHub struct {
 	mu    sync.Mutex
 	found map[string]foundPeer
 	id    string
-	stopZ []func()
 
 	statusFn func() []peerStatus // Demo-Modus
 }
@@ -312,17 +311,14 @@ func (h *peerHub) Action(u, action string) error {
 // ---- mDNS ----
 
 // Announce meldet die Weboberfläche als _afterparty._tcp an.
-func (h *peerHub) Announce(port int, tlsOn bool) {
+func (h *peerHub) Announce(port int, tlsOn bool) (stop func()) {
 	name := h.a.cfg.Get("DEVICE_NAME", hw.DefaultName)
 	scheme := "http"
 	if tlsOn {
 		scheme = "https"
 	}
 	txt := []string{"name=" + name, "version=" + h.a.version, "id=" + h.id, "scheme=" + scheme}
-	stop := announce("Afterparty-"+h.id, peerService, announceHost(h.id), port, txt)
-	h.mu.Lock()
-	h.stopZ = append(h.stopZ, stop)
-	h.mu.Unlock()
+	return announce("Afterparty-"+h.id, peerService, announceHost(h.id), port, txt)
 }
 
 // ESPHomeZeroconf: Anmeldung der ESPHome-API (für esphomeSvc.zc), so findet Home Assistant das Gerät.
