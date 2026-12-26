@@ -11,7 +11,8 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   network is back and Afterparty still installed), set it up again, everyday use, two speakers hearing one wake word.
 - [ ] **T2** On a new speaker: a good update installs, a badly signed one is refused, one that never starts is rolled
   back; the switch from the original project; `uninstall.sh`.
-- [ ] **T3** `build.sh` from a fresh clone, every step.
+- [ ] **T3** `build.sh` from a fresh clone in one go. Every part except Tidal has been built from a fresh clone, one script
+  at a time, with rootless podman; open: `build.sh` start to finish, and the same with Docker.
 - [ ] **B10** Release signing with keys that cannot be copied from a computer, more than one accepted key, and written
   steps for replacing a lost one.
 - [ ] **B11** Reproducible packages: two builds of a version give the same file.
@@ -40,6 +41,8 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");
   "My Word" would read better. Home Assistant matches the detected phrase to pick the assistant, so label and reported
   phrase must change together, and two models whose phrases differ only in case must still be offered once.
+- [ ] **L2** `DRUN_COPY=1` with podman: `podman cp` fails on the hard links in `build/cross-gcc`, so sendspin-cli does not
+  build. Only when copy mode is forced or the build itself runs in a container; bind mounts, the default, work.
 
 ## Questions for the owner
 
