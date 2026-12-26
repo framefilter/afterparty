@@ -193,9 +193,13 @@ device_key_private(){
 }
 
 target_fw_rules(){
-  # Erstinstallation: adb bleibt offen (wie bei StockRoot), bis install.sh am Ende disable-adb anlegt. Kommt SSH nach
-  # dem ersten Neustart nicht hoch, gäbe es sonst keinen Weg mehr hinein.
-  [ -e $D/disable-adb ] || echo "-p tcp --dport 5555 -j RETURN"
+  # Erstinstallation: install.sh legt vor dem ersten Neustart adb-install an und löscht es, sobald SSH geprüft läuft. Nur
+  # so lange bleibt adb offen (wie bei StockRoot), nur im Heimnetz: kommt SSH nicht hoch, gäbe es sonst keinen Weg mehr
+  # hinein. Ohne die Datei ist der Port zu.
+  if [ -e $D/adb-install ] && [ ! -e $D/disable-adb ]; then
+    echo "-i p2p0 -p tcp --dport 5555 -j DROP"
+    echo "-i $TARGET_IFACE -p tcp --dport 5555 -j RETURN"
+  fi
   for p in 443 12345 53; do echo "-i p2p0 -p tcp --dport $p -j RETURN"; done
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
   # die eigene Weboberfläche nie über den offenen Einrichtungs-Zugangspunkt (dort ist jeder in Reichweite); 443

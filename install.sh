@@ -480,12 +480,17 @@ zwei Minuten."
     echo "$IP $HOSTPUB" >> "$KNOWN"
     # Neustart statt "boot.sh init" über adb: dieses adbd beendet am Ende der Sitzung alle ihre Prozesse, auch mit
     # setsid. Nach dem Neustart ruft dnsmasq boot.sh. Die adb-Verbindung kann dabei hängen bleiben, daher timeout.
+    # adb-install: die Firewall lässt adb offen, bis SSH geprüft ist (target.sh: target_fw_rules)
+    adbsh 'touch /data/afterparty/adb-install'
     timeout 15 adb -s "$A" shell 'sync; /bin/reboot' </dev/null >/dev/null 2>&1 || true
     info "The speaker restarts, waiting for SSH ..." "Der Lautsprecher startet neu, warte auf SSH ..."
     STRICT=yes
     # bis dahin antwortet auf Port 22 der Original-sshd: sein Host-Schlüssel passt nicht, STRICT=yes lehnt ihn ab
     for _ in $(seq 1 60); do sshd true 2>/dev/null && break; sleep 5; done
-    sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log)" "SSH kommt nicht hoch (Log: adb shell cat /data/afterparty/hook.log)"
+    sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log). Port 5555 is still an open root shell without a password: run the installer again, or switch the speaker off" \
+                                 "SSH kommt nicht hoch (Log: adb shell cat /data/afterparty/hook.log). Port 5555 ist noch eine offene Root-Shell ohne Passwort: den Installer noch einmal starten oder den Lautsprecher ausschalten"
+    # ab hier geht alles über SSH: adb sofort schließen, nicht erst am Ende
+    sshd 'touch /data/afterparty/disable-adb; rm -f /data/afterparty/adb-install' || die "could not close adb (port 5555)" "adb (Port 5555) ließ sich nicht schließen"
     ok "SSH is up, host key verified" "SSH läuft, Host-Schlüssel geprüft"
   fi
 fi
@@ -565,7 +570,7 @@ REMOTE
       && ok "web password set (stored as a salted hash)" "Web-Passwort gesetzt (nur als gesalzener Hash gespeichert)" \
       || warn "could not set the web password: use scripts/set-web-password.sh" "Web-Passwort konnte nicht gesetzt werden: scripts/set-web-password.sh nutzen"
   fi
-  sshd 'touch /data/afterparty/disable-adb'
+  sshd 'touch /data/afterparty/disable-adb; rm -f /data/afterparty/adb-install'
   # Update ohne neue Einstellungsdatei, aber mit --update-key: nur den Schlüssel auf dem Lautsprecher tauschen
   if [ ! -f "$STAGE/data/config" ] && [ "$UPDKEY_SET" = 1 ]; then
     printf 'UPDATE_PUBKEY="%s"\n' "$(pubkey)" | sshd 'f=/data/afterparty/config; k=$(cat); grep -v "^UPDATE_PUBKEY=" $f > $f.new; echo "$k" >> $f.new; chmod 600 $f.new; mv $f.new $f'

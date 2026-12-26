@@ -2185,8 +2185,12 @@ Reported from a first install of v1.0.4 on a freshly flashed Invoke; the same co
    the setting, and checks nothing when Bluetooth is switched off.
 
 With `target.sh` in place the firewall would also close port 5555 at the first start, before SSH has proven itself. The
-port therefore stays open, as on StockRoot, until the installer creates `disable-adb` at its end.
+installer therefore creates `adb-install` before the restart; while it exists (and `disable-adb` does not) the port
+stays open on the home network only, never on the setup access point. As soon as SSH answers with the right host key,
+the installer closes adb, before it transfers the files. Without `adb-install` the port is closed. If SSH does not come
+up, the port stays open as on StockRoot, and the installer says so. It does not expire by itself and is not limited to
+the installing computer's address: either could shut the owner out for good after a failed first install.
 
 Tests: `first_install_test.sh` (its adb stub no longer brings up SSH from `boot.sh init`, only from a restart with
-`target.sh` in place; a hanging reboot connection), `lockdown_test.sh` (5555 before and after `disable-adb`),
+`target.sh` in place; a hanging reboot connection), `lockdown_test.sh` (5555 with and without `adb-install` and `disable-adb`),
 `verify_install_test.sh`. Not yet run on a device.
