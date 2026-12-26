@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.png" alt="Afterparty" width="600" height="200"></p>
+<p align="center"><img src="docs/logo.svg" alt="Afterparty" width="600" height="200"></p>
 
 <p align="center"><em>A Home Assistant voice satellite and network speaker for the Harman Kardon Invoke</em></p>
 
