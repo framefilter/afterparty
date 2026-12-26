@@ -184,7 +184,8 @@ scripts/wifi-setup.sh "<your SSID>" "<your Wi-Fi passphrase>"    # WPA2-PSK, 2.4
 scripts/wifi-setup.sh "<your SSID>" --pass-file FILE              # passphrase from a file, not on the command line
 ```
 
-The answer `continue` means it joins your network. Put the PC back into your network and look up the
+The answer `continue` means it joins your network. If the script says that the setup network has moved to another
+channel, join `HK Invoke_XXXXXX` again and run the same command once more. Then put the PC back into your network and look up the
 speaker's IP in the router. Check: `adb connect <ip>:5555 && adb shell id` must print `uid=0(root)`.
 
 > The speaker is quite sensitive to Wi-Fi quality. If it sits at the edge of coverage, pings show loss and high

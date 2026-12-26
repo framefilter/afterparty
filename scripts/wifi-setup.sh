@@ -5,6 +5,7 @@
 #   scripts/wifi-setup.sh                      interactive
 #   scripts/wifi-setup.sh "<SSID>" "<passphrase>"     (WPA2-PSK, 2.4 GHz)
 #   scripts/wifi-setup.sh "<SSID>" --pass-file FILE   passphrase from the first line of FILE (not in the process list)
+# Exit: 0 the speaker joins your Wi-Fi; 3 join its setup network again and run this once more; 1 anything else
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
@@ -25,9 +26,21 @@ fi
 # Passphrase über stdin an curl (nicht in der Prozessliste)
 r=$(printf 'Passphrase=%s' "$(printf '%s' "$PASS" | python3 -I -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""), end="")')" |
     curl -sk -m 20 -X POST https://192.168.43.1/goform/HandleSACConfiguration \
-      --data-urlencode "SSID=$SSID" --data "Security=WPA-PSK" --data @-)
-info "Answer: $r" "Antwort: $r"
-info "If the answer is \"continue\", the speaker joins your Wi-Fi now. Put this computer back into your home network;
-the speaker's IP address is in your router's device list." \
-"Lautet die Antwort \"continue\", verbindet sich der Lautsprecher jetzt mit deinem WLAN. Rechner wieder ins Heimnetz;
-die IP des Lautsprechers steht in der Geräteliste des Routers."
+      --data-urlencode "SSID=$SSID" --data "Security=WPA-PSK" --data @-) || r=""
+case $r in
+  *reconnect*)
+    # der Zugangspunkt zieht zuerst auf den Kanal des Heimnetzes um und verliert dabei den Rechner
+    info "The speaker has moved its setup network to another channel and is not in your Wi-Fi yet. Join the Wi-Fi
+'HK Invoke_XXXXXX' again and run this script again with the same details." \
+"Der Lautsprecher hat sein Einrichtungsnetz auf einen anderen Kanal verlegt und ist noch nicht in deinem WLAN. Den Rechner
+wieder mit dem WLAN 'HK Invoke_XXXXXX' verbinden und dieses Skript noch einmal mit denselben Angaben starten."
+    exit 3 ;;
+  *continue*)
+    info "Answer: $r. The speaker joins your Wi-Fi now. Put this computer back into your home network; the speaker's IP
+address is in your router's device list." \
+"Antwort: $r. Der Lautsprecher verbindet sich jetzt mit deinem WLAN. Rechner wieder ins Heimnetz; die IP des
+Lautsprechers steht in der Geräteliste des Routers." ;;
+  "") die "no answer from the speaker: is this computer in the Wi-Fi 'HK Invoke_XXXXXX'? If so, run this again" \
+          "keine Antwort vom Lautsprecher: Ist der Rechner im WLAN 'HK Invoke_XXXXXX'? Wenn ja, noch einmal starten" ;;
+  *) die "unexpected answer from the speaker: $r" "unerwartete Antwort vom Lautsprecher: $r" ;;
+esac

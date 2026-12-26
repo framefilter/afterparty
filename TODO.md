@@ -19,6 +19,10 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 - [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
   it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into
   USB mode without buttons (`reboot_usb.sh`); try it between backup and flash.
+- [ ] **D2** The README asks for 2.4 GHz Wi-Fi. A speaker was set up with a 5 GHz network; check which band it uses and
+  correct the README and `docs/INVOKE.md`.
+- [ ] **D3** Describe the way into flashing mode without buttons (from the backup ramdisk) once it has worked on a second
+  speaker; it did on the first.
 
 ## Installing and setup
 

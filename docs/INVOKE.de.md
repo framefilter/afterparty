@@ -190,7 +190,9 @@ Nach dem Flashen öffnet der Lautsprecher einen unverschlüsselten Zugangspunkt 
 scripts/wifi-setup.sh "<deine SSID>" "<deine WLAN-Passphrase>"    # WPA2-PSK, 2,4 GHz
 ```
 
-Die Antwort `continue` heißt: Er verbindet sich mit deinem Netz. PC wieder ins Heimnetz, die IP des Lautsprechers im
+Die Antwort `continue` heißt: Er verbindet sich mit deinem Netz. Meldet das Skript, dass das
+Einrichtungsnetz den Kanal gewechselt hat: wieder mit `HK Invoke_XXXXXX` verbinden und denselben Befehl noch einmal
+starten. Danach den PC wieder ins Heimnetz; die IP des Lautsprechers im
 Router nachsehen. Prüfen: `adb connect <ip>:5555 && adb shell id` muss `uid=0(root)` ausgeben.
 
 > Der Lautsprecher reagiert empfindlich auf die WLAN-Qualität. Am Rand der Reichweite zeigen Pings Verlust und hohe
