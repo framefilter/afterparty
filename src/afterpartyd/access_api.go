@@ -56,6 +56,7 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 				return
 			}
 			logf("SSH key %s (%s) added", k.Fingerprint, k.Comment)
+			w.app.wake()
 			writeJSON(rw, k)
 		default:
 			http.Error(rw, "GET or POST required", http.StatusMethodNotAllowed)
@@ -70,6 +71,7 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 			return err
 		}
 		logf("SSH key %s removed", v.Fingerprint)
+		w.app.wake()
 		return nil
 	})
 }

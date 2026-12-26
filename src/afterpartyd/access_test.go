@@ -254,3 +254,29 @@ func TestMetricsFormat(t *testing.T) {
 	}
 	_ = io.Discard
 }
+
+// Ein neuer oder entfernter Schlüssel gilt sofort: Der Hook wird geweckt, statt dass man bis zu 30 s auf ihn wartet.
+func TestSSHKeyChangeWakesHook(t *testing.T) {
+	old := dataDir
+	dataDir = t.TempDir()
+	defer func() { dataDir = old }()
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	woke := 0
+	ta.wakeHook = func() { woke++ }
+	mux := http.NewServeMux()
+	(&webServer{app: ta.app}).accessRoutes(mux)
+	send := func(path, body string) int {
+		rec, req := httptest.NewRecorder(), httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	k, _ := parseSSHKey(testKey1)
+	if c := send("/api/ssh-keys", `{"key":"`+testKey1+`"}`); c != 200 || woke != 1 {
+		t.Fatalf("hinzugefügt: %d, geweckt %d", c, woke)
+	}
+	send("/api/ssh-keys", `{"key":"`+testKey2+`"}`) // der letzte Schlüssel lässt sich vielleicht nicht entfernen
+	if c := send("/api/ssh-keys/delete", `{"fingerprint":"`+k.Fingerprint+`"}`); c/100 != 2 || woke != 3 {
+		t.Fatalf("entfernt: %d, geweckt %d", c, woke)
+	}
+}

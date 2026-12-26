@@ -17,7 +17,7 @@ import (
 // Ein Tastendruck am Gerät gibt es frei (improv_auth.go). Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
 
 type improvRadio interface {
-	advertise() error                                   // ankündigen, auch wieder nach einer Verbindung
+	advertise(state byte) error                         // ankündigen, auch wieder nach einer Verbindung
 	accept(d time.Duration) (io.ReadWriteCloser, error) // nil, nil: keine Verbindung in dieser Zeit
 	stop()                                              // Funk wie vorher
 }
@@ -26,12 +26,15 @@ type improv struct {
 	name   string
 	radio  improvRadio
 	setup  func() bool // Einrichtungsnetz offen?
+	online func() bool // schon in einem WLAN?
 	join   func(ssid, pass string) error
 	joined func() bool // über uns im WLAN
 	tick   time.Duration
 	pause  time.Duration // vor dem nächsten Ankündigen
 	gone   time.Duration // so lange ohne Einrichtungsnetz: anders eingerichtet, Schluss
 	linger time.Duration // nach dem Beitritt: Zeit für die Antwort
+	quiet  time.Duration // danach still, bis Home Assistant mit der Einrichtung fertig ist
+	show   time.Duration // dann so lange als "eingerichtet" ankündigen
 	idle   time.Duration // Verbindung ohne Anfrage
 	logf   func(string, ...any)
 
@@ -45,14 +48,14 @@ type improv struct {
 
 // run kehrt zurück, wenn es nichts mehr einzurichten gibt.
 func (m *improv) run() error {
-	if !m.setup() {
+	defer m.radio.stop()
+	if !m.setup() || m.online() { // schon eingerichtet, das Einrichtungsnetz steht nur noch kurz
 		return nil
 	}
 	m.lastSetup = time.Now()
-	defer m.radio.stop()
 	last := ""
 	for !m.over() {
-		if err := m.radio.advertise(); err != nil {
+		if err := m.radio.advertise(improvAwaiting); err != nil {
 			if err.Error() != last {
 				last = err.Error()
 				m.logf("Setup over Bluetooth: cannot advertise: %v", err)
@@ -78,7 +81,22 @@ func (m *improv) run() error {
 			time.Sleep(m.pause)
 		}
 	}
+	if m.joined() {
+		m.showDone()
+	}
 	return nil
+}
+
+// showDone: am Ende einmal "eingerichtet" ankündigen. Home Assistant übergeht ein Gerät, dessen Ankündigung gleich
+// geblieben ist; nur so erscheint die Karte wieder, wenn der Lautsprecher später gelöscht wird. Erst, wenn dort der
+// Ablauf dieser Einrichtung zu Ende ist (er wartet bis zu 10 s auf "Hinzufügen"), sonst zählt es nicht.
+func (m *improv) showDone() {
+	time.Sleep(m.quiet)
+	if err := m.radio.advertise(improvProvisioned); err != nil {
+		m.logf("Setup over Bluetooth: cannot show that it is set up: %v", err)
+		return
+	}
+	time.Sleep(m.show)
 }
 
 // over: fertig? Während eines Beitritts verschwindet das Einrichtungsnetz, das zählt nicht.
@@ -184,8 +202,8 @@ func runImprov(logf func(string, ...any)) error {
 	}
 	j := newImprovJoiner("https://"+own+"/goform/HandleSACConfiguration", func() bool { return len(announceIPs()) > 0 }, logf)
 	auth := &improvAuth{}
-	m := &improv{name: name, auth: auth, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
-		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, idle: 5 * time.Minute, logf: logf}
+	m := &improv{name: name, auth: auth, radio: r, setup: setup, online: j.up, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
+		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, quiet: 15 * time.Second, show: 15 * time.Second, idle: 5 * time.Minute, logf: logf}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go auth.listenButtons(ctx, busSock, 2*time.Second)
