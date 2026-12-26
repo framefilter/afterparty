@@ -39,8 +39,9 @@ var espButtons = []struct{ id, name, icon, action string }{
 
 func (s *esphomeSvc) entities() []espEntity {
 	out := []espEntity{s.mediaEntity(), s.radioEntity(),
-		{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "microphone", Key: esphomeKey("microphone"), Name: "Microphone",
-			Icon: "mdi:microphone"}, state: s.micState},
+		// wie beim Home Assistant Voice PE; dessen Einrichtung sucht einen Schalter mit "mute" im Namen
+		{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "mute", Key: esphomeKey("mute"), Name: "Mute",
+			Icon: "mdi:microphone-off", EntityCategory: esphomeapi.CategoryConfig}, state: s.muteState},
 		{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "bluetooth_pairing", Key: esphomeKey("bluetooth_pairing"),
 			Name: "Bluetooth pairing", Icon: "mdi:bluetooth-connect", EntityCategory: esphomeapi.CategoryConfig}, state: s.pairState},
 		{info: &esphomeapi.ListEntitiesNumberResponse{ObjectID: "sleep_timer", Key: esphomeKey("sleep_timer"), Name: "Sleep timer",
@@ -104,8 +105,8 @@ func (s *esphomeSvc) sensorEntities() []espEntity {
 	}
 }
 
-func (s *esphomeSvc) micState() esphomeapi.Message {
-	return &esphomeapi.SwitchStateResponse{Key: esphomeKey("microphone"), State: !s.a.st.Voice().Muted}
+func (s *esphomeSvc) muteState() esphomeapi.Message {
+	return &esphomeapi.SwitchStateResponse{Key: esphomeKey("mute"), State: s.a.st.Voice().Muted}
 }
 
 func (s *esphomeSvc) pairState() esphomeapi.Message {
@@ -249,8 +250,8 @@ func (s *esphomeSvc) command(m esphomeapi.Message) {
 
 func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 	switch m.Key {
-	case esphomeKey("microphone"):
-		logSave("microphone", s.a.st.Update(func(st *Settings) { st.Voice.Muted = !m.State }))
+	case esphomeKey("mute"):
+		logSave("mute", s.a.st.Update(func(st *Settings) { st.Voice.Muted = m.State }))
 		s.a.emit("settings", nil)
 		if s.a.voice != nil {
 			s.a.voice.wake()

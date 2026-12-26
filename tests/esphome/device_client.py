@@ -83,7 +83,7 @@ async def main(host: str, port: int, key: str, answer_url: str) -> int:
     by_id = {e.object_id: e for e in entities}
     player = by_id.get("speaker")
     check("Mediaplayer", isinstance(player, MediaPlayerInfo) and any(f.format == "flac" for f in player.supported_formats), player)
-    check("Mikrofon-Schalter", isinstance(by_id.get("microphone"), SwitchInfo))
+    check("Stumm-Schalter", isinstance(by_id.get("mute"), SwitchInfo))
     check("Sender-Auswahl", isinstance(by_id.get("radio_station"), SelectInfo))
     check("Leuchtring", isinstance(by_id.get("light_ring"), LightInfo))
     mic = by_id.get("button_mic")

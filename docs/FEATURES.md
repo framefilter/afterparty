@@ -26,7 +26,7 @@ The sound can also go out to a Bluetooth speaker instead of the built-in one (Sp
   - media player (volume, mute, play/pause/stop, media and announcements);
   - voice assistant with the wake word detected on the speaker, timers, announcements and follow-up questions;
   - station, start-up sound and update channel selects, and an update entity;
-  - switches for the microphone, Bluetooth pairing and Bluetooth, the light ring as a light, a sleep timer;
+  - switches for mute (the microphone), Bluetooth pairing and Bluetooth, the light ring as a light, a sleep timer;
   - sensors: Wi-Fi signal and loss, temperature, active source, next alarm, alarm state, running timers, now playing
     (title, artist), last boot;
   - buttons: briefing, stop all, chime, door bell, beep, listen, alarm off and snooze, timer off, restart, and a number

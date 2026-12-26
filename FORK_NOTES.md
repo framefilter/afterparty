@@ -2202,3 +2202,9 @@ describe older versions.
   was set up. A later key does not switch it on again, and mute is kept.
 - **Own host name:** the vendor's is "podium" on every speaker, and records of one speaker led to the address of another.
   See ARCHITECTURE.md, mDNS. The system's host name stays, since vendor programs read it.
+
+The reference for all of this is Home Assistant Voice PE; a difference needs a reason. After *Add*, Home Assistant opens its
+own voice wizard for a satellite that can play announcements: update, connection check, wake word, room, assistant. The
+update step also covers the few seconds without a connection while the key changes. Every step was run against Home
+Assistant 2026.12.3 with a simulated speaker that hears a recorded wake word. The wizard looks for a switch with "mute" in
+its name, so *Microphone* (on) became *Mute* (off).

@@ -262,7 +262,7 @@ func TestESPHomeEntitiesAndCommands(t *testing.T) {
 		t.Fatalf("%+v", di)
 	}
 	ids, keys := listEntities(t, c)
-	want := map[uint16][]string{63: {"speaker"}, 52: {"radio_station"}, 17: {"microphone"}, 15: {"light_ring"},
+	want := map[uint16][]string{63: {"speaker"}, 52: {"radio_station"}, 17: {"mute"}, 15: {"light_ring"},
 		16: {"wifi_signal", "soc_temperature"}, 18: {"active_source", "next_alarm"},
 		61: {"briefing", "stop_all", "chime", "listen", "restart"}}
 	for typ, w := range want {
@@ -284,7 +284,7 @@ func TestESPHomeEntitiesAndCommands(t *testing.T) {
 // esphomeCommands: Lautstärke, Mikrofon, Leuchtring; die Änderung kommt als Zustand zurück.
 func esphomeCommands(t *testing.T, ta *testApp, c *esphomeapi.Client, keys map[string]uint32) {
 	c.Send(&esphomeapi.MediaPlayerCommandRequest{Key: keys["speaker"], HasVolume: true, Volume: 0.55})
-	c.Send(&esphomeapi.SwitchCommandRequest{Key: keys["microphone"], State: false})
+	c.Send(&esphomeapi.SwitchCommandRequest{Key: keys["mute"], State: true})
 	c.Send(&esphomeapi.LightCommandRequest{Key: keys["light_ring"], HasState: true, State: true, HasRGB: true, Red: 1,
 		Green: 0.5, Blue: 0, HasBrightness: true, Brightness: 0.4, HasEffect: true, Effect: "Pulse"})
 	ok := waitFor(func() bool {
@@ -297,8 +297,8 @@ func esphomeCommands(t *testing.T, ta *testApp, c *esphomeapi.Client, keys map[s
 		t.Fatalf("Befehle nicht angekommen: %+v, %+v", ta.st.Snapshot().Voice, ta.st.Snapshot().Viz)
 	}
 	// Zustandsänderung kommt von selbst (expectMsg scheitert, wenn sie ausbleibt)
-	sw := esphomeapi.SwitchStateResponse{State: true}
-	for sw.Key != keys["microphone"] || sw.State {
+	var sw esphomeapi.SwitchStateResponse
+	for sw.Key != keys["mute"] || !sw.State {
 		esphomeapi.Unmarshal(expectMsg(t, c, 26), &sw)
 	}
 	c.Send(&esphomeapi.LightCommandRequest{Key: keys["light_ring"], HasState: true, State: false})
