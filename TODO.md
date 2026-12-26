@@ -39,12 +39,11 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
-  Wi-Fi password crosses the air unencrypted for a moment. Open, in this order:
-  - advertising and answering without any Wi-Fi; joining a real network, with a clear answer to a wrong password;
-  - the service itself: only while there is no Wi-Fi, one copy at a time; then a phone. Address: the Wi-Fi address with 2
-    added to its last byte, set as the random address. Home Assistant waits 10 s for a speaker with exactly that relation
-    and then opens *Add* by itself (`wifi_mac_to_bluetooth_mac`; the comment there says 1, the code adds 2). Shown to work
-    on a speaker. Another random address as the fallback if the chip refuses it;
+  Wi-Fi password crosses the air unencrypted for a moment. The service is written (FORK_NOTES.md, "Wi-Fi setup over
+  Bluetooth"). Open, in this order:
+  - on a speaker without any Wi-Fi: does Bluetooth come up, does the vendor's setup page take the details, does a wrong
+    password give a clear answer, and does Home Assistant go on to *Add* by itself; then a phone;
+  - mention it in README and INVOKE once it has worked;
   - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.
   The vendor's setup network stays as the fallback.
 - [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device,

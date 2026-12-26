@@ -17,6 +17,7 @@ var version = "dev"
 // helperCall: Aufrufe, die keinen Dienst starten. Aus librespot (--onevent) und shairport-sync: Ereignis weitergeben
 // und sofort enden (events.go). -wake-check: Prüfung eines fremden Modells für das Aktivierungswort im eigenen Prozess
 // (wake_check.go). -erase-dry-run, -erase-now, -erase-resume: "Alle Einstellungen löschen" (erase_run.go).
+// -ble-setup: WLAN-Einrichtung über Bluetooth (improv.go).
 func helperCall(args []string) bool {
 	switch {
 	case len(args) == 2 && (args[1] == "-erase-dry-run" || args[1] == "-erase-now" || args[1] == "-erase-resume"):
@@ -35,6 +36,9 @@ func helperCall(args []string) bool {
 		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, execAs) // kehrt nur bei einem Fehler zurück
 		fmt.Fprintln(os.Stderr, "afterpartyd -own-host:", err)
 		os.Exit(1)
+	case len(args) >= 2 && args[1] == "-ble-setup":
+		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})
+		os.Exit(improvCommand())
 	}
 	return false
 }

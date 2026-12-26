@@ -135,6 +135,7 @@ interface shows "not connected" and switching back to the built-in output restor
 | `shairport.sh` | shairport-sync 5.6.3 (AirPlay 1, Apple ALAC decoder), tinysvcmdns | 5000/tcp, 6001-6011/udp | does not attenuate; volume, play begin/end and metadata pipe go to afterpartyd |
 | `snapclient.sh` | snapclient 0.35 (static musl, file player) + `aplay -D afterparty_snapcast` | outgoing 1704 | off by default; `SNAPCAST_SERVER` |
 | `afterpartyd.sh` | `src/afterpartyd` | 80/tcp (443 with `WEB_TLS`, `on` or `acme`) | see below |
+| `blesetup.sh` | `afterpartyd -ble-setup` (`improv*.go`) | none | Wi-Fi setup over Bluetooth LE (Improv), only while the speaker has its own setup network open; otherwise just a waiting shell |
 | `dbus.sh` (Invoke) | system bus: `dbus-daemon` of the device with `dbus-system.conf` (the firmware has none) | – | always on (group `core`); needed by Bluetooth and Tidal |
 | `bluetooth-1..4-*.sh` | bluetoothd, `btagent`, bluealsa, bluealsa-aplay | – | see below |
 

@@ -2217,3 +2217,23 @@ behind another, but handled the first one again. Its record lives 60 seconds and
 in an isolated network: the unpatched version answered 0 of 3 split queries and 0 of 5 that followed another packet, the
 patched one all of them; plain queries work in both. The build takes the crate that `Cargo.lock` names, checked by cargo,
 and stops if anything but the libmdns entry changes. Not reported upstream yet.
+
+## Wi-Fi setup over Bluetooth
+
+A new speaker offers itself over Bluetooth LE with Improv, the way Home Assistant Voice does: Home Assistant or a phone
+finds it, sends the Wi-Fi name and password, and gets "connected" or "unable to connect" (`improv*.go`, `blesetup.sh`).
+
+- **Only in setup mode,** that is while the speaker's own setup network is open (192.168.43.1; the exact address, since phone
+  hotspots use the same range). A speaker that knows a Wi-Fi never accepts another one this way, not even while the router is
+  off. That is why it needs no button press, unlike the Voice PE, which offers itself again whenever it loses its Wi-Fi.
+- **Address:** the Wi-Fi address plus 2 in the last byte, set as a random address. Home Assistant derives exactly this one and
+  then opens *Add* by itself, if the speaker announces itself within 10 seconds of the answer (so announcements now follow an
+  address within 2 seconds). If the chip refuses it, a valid random one; then the speaker waits under discovered devices.
+- **The details go to the vendor's setup page** on the speaker, so they end up where the vendor's own setup puts them. They are
+  never logged. They cross the air unencrypted once, as with the Voice PE and with the vendor's open setup network, which
+  stays as the other way. Networks without a password are not supported this way.
+- **Links drop** while the speaker joins, because both share one antenna: the same command again waits for the first one.
+- The setup address no longer counts as Wi-Fi for announcements, Spotify and AirPlay, which would have stayed tied to it.
+
+The protocol part comes from a test program that worked on a speaker with Home Assistant's Improv library. The service itself
+has not run on a speaker yet, and neither has any of this without a Wi-Fi.

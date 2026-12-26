@@ -12,6 +12,8 @@ ip src/afterpartyd/target_invoke.go e8e26a3cc205
 ip src/afterpartyd/target_invoke.go b1ea8f18cbec
 ip src/afterpartyd/erase_web_test.go f2faa707017f
 ip src/afterpartyd/erase_web_test.go 7b28c0cdf95e
+ip src/afterpartyd/improv_test.go 1d6887382144
+ip src/afterpartyd/improv_test.go 2fa68aff5ef9
 # erfundene WLAN-Namen im Test der Prüfung nach dem Löschen
 ssid src/afterpartyd/erase_retry_test.go 57c759fb7e75
 ssid src/afterpartyd/erase_retry_test.go ea445577fdba

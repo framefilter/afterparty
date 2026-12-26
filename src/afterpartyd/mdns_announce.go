@@ -20,13 +20,14 @@ func announceHost(mac string) string {
 	return "afterparty-" + hex[max(0, len(hex)-6):]
 }
 
-// announce meldet einen Dienst an; die Rückgabe meldet ihn ab.
+// announce meldet einen Dienst an; die Rückgabe meldet ihn ab. Alle 2 s nachsehen: Nach der Einrichtung über Bluetooth
+// wartet Home Assistant höchstens 10 s auf die Ankündigung.
 func announce(instance, service, host string, port int, txt []string) func() {
 	last := ""
-	return keepAnnounced(5*time.Second, announceIPs, func(ips []string) (func(), error) {
+	return keepAnnounced(2*time.Second, announceIPs, func(ips []string) (func(), error) {
 		srv, err := zeroconf.RegisterProxy(instance, service, "local.", port, host, ips, txt, mdnsIfaces())
 		if err != nil {
-			if err.Error() != last { // nicht alle 5 s dieselbe Zeile
+			if err.Error() != last { // nicht alle 2 s dieselbe Zeile
 				last = err.Error()
 				logf("mDNS (%s): %v", service, err)
 			}
@@ -70,17 +71,26 @@ func keepAnnounced(every time.Duration, ips func() []string, reg func([]string) 
 	return sync.OnceFunc(func() { close(stop); <-done })
 }
 
-// announceIPs: IPv4-Adressen der WLAN-Schnittstelle; gibt es sie nicht (anderes Gerät), die aller aktiven.
+// announceIPs: IPv4-Adressen der WLAN-Schnittstelle; gibt es sie nicht (anderes Gerät), die aller aktiven. Die Adresse im
+// eigenen Einrichtungsnetz zählt nicht: Dort ist noch niemand, und wer jetzt startet, bliebe an ihr hängen.
 func announceIPs() []string {
 	ifs := mdnsIfaces()
 	if ifs == nil {
-		all, _ := net.Interfaces()
-		for _, i := range all {
-			if i.Flags&net.FlagUp != 0 && i.Flags&net.FlagMulticast != 0 && i.Flags&net.FlagLoopback == 0 {
-				ifs = append(ifs, i)
-			}
-		}
+		ifs = activeIfaces()
 	}
+	return withoutSetupAddr(ipv4Of(ifs))
+}
+
+func allIPv4() []string { return ipv4Of(activeIfaces()) }
+
+func activeIfaces() []net.Interface {
+	all, _ := net.Interfaces()
+	return slices.DeleteFunc(all, func(i net.Interface) bool {
+		return i.Flags&net.FlagUp == 0 || i.Flags&net.FlagMulticast == 0 || i.Flags&net.FlagLoopback != 0
+	})
+}
+
+func ipv4Of(ifs []net.Interface) []string {
 	var out []string
 	for _, i := range ifs {
 		addrs, _ := i.Addrs()
