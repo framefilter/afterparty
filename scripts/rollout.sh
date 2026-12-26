@@ -28,11 +28,10 @@ while [ $# -gt 0 ]; do
     *) IPS+=("$1"); shift ;;
   esac
 done
+command -v python3 >/dev/null || die "python3 is needed to check the package signature" "python3 ist zum Prüfen der Paketsignatur nötig"
 [ -f "$PKG" ] && [ -n "$KEY" ] && [ ${#IPS[@]} -gt 0 ] || die "--package FILE, --key PUB and at least one speaker address are required" \
   "--package DATEI, --key PUB und mindestens eine Lautsprecher-Adresse sind nötig"
 PKG=$(cd "$(dirname "$PKG")" && pwd)/$(basename "$PKG")
-command -v go >/dev/null || die "Go is needed to check the package signature (scripts/verify-release.sh)" \
-  "Go ist zum Prüfen der Paketsignatur nötig (scripts/verify-release.sh)"
 base=$(basename "$PKG"); rest=${base#afterparty-}; rest=${rest%.tar.gz}
 # Paketnamen wie make-release.sh: afterparty-<Version>-<Ziel>.tar.gz
 TARGET=${rest##*-}; VER=${rest%-"$TARGET"}

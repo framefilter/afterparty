@@ -111,5 +111,25 @@ auto --config "$T/config"
 check "Update mit neuer Datei: Wahl übernommen" '[ "$(val WEB_UI)" = "WEB_UI=\"off\"" ] && [ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"on\"" ]'
 auto --solo --config "$T/config"
 check "Update mit Flag: das Flag gilt" '[ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"off\"" ] && [ "$(val WEB_UI)" = "WEB_UI=\"on\"" ]'
+# Ohne eigene Programme (kein build/): das veröffentlichte Paket, ohne Go und Docker; gibt es keines, wird gebaut
+mkdir -p "$T/clone" "$T/rel" "$T/nogo"; rm -f "$T/remote"
+for f in "$ROOT"/*; do [ "${f##*/}" = build ] || ln -s "$f" "$T/clone/"; done
+cp "$T/p.tar.gz" "$T/rel/afterparty-v1.1.0-invoke.tar.gz"; cp "$T/p.tar.gz.sig" "$T/rel/afterparty-v1.1.0-invoke.tar.gz.sig"
+(cd "$T/rel" && sha256sum afterparty-v1.1.0-invoke.tar.gz > afterparty-v1.1.0-invoke.tar.gz.sha256)
+printf '{"tag_name": "v1.1.0", "assets": [{"name": "afterparty-v1.1.0-invoke.tar.gz", "browser_download_url": "file://%s"}]}' \
+  "$T/rel/afterparty-v1.1.0-invoke.tar.gz" > "$T/rel/latest"
+for c in go docker podman; do printf '#!/bin/sh\necho "$0 used" >> "%s/used"\nexit 1\n' "$T" > "$T/nogo/$c"; done; chmod +x "$T/nogo/"*
+fresh(){ rm -rf "$T/stage" "$T/used"; mkdir "$T/stage"
+  PATH="$T/nogo:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KEEP_STAGE=$T/stage AFTERPARTY_RELEASES="file://$T/$1" "$T/clone/install.sh" --ha --dry-run \
+  --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --update-key "$T/upd.pub" $2 > "$T/out" 2>&1; }
+fresh rel --no-tidal; rc=$?
+check "ohne build/: Paket vom Release, weder Go noch Docker" '[ $rc = 0 ] && has "signature (v1.1.0)" && [ "$(cat "$T/stage/data/VERSION")" = v1.1.0 ] && [ ! -e "$T/used" ] && ! has "build.sh"'
+fresh norel --no-tidal; rc=$?
+check "ohne build/ und ohne Release: bauen" 'has "dry-run\] ./build.sh"'
+fresh rel --tidal
+check "mit Tidal: bauen (im Paket ist es nie)" 'has "dry-run\] ./build.sh" && ! has "signature (v1.1.0)"'
+printf 'x' >> "$T/rel/afterparty-v1.1.0-invoke.tar.gz"; (cd "$T/rel" && sha256sum afterparty-v1.1.0-invoke.tar.gz > afterparty-v1.1.0-invoke.tar.gz.sha256)
+fresh rel --no-tidal; rc=$?
+check "verändertes Paket: abgelehnt, nicht ersatzweise gebaut" '[ $rc != 0 ] && has "signature not valid" && ! has "build.sh"'
 [ "$fail" = 0 ] || tail -n 40 "$T/out"
 exit $fail

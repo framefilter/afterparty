@@ -63,12 +63,10 @@ check "Rückfall: Halt mit Fehler" '[ $rc != 0 ] && printf "%s" "$out" | grep -q
 check "vorbereitete Links nicht benutzt" '[ -z "$(ls "$T/victim")" ]'
 check "erster aktualisiert, dritter unberührt" '[ -f "$T/10.0.0.1/installed" ] && [ ! -e "$T/10.0.0.3/installed" ] && grep -qx v1.1.0 "$T/10.0.0.3/data/afterparty/VERSION"'
 check "fremder Schlüssel: nicht kopiert" '! ro 10.0.0.4 >/dev/null 2>&1 && [ ! -e "$T/10.0.0.4/installed" ] && [ -z "$(ls "$T/10.0.0.4/tmp")" ]'
-# ohne Go lässt sich keine Signatur prüfen: sagen, was fehlt, bevor ein Lautsprecher angesprochen wird
-if ! PATH=/usr/bin:/bin command -v go >/dev/null; then
-  : > "$T/cmds"
-  out=$(PATH="$T/bin:/usr/bin:/bin" ro 10.0.0.1 2>&1)
-  check "ohne Go: Grund genannt, kein Lautsprecher angesprochen" 'printf "%s" "$out" | grep -q "Go is needed" && [ ! -s "$T/cmds" ]'
-fi
+# ohne Python lässt sich keine Signatur prüfen: sagen, was fehlt, bevor ein Lautsprecher angesprochen wird
+mkdir "$T/nopy"; ln -s /usr/bin/* "$T/nopy/"; rm -f "$T/nopy"/python3* "$T/nopy/go"; : > "$T/cmds"
+out=$(PATH="$T/bin:$T/nopy" ro 10.0.0.1 2>&1)
+check "ohne Python: Grund genannt, kein Lautsprecher angesprochen" 'printf "%s" "$out" | grep -q "python3 is needed" && [ ! -s "$T/cmds" ]'
 # --without-rollback: von Hand auch ohne Platz für die Rücknahme-Kopie (afterpartyd -update-file … -without-rollback);
 # ohne die Option nie
 speaker 10.0.0.3 "$pub" confirm; : > "$T/cmds"

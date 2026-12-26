@@ -249,8 +249,8 @@ Bindestriche enthalten.
 
 **Ohne Bauen:** `./install.sh --prebuilt [TAG]` nimmt das Release-Paket von GitHub (neuestes Release oder der angegebene Tag),
 statt zu bauen: kein Docker, wenige Minuten. Es wird gegen seine `.sha256` und seine Signatur geprüft
-(`scripts/verify-release.sh`: Schlüssel aus `docs/release-key.pub` oder `--update-key DATEI`, Go nötig); ohne Schlüssel
-oder Go bricht die Installation ab. `--package DATEI` installiert ein Release-Paket aus einer Datei (seine `.sig`
+(`scripts/verify-release.sh`: Schlüssel aus `docs/release-key.pub` oder `--update-key DATEI`); ohne Schlüssel
+bricht die Installation ab. Ohne `build/` macht der Installer das von selbst, sobald es ein Release gibt. `--package DATEI` installiert ein Release-Paket aus einer Datei (seine `.sig`
 daneben), genauso geprüft. Afterparty hat noch keine Releases veröffentlicht, `--prebuilt` findet also nichts, bis es
 welche gibt; bis dahin selbst bauen oder `--package` mit einem signierten Paket nehmen, das man bekommen hat. Tidal
 Connect ist nicht enthalten (proprietär, nicht unseres zum Weitergeben); wer es will, baut selbst.

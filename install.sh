@@ -28,7 +28,8 @@
 #   --tidal / --no-tidal install / skip Tidal Connect (proprietary iFi program, see README)
 #   --prebuilt [TAG]     use the release package from GitHub instead of building (no Docker needed; without Tidal).
 #                        TAG = release tag, default the latest. The package must carry a valid signature for the
-#                        update key (needs Go); without key or Go the install stops.
+#                        update key; without one the install stops. Also used on its own when nothing has
+#                        been built here and a release exists.
 #   --package FILE       use this release package (FILE.sig next to it) instead of building or downloading; checked
 #                        like --prebuilt
 #   --update-key FILE    public update key (Base64, one line; '#' comments allowed) that signs the packages this
@@ -80,7 +81,7 @@ while [ $# -gt 0 ]; do
     --no-reboot) REBOOT=0; shift ;;
     --dry-run) DRY=1; shift ;;
     --non-interactive|--yes|-y) INTERACTIVE=0; shift ;;
-    -h|--help) sed -n '2,51p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -385,6 +386,12 @@ need=(build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmed
       build/viztap/afterparty-eq.so build/snapclient/snapclient)
 if [ "$TIDAL" = 1 ]; then need+=(build/tidal/bin/tidal_connect_application build/tidal/cert/IfiAudio_ZenStream.dat); fi
 missing=(); [ -n "$PREBUILT" ] || for f in "${need[@]}"; do [ -e "$f" ] || missing+=("$f"); done
+# nichts Eigenes gebaut: das veröffentlichte Paket nehmen (ohne Docker und Go). Nur mit dem Schlüssel des Projekts; ein
+# Fork mit eigenem nennt auch seine Releases (AFTERPARTY_RELEASES). Mit Tidal geht nur bauen.
+if [ ${#missing[@]} -gt 0 ] && [ "$TIDAL" != 1 ] && { [ $UPDKEY_SET = 0 ] || [ -n "${AFTERPARTY_RELEASES:-}" ]; } \
+  && curl -fsSL --max-time 20 "$RELEASES/latest" 2>/dev/null | grep -q 'invoke\.tar\.gz'; then
+  PREBUILT=latest; missing=()
+fi
 if [ ${#missing[@]} -gt 0 ]; then
   say "Step 7: building the programs" "Schritt 7: Programme bauen"
   info "These programs have not been built yet: ${missing[*]}" "Diese Programme sind noch nicht gebaut: ${missing[*]}"
@@ -427,7 +434,7 @@ fetch_prebuilt(){
   fi
   pub=$(pubkey)
   ver=$(scripts/verify-release.sh "$pub" "$STAGE/pkg.tar.gz" "$STAGE/pkg.tar.gz.sig" invoke) \
-    || die "signature not valid (key in $UPDKEY, Go needed)" "Signatur ungültig (Schlüssel in $UPDKEY, Go nötig)"
+    || die "signature not valid (key in $UPDKEY)" "Signatur ungültig (Schlüssel in $UPDKEY)"
   ok "signature ($ver)" "Signatur ($ver)"
   mkdir -p "$dst"; tar --no-same-owner -xzf "$STAGE/pkg.tar.gz" -C "$dst"
   [ "$(cat "$dst/VERSION" 2>/dev/null)" = "$ver" ] || die "VERSION in the package is not the signed one" "VERSION im Paket ist nicht die signierte"

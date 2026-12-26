@@ -239,8 +239,8 @@ default "HK Invoke"). The DHCP host name may contain letters, digits and hyphens
 
 **Without building:** `./install.sh --prebuilt [TAG]` takes the release package from GitHub (latest release or the given
 tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
-(`scripts/verify-release.sh`: key from `docs/release-key.pub` or `--update-key FILE`, Go needed); without a key or Go
-the install stops. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
+(`scripts/verify-release.sh`: key from `docs/release-key.pub` or `--update-key FILE`); without a key the install stops.
+Without `build/` the installer does this by itself once a release exists. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
 way. Afterparty has published no releases yet, so `--prebuilt` finds nothing until it does; until then build, or
 use `--package` with a signed package you were given. The package does not contain Tidal Connect (proprietary, not
 ours to hand out); build it yourself if you want it.

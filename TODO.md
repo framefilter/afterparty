@@ -32,10 +32,9 @@ or a phone finds it. They pick their Wi-Fi, type its password, click *Add*, choo
 and it answers. No terminal, address, port, key, token or web page, and no step where nothing visibly happens. If something
 is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 
-- [ ] **I1** Installing Afterparty must not need Docker or podman. Today a fresh clone builds everything itself, which
-  needs Docker and Go, because there is no published release for `--prebuilt`; `--prebuilt` and `--package` do without
-  Docker but still need Go to check the signature. Possible way, not decided: publish signed releases and make the
-  package the normal path, and check the signature without Go. Building from source may keep needing containers.
+- [ ] **I1** Installing Afterparty must not need Docker, podman or Go. Done: without a local build `install.sh` takes the
+  published package, and Python alone checks its signature. Open: publish the first release, then make README step 1 a plain
+  download, and run it once on a computer without Docker and Go. Tidal Connect and own changes keep needing a build.
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
