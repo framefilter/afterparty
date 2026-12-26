@@ -16,8 +16,9 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 - [ ] **B10** Release signing with keys that cannot be copied from a computer, more than one accepted key, and written
   steps for replacing a lost one.
 - [ ] **B11** Reproducible packages: two builds of a version give the same file.
-- [ ] **D1** `docs/INVOKE.md`: say exactly when to press mic-off four times in flashing mode (needs a timing that was
-  tried), and add the vendor's note on "device disconnected".
+- [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
+  it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into
+  USB mode without buttons (`reboot_usb.sh`); try it between backup and flash.
 
 ## Installing and setup
 

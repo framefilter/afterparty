@@ -131,17 +131,22 @@ SHA-256 `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7` haben
 
 ### Flashing-Modus (für Teil 1 und 2)
 
-Im Normalbetrieb meldet sich der Invoke nicht am USB. So kommt man ins Marvell-Boot-ROM (USB-ID `1286:8174`):
+So startet der USB-Modus des Marvell-Boot-ROMs (USB-ID `1286:8174`). Zuerst das Skript aus Teil 1 oder 2 starten und
+laufen lassen; in einem zweiten Terminal zeigt `sudo dmesg -w | grep idVendor=1286`, was der PC sieht. Dann:
 
 1. Strom abziehen, den **Service-USB-Port** mit dem PC verbinden.
 2. Das **Reset-Loch** (Büroklammer) gedrückt halten, Strom anstecken, weiter halten.
-3. Innerhalb von 5 s **genau 4× die Mic-aus-Taste** drücken. Der Leuchtring wird gelb.
-4. Reset loslassen, sobald Konsole/U-Boot in der Skriptausgabe erscheint.
+3. Gleich nach dem Anstecken **genau 4× die Mic-aus-Taste** drücken, in ruhigem Takt. Die Anleitung des Herstellers sagt
+   „innerhalb von 5 Sekunden“; der genaue Zeitpunkt ist nicht bekannt, also bei Misserfolg einfach noch einmal.
+4. Auf die erste neue Zeile am PC achten. **`bcdDevice= 0.02`: Flashing-Modus.** **`bcdDevice= 0.01`: ein normaler Start**,
+   zurück zu Schritt 1. (Nach einem `0.02` ist ein späteres `0.01` die normale nächste Stufe.)
+5. Reset loslassen, sobald Konsole/U-Boot in der Skriptausgabe erscheint.
 
-Das kann mehrere Anläufe brauchen (das Boot-ROM setzt sich manchmal 2-3× zurück, bevor die Kette durchläuft). Das
-Skript muss schon laufen, bevor der Strom drankommt. Verlass dich auf sein Konsolen-Log oder die USB-Meldungen des PCs,
-nicht auf den Ring: Er wird auch bei einem gelungenen Anlauf nicht immer gelb. Läuft das Skript mit `sudo`, dann auch
-`tools/uboot-send.sh` mit `sudo` starten.
+Nicht nach dem Leuchtring gehen: Bei gelungenen Anläufen wurde er nicht gelb. Auch ein Lautsprecher, der sich verbindet und
+nach etwa 5 Sekunden wieder verschwindet, ist normal gestartet: Das Boot-ROM meldet sich bei jedem Einschalten kurz. Es
+kann mehrere Anläufe brauchen. Läuft das Skript mit `sudo`, dann auch `tools/uboot-send.sh` mit `sudo` starten. Die
+Anleitung des Herstellers sagt außerdem: Zeigt die Konsole länger als 10 Sekunden „device disconnected“, Strom abziehen,
+10 Sekunden warten und wieder anstecken, ohne das USB-Kabel anzufassen (hier nicht ausprobiert).
 
 ## 1. NAND sichern (Pflicht)
 

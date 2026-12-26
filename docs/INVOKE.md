@@ -125,16 +125,22 @@ the SHA-256 `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7`.
 
 ### Flashing mode (used in parts 1 and 2)
 
-The Invoke does not show up on USB in normal operation. To enter the Marvell boot ROM (USB id `1286:8174`):
+This starts the Marvell boot ROM's USB mode (USB id `1286:8174`). Start the script of part 1 or 2 first and leave it
+running; in another terminal, watch what the PC sees: `sudo dmesg -w | grep idVendor=1286`. Then:
 
 1. Unplug the power, connect the **service USB** port to the PC.
 2. Hold the **reset pinhole** (paper clip), plug the power in, keep holding.
-3. Within 5 s press the **mic-off button exactly 4 times**. The light ring turns yellow.
-4. Release reset when the console/U-Boot appears in the script output.
+3. Press the **mic-off button exactly 4 times**, right after plugging in and at a steady pace. The vendor's instructions
+   say "within 5 seconds"; the exact timing is not known, so just try again if it does not work.
+4. Look at the first new line on the PC. **`bcdDevice= 0.02`: flashing mode.** **`bcdDevice= 0.01`: an ordinary start**,
+   go back to step 1. (After a `0.02`, a later `0.01` is a normal next stage.)
+5. Release reset when the console/U-Boot appears in the script output.
 
-It can take several attempts (the boot ROM sometimes resets 2-3 times before the chain runs through). Have the script
-running before you plug in the power, and go by its console log or the PC's USB messages, not by the ring: a working
-attempt does not always show yellow. If the script runs under `sudo`, run `tools/uboot-send.sh` with `sudo` too.
+Do not go by the light ring: it did not turn yellow on attempts that worked. A speaker that connects and drops again
+after about 5 seconds is an ordinary start, too: the boot ROM shows up briefly every time the power comes on. It can take
+several attempts. If the script runs under `sudo`, run `tools/uboot-send.sh` with `sudo` too. The vendor's instructions
+add: if the console shows "device disconnected" for more than 10 seconds, unplug the power, wait 10 seconds and plug it
+in again without touching the USB cable (not tried here).
 
 ## 1. Back up the NAND (mandatory)
 
