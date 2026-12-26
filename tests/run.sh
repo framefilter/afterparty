@@ -118,6 +118,7 @@ step "Version aus einer Quelle (nur v-Tags)" sh tests/version_source_test.sh
 step "Kanal-Manifest (stable, beta nur vorwärts)" sh tests/make_channel_test.sh
 step "Beta-Kanal auf GitHub (gh-Attrappe)" sh tests/publish_beta_test.sh
 step "install.sh: Paket, Update-Schlüssel, Einstellungen" sh tests/install_test.sh
+step "install.sh: mit Home Assistant oder ohne" sh tests/install_choice_test.sh
 step "Erstinstallation (adb, ssh, curl nachgebildet)" sh tests/first_install_test.sh
 step "WLAN-Einrichtung: Antworten des Lautsprechers (curl nachgebildet)" sh tests/wifi_setup_test.sh
 step "Prüfung nach der Installation: Bluetooth (ssh nachgebildet)" sh tests/verify_install_test.sh

@@ -61,6 +61,7 @@ type app struct {
 	updates *updater    // Update-Prüfung nach Plan, nächtliche Installation (update_auto.go)
 	peers   *peerHub    // andere Afterparty (peers.go)
 	page    *webPage    // Weboberfläche (web_page.go)
+	haAdded func()      // in Home Assistant hinzugefügt (web_page.go: closeOpen)
 	logs    *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
 	started time.Time
 	version string

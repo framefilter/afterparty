@@ -70,6 +70,9 @@ WEB_TLS="off"
 # Weboberfläche ganz aus: "off" = kein Port, keine Ankündigung im Netz, die Firewall lässt ihre Ports zu. Wecker,
 # Timer, Home Assistant (ESPHome), Sprachassistent und Dienste laufen weiter. In Home Assistant schaltet "Web page" sie ein und aus.
 WEB_UI=""
+# Home Assistant: "off" = der Lautsprecher läuft ohne; er bietet sich dort nicht an, und der Port der ESPHome-API bleibt zu
+# (install.sh --solo; in der Weboberfläche unter Home Assistant). Leer oder "on" = bereit zum Hinzufügen.
+HOME_ASSISTANT=""
 
 # Updates aus der Weboberfläche: öffentlicher Ed25519-Schlüssel (Base64) des Release-Signierers. Leer = Updates nur mit
 # install.sh. Der Schlüssel der offiziellen Releases steht in docs/release-key.pub.

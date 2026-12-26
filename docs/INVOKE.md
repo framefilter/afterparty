@@ -202,8 +202,10 @@ The installer is **interactive**: it explains each step and asks for what it nee
 1. checks your computer (`ssh`, `tar`, `adb`),
 2. asks for the speaker's IP address (find it in your router) and checks it answers,
 3. lets you pick (or create) an SSH key; the **public** key is copied to the speaker, the private key stays with you,
-4. finds out whether this is a first installation (over adb) or an update (over SSH),
-5. asks for the settings: speaker name, address of your Music Assistant for Sendspin, DHCP host name, Bluetooth
+4. finds out whether this is a first installation (over adb) or an update (over SSH); on a first one it asks whether you
+   use the speaker **with Home Assistant** (its own web page stays off, a switch in Home Assistant turns it on) or **on its
+   own** (web page on, not offered to Home Assistant, Music Assistant off until you switch it on),
+5. asks for the settings: speaker name, address of your Music Assistant for Sendspin (not on its own), DHCP host name, Bluetooth
    pairing, time zone, AirPlay on or off,
 6. asks whether to install **Tidal Connect** (default: no, because it is not licensed for this speaker),
 7. builds the programs if they are missing (`./build.sh`: Docker + Go, 20-60 minutes the first time, results in `build/`;
@@ -219,15 +221,17 @@ The installer is **interactive**: it explains each step and asks for what it nee
     again by its host key and tells you the new address. A web password it made up is shown before the last restart.
 
 Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_LANG=en|de`). Options skip questions:
-`--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Non-interactive** (scripts):
-`./install.sh --non-interactive --ip <ip> --key <pub> [--config FILE] [--no-tidal]`. Running it again later updates the
-speaker; only changed files are transferred, and your settings on the speaker are kept unless you choose new ones.
+`--ip`, `--key`, `--ha`/`--solo`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Non-interactive** (scripts):
+`./install.sh --non-interactive --ha --ip <ip> --key <pub> [--config FILE] [--no-tidal]` (`--solo` instead of `--ha` for a
+speaker on its own; a first installation needs one of them). Running it again later updates the
+speaker; only changed files are transferred, and your settings on the speaker are kept unless you choose new ones,
+including this choice: `--ha` or `--solo` on an update changes it.
 Build separately with `./build.sh [--no-tidal] [--force]`.
 
 **Several speakers, same settings:** `--web-password-file FILE` reads the web password from a file;
 `--esphome-key FILE` puts a given ESPHome encryption key on the speaker (Base64 of 32 bytes, one file per speaker;
 otherwise the speaker creates its own); `--settings FILE` applies settings of the web interface at the end through
-the speaker's API (`scripts/configure.sh`, a JSON object with one entry per section, e.g. `haLink`, `voice`,
+the speaker's API, so not together with `--ha` (`scripts/configure.sh`, a JSON object with one entry per section, e.g. `haLink`, `voice`,
 `timezone`; every value is checked as in the web interface; with `WEB_TLS="on"` over HTTPS, pinned to the speaker's
 own certificate, which `install.sh` fetches over SSH). Shell settings (services, time zone, Sendspin server)
 come from `--config FILE`; `--require-name` refuses such a file without a speaker name of its own (not empty, not the

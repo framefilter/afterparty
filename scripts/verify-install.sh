@@ -57,7 +57,10 @@ if S 'amixer -c 0 sget "Quelle spotify" >/dev/null 2>&1'; then ok 'source contro
 if S 'test -f /dev/shm/afterparty-eq'; then ok "sound settings shared with the plugin" "Klang-Einstellungen für das Plugin"; else bad "/dev/shm/afterparty-eq is missing (afterpartyd writes it)" "/dev/shm/afterparty-eq fehlt (schreibt afterpartyd)"; fi
 if S 'test -S /run/afterparty-events.sock'; then ok "event socket for Spotify/AirPlay" "Ereignis-Socket für Spotify/AirPlay"; else bad "/run/afterparty-events.sock is missing" "/run/afterparty-events.sock fehlt"; fi
 if S 'ps | grep -q "[a]dbd"'; then bad "adbd is running (port 5555 = root shell without login)" "adbd läuft (Port 5555 = Root-Shell ohne Anmeldung)"; else ok "adbd is off" "adbd aus"; fi
-for port in 80; do
+# WEB_UI="off": die Weboberfläche ist mit Absicht aus (install.sh --ha)
+webport=80
+if [ "$(S '. /data/afterparty/config 2>/dev/null; echo "${WEB_UI:-}"' 2>/dev/null)" = off ]; then webport=""; info "  --    web page switched off" "  --    Weboberfläche ausgeschaltet"; fi
+for port in $webport; do
   if (timeout 4 bash -c "echo > /dev/tcp/$IP/$port") 2>/dev/null; then ok "port $port/tcp reachable" "Port $port/tcp erreichbar"
   else bad "port $port/tcp not reachable" "Port $port/tcp nicht erreichbar"; fi
 done

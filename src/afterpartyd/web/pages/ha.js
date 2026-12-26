@@ -1,13 +1,17 @@
 'use strict';
 // Bereich „Home Assistant“
 
+// der Knopf wechselt zwischen „mit“ und „ohne“; solange Home Assistant verbunden ist, fehlt er
+const linkBtn = off => off ? `<button type="button" class="btn btn-accent btn-sm" data-link="esphome">${T('Use with Home Assistant', 'Mit Home Assistant nutzen')}</button>`
+  : `<button type="button" class="btn btn-quiet btn-sm" data-link="none">${T('Use without Home Assistant', 'Ohne Home Assistant nutzen')}</button>`;
 // Zustand der Anbindung; ein neuer Lautsprecher sagt, wo man ihn hinzufügt
 const espHTML = () => {
   const e = S.esphome || {};
   if (e.connected) return `<p>${T('Connected to Home Assistant.', 'Mit Home Assistant verbunden.')}</p>`;
   if (e.error) return `<div class="callout callout-warn"><b>${T('The connection for Home Assistant is not running', 'Die Verbindung für Home Assistant läuft nicht')}</b>: ${esc(say(e, 'error'))}</div>`;
-  if (e.on && e.paired) return `<p>${T('Added to Home Assistant. Waiting for it to connect.', 'In Home Assistant hinzugefügt. Wartet auf die Verbindung.')}</p>`;
-  if (e.on) return `<p>${T('Ready to add: in Home Assistant, open Settings > Devices & services. The speaker is listed there as discovered. Click Add.', 'Bereit zum Hinzufügen: in Home Assistant Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher steht dort unter den entdeckten Geräten. Auf Hinzufügen klicken.')}</p>`;
+  if (e.on && e.paired) return `<p>${T('Added to Home Assistant. Waiting for it to connect.', 'In Home Assistant hinzugefügt. Wartet auf die Verbindung.')}</p>${linkBtn(false)}`;
+  if (e.on) return `<p>${T('Ready to add: in Home Assistant, open Settings > Devices & services. The speaker is listed there as discovered. Click Add.', 'Bereit zum Hinzufügen: in Home Assistant Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher steht dort unter den entdeckten Geräten. Auf Hinzufügen klicken.')}</p>${linkBtn(false)}`;
+  if (e.off) return `<p>${T('This speaker is used without Home Assistant.', 'Dieser Lautsprecher wird ohne Home Assistant benutzt.')}</p>${linkBtn(true)}`;
   return `<p>${T('Starting …', 'Startet …')}</p>`;
 };
 const linkCardHTML = () => `<div class="card" data-tier="yellow">${head('Connection', 'Anbindung', 'halink')}
@@ -92,6 +96,10 @@ function bindHA() {
   bindSw($('#view')); bindSeg($('#view'));
   loadHAOptions();
   bindWake(); bindTokens();
+  $('#esp-st').onclick = ev => {
+    const b = ev.target.closest('[data-link]');
+    if (b) act(() => api('/api/settings/haLink', 'PUT', { link: b.dataset.link }));
+  };
   $('#vo-mic').onchange = () => $('#vo-micf').classList.toggle('hidden', $('#vo-mic').value !== '');
   $$('#vo-mode button').forEach(b => b.addEventListener('click', () => $('#vo-wwf').classList.toggle('hidden', b.dataset.v !== 'local')));
   $('#mic-chk').onclick = () => { micPoll ? stopMic() : startMic(); $('#mic-chk').innerHTML = ico('mic') + (micPoll ? T('Stop', 'Stopp') : T('Check level', 'Pegel prüfen')); };

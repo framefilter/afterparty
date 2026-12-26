@@ -112,14 +112,21 @@ func (s *esphomeSvc) Key() []byte {
 	return s.key
 }
 
-// Apply startet die API, falls sie noch nicht läuft.
+// homeAssistantOff: der Lautsprecher wird ohne Home Assistant benutzt (install.sh --solo oder die Weboberfläche).
+func homeAssistantOff(cfg *shellConfig) bool { return cfg.Get("HOME_ASSISTANT", "") == "off" }
+
+// Apply startet die API, falls sie noch nicht läuft, oder beendet sie ohne Home Assistant.
 func (s *esphomeSvc) Apply() {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 	s.mu.Lock()
 	running := s.ln != nil
 	s.mu.Unlock()
-	if !running {
+	switch {
+	case homeAssistantOff(s.a.cfg):
+		s.stop()
+		s.setErr(nil)
+	case !running:
 		if err := s.start(); err != nil {
 			s.setErr(err)
 		}
@@ -231,6 +238,9 @@ func (s *esphomeSvc) saveKey(key []byte) error {
 	s.mu.Unlock()
 	if added {
 		s.voiceOn()
+		if s.a.haAdded != nil {
+			go s.a.haAdded()
+		}
 	}
 	go s.advertise()
 	s.a.emit("voice", nil)
@@ -273,7 +283,8 @@ type esphomeStatus struct {
 	Connected bool   `json:"connected"`
 	Port      int    `json:"port"`
 	Node      string `json:"node"`
-	Paired    bool   `json:"paired"` // in Home Assistant hinzugefügt (hat einen Schlüssel)
+	Paired    bool   `json:"paired"`        // in Home Assistant hinzugefügt (hat einen Schlüssel)
+	Off       bool   `json:"off,omitempty"` // ohne Home Assistant (HOME_ASSISTANT="off")
 	Error     string `json:"error,omitempty"`
 	ErrorEn   string `json:"errorEn,omitempty"`
 }
@@ -281,7 +292,8 @@ type esphomeStatus struct {
 func (s *esphomeSvc) Status() esphomeStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := esphomeStatus{On: s.ln != nil, Paired: s.key != nil, Port: esphomePort, Node: s.node(), Error: s.errText, ErrorEn: s.errEn}
+	st := esphomeStatus{On: s.ln != nil, Paired: s.key != nil, Port: esphomePort, Node: s.node(), Error: s.errText, ErrorEn: s.errEn,
+		Off: homeAssistantOff(s.a.cfg)}
 	if s.srv != nil {
 		st.Connected = len(s.srv.Conns()) > 0
 	}

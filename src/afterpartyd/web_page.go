@@ -28,6 +28,7 @@ type webPage struct {
 func newWebPage(a *app, base *webServer, addr string) *webPage {
 	p := &webPage{a: a, base: base, addr: addr}
 	p.announce = func(port int, tlsOn bool) func() { return a.peers.Announce(port, tlsOn) }
+	a.haAdded = p.closeOpen
 	return p
 }
 
@@ -76,6 +77,17 @@ func (p *webPage) Set(on bool) error {
 	}
 	p.a.wake() // Port in der Firewall gleich öffnen oder schließen
 	return nil
+}
+
+// closeOpen: der Lautsprecher kam nach Home Assistant, bevor jemand ein Passwort für die Seite gesetzt hat. Sie geht aus,
+// statt dem Ersten zu gehören, der sie öffnet; Home Assistant schaltet sie mit einem erzeugten Passwort wieder ein.
+func (p *webPage) closeOpen() {
+	if !passwordOpen(p.a.cfg) {
+		return
+	}
+	if err := p.Set(false); err != nil {
+		logf("Web interface: %v", err)
+	}
 }
 
 // ownPassword: der Besitzer hat selbst eines gesetzt.

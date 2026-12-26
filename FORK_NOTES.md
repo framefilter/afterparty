@@ -2270,7 +2270,15 @@ Home Assistant's first attempt without encryption after the key was set is its o
 Decided: a speaker set up for Home Assistant has its management page off, and Home Assistant can switch it on. If Home
 Assistant is gone, *Erase all settings* is the way back; there is no other way in. Done: the switch *Web page*, live
 (`web_page.go`). Off closes the ports, open connections, the announcement and the firewall, and stays off after a restart
-(`WEB_UI`). Open: the choice in `install.sh` that starts a speaker this way (TODO I6). Speakers in use keep their page.
+(`WEB_UI`). Speakers in use keep their page.
+
+`install.sh` asks on a first install (`--ha`, `--solo`). With Home Assistant: page off, no web password made or asked for.
+On its own: the connection for Home Assistant is off (`HOME_ASSISTANT="off"`: port closed, not announced), page on, Sendspin
+off unless the settings name its server. The web page changes the choice later (`haLink`: `esphome` or `none`); before, its
+first-run question about Home Assistant did nothing. An update keeps the choice unless a flag changes it.
+
+After *Erase all settings* the page is open until someone sets its first password. If the speaker is added to Home Assistant
+before that, the page goes off, instead of belonging to whoever opens it first.
 
 The generated password is a text sensor, shown only while the page is on and that password counts. It reaches Home Assistant
 encrypted, but everyone with an account there can see it, and its history keeps it: a password set on the page is never

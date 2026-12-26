@@ -16,6 +16,9 @@
 #   --ip IP              IP address of the speaker in your Wi-Fi
 #   --key FILE           public SSH key (.pub) that may log in as root; the private key must be in your
 #                        ssh-agent or next to it
+#   --ha / --solo        how the speaker is used: with Home Assistant (its own web page is off, a switch in Home
+#                        Assistant turns it on) or on its own (web page on, not offered to Home Assistant). A first
+#                        install needs one of them (or asks); an update keeps the speaker's choice without one
 #   --config FILE        settings file (template: device/afterparty/config.example); replaces the one on the speaker
 #   --web-password PW    password of the web interface (user admin); better: AFTERPARTY_WEB_PASSWORD=PW in the environment
 #                        (not visible in the process list). Stored on the speaker only as a salted hash. Without it a
@@ -54,7 +57,7 @@ cd "$(dirname "$0")"
 . scripts/wait-speaker.sh
 
 IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; RESULT=ok; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
-PACKAGE=""; UPDKEY=docs/release-key.pub; UPDKEY_SET=0; ESPKEY=""; SETTINGS=""; REQUIRE_NAME=0
+PACKAGE=""; UPDKEY=docs/release-key.pub; UPDKEY_SET=0; ESPKEY=""; SETTINGS=""; REQUIRE_NAME=0; USE=""
 RELEASES=${AFTERPARTY_RELEASES:-https://api.github.com/repos/framefilter/afterparty/releases}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -68,17 +71,22 @@ while [ $# -gt 0 ]; do
     --esphome-key) ESPKEY=$2; shift 2 ;;
     --settings) SETTINGS=$2; shift 2 ;;
     --require-name) REQUIRE_NAME=1; shift ;;
+    --ha|--solo)
+      [ -z "$USE" ] || [ "$USE" = "${1#--}" ] || { echo "--ha and --solo exclude each other" >&2; exit 2; }
+      USE=${1#--}; shift ;;
     --tidal) TIDAL=1; shift ;;
     --no-tidal) TIDAL=0; shift ;;
     --prebuilt) PREBUILT=latest; shift; case ${1:-} in v*|[0-9]*) PREBUILT=$1; shift ;; esac ;;
     --no-reboot) REBOOT=0; shift ;;
     --dry-run) DRY=1; shift ;;
     --non-interactive|--yes|-y) INTERACTIVE=0; shift ;;
-    -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,51p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
 run(){ if [ $DRY = 1 ]; then echo "[dry-run] $*"; else "$@"; fi; }
+# setcfg FILE KEY VALUE: set one value in a settings file, once
+setcfg(){ sed -i "/^$2=/d" "$1"; printf '%s="%s"\n' "$2" "$3" >> "$1"; }
 # value of KEY="value" from a settings text (never executes anything)
 cfgval(){ printf '%s\n' "$2" | sed -n "s/^$1=\"\(.*\)\"\$/\1/p" | head -1; }
 
@@ -165,6 +173,31 @@ richte SSH und den Autostart-Haken ein und mache dann über SSH weiter."
   command -v adb >/dev/null || die "adb is required for the first installation" "adb ist für die Erstinstallation nötig"
 fi
 
+# ====================================================================== with Home Assistant or on its own?
+choose_use(){
+  local a
+  info "How will you use the speaker?
+  1  With Home Assistant: you add and manage it there
+  2  On its own: Spotify, AirPlay, Bluetooth and the speaker's own web page" \
+"Wie wird der Lautsprecher benutzt?
+  1  Mit Home Assistant: dort wird er hinzugefügt und verwaltet
+  2  Für sich: Spotify, AirPlay, Bluetooth und die eigene Weboberfläche des Lautsprechers"
+  while [ -z "$USE" ]; do
+    read -r -p "$(t "1 or 2" "1 oder 2"): " a || die "no answer" "keine Antwort"
+    case $a in 1) USE=ha ;; 2) USE=solo ;; esac
+  done
+}
+if [ "$MODE" = first ] && [ -z "$USE" ]; then
+  [ "$INTERACTIVE" = 1 ] || die "a first installation needs --ha (with Home Assistant) or --solo (on its own)" \
+                                "eine Erstinstallation braucht --ha (mit Home Assistant) oder --solo (für sich)"
+  choose_use
+fi
+if [ "$USE" = ha ] && [ -n "$SETTINGS" ]; then
+  die "--settings needs the speaker's web page, and --ha switches it off: leave one of them out" \
+      "--settings braucht die Weboberfläche des Lautsprechers, und --ha schaltet sie aus: eines davon weglassen"
+fi
+CFGSRC=""; OLDCFG=""; [ "$MODE" = first ] || OLDCFG=$(sshd 'cat /data/afterparty/config' 2>/dev/null || true)
+
 # ====================================================================== settings
 if [ "$MODE" = first ] && [ "$INTERACTIVE" = 1 ]; then
   say "Before you start: your NAND backup" "Vorher: deine NAND-Sicherung"
@@ -189,7 +222,7 @@ if [ -n "$CONFIG" ]; then
 else
   d_name="HK Invoke"; d_srv=""; d_host="invoke"; d_bt="button"; d_tz=$(host_tz); d_air="on"; keep=0
   if [ "$MODE" = update ]; then
-    cur=$(sshd 'cat /data/afterparty/config' 2>/dev/null || true)
+    cur=$OLDCFG
     if [ -n "$cur" ]; then
       info "Current settings on the speaker:" "Aktuelle Einstellungen auf dem Lautsprecher:"
       printf '%s\n' "$cur" | sed 's/^/    /'
@@ -213,6 +246,8 @@ else
     note "Name shown in Spotify, UPnP/DLNA apps, Cast, Music Assistant and in the Bluetooth list." \
          "Name, unter dem der Lautsprecher in Spotify, UPnP/DLNA-Apps, Cast, Music Assistant und der Bluetooth-Liste erscheint."
     ask s_name "Speaker name" "Name des Lautsprechers" "$d_name"
+    s_srv=$d_srv
+    [ "$USE" = solo ] || {
     note "Sendspin lets Music Assistant stream to the speaker. Finding the server by mDNS often fails between Wi-Fi and
 LAN (many routers do not forward multicast). If you use Music Assistant, enter its address as host:8927
 (e.g. 192.168.1.10:8927). Leave empty for automatic discovery, or if you do not use Music Assistant." \
@@ -220,6 +255,7 @@ LAN (many routers do not forward multicast). If you use Music Assistant, enter i
 (viele Router leiten Multicast nicht weiter). Wenn du Music Assistant nutzt, trage seine Adresse als host:8927 ein
 (z. B. 192.168.1.10:8927). Leer lassen für automatische Suche oder wenn du Music Assistant nicht nutzt."
     ask s_srv "Music Assistant (Sendspin) address host:8927, empty = auto" "Music-Assistant-Adresse (Sendspin) host:8927, leer = automatisch" "$d_srv"
+    }
     note "The host name your router lists for the speaker (e.g. 'invoke' makes it reachable as invoke.lan)." \
          "Der Hostname, unter dem der Router den Lautsprecher einträgt (z. B. 'invoke' ergibt invoke.lan)."
     ask s_host "DHCP host name" "DHCP-Hostname" "$d_host"
@@ -239,6 +275,38 @@ jeder in Reichweite kann koppeln."
     printf 'DEVICE_NAME="%s"\nSENDSPIN_SERVER="%s"\nDHCP_HOSTNAME="%s"\nBLUETOOTH_PAIRING="%s"\nTIMEZONE="%s"\nAIRPLAY="%s"\n' "$s_name" "$s_srv" "$s_host" "$s_bt" "$s_tz" "$s_air" > "$CONFIG"
   fi
 fi
+
+# ---- with Home Assistant or on its own: into the settings file; without --ha/--solo the speaker's choice stays
+# use_values: KEY VALUE lines for the choice
+use_values(){
+  case $USE in
+    ha) echo "HOME_ASSISTANT on"; echo "WEB_UI off" ;;
+    solo) echo "HOME_ASSISTANT off"; echo "WEB_UI on"
+          # Music Assistant (Sendspin) erst auf Wunsch, außer die Einstellungen nennen seinen Server
+          [ "$MODE" = update ] || [ -n "$(cfgval SENDSPIN_SERVER "$(cat "$CONFIG")")" ] || echo "SERVICE_SENDSPIN off" ;;
+    *) for k in HOME_ASSISTANT WEB_UI; do
+         v=$(cfgval $k "$OLDCFG"); [ -z "$v" ] || [ -n "$(cfgval $k "$(cat "${CONFIG:-/dev/null}")")" ] || echo "$k $v"
+       done ;;
+  esac
+}
+if [ "$MODE" = first ] && [ -z "$CONFIG" ]; then CONFIG=device/afterparty/config.example; fi
+if [ -n "$CONFIG" ]; then
+  [ "$CONFIG" = "$STAGE/config.chosen" ] || { CFGSRC=$CONFIG; cp "$CONFIG" "$STAGE/config.chosen"; CONFIG="$STAGE/config.chosen"; }
+  use_values > "$STAGE/use"
+  while read -r k v; do setcfg "$CONFIG" "$k" "$v"; done < "$STAGE/use"
+elif [ -n "$USE" ]; then use_values > "$STAGE/use"; fi
+# what holds after the installation, for the questions and the last screen
+effective(){ local v=""; [ ! -f "$STAGE/use" ] || v=$(sed -n "s/^$1 //p" "$STAGE/use"); [ -n "$v" ] || v=$(cfgval "$1" "$( [ -n "$CONFIG" ] && cat "$CONFIG" || printf '%s\n' "$OLDCFG")"); echo "$v"; }
+PAGE_OFF=0; [ "$(effective WEB_UI)" != off ] || PAGE_OFF=1
+LINK_OFF=0; [ "$(effective HOME_ASSISTANT)" != off ] || LINK_OFF=1
+playing_apps(){
+  local out="Spotify" s
+  for s in AIRPLAY:AirPlay CAST:Cast UPNP:UPnP/DLNA SENDSPIN:"Music Assistant"; do
+    case ${s%%:*}:$(effective "SERVICE_${s%%:*}") in *:on|AIRPLAY:|SENDSPIN:) out="$out, ${s#*:}" ;; esac
+  done
+  [ "$TIDAL" != 1 ] || out="$out, Tidal"
+  echo "$out"
+}
 
 # ---- settings file: valid network name; with --require-name a speaker name of its own
 if [ -n "$CONFIG" ]; then
@@ -260,7 +328,7 @@ fi
 if [ -n "$WEBPASS" ] && ! valid_web_password "$WEBPASS"; then
   die "the web password needs at least 6 characters" "das Web-Passwort braucht mindestens 6 Zeichen"
 fi
-if [ -z "$WEBPASS" ] && [ "$INTERACTIVE" = 1 ]; then
+if [ -z "$WEBPASS" ] && [ "$INTERACTIVE" = 1 ] && [ $PAGE_OFF = 0 ]; then
   note "The web interface (http://$IP/) is protected by a login page. The speaker stores only a salted hash of the
 password. If you set none, a random one is generated on the first install and shown at the end; on an update the
 existing one is kept. You can change it later in the web interface (System > Access & logs) or with scripts/set-web-password.sh." \
@@ -271,12 +339,11 @@ scripts/set-web-password.sh ändern."
   ask_web_password WEBPASS
 fi
 WEBPASS_SHOW=0
-if [ -z "$WEBPASS" ] && [ "$MODE" = first ]; then WEBPASS=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); WEBPASS_SHOW=1; fi
+oldhash=$(cfgval WEB_PASSWORD_HASH "$OLDCFG")
+if [ -z "$WEBPASS" ] && [ $PAGE_OFF = 0 ] && { [ "$MODE" = first ] || { [ "$USE" = solo ] && [ -z "$oldhash" ]; }; }; then WEBPASS=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); WEBPASS_SHOW=1; fi
 # a replaced settings file would lose the existing hash: carry it over
 if [ "$MODE" = update ] && [ -n "$CONFIG" ]; then
-  oldhash=$(cfgval WEB_PASSWORD_HASH "$(sshd 'cat /data/afterparty/config' 2>/dev/null || true)")
   if [ -n "$oldhash" ] && ! grep -q '^WEB_PASSWORD_HASH=' "$CONFIG"; then
-    [ "$CONFIG" = "$STAGE/config.chosen" ] || { cp "$CONFIG" "$STAGE/config.chosen"; CONFIG="$STAGE/config.chosen"; }
     printf 'WEB_PASSWORD_HASH="%s"\n' "$oldhash" >> "$CONFIG"
   fi
 fi
@@ -395,9 +462,6 @@ assemble(){
   return 0
 }
 assemble
-if [ "$MODE" = first ]; then
-  [ -n "$CONFIG" ] || { CONFIG=device/afterparty/config.example; cp "$CONFIG" "$STAGE/data/config"; }
-fi
 if [ -f "$STAGE/data/config" ]; then
   sed -i '/^UPDATE_PUBKEY=/d' "$STAGE/data/config"
   printf 'UPDATE_PUBKEY="%s"\n' "$(pubkey)" >> "$STAGE/data/config"
@@ -408,15 +472,18 @@ fi
 say "Summary" "Zusammenfassung"
 modetxt=$( [ "$MODE" = first ] && t 'first installation over adb' 'Erstinstallation über adb' || t 'update over SSH' 'Update über SSH' )
 tidaltxt=$( [ "$TIDAL" = 1 ] && t yes ja || t no nein )
-cfgtxt=$( [ -n "$CONFIG" ] && echo "$CONFIG" || t 'unchanged (on the speaker)' 'unverändert (auf dem Lautsprecher)' )
+usetxt=$( [ $LINK_OFF = 1 ] && t "on its own" "für sich" || t "with Home Assistant" "mit Home Assistant" )
+cfgtxt=$( [ -n "$CONFIG" ] && echo "${CFGSRC:-$(t "your answers above" "deine Antworten oben")}" || t 'unchanged (on the speaker)' 'unverändert (auf dem Lautsprecher)' )
 keytxt=$( [ -n "$(pubkey)" ] && echo "$UPDKEY" || t 'none (updates only with install.sh)' 'keiner (Updates nur mit install.sh)' )
 info "Speaker:   $IP ($modetxt)
+Used:      $usetxt
 SSH key:   $KEY
 Tidal:     $tidaltxt
 Settings:  $cfgtxt${SETTINGS:+ + $SETTINGS}
 Update key: $keytxt${ESPKEY:+
 ESPHome key: $ESPKEY}" \
 "Lautsprecher: $IP ($modetxt)
+Benutzung:     $usetxt
 SSH-Schlüssel: $KEY
 Tidal:         $tidaltxt
 Einstellungen: $cfgtxt${SETTINGS:+ + $SETTINGS}
@@ -585,6 +652,12 @@ REMOTE
     printf 'UPDATE_PUBKEY="%s"\n' "$(pubkey)" | sshd 'f=/data/afterparty/config; k=$(cat); grep -v "^UPDATE_PUBKEY=" $f > $f.new; echo "$k" >> $f.new; chmod 600 $f.new; mv $f.new $f'
     ok "update key set" "Update-Schlüssel gesetzt"
   fi
+  # dasselbe für --ha/--solo; afterpartyd liest die Wahl beim Start
+  if [ ! -f "$STAGE/data/config" ] && [ -n "$USE" ]; then
+    sed 's/ \(.*\)/="\1"/' "$STAGE/use" | sshd 'f=/data/afterparty/config; n=$(cat); k=$(echo "$n" | cut -d= -f1); cp $f $f.new
+      for x in $k; do grep -v "^$x=" $f.new > $f.new2; mv $f.new2 $f.new; done
+      echo "$n" >> $f.new; chmod 600 $f.new; mv $f.new $f; p=$(cat /run/afterparty-svc-afterpartyd.pid 2>/dev/null); [ -z "$p" ] || kill "$p"'
+  fi
 fi
 
 # ====================================================================== reboot and verification
@@ -658,7 +731,9 @@ web_tls_opts(){
   TLSOPT=(--cert "$STAGE/web-tls.crt" --fallback-port "$port")   # zuerst HTTPS am HTTP-Port 80
   return 0
 }
-if [ -n "$SETTINGS" ]; then
+if [ -n "$SETTINGS" ] && [ $PAGE_OFF = 1 ]; then
+  warn "the speaker's web page is off: --settings not applied" "die Weboberfläche des Lautsprechers ist aus: --settings nicht übernommen"
+elif [ -n "$SETTINGS" ]; then
   say "Step 14: settings of the web interface" "Schritt 14: Einstellungen der Weboberfläche"
   if [ -z "$WEBPASS" ]; then
     warn "no web password known: settings not applied (later: scripts/configure.sh --ip $IP --settings $SETTINGS)" \
@@ -685,42 +760,32 @@ fi
 
 # ====================================================================== done
 if [ $RESULT = ok ]; then say "Done" "Fertig"; else say "Installed, with problems" "Installiert, mit Problemen"; fi
-CFGSRV=${d_srv:-}; [ -n "$CONFIG" ] && CFGSRV=$(cfgval SENDSPIN_SERVER "$(cat "$CONFIG")")
-if [ -n "$CFGSRV" ]; then mahint=$(t "Sendspin connects to $CFGSRV." "Sendspin verbindet sich mit $CFGSRV.")
-else mahint=$(t "if it is not found automatically, set SENDSPIN_SERVER on the speaker (see settings)." "falls er nicht automatisch gefunden wird, SENDSPIN_SERVER auf dem Lautsprecher setzen (siehe Einstellungen).")
+if [ "$LINK_OFF" = 0 ]; then
+  info "Home Assistant: open Settings > Devices & services. The speaker is listed there as discovered: click Add and
+follow the steps. Not listed? Add the ESPHome integration by hand with the address $IP." \
+"Home Assistant: Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher steht dort unter den entdeckten Geräten:
+auf Hinzufügen klicken und den Schritten folgen. Steht er nicht da? Die ESPHome-Integration von Hand mit der Adresse
+$IP hinzufügen."
 fi
-if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (not stored anywhere; change it under System > Access & logs)" "Passwort $WEBPASS (nirgends gespeichert; änderbar unter System > Zugang & Protokolle)")
-else WEBPW=$(t "the password you set, or the existing one (reset: scripts/set-web-password.sh)" "das von dir gesetzte oder vorhandene Passwort (zurücksetzen: scripts/set-web-password.sh)"); fi
-info "What now:
-  - Web interface: http://$IP/  (login page, $WEBPW):
-    status and now playing, web radio, alarms (sunrise light), timers, sleep timer, sound (bass, treble,
-    loudness, night mode), source rules and volume limits, button mapping, Wi-Fi guard, Home Assistant, light ring,
-    services on/off, backup and restore, updates.
-  - Light ring visualizer: off by default; switch it on in Speaker > Light ring (needs the restart of the speaker).
-  - Bluetooth: press the speaker's Bluetooth button briefly, then pair it on your phone within 5 minutes (no PIN).
-    It stays paired and reconnects by itself.
-  - Spotify / UPnP / Cast / AirPlay / Tidal: pick the speaker by its name in the app (same Wi-Fi).
-  - Music Assistant: $mahint
-  - Log in:  ssh -i ${KEY%.pub} root@$IP
-  - Settings: /data/afterparty/config on the speaker; logs: /data/afterparty/log/
-  - Never switch it off with /data/afterparty/disable-hook: after a reboot the speaker has no SSH, no adb and
-    no web interface, and that cannot be undone over the network.
-  - Remove again: ./uninstall.sh" \
-"Wie weiter:
-  - Weboberfläche: http://$IP/  (Anmeldeseite, $WEBPW):
-    Status und „Läuft gerade“, Webradio, Wecker (Lichtwecker), Timer, Schlummertimer, Klang (Bass, Höhen,
-    Loudness, Nachtmodus), Quellen-Regel und Lautstärkegrenzen, Tastenbelegung, WLAN-Wächter, Home Assistant, Leuchtring,
-    Dienste an/aus, Sichern und Wiederherstellen, Updates.
-  - Leuchtring-Visualizer: anfangs aus; einschalten unter Lautsprecher > Leuchtring (braucht den Neustart des Lautsprechers).
-  - Bluetooth: den Bluetooth-Knopf am Lautsprecher kurz drücken und ihn innerhalb von 5 Minuten am Handy koppeln
-    (ohne PIN). Er bleibt gekoppelt und verbindet sich selbst wieder.
-  - Spotify / UPnP / Cast / AirPlay / Tidal: den Lautsprecher in der App über seinen Namen wählen (gleiches WLAN).
-  - Music Assistant: $mahint
-  - Anmelden: ssh -i ${KEY%.pub} root@$IP
-  - Einstellungen: /data/afterparty/config auf dem Lautsprecher; Logs: /data/afterparty/log/
-  - Nie mit /data/afterparty/disable-hook abschalten: Nach einem Neustart hat der Lautsprecher kein SSH, kein adb
-    und keine Weboberfläche, und das lässt sich übers Netz nicht rückgängig machen.
-  - Wieder entfernen: ./uninstall.sh"
+if [ "$PAGE_OFF" = 1 ]; then
+  info "The speaker's own web page is off. The switch 'Web page' in Home Assistant turns it on and shows its password." \
+       "Die eigene Weboberfläche des Lautsprechers ist aus. Der Schalter „Web page“ in Home Assistant schaltet sie ein und zeigt ihr Passwort."
+else
+  if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "user admin, password $WEBPASS" "Benutzer admin, Passwort $WEBPASS")
+  else WEBPW=$(t "user admin; forgot the password? scripts/set-web-password.sh" "Benutzer admin; Passwort vergessen? scripts/set-web-password.sh"); fi
+  info "Web page: http://$IP/  $WEBPW" "Weboberfläche: http://$IP/  $WEBPW"
+fi
+apps=$(playing_apps)
+info "Play music: pick the speaker by its name in the app: $apps.
+Bluetooth: press the speaker's Bluetooth button briefly, then pair it on your phone within 5 minutes.
+Log in: ssh -i ${KEY%.pub} root@$IP   (settings: /data/afterparty/config, logs: /data/afterparty/log/)
+Remove again: ./uninstall.sh. Never use /data/afterparty/disable-hook for that: after a restart there would be no way
+in over the network." \
+"Musik: den Lautsprecher in der App über seinen Namen wählen: $apps.
+Bluetooth: den Bluetooth-Knopf am Lautsprecher kurz drücken und ihn innerhalb von 5 Minuten am Handy koppeln.
+Anmelden: ssh -i ${KEY%.pub} root@$IP   (Einstellungen: /data/afterparty/config, Logs: /data/afterparty/log/)
+Wieder entfernen: ./uninstall.sh. Dafür nie /data/afterparty/disable-hook nehmen: Nach einem Neustart gäbe es übers
+Netz keinen Weg mehr hinein."
 if [ $RESULT != ok ]; then
   warn "installed, but the check above found problems (lines with MISSING). Check again in a few minutes: scripts/verify-install.sh --ip $IP --key $KEY" \
        "installiert, aber die Prüfung oben hat Probleme gefunden (Zeilen mit MISSING). In ein paar Minuten noch einmal prüfen: scripts/verify-install.sh --ip $IP --key $KEY"

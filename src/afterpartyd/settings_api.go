@@ -30,6 +30,7 @@ func section[T any](check func(*T) error, set func(s *Settings, v T)) sectionFn 
 }
 
 var sections = map[string]sectionFn{
+	"haLink":        putHALink,
 	"radio":         section(checkRadio, func(s *Settings, v []Preset) { s.Radio = v }),
 	"alarms":        section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
 	"buttons":       section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
@@ -40,7 +41,6 @@ var sections = map[string]sectionFn{
 	"briefing":      putBriefing,
 	"homeAssistant": putHA,
 	"voice":         putVoice,
-	"haLink":        putHALink,
 	// entfernt; eine Version lang angenommen (FORK_NOTES.md, "Regional cleanup and ESPHome only")
 	"holidays": ignoredSection,
 	"mqtt":     ignoredSection,
@@ -90,20 +90,43 @@ func putHA(w *webServer, r *http.Request) error {
 	return nil
 }
 
-// haLinkReq: Anbindung an Home Assistant. Es gibt nur noch die ESPHome-API; "legacy" (eigene Integration und Wyoming)
+// haLinkReq: Anbindung an Home Assistant, die ESPHome-API oder keine ("none", HOME_ASSISTANT in der config); "legacy" (eigene Integration und Wyoming)
 // nimmt der Bereich eine Version lang an, damit ältere Lautsprecher und Skripte nicht scheitern, und bleibt esphome.
 type haLinkReq struct {
 	Link string `json:"link"`
 }
 
 func (v *haLinkReq) check() error {
-	if v.Link != "legacy" && v.Link != "esphome" {
-		return uiErrorf("connection: esphome", "Anbindung: esphome")
+	if v.Link != "legacy" && v.Link != "esphome" && v.Link != "none" {
+		return uiErrorf("connection: esphome or none", "Anbindung: esphome oder none")
 	}
 	return nil
 }
 
-var putHALink = section((*haLinkReq).check, func(s *Settings, _ haLinkReq) { s.HA.Link = "esphome" })
+func putHALink(w *webServer, r *http.Request) error {
+	var v haLinkReq
+	if err := decode(r, &v); err != nil {
+		return err
+	}
+	if err := v.check(); err != nil {
+		return err
+	}
+	val := "on"
+	if v.Link == "none" {
+		val = "off"
+	}
+	if err := w.app.cfg.Set(map[string]string{"HOME_ASSISTANT": val}); err != nil {
+		return err
+	}
+	if err := w.app.st.Update(func(s *Settings) { s.HA.Link = "esphome" }); err != nil {
+		return err
+	}
+	if w.app.esphome != nil {
+		w.app.esphome.Apply()
+		w.app.wake() // Port in der Firewall gleich öffnen oder schließen
+	}
+	return nil
+}
 
 var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) {
 	v.HiddenWakeWords = s.Voice.HiddenWakeWords // eigener Weg (PUT /api/voice/wake-words/<name>/hidden)

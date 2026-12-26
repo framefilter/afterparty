@@ -103,12 +103,20 @@ case \$url in https://*:80/*) [ -e "$T/no80" ] && { printf 000; exit 7; } ;; esa
 printf 200
 S
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ping"
+# Wartezeiten des Installers überspringen: die Nachbildungen antworten sofort oder nie
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/sleep"
+# timeout: Verbindungsversuche der Prüfung (/dev/tcp) gehen nie ins echte Netz, dort antwortet niemand
+cat > "$T/bin/timeout" <<'S'
+#!/bin/sh
+case "$*" in *"/dev/tcp/"*) exit 1 ;; esac
+exec /usr/bin/timeout "$@"
+S
 for c in stop start; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' $c "$T" > "$T/bin/$c"; done
 chmod +x "$T/bin/"*
 printf 'DEVICE_NAME="Testraum"\nDHCP_HOSTNAME="testraum"\nWEB_TLS="%s"\n' "" > "$T/config"
 printf '{"timezone": {"tz": "Europe/Berlin"}}' > "$T/settings.json"
 inst(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123 AFTERPARTY_KNOWN_HOSTS=$T/known \
-  "$ROOT/install.sh" --non-interactive --no-reboot --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
+  "$ROOT/install.sh" --solo --non-interactive --no-reboot --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
   --update-key "$T/upd.pub" --config "$T/config" --settings "$T/settings.json" "$@" > "$T/out" 2>&1; }
 
 # 4: installiert, aber die Prüfung am Ende (verify-install.sh) findet auf dem nachgebildeten Gerät keine Dienste
@@ -170,11 +178,11 @@ sed -i 's/^\[ "\$1" = -web-tls \].*/[ "$1" = -web-tls ] \&\& exit 2/' "$T/pkg/bi
 tar -C "$T/pkg" --owner=0 --group=0 -czf "$P" . && relsign sign "$T/k" "$P" v1.1.0 invoke
 AFTERPARTY_SETTINGS_TRIES=2 inst
 check "-web-tls unbekannt: kein HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
-# Neustart am Ende: die abgerissene Verbindung hält den Installer nicht auf (Wartezeiten übersprungen)
-mkdir -p "$T/nosleep"; printf '#!/bin/sh\nexit 0\n' > "$T/nosleep/sleep"; chmod +x "$T/nosleep/sleep"
+# Neustart am Ende: die abgerissene Verbindung hält den Installer nicht auf
+mkdir -p "$T/nosleep"
 newdev; t0=$(date +%s)
 PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123 AFTERPARTY_KNOWN_HOSTS=$T/known \
-  timeout 55 "$ROOT/install.sh" --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
+  timeout 55 "$ROOT/install.sh" --solo --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
   --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; rc=$?
 check "Neustart: ssh ohne Antwort hält nicht auf" '[ $rc = 4 ] && [ $(($(date +%s) - t0)) -lt 45 ] && grep -q "Step 13" "$T/out"'
 # Neue Adresse nach dem Neustart: am Host-Schlüssel wiedergefunden, danach überall benutzt. timeout nachgebildet: im
@@ -187,12 +195,22 @@ shift; exec "\$@"
 S
 chmod +x "$T/nosleep/timeout"
 full(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known AFTERPARTY_SCAN_AFTER=0 AFTERPARTY_WAIT_LIMIT=5 \
-  "$ROOT/install.sh" --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; }
+  "$ROOT/install.sh" --solo --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; }
 newdev; touch "$T/move"; full; rc=$?; rm -f "$T/move"
 check "neue Adresse: gefunden, gemeldet und am Ende genannt" '[ $rc = 4 ] && grep -q "new address: 192.168.1.77" "$T/out" && grep -q "http://192.168.1.77/" "$T/out" && ! grep -q "http://192.168.1.50/" "$T/out"'
 check "neue Adresse: nur mit dem geprüften Host-Schlüssel" 'grep "^probe" "$T/calls" | grep -q "StrictHostKeyChecking=yes" && ! grep "^probe" "$T/calls" | grep -qv "StrictHostKeyChecking=yes" && grep -q "^192.168.1.77 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey" "$T/known"'
 check "erzeugtes Web-Passwort steht schon vor dem Neustart da" 'p=$(grep -n "Web interface password" "$T/out" | head -n 1 | cut -d: -f1); r=$(grep -n "Step 12" "$T/out" | cut -d: -f1); [ -n "$p" ] && [ "$p" -lt "$r" ]'
 newdev; touch "$T/lose"; full; rc=$?; rm -f "$T/lose"
 check "kommt nicht wieder: Grenze genannt, klares Ende, keine Prüfung an der alten Adresse" '[ $rc = 4 ] && grep -q "at most" "$T/out" && grep -q "did not come back" "$T/out" && ! grep -q "Step 13" "$T/out"'
+# --ha: kein Web-Passwort, Seite aus. Ein Update mit --solo ändert nur diese Werte in der config auf dem Lautsprecher
+quick(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known "$ROOT/install.sh" --non-interactive --no-reboot \
+  --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" "$@" > "$T/out" 2>&1; }
+newdev; quick --ha; rc=$?
+check "--ha: Seite aus, kein Web-Passwort gesetzt oder gezeigt" '[ $rc = 4 ] && grep -qx "WEB_UI=\"off\"" "$L/config" && ! grep -q set-password "$T/calls" && ! grep -q "Web interface password" "$T/out"'
+check "--ha: die Prüfung hält die Seite nicht für einen Fehler" 'grep -q "web page switched off" "$T/out" && ! grep -q "port 80/tcp" "$T/out"'
+sed -i 's/^DEVICE_NAME=.*/DEVICE_NAME="Eigener"/' "$L/config"; : > "$T/calls"
+quick --solo; rc=$?
+check "Update --solo: Wahl getauscht, der Rest bleibt, Rechte 600" '[ $rc = 4 ] && grep -qx "HOME_ASSISTANT=\"off\"" "$L/config" && grep -qx "WEB_UI=\"on\"" "$L/config" && [ "$(grep -c "^WEB_UI=" "$L/config")" = 1 ] && grep -qx "DEVICE_NAME=\"Eigener\"" "$L/config" && [ "$(stat -c %a "$L/config")" = 600 ]'
+check "Update --solo ohne Passwort auf dem Lautsprecher: eines erzeugt und gezeigt" 'grep -qx set-password "$T/calls" && grep -q "Web interface password" "$T/out"'
 [ "$fail" = 0 ] || { tail -30 "$T/out"; }
 exit $fail

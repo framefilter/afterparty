@@ -210,8 +210,10 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
 2. fragt nach der IP-Adresse des Lautsprechers (steht im Router) und prüft, dass sie antwortet,
 3. lässt dich einen SSH-Schlüssel wählen (oder erzeugen); der **öffentliche** Schlüssel kommt auf den Lautsprecher, der
    private bleibt bei dir,
-4. stellt fest, ob es eine Erstinstallation (über adb) oder ein Update (über SSH) ist,
-5. fragt die Einstellungen ab: Name des Lautsprechers, Adresse deines Music Assistant für Sendspin, DHCP-Hostname,
+4. stellt fest, ob es eine Erstinstallation (über adb) oder ein Update (über SSH) ist; bei der ersten fragt er, ob du den
+   Lautsprecher **mit Home Assistant** nutzt (die eigene Weboberfläche bleibt aus, ein Schalter in Home Assistant schaltet
+   sie ein) oder **für sich** (Weboberfläche an, kein Angebot an Home Assistant, Music Assistant aus, bis du es einschaltest),
+5. fragt die Einstellungen ab: Name des Lautsprechers, Adresse deines Music Assistant für Sendspin (nicht für sich), DHCP-Hostname,
    Bluetooth-Kopplung, Zeitzone, AirPlay an oder aus,
 6. fragt, ob **Tidal Connect** installiert werden soll (Standard: nein, weil für diesen Lautsprecher nicht lizenziert),
 7. baut die Programme, falls sie fehlen (`./build.sh`: Docker + Go, beim ersten Mal 20-60 Minuten, Ergebnis in `build/`;
@@ -229,10 +231,11 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
     Neustart.
 
 Die Meldungen sind je nach `$LANG` englisch oder deutsch (erzwingen mit `AFTERPARTY_LANG=en|de`). Optionen überspringen
-Fragen: `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Nicht interaktiv** (Skripte):
-`./install.sh --non-interactive --ip <ip> --key <pub> [--config DATEI] [--no-tidal]`. Späteres erneutes Ausführen
+Fragen: `--ip`, `--key`, `--ha`/`--solo`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Nicht interaktiv** (Skripte):
+`./install.sh --non-interactive --ha --ip <ip> --key <pub> [--config DATEI] [--no-tidal]` (`--solo` statt `--ha` für einen
+Lautsprecher für sich; eine Erstinstallation braucht eines davon). Späteres erneutes Ausführen
 aktualisiert den Lautsprecher; nur geänderte Dateien werden übertragen, und deine Einstellungen auf dem Lautsprecher
-bleiben, außer du wählst neue. Separat bauen: `./build.sh [--no-tidal] [--force]`.
+bleiben, außer du wählst neue; auch diese Wahl, `--ha` oder `--solo` bei einem Update ändert sie. Separat bauen: `./build.sh [--no-tidal] [--force]`.
 
 **Mehrere Lautsprecher, gleiche Einstellungen:** `--web-password-file DATEI` liest das Web-Passwort aus einer Datei;
 `--esphome-key DATEI` legt einen vorgegebenen ESPHome-Verschlüsselungsschlüssel auf den Lautsprecher (Base64 von 32 Byte,

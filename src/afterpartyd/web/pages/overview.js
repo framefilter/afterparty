@@ -90,6 +90,7 @@ function healthHA() {
   if (e.connected) return ['ok', T('Connected via ESPHome', 'Verbunden über ESPHome')];
   if (e.on && e.paired) return ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')];
   if (e.on) return ['off', T('Ready to add', 'Bereit zum Hinzufügen')];
+  if (e.off) return ['off', T('Not used', 'Nicht genutzt')];
   return e.error ? ['bad', T('ESPHome is off', 'ESPHome ist aus')] : ['off', T('Not set up', 'Nicht eingerichtet')];
 }
 function healthMA() {
@@ -295,6 +296,7 @@ function frKeep() {
 async function frFinish() {
   const { pw } = fr, toHA = fr.link !== 'none';
   if (fr.name !== CFG.device.name) { await api('/api/settings/device', 'PUT', { name: fr.name }); needsRestart(['DEVICE_NAME']); }
+  await api('/api/settings/haLink', 'PUT', { link: fr.link });
   await frDone();
   if (pw) { await api('/api/settings/device', 'PUT', { webPassword: pw }); location.reload(); return; }
   await loadCfg();

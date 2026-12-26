@@ -30,7 +30,7 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 **The test for all of this:** after the flash, someone who has never seen this project plugs the speaker in. Home Assistant
 or a phone finds it. They pick their Wi-Fi, type its password, click *Add*, choose a room from a list and say "hey Jarvis",
 and it answers. No terminal, address, port, key, token or web page, and no step where nothing visibly happens. If something
-is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
+is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 
 - [ ] **I1** Installing Afterparty must not need Docker or podman. Today a fresh clone builds everything itself, which
   needs Docker and Go, because there is no published release for `--prebuilt`; `--prebuilt` and `--package` do without
@@ -55,17 +55,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
 - [ ] **I3** Choose the room after Home Assistant is connected, from a dropdown of its real areas. Home Assistant's own voice
   wizard does this right after *Add* (checked with a simulated speaker), so nothing of ours is needed. Open: see it once on a
   real speaker.
-- [ ] **I6** (requested) `install.sh` asks early on how the speaker will be used: 1 with Home Assistant, 2 on its own. No
-  preselected answer; `--ha` and `--solo` skip the menu.
-  - With Home Assistant: the ESPHome connection is on and announced; the web page is off (the switch *Web page* in Home
-    Assistant exists already) and its password is not asked for; no room question; the last screen says to open Home
-    Assistant and click *Add*.
-  - On its own: that connection is off, not announced and its port closed; no Home Assistant questions or hints; the last
-    screen lists the apps that are on. Music Assistant (Sendspin) starts off, with a switch on the web page.
-  - `--non-interactive` without a flag stops a first install and names both. Both flags together are an error. An update
-    keeps the speaker's choice unless a flag changes it.
-  - One setting for the installer, the first run, the web page and setup over Bluetooth. People read "Home Assistant", not
-    "ESPHome".
 
 ## Later
 

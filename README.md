@@ -100,9 +100,10 @@ Put the PC back on your network and find the speaker's address in your router.
 ./install.sh
 ```
 
-The installer asks for the speaker's address and your SSH key and shows what it will do first. It sets up SSH and
-the autostart, copies the programs, closes adb, restarts the speaker and checks the result. If you choose no web
-password, it makes one up and shows it once. Scripted installs:
+The installer asks for the speaker's address, your SSH key and whether you use it with Home Assistant or on its own
+(`--ha` or `--solo` in scripts), and shows what it will do first. It sets up SSH and
+the autostart, copies the programs, closes adb, restarts the speaker and checks the result. On its own the speaker has a web
+page; if you choose no password for it, the installer makes one up and shows it once. Scripted installs:
 [docs/INVOKE.md](docs/INVOKE.md#4-install-builds-the-software-if-needed).
 
 ## Connect to Home Assistant
@@ -114,7 +115,9 @@ password, it makes one up and shows it once. Scripted installs:
 There is no address, key or token to enter. If the speaker is not listed, check that it is in the same network as Home
 Assistant, or add the **ESPHome** integration by hand with the speaker's address.
 
-Open `http://<speaker-ip>/` once to choose your own password for the speaker's web page.
+A speaker installed for Home Assistant keeps its own web page off. The switch *Web page* in Home Assistant turns it on;
+*Web page password* then shows its password, and *New web page password* makes a new one. Set your own on the page and
+Home Assistant no longer shows or replaces it. Without Home Assistant, *Erase all settings* brings the page back.
 
 The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 
