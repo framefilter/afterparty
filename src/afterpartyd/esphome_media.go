@@ -50,7 +50,7 @@ func (s *esphomeSvc) mediaStateMsg() esphomeapi.Message {
 func (s *esphomeSvc) playState() uint32 {
 	if s.a.ann != nil {
 		if k, _, _, _ := s.a.ann.pl.Info(); k != "" {
-			return esphomeapi.MediaStateAnnouncing
+			return esphomeapi.MediaStatePlaying // "Durchsage" kennt Home Assistant nicht; ESPHome meldet es ebenso
 		}
 	}
 	if k, _, st, _ := s.a.pl.Info(); k != "" && st != "idle" {

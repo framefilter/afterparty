@@ -24,8 +24,11 @@ func TestVoiceComesOnWhenAdded(t *testing.T) {
 	ta.esphome = s
 	s.Apply()
 	t.Cleanup(s.stop)
-	if s.DeviceInfo().VoiceAssistantFeatureFlags != 0 {
-		t.Fatal("Ausgangslage: Sprachassistent an")
+	// Schon vor dem Schlüssel: Home Assistant legt den Satelliten nur an, wenn die erste Auskunft ihn nennt. Kam er erst
+	// danach, benannte die Einrichtung alles zweimal um und meldete "Entity not found".
+	before := s.DeviceInfo().VoiceAssistantFeatureFlags
+	if before == 0 || ta.voice.Status().State != "off" {
+		t.Fatalf("vor dem Hinzufügen: Merkmale %d, Zustand %s", before, ta.voice.Status().State)
 	}
 	setKey := func(c *esphomeapi.Client, b byte) []byte {
 		t.Helper()
@@ -40,7 +43,7 @@ func TestVoiceComesOnWhenAdded(t *testing.T) {
 	}
 	defer c.Close()
 	key := setKey(c, 7)
-	if v := ta.st.Voice(); !v.Enabled || v.Mic == "" || s.DeviceInfo().VoiceAssistantFeatureFlags == 0 {
+	if v := ta.st.Voice(); !v.Enabled || v.Mic == "" || s.DeviceInfo().VoiceAssistantFeatureFlags != before {
 		t.Fatalf("nach dem Hinzufügen: %+v", v)
 	}
 	ta.st.Update(func(s *Settings) { s.Voice.Enabled = false })
@@ -52,5 +55,43 @@ func TestVoiceComesOnWhenAdded(t *testing.T) {
 	setKey(c2, 8)
 	if ta.st.Voice().Enabled {
 		t.Fatal("neuer Schlüssel schaltet den ausgeschalteten Sprachassistenten ein")
+	}
+}
+
+// Sprachassistent aus- und wieder einschalten: Home Assistant bleibt verbunden (sonst wären alle Entitäten sekundenlang
+// nicht verfügbar), und danach hört der Lautsprecher wieder zu.
+func TestVoiceSwitchKeepsConnection(t *testing.T) {
+	start, _ := newSpeaker(t)
+	s := start()
+	key := bytes.Repeat([]byte{7}, 32)
+	add := dialESPHome(t, s, make([]byte, 32))
+	add.Send(&esphomeapi.NoiseEncryptionSetKeyRequest{Key: []byte(base64.StdEncoding.EncodeToString(key))})
+	expectMsg(t, add, 125)
+	c := dialESPHome(t, s, key)
+	c.Send(&esphomeapi.SubscribeVoiceAssistantRequest{Subscribe: true})
+	v := s.a.voice
+	wanted := func() bool { _, on := v.micWanted(); return on }
+	if !waitFor(wanted) {
+		t.Fatal("Ausgangslage: Mikrofon aus")
+	}
+	for _, on := range []bool{false, true} {
+		s.a.st.Update(func(set *Settings) { set.Voice.Enabled = on })
+		v.Apply()
+		if wanted() != on {
+			t.Fatalf("eingeschaltet %v: Mikrofon %v", on, wanted())
+		}
+	}
+	c.Send(&esphomeapi.DeviceInfoRequest{})
+	expectMsg(t, c, 10)
+}
+
+// Home Assistant kennt den Zustand "Durchsage" des Players nicht (KeyError im Protokoll, die Anzeige blieb stehen). Die
+// Firmware von ESPHome meldet ihn deshalb als Wiedergabe.
+func TestAnnouncementReportedAsPlaying(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	s := newESPHome(ta.app)
+	ta.ann.pl.Kind = "announce"
+	if st := s.playState(); st != esphomeapi.MediaStatePlaying {
+		t.Fatalf("Zustand %d", st)
 	}
 }

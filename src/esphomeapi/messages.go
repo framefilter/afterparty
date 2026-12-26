@@ -313,10 +313,9 @@ const (
 
 // Zustände und Befehle des Medienspielers
 const (
-	MediaStateIdle       = 1
-	MediaStatePlaying    = 2
-	MediaStatePaused     = 3
-	MediaStateAnnouncing = 4
+	MediaStateIdle    = 1
+	MediaStatePlaying = 2
+	MediaStatePaused  = 3
 
 	MediaCommandPlay       = 0
 	MediaCommandPause      = 1

@@ -36,7 +36,6 @@ type esphomeSvc struct {
 	srv     *esphomeapi.Server
 	ln      net.Listener
 	key     []byte
-	flags   uint32 // Sprachfunktionen, die Home Assistant beim Verbinden gelesen hat
 	errText string
 	errEn   string
 	stopC   chan struct{}
@@ -113,21 +112,17 @@ func (s *esphomeSvc) Key() []byte {
 	return s.key
 }
 
-// Apply startet die API, falls sie noch nicht läuft, und übernimmt geänderte Sprachfunktionen.
+// Apply startet die API, falls sie noch nicht läuft.
 func (s *esphomeSvc) Apply() {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	flags := s.voiceFlags()
 	s.mu.Lock()
-	running, reconnect := s.ln != nil, s.ln != nil && flags != s.flags
-	s.flags = flags
+	running := s.ln != nil
 	s.mu.Unlock()
 	if !running {
 		if err := s.start(); err != nil {
 			s.setErr(err)
 		}
-	} else if reconnect {
-		s.srv.CloseAll() // Home Assistant liest die Sprachfunktionen beim Verbinden neu
 	}
 	s.a.writePorts()
 }
@@ -257,10 +252,6 @@ func (s *esphomeSvc) voiceOn() {
 		logf("Voice assistant: switching on failed: %v", err)
 		return
 	}
-	flags := s.voiceFlags()
-	s.mu.Lock()
-	s.flags = flags // Home Assistant verbindet sich gleich mit dem neuen Schlüssel: diese Verbindung nicht trennen
-	s.mu.Unlock()
 	go s.a.voice.Apply()
 }
 
@@ -322,9 +313,10 @@ func (s *esphomeSvc) DeviceInfo() esphomeapi.DeviceInfoResponse {
 		SuggestedArea: s.a.st.Voice().Area, VoiceAssistantFeatureFlags: s.voiceFlags()}
 }
 
-// voiceFlags: Sprachfunktionen, solange der Sprachassistent eingerichtet ist (eingeschaltet, mit Mikrofon).
+// voiceFlags: Sprachfunktionen der Firmware, wie bei ESPHome fest: auch ausgeschaltet oder vor dem Hinzufügen. Home
+// Assistant legt den Satelliten nach der ersten Auskunft an und öffnet nur dann gleich die Einrichtung der Sprache.
 func (s *esphomeSvc) voiceFlags() uint32 {
-	if s.a.voice == nil || !s.a.voice.ready(s.a.voice.settings()) {
+	if s.a.voice == nil {
 		return 0
 	}
 	return esphomeapi.VoiceFeatureVoiceAssistant | esphomeapi.VoiceFeatureAPIAudio | esphomeapi.VoiceFeatureTimers |

@@ -2251,3 +2251,12 @@ as well (Improv), which Home Assistant replaces with ESPHome.
 
 Decided on 2026-12-26: releases are signed with the project's own key file, not with hardware keys, because updates come
 often. The key is used for nothing else and never goes to CI.
+
+## Voice functions are always announced
+
+Real ESPHome firmware announces its voice functions as fixed values. Ours announced none while the voice assistant was off,
+and switched it on only when the key arrived. Home Assistant 2026.12.3 then showed the ordinary name and room page first.
+When the satellite appeared some seconds later, it renamed all entities twice ("Error updating entity: Entity not found")
+and the voice setup stopped. Reproduced in a real browser with a speaker that had voice saved as off and a name and room
+entered on that page. After the fix, that speaker and a new one both go straight to the voice setup, without an error.
+Home Assistant's first attempt without encryption after the key was set is its own way of loading the new key.
