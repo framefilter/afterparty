@@ -19,6 +19,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- First install: it stopped at "waiting for SSH" on a freshly flashed Invoke. The speaker now restarts once in the middle of the install, which starts SSH. The installer also no longer hangs at the final restart, and its check no longer reports Bluetooth as missing when it is only hidden until you press the Bluetooth button.
 - The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
 
 #### Note
@@ -45,6 +46,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
+- Erstinstallation: Auf einem frisch geflashten Invoke blieb sie bei „warte auf SSH“ stehen. Der Lautsprecher startet jetzt mitten in der Installation einmal neu und damit SSH. Der Installer hängt auch nicht mehr beim letzten Neustart, und seine Prüfung meldet Bluetooth nicht mehr als fehlend, wenn es nur bis zum Druck auf den Bluetooth-Knopf unsichtbar ist.
 - Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
 
 #### Hinweis

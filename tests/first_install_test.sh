@@ -62,11 +62,13 @@ shift 2
 case \$1 in
   shell) shift; c=\$(printf '%s' "\$*" | "$T/bin/map")
          case \$c in id) echo "uid=0(root) gid=0(root)" ;; "df "*) echo "/dev/x 400000 100000 300000 25% /data" ;; *) LF_CALLS=$T/calls sh -c "\$c" ;; esac
-         case \$c in *"boot-init"*) touch "$T/dev/ssh-up" ;; esac ;;
+         # adbd beendet am Ende der Sitzung alle ihre Prozesse, auch mit setsid: ein so gestarteter Hook lebt nicht weiter.
+         # Erst ein Neustart (dnsmasq ruft boot.sh) bringt SSH, und nur mit target.sh (ssh_up)
+         case \$* in *"/bin/reboot"*) [ -s "$T/dev/data/afterparty/target.sh" ] && touch "$T/dev/ssh-up" ;; esac ;;
   push) cp "\$2" "\$(printf '%s' "\$3" | "$T/bin/map")" ;;
 esac
 S
-# ssh: erst erreichbar, wenn adb den Hook gestartet hat; mit $T/ssh-flaky scheitert jede Abfrage der HTTPS-Art
+# ssh: erst nach dem Neustart über adb erreichbar; mit $T/ssh-flaky scheitert jede Abfrage der HTTPS-Art
 cat > "$T/bin/ssh" <<S
 #!/bin/sh
 for a; do last=\$a; done
@@ -74,6 +76,8 @@ for a; do last=\$a; done
 case \$last in *-web-tls*) [ -e "$T/ssh-flaky" ] && exit 255 ;; esac
 c=\$(printf '%s' "\$last" | "$T/bin/map")
 echo "ssh \$c" >> "$T/calls"
+# Neustart: der Lautsprecher geht aus, ohne die Verbindung zu schließen; ssh hängt dann minutenlang
+case \$last in *"/bin/reboot"*) exec /bin/sleep 60 ;; esac
 case \$c in "sh -s"*) s=\$("$T/bin/map"); exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c" sh-ssh <<EOS
 \$s
 EOS
@@ -107,6 +111,7 @@ L=$T/dev/data/afterparty
 check "Erstinstallation läuft durch" '[ $rc = 0 ]'
 check "über adb: Root-Shell, Firmware, Platz geprüft" 'grep -q "shell id" "$T/calls" && grep -q "distro_version" "$T/calls"'
 check "Host-Schlüssel auf dem Gerät erzeugt und gemerkt" '[ -s "$L/host_ed25519" ] && grep -q "^192.168.1.50 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey" "$T/known"'
+check "über adb: target.sh übertragen, dann Neustart statt Start des Hooks" 'p=$(grep -n "^adb .* push .*/data/afterparty/target.sh$" "$T/calls" | head -n 1 | cut -d: -f1); b=$(grep -n "^adb .* shell .*/bin/reboot" "$T/calls" | head -n 1 | cut -d: -f1); [ -n "$p" ] && [ -n "$b" ] && [ "$p" -lt "$b" ] && ! grep -q "^adb .*boot.sh init" "$T/calls"'
 check "Autostart-Haken in dnsmasq.conf, Original gesichert" 'grep -q "^dhcp-script=.*/afterparty/boot.sh$" "$T/dev/data/dnsmasq.conf" && [ "$(cat "$L/dnsmasq.conf.orig")" = "port=0" ]'
 check "eigener Schlüssel und Update-Schlüssel installiert" 'cmp -s "$T/id.pub" "$L/authorized_keys" && [ "$(stat -c %a "$L/authorized_keys")" = 600 ] && grep -qx "UPDATE_PUBKEY=\"$pub\"" "$L/config"'
 check "Paket in Kraft, ohne Rückfall-Beobachtung" '[ "$(cat "$L/VERSION")" = v1.1.0 ] && [ -x "$L/bin/afterpartyd" ] && [ ! -e "$L/update-pending" ] && [ ! -e "$L/.stage" ]'
@@ -157,5 +162,12 @@ sed -i 's/^\[ "\$1" = -web-tls \].*/[ "$1" = -web-tls ] \&\& exit 2/' "$T/pkg/bi
 tar -C "$T/pkg" --owner=0 --group=0 -czf "$P" . && relsign sign "$T/k" "$P" v1.1.0 invoke
 AFTERPARTY_SETTINGS_TRIES=2 inst
 check "-web-tls unbekannt: kein HTTP" '! grep -q "^curl http:" "$T/calls" && grep -q "settings not applied" "$T/out"'
+# Neustart am Ende: die abgerissene Verbindung hält den Installer nicht auf (Wartezeiten übersprungen)
+mkdir -p "$T/nosleep"; printf '#!/bin/sh\nexit 0\n' > "$T/nosleep/sleep"; chmod +x "$T/nosleep/sleep"
+newdev; t0=$(date +%s)
+PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123 AFTERPARTY_KNOWN_HOSTS=$T/known \
+  timeout 55 "$ROOT/install.sh" --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
+  --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; rc=$?
+check "Neustart: ssh ohne Antwort hält nicht auf" '[ $rc = 0 ] && [ $(($(date +%s) - t0)) -lt 45 ] && grep -q "Step 13" "$T/out"'
 [ "$fail" = 0 ] || { tail -30 "$T/out"; }
 exit $fail

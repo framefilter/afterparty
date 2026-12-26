@@ -193,6 +193,9 @@ device_key_private(){
 }
 
 target_fw_rules(){
+  # Erstinstallation: adb bleibt offen (wie bei StockRoot), bis install.sh am Ende disable-adb anlegt. Kommt SSH nach
+  # dem ersten Neustart nicht hoch, gäbe es sonst keinen Weg mehr hinein.
+  [ -e $D/disable-adb ] || echo "-p tcp --dport 5555 -j RETURN"
   for p in 443 12345 53; do echo "-i p2p0 -p tcp --dport $p -j RETURN"; done
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
   # die eigene Weboberfläche nie über den offenen Einrichtungs-Zugangspunkt (dort ist jeder in Reichweite); 443

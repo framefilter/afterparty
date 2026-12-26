@@ -41,6 +41,9 @@ S 'D=/data/afterparty; [ -d $D ] || D=/data/invoke
    if [ -f $D/dnsmasq.conf.orig ]; then cp $D/dnsmasq.conf.orig /data/dnsmasq.conf; rm -rf /data/afterparty-dns; echo "dnsmasq.conf restored"
    else sed -Ei "/(Afterparty|Invoke-Hack): Autostart-Haken/,\$d" /data/dnsmasq.conf; echo "hook removed from dnsmasq.conf"; fi'
 if [ $PURGE = 1 ]; then S 'rm -rf /data/afterparty /data/afterparty-sendspin /data/invoke /data/invoke.alt; echo "/data/afterparty deleted"'; fi
-info "Restarting ..." "Neustart ..."; S '/bin/reboot' >/dev/null 2>&1 || true
+info "Restarting ..." "Neustart ..."
+# der Lautsprecher schließt die Verbindung beim Neustart nicht: ohne Grenze wartet ssh minutenlang
+timeout 15 ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=3 \
+  -o ServerAliveCountMax=2 "${ID[@]}" root@"$IP" '/bin/reboot' </dev/null >/dev/null 2>&1 || true
 info "Done. After the restart the speaker behaves like StockRoot (adb on port 5555 is open again!)." \
      "Fertig. Nach dem Neustart verhält sich das Gerät wie StockRoot (adb auf Port 5555 ist wieder offen!)."

@@ -38,7 +38,7 @@
 #                        e.g. when several speakers are installed from per-speaker files
 #   --settings FILE      settings of the web interface (JSON, see scripts/configure.sh) applied at the end through the
 #                        speaker's API; needs the web password (--web-password[-file] or AFTERPARTY_WEB_PASSWORD)
-#   --no-reboot          do not reboot at the end
+#   --no-reboot          do not reboot at the end (a first installation still restarts once, to start SSH)
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
 #
@@ -453,13 +453,16 @@ if [ "$MODE" = first ]; then
 
   say "Step 9: setting up SSH and the autostart hook" "Schritt 9: SSH und Autostart-Haken einrichten"
   note "Now the speaker gets its own SSH server (key login only), a firewall and the supervisor script that starts and
-watches all services. A host key is generated on the speaker so I can check I am talking to the right device." \
+watches all services. A host key is generated on the speaker so I can check I am talking to the right device.
+Then the speaker restarts once, which starts all this; it takes a minute or two." \
        "Jetzt bekommt der Lautsprecher seinen eigenen SSH-Server (nur Schlüssel), eine Firewall und das Überwachungsskript, das
 alle Dienste startet und beobachtet. Auf dem Lautsprecher wird ein Host-Schlüssel erzeugt, damit ich prüfen kann, dass
-ich mit dem richtigen Gerät spreche."
+ich mit dem richtigen Gerät spreche. Danach startet der Lautsprecher einmal neu und damit all das; das dauert ein bis
+zwei Minuten."
   if [ $DRY = 0 ]; then
     adbsh 'mkdir -p /data/afterparty/log'
-    for f in dropbearmulti boot.sh hook.sh apply-update.sh authorized_keys config ports.local; do
+    # target.sh gehört dazu: der Hook startet SSH erst damit (ssh_up)
+    for f in dropbearmulti boot.sh hook.sh target.sh apply-update.sh authorized_keys config ports.local; do
       adb -s "$A" push "$STAGE/data/$f" "/data/afterparty/$f" >/dev/null
     done
     adbsh 'chmod 755 /data/afterparty/dropbearmulti /data/afterparty/boot.sh /data/afterparty/hook.sh /data/afterparty/apply-update.sh; chmod 600 /data/afterparty/authorized_keys'
@@ -475,10 +478,13 @@ ich mit dem richtigen Gerät spreche."
     mkdir -p "$(dirname "$KNOWN")"; touch "$KNOWN"
     ssh-keygen -R "$IP" -f "$KNOWN" >/dev/null 2>&1 || true
     echo "$IP $HOSTPUB" >> "$KNOWN"
-    adbsh 'sh /data/afterparty/boot.sh init' || true
-    info "Hook started, waiting for SSH ..." "Haken gestartet, warte auf SSH ..."
+    # Neustart statt "boot.sh init" über adb: dieses adbd beendet am Ende der Sitzung alle ihre Prozesse, auch mit
+    # setsid. Nach dem Neustart ruft dnsmasq boot.sh. Die adb-Verbindung kann dabei hängen bleiben, daher timeout.
+    timeout 15 adb -s "$A" shell 'sync; /bin/reboot' </dev/null >/dev/null 2>&1 || true
+    info "The speaker restarts, waiting for SSH ..." "Der Lautsprecher startet neu, warte auf SSH ..."
     STRICT=yes
-    for _ in $(seq 1 40); do sshd true 2>/dev/null && break; sleep 3; done
+    # bis dahin antwortet auf Port 22 der Original-sshd: sein Host-Schlüssel passt nicht, STRICT=yes lehnt ihn ab
+    for _ in $(seq 1 60); do sshd true 2>/dev/null && break; sleep 5; done
     sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log)" "SSH kommt nicht hoch (Log: adb shell cat /data/afterparty/hook.log)"
     ok "SSH is up, host key verified" "SSH läuft, Host-Schlüssel geprüft"
   fi
@@ -575,7 +581,10 @@ own). It takes about 3 minutes; the services start about 90 seconds after the sp
        "Ein Neustart stellt sicher, dass alles sauber von vorn startet (und testet, dass der Lautsprecher von selbst hochkommt).
 Das dauert etwa 3 Minuten; die Dienste starten etwa 90 Sekunden nach dem Hochfahren."
   if [ "$REBOOT" = 1 ] && ask_yn "Restart the speaker now?" "Lautsprecher jetzt neu starten?" y; then
-    sshd '/bin/reboot' >/dev/null 2>&1 || true
+    # der Lautsprecher schließt die Verbindung beim Neustart nicht: ohne Grenze wartet ssh minutenlang
+    # shellcheck disable=SC2046
+    timeout 15 ssh $(ssh_opts) -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "${SSH_ID[@]}" root@"$IP" \
+      '/bin/reboot' </dev/null >/dev/null 2>&1 || true
     info "Waiting for the speaker ..." "Warte auf den Lautsprecher ..."
     sleep 40
     for _ in $(seq 1 60); do sshd true 2>/dev/null && break; sleep 5; done

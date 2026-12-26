@@ -117,6 +117,7 @@ step "Kanal-Manifest (stable, beta nur vorwärts)" sh tests/make_channel_test.sh
 step "Beta-Kanal auf GitHub (gh-Attrappe)" sh tests/publish_beta_test.sh
 step "install.sh: Paket, Update-Schlüssel, Einstellungen" sh tests/install_test.sh
 step "Erstinstallation (adb, ssh, curl nachgebildet)" sh tests/first_install_test.sh
+step "Prüfung nach der Installation: Bluetooth (ssh nachgebildet)" sh tests/verify_install_test.sh
 step "rollout.sh: nacheinander, Halt beim ersten Fehler" sh tests/rollout_test.sh
 step "Soak-Auswertung (Kriterien P1-P6)" sh tests/soak_sendspin_test.sh
 }

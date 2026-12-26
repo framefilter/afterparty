@@ -113,7 +113,8 @@ in the commit that does it.
   network, no HTTPS start; the hook leaves 80/443 closed; tests `TestWebUIOffSwitch`, `hook_test.sh`).
 - [x] **B13** "Known limits" and the switch from the original project in the README. *Both done. `HOMEASSISTANT.md` is
   gone with the integration; the README's "Connect to Home Assistant" covers ESPHome.*
-- [ ] **B14** Run the first install over adb on a fresh Invoke.
+- [ ] **B14** Run the first install over adb on a fresh Invoke. (Four faults found by an earlier first install are fixed,
+  see "First install over adb"; the fixed version has not run on a device yet.)
 - [x] **B15** HACS and MQTT: obsolete, both removed (section "Regional cleanup and ESPHome only").
 - [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
   stays and is tested (release 6; section "Renamed to Afterparty").
@@ -2168,3 +2169,24 @@ press reaches afterpartyd, the web and HTTPS ports closed on the setup access po
   unreadable).
 - That mcu-interface runs the stub on a short press of the reset button as read from its code (no real press has
   been made on the speaker).
+
+## First install over adb: why it stopped
+
+Reported from a first install of v1.0.4 on a freshly flashed Invoke; the same code was still in place:
+
+1. `install.sh` did not push `target.sh` over adb. The hook starts SSH only from there (`ssh_up`), so SSH never came up,
+   also after a restart. Port 22 answered all the same: that was the vendor sshd.
+2. `boot.sh init` was started over adb. This adbd ends every process of a session when the session ends, `setsid`
+   included (tested on the device with a plain `setsid sleep`). The installer now restarts the speaker; dnsmasq then
+   starts the hook as on any other start.
+3. `ssh ... /bin/reboot` waited for minutes: the speaker goes down without closing the connection. Now with keepalives
+   and a time limit, in `uninstall.sh` too.
+4. `verify-install.sh` expected a visible Bluetooth adapter although `BLUETOOTH_PAIRING="button"` hides it. It now reads
+   the setting, and checks nothing when Bluetooth is switched off.
+
+With `target.sh` in place the firewall would also close port 5555 at the first start, before SSH has proven itself. The
+port therefore stays open, as on StockRoot, until the installer creates `disable-adb` at its end.
+
+Tests: `first_install_test.sh` (its adb stub no longer brings up SSH from `boot.sh init`, only from a restart with
+`target.sh` in place; a hanging reboot connection), `lockdown_test.sh` (5555 before and after `disable-adb`),
+`verify_install_test.sh`. Not yet run on a device.

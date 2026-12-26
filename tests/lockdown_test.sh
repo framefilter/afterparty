@@ -111,6 +111,11 @@ check "geänderte Angabe: wieder auf Probe" 'echo "$r" | grep -qx -- "-p tcp -s 
 check "leer: keine Probe mehr" '[ -z "$(fw_rules | fw_restrict | grep -- "-s ")" ] && [ ! -e $T/r/afterparty/fw-trial ]'
 
 # ---- Firewall früh beim Start (boot.sh) und Hersteller-Ports auch für bestehende Verbindungen zu ----
+# Erstinstallation über adb: bis disable-adb steht, bleibt 5555 offen (wie vorher bei StockRoot); sonst gäbe es keinen
+# Weg mehr hinein, wenn SSH nach dem Neustart nicht hochkommt
+rm -f $T/d/disable-adb; r=$(fw_rules)
+check "während der Erstinstallation: adb bleibt erreichbar, der Rest zu" 'echo "$r" | grep -qx -- "-p tcp --dport 5555 -j RETURN" && ! echo "$r" | grep -q -- "--dport 5555 -j DROP" && echo "$r" | grep -qx -- "-p tcp --dport 7777 -j DROP"'
+touch $T/d/disable-adb
 r=$(fw_rules | fw_restrict)
 check "Hersteller-Ports gesperrt, vor der ESTABLISHED-Regel" 'echo "$r" | awk "/--dport 7777 -j DROP/{d=NR} /--dport 5555 -j DROP/{a=NR} /ESTABLISHED/{e=NR} END{exit !(d && a && d<e && a<e)}"'
 check "lo zuerst" '[ "$(echo "$r" | head -n 1)" = "-i lo -j RETURN" ]'

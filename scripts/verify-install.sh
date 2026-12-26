@@ -35,9 +35,16 @@ if S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f
 fi
 if echo "$ps" | grep -q "tidal_connect"; then ok "process tidal_connect_application" "Prozess tidal_connect_application"
 else info "  --    Tidal Connect not installed/started (optional)" "  --    Tidal Connect nicht installiert/gestartet (optional)"; fi
-hci=$(S 'LD_LIBRARY_PATH=/data/afterparty/bluez/lib /data/afterparty/bluez/bin/hciconfig hci0 2>&1')
-if echo "$hci" | grep -q "UP RUNNING"; then ok "Bluetooth adapter hci0 is up" "Bluetooth-Adapter hci0 oben"; else bad "Bluetooth adapter hci0 is not up" "Bluetooth-Adapter hci0 nicht oben"; fi
-if echo "$hci" | grep -q "ISCAN"; then ok "Bluetooth visible (ready to pair)" "Bluetooth sichtbar (koppelbereit)"; else bad "Bluetooth not visible" "Bluetooth nicht sichtbar"; fi
+# Bluetooth: sichtbar ist der Lautsprecher bei BLUETOOTH_PAIRING="button" (Vorgabe) nur nach dem Knopfdruck
+read -r btpair btsvc <<< "$(S '. /data/afterparty/config 2>/dev/null; echo "${BLUETOOTH_PAIRING:-button} ${SERVICE_BLUETOOTH:-on}"' 2>/dev/null)"
+if [ "${btsvc:-on}" = off ]; then info "  --    Bluetooth switched off" "  --    Bluetooth ausgeschaltet"
+else
+  hci=$(S 'LD_LIBRARY_PATH=/data/afterparty/bluez/lib /data/afterparty/bluez/bin/hciconfig hci0 2>&1')
+  if echo "$hci" | grep -q "UP RUNNING"; then ok "Bluetooth adapter hci0 is up" "Bluetooth-Adapter hci0 oben"; else bad "Bluetooth adapter hci0 is not up" "Bluetooth-Adapter hci0 nicht oben"; fi
+  if echo "$hci" | grep -q "ISCAN"; then ok "Bluetooth visible (ready to pair)" "Bluetooth sichtbar (koppelbereit)"
+  elif [ "$btpair" = always ]; then bad "Bluetooth not visible" "Bluetooth nicht sichtbar"
+  else info "  --    Bluetooth hidden until you press the Bluetooth button (normal)" "  --    Bluetooth unsichtbar bis zum Druck auf den Bluetooth-Knopf (normal)"; fi
+fi
 if S 'iptables -S AFTERPARTY 2>/dev/null | grep -q -- "--dport 22"'; then ok "firewall chain AFTERPARTY" "Firewall-Kette AFTERPARTY"; else bad "firewall chain AFTERPARTY is missing" "Firewall-Kette AFTERPARTY fehlt"; fi
 for so in afterparty-viz-tap.so afterparty-eq.so; do
   if S "test -f /data/afterparty/lib/ladspa/$so"; then ok "LADSPA plugin $so" "LADSPA-Plugin $so"; else bad "LADSPA plugin $so is missing (asound-music.conf needs it: no sound without it)" "LADSPA-Plugin $so fehlt (asound-music.conf braucht es: sonst kein Ton)"; fi

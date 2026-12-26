@@ -131,7 +131,9 @@ The Invoke does not show up on USB in normal operation. To enter the Marvell boo
 3. Within 5 s press the **mic-off button exactly 4 times**. The light ring turns yellow.
 4. Release reset when the console/U-Boot appears in the script output.
 
-It can take several attempts (the boot ROM sometimes resets 2-3 times before the chain runs through).
+It can take several attempts (the boot ROM sometimes resets 2-3 times before the chain runs through). Have the script
+running before you plug in the power, and go by its console log or the PC's USB messages, not by the ring: a working
+attempt does not always show yellow. If the script runs under `sudo`, run `tools/uboot-send.sh` with `sudo` too.
 
 ## 1. Back up the NAND (mandatory)
 
@@ -202,7 +204,8 @@ The installer is **interactive**: it explains each step and asks for what it nee
 8. shows a summary and asks before it changes anything,
 9. on a **fresh StockRoot device**: connects over adb (port 5555), checks root, firmware and free space, installs the own
    dropbear with a per-device host key and your key, adds the autostart hook to `/data/dnsmasq.conf` (original saved as
-   `dnsmasq.conf.orig`), waits for SSH (checking the host key that it generated),
+   `dnsmasq.conf.orig`), restarts the speaker once and waits for SSH (checking the host key that it generated).
+   Programs started over adb end with the adb session on this firmware, so only the restart can start SSH,
 10. copies all files over SSH (only changed ones), closes adb, offers a reboot, and finally runs
     `scripts/verify-install.sh`.
 
