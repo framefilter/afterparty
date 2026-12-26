@@ -2,10 +2,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // withNetProgram: ein Herstellerprogramm für das WLAN (außerhalb des geleerten Bereichs) und die Prüfung über getenv.
@@ -162,5 +165,45 @@ func TestLibreValue(t *testing.T) {
 		if v != want[0] || ok != want[1] {
 			t.Errorf("%q: %q %v", out, v, ok)
 		}
+	}
+}
+
+// SetFacDefault löscht im NAND und startet neu; auf dem Gerät dauerte das fast so lange wie die 30 s für die anderen
+// Programme. Mitten im Löschen abgebrochen bliebe das WLAN stehen.
+func TestEraseVendorProgramGetsTime(t *testing.T) {
+	f := newEraseFixture(t)
+	withNetProgram(t, f)
+	fr := &fakeRunner{}
+	if err := f.runner(fr).network(1); err != nil {
+		t.Fatal(err)
+	}
+	if fr.netLimit < 2*time.Minute {
+		t.Fatalf("Herstellerprogramm nach %v abgebrochen", fr.netLimit)
+	}
+}
+
+// SetFacDefault und getenv lesen die Android-Eigenschaften über einen Deskriptor, den init öffnet und vererbt
+// (ANDROID_PROPERTY_WORKSPACE=9,…); ohne ihn hängen sie. Er muss durch afterpartyd bis zu ihnen durchkommen.
+func TestEraseProgramsInheritDescriptors(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "props")
+	if err := os.WriteFile(p, []byte("props"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fh, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fh.Close()
+	fd, err := syscall.Dup(int(fh.Fd())) // ohne CLOEXEC, wie geerbt
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	link := fmt.Sprintf("/proc/self/fd/%d", fd)
+	if out, err := runOutput([]string{"cat", link}); out != "props" {
+		t.Errorf("lesen: %q %v", out, err)
+	}
+	if err := runTimed([]string{"grep", "-q", "props", link}, time.Minute); err != nil {
+		t.Errorf("löschen: %v", err)
 	}
 }

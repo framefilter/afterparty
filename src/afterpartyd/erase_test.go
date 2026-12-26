@@ -84,10 +84,11 @@ func (f *eraseFixture) put(t *testing.T, rel, body string, keep bool) {
 
 // fakeRunner: zeichnet Programme und Neustarts auf, statt sie auszuführen.
 type fakeRunner struct {
-	cmds    []string
-	reboots int
-	onNet   func() // beim Aufruf des WLAN-Programms (Merker prüfen)
-	netErr  error
+	cmds     []string
+	reboots  int
+	onNet    func() // beim Aufruf des WLAN-Programms (Merker prüfen)
+	netErr   error
+	netLimit time.Duration // so lange darf das Herstellerprogramm laufen
 	// Libre-Einstellungen für NetCheck ("getenv"); nil = Prüfung antwortet nicht verständlich
 	env     map[string]string
 	remove  func(string) error // nil = os.RemoveAll
@@ -106,9 +107,10 @@ func (fr *fakeRunner) getenv(k string) string {
 
 func (f *eraseFixture) runner(fr *fakeRunner) *eraseRunner {
 	return &eraseRunner{dir: f.dir, run: filepath.Join(f.root, "..", "run"), spec: f.spec,
-		exec: func(args []string) error {
+		exec: func(args []string, limit time.Duration) error {
 			fr.cmds = append(fr.cmds, strings.Join(args, " "))
 			if len(f.spec.Network) > 0 && args[0] == f.spec.Network[0] {
+				fr.netLimit = limit
 				if fr.onNet != nil {
 					fr.onNet()
 				}

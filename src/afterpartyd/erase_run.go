@@ -87,13 +87,19 @@ func writeEraseMarker(dir, phase string, n int) error {
 	return err
 }
 
+// Wie lange Programme des Herstellers laufen dürfen.
+const (
+	vendorLimit = 30 * time.Second
+	netLimit    = 3 * time.Minute // löscht im NAND: nicht mittendrin abbrechen
+)
+
 // eraseRunner führt den Merker aus. Alles, was das Gerät berührt, ist austauschbar (Tests).
 type eraseRunner struct {
 	dir, run string
 	spec     *eraseSpec
-	exec     func(args []string) error           // Programm starten und warten
-	query    func(args []string) (string, error) // Programm starten, Ausgabe lesen
-	remove   func(path string) error             // löschen (os.RemoveAll)
+	exec     func(args []string, limit time.Duration) error // Programm starten und warten
+	query    func(args []string) (string, error)            // Programm starten, Ausgabe lesen
+	remove   func(path string) error                        // löschen (os.RemoveAll)
 	reboot   func() error
 	sleep    func(time.Duration)
 	netWait  time.Duration // so lange auf den Neustart durch das Herstellerprogramm warten
@@ -301,10 +307,10 @@ func libreValue(out, key string) (string, bool) {
 func (r *eraseRunner) files() error {
 	if r.spec != nil {
 		for _, c := range r.spec.Feedback {
-			r.exec(c)
+			r.exec(c, vendorLimit)
 		}
 		for _, c := range r.spec.Stop {
-			if err := r.exec(c); err != nil {
+			if err := r.exec(c, vendorLimit); err != nil {
 				r.logf("%s: %v", strings.Join(c, " "), err)
 			}
 		}
@@ -450,7 +456,7 @@ func (r *eraseRunner) network(n int) error {
 		return err
 	}
 	r.logf("erasing the Wi-Fi and restarting (%s, try %d)", strings.Join(r.spec.Network, " "), n)
-	err := r.exec(r.spec.Network)
+	err := r.exec(r.spec.Network, netLimit)
 	if err == nil {
 		r.sleep(r.netWait)
 		err = errors.New("no restart")
@@ -533,8 +539,8 @@ func (r *eraseRunner) stopPID(pf string) {
 	syscall.Kill(pid, syscall.SIGKILL)
 }
 
-func runTimed(args []string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func runTimed(args []string, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	return exec.CommandContext(ctx, args[0], args[1:]...).Run()
 }

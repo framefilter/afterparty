@@ -2049,6 +2049,9 @@ factory reset: the speaker stays on Afterparty.
 - **Wi-Fi goes the vendor's way:** the last step is `SetFacDefault`, the same program Harman's reset ends with. Why:
   it is the path that is known to bring the setup access point back; writing the Libre settings ourselves is not.
   Cost if wrong: a speaker that keeps its Wi-Fi (everything else is erased), not one without any network.
+  `SetFacDefault` and `getenv` hang without Android's properties: `ANDROID_PROPERTY_WORKSPACE` and the open file it names
+  (descriptor 9), which init hands to boot script, hook, afterpartyd and the erase. An SSH session has neither, so do not
+  try them there. A restart by `SetFacDefault` took up to 25 s on a speaker; it may run for 3 minutes.
 - **Vendor data in `/data` is emptied like Harman's reset, except Afterparty and its autostart** (`dnsmasq.conf`,
   `afterparty-dns`, the rename links and `.afterparty-migrate`): the vendor recreates its own folders at boot, and a
   missing `dnsmasq.conf` would be recreated without the autostart line.
