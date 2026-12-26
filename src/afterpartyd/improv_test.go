@@ -127,13 +127,11 @@ type fakeRadio struct {
 	failOn   int // so viele Ankündigungen scheitern
 	conns    chan io.ReadWriteCloser
 	accepted int
-	states   []byte // als was angekündigt
 }
 
-func (r *fakeRadio) advertise(state byte) error {
+func (r *fakeRadio) advertise() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.states = append(r.states, state)
 	if r.on++; r.on <= r.failOn {
 		return errors.New("status 0x0c")
 	}
@@ -189,7 +187,7 @@ func improvRun(t *testing.T, r *fakeRadio, setup *atomic.Bool, joined func() boo
 	auth := &improvAuth{}
 	auth.press()
 	im := &improv{name: "Afterparty 000001", radio: r, auth: auth, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
-		pause: time.Millisecond, gone: 100 * time.Millisecond, linger: 30 * time.Millisecond, quiet: 60 * time.Millisecond, show: 30 * time.Millisecond, idle: time.Second, logf: t.Logf}
+		pause: time.Millisecond, gone: 100 * time.Millisecond, linger: 30 * time.Millisecond, idle: time.Second, logf: t.Logf}
 	done = make(chan error, 1)
 	go func() { done <- im.run() }()
 	return done
@@ -246,24 +244,6 @@ func TestImprovJoinsThenStops(t *testing.T) {
 	improvEnd(t, done)
 	if _, off, _ := r.count(); off == 0 {
 		t.Fatal("Funk nicht zurückgestellt")
-	}
-	// Zum Schluss einmal "eingerichtet": nur ein anderer Zustand bringt nach "Alle Einstellungen löschen" die Karte in
-	// Home Assistant zurück. Vorher immer derselbe Zustand, sonst merkt es sich das Gerät mitten in der Einrichtung.
-	if n := len(r.states); n < 2 || r.states[n-1] != improvProvisioned || strings.Trim(string(r.states[:n-1]), "\x01") != "" {
-		t.Fatalf("angekündigt als % x", r.states)
-	}
-}
-
-// Das Ende sagt dem Dienst, wie es weitergeht (services/blesetup.sh): nach einem Beitritt nicht gleich wieder anbieten.
-func TestImprovExitCode(t *testing.T) {
-	for _, c := range []struct {
-		joined bool
-		err    error
-		want   int
-	}{{false, nil, 0}, {true, nil, 3}, {false, errors.New("hci0"), 1}, {false, errNotSetupNet, 4}} {
-		if got := improvExit(c.joined, c.err, t.Logf); got != c.want {
-			t.Errorf("%v %v: %d statt %d", c.joined, c.err, got, c.want)
-		}
 	}
 }
 

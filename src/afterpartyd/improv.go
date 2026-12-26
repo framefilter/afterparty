@@ -17,7 +17,7 @@ import (
 // Ein Tastendruck am Gerät gibt es frei (improv_auth.go). Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
 
 type improvRadio interface {
-	advertise(state byte) error                         // ankündigen, auch wieder nach einer Verbindung
+	advertise() error                                   // ankündigen, auch wieder nach einer Verbindung
 	accept(d time.Duration) (io.ReadWriteCloser, error) // nil, nil: keine Verbindung in dieser Zeit
 	stop()                                              // Funk wie vorher
 }
@@ -32,8 +32,6 @@ type improv struct {
 	pause  time.Duration // vor dem nächsten Ankündigen
 	gone   time.Duration // so lange ohne Einrichtungsnetz: anders eingerichtet, Schluss
 	linger time.Duration // nach dem Beitritt: Zeit für die Antwort
-	quiet  time.Duration // danach still, bis Home Assistant mit der Einrichtung fertig ist
-	show   time.Duration // dann so lange als "eingerichtet" ankündigen
 	idle   time.Duration // Verbindung ohne Anfrage
 	logf   func(string, ...any)
 
@@ -47,14 +45,14 @@ type improv struct {
 
 // run kehrt zurück, wenn es nichts mehr einzurichten gibt.
 func (m *improv) run() error {
-	defer m.radio.stop()
 	if !m.setup() {
 		return nil
 	}
 	m.lastSetup = time.Now()
+	defer m.radio.stop()
 	last := ""
 	for !m.over() {
-		if err := m.radio.advertise(improvAwaiting); err != nil {
+		if err := m.radio.advertise(); err != nil {
 			if err.Error() != last {
 				last = err.Error()
 				m.logf("Setup over Bluetooth: cannot advertise: %v", err)
@@ -80,22 +78,7 @@ func (m *improv) run() error {
 			time.Sleep(m.pause)
 		}
 	}
-	if m.joined() {
-		m.showDone()
-	}
 	return nil
-}
-
-// showDone: am Ende einmal "eingerichtet" ankündigen. Home Assistant übergeht ein Gerät, dessen Ankündigung gleich
-// geblieben ist; nur so erscheint die Karte wieder, wenn der Lautsprecher später gelöscht wird. Erst, wenn dort der
-// Ablauf dieser Einrichtung zu Ende ist (er wartet bis zu 10 s auf "Hinzufügen"), sonst zählt es nicht.
-func (m *improv) showDone() {
-	time.Sleep(m.quiet)
-	if err := m.radio.advertise(improvProvisioned); err != nil {
-		m.logf("Setup over Bluetooth: cannot show that it is set up: %v", err)
-		return
-	}
-	time.Sleep(m.show)
 }
 
 // over: fertig? Während eines Beitritts verschwindet das Einrichtungsnetz, das zählt nicht.
@@ -178,49 +161,34 @@ func withoutSetupAddr(ips []string) []string {
 	return slices.DeleteFunc(ips, func(ip string) bool { return ip == own })
 }
 
-var errNotSetupNet = errors.New("not the speaker's own setup network")
-
-// improvCommand: das Programm hinter "-ble-setup".
+// improvCommand: das Programm hinter "-ble-setup". 0: nichts (mehr) einzurichten.
 func improvCommand() int {
-	joined, err := runImprov(logf)
-	return improvExit(joined, err, logf)
-}
-
-// improvExit: 0 nichts mehr einzurichten, 3 über uns beigetreten (der Dienst bietet es nicht wieder an, solange das
-// Einrichtungsnetz noch steht), 4 fremdes Netz mit demselben Adressbereich, 1 Fehler.
-func improvExit(joined bool, err error, logf func(string, ...any)) int {
-	switch {
-	case errors.Is(err, errNotSetupNet):
-		return 4
-	case err != nil:
+	if err := runImprov(logf); err != nil {
 		logf("Setup over Bluetooth: %v", err)
 		return 1
-	case joined:
-		return 3
 	}
 	return 0
 }
 
-func runImprov(logf func(string, ...any)) (joined bool, err error) {
+func runImprov(logf func(string, ...any)) error {
 	own := setupAddr()
 	setup := func() bool { return own != "" && slices.Contains(allIPv4(), own) }
 	if !setup() {
-		return false, errNotSetupNet
+		return nil
 	}
 	mac := deviceMAC()
 	name := "Afterparty " + announceHost(mac)[len("afterparty-"):]
 	r, err := openImprovRadio(mac, name)
 	if err != nil {
-		return false, err
+		return err
 	}
 	j := newImprovJoiner("https://"+own+"/goform/HandleSACConfiguration", func() bool { return len(announceIPs()) > 0 }, logf)
 	auth := &improvAuth{}
 	m := &improv{name: name, auth: auth, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
-		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, quiet: 15 * time.Second, show: 15 * time.Second, idle: 5 * time.Minute, logf: logf}
+		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, idle: 5 * time.Minute, logf: logf}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go auth.listenButtons(ctx, busSock, 2*time.Second)
 	go showSetup(ctx, busSock, m.waiting.Load)
-	err = m.run()
-	return j.joined(), err
+	return m.run()
 }

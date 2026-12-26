@@ -117,18 +117,17 @@ func (r *leRadio) stop() {
 	syscall.Close(r.hci)
 }
 
-// advertise: nach einer Verbindung stehen Adresse, Parameter und Name noch; dann nur wieder einschalten. Wer schon
-// eingerichtet ist, zeigt sich nur und nimmt keine Verbindung an.
-func (r *leRadio) advertise(state byte) error {
-	if r.set && state != improvProvisioned {
-		if err := r.enable(state); err == nil {
+// advertise: nach einer Verbindung stehen Adresse, Parameter und Name noch; dann nur wieder einschalten.
+func (r *leRadio) advertise() error {
+	if r.set {
+		if err := r.enable(); err == nil {
 			return nil
 		}
 		r.set = false
 	}
 	var err error
 	for _, a := range r.addrs {
-		if err = r.setUp(a, state); err == nil {
+		if err = r.setUp(a); err == nil {
 			r.addrs, r.set = [][6]byte{a}, true
 			return nil
 		}
@@ -136,20 +135,16 @@ func (r *leRadio) advertise(state byte) error {
 	return err
 }
 
-func (r *leRadio) setUp(a [6]byte, state byte) error {
+func (r *leRadio) setUp(a [6]byte) error {
 	r.cmd("advertising off", hciAdvEnable, 0) // scheitert, wenn schon aus
 	if _, err := r.cmd("random address", hciRandomAddress, a[:]...); err != nil {
 		return err
 	}
-	kind := byte(0) // verbindbar
-	if state == improvProvisioned {
-		kind = 2 // nur sichtbar, mit Namen
-	}
-	// alle 100 ms, von der zufälligen Adresse, auf allen drei Kanälen
-	if _, err := r.cmd("advertising parameters", hciAdvParams, 0xa0, 0, 0xa0, 0, kind, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0); err != nil {
+	// alle 100 ms, verbindbar, von der zufälligen Adresse, auf allen drei Kanälen
+	if _, err := r.cmd("advertising parameters", hciAdvParams, 0xa0, 0, 0xa0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0); err != nil {
 		return err
 	}
-	if err := r.enable(state); err != nil {
+	if err := r.enable(); err != nil {
 		return err
 	}
 	_, err := r.cmd("scan response", hciScanRsp, improvScanRsp(r.name)...)
@@ -157,12 +152,12 @@ func (r *leRadio) setUp(a [6]byte, state byte) error {
 }
 
 // enable: Dieser Kernel setzt nach dem Einschalten eigene Daten ein, darum kommen unsere danach.
-func (r *leRadio) enable(state byte) error {
+func (r *leRadio) enable() error {
 	if _, err := r.cmd("advertising on", hciAdvEnable, 1); err != nil {
 		return err
 	}
 	time.Sleep(150 * time.Millisecond)
-	_, err := r.cmd("advertising data", hciAdvData, improvAdvData(state)...)
+	_, err := r.cmd("advertising data", hciAdvData, improvAdvData(improvAuthorized)...)
 	return err
 }
 
