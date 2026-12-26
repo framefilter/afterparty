@@ -2293,7 +2293,6 @@ shown. Switching the page on never leaves the first password to whoever opens it
 Assistant makes a new password only while a generated one counts, never over one the owner set: whoever is first in the
 network can add a speaker that is not in Home Assistant yet, and the page can do more (SSH keys, updates).
 
-Known and accepted with the decision above: on a speaker installed with `--ha` no owner password exists. Until it is added,
-whoever in the network adds it first can also switch the page on, and through it gets full access. The owner notices, because
-the speaker can't be added any more; *Erase all settings* ends it. A press on the speaker could be required, but that is one
-more step for the owner and not decided.
+On a speaker installed with `--ha` no owner password exists, and until it is added anyone in the network can add it first.
+So the first time the page is switched on needs a press on the speaker (one minute, ring twinkles, any button but the volume
+dial and reset); the password is made only then. Once there is a password, the switch alone is enough.

@@ -140,6 +140,9 @@ func ensurePassword(cfg *shellConfig) string {
 		logf("Web interface: no password after \"%s\", the sign-in page asks for a new one", eraseLabelEn)
 		return ""
 	}
+	if webUIOff(cfg) {
+		return "" // entsteht beim ersten Einschalten, nach einem Tastendruck (web_page.go: Switch)
+	}
 	return generatePassword(cfg)
 }
 

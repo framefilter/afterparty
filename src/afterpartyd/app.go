@@ -215,7 +215,7 @@ func (a *app) onButton(name, val string) {
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}
-	if a.setupTakes(name) {
+	if a.setupTakes(name) || a.page.takesPress(name) {
 		return
 	}
 	set := a.st.Snapshot()

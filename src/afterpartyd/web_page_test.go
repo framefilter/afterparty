@@ -44,6 +44,8 @@ func TestWebPageSwitchInHomeAssistant(t *testing.T) {
 	ta.wakeHook = func() { woke++ }
 	port := freePort(t)
 	p, announced := newTestPage(ta, port)
+	h, _ := storePassword(ta.cfg, "eigenes-1") // nicht das erste Mal: kein Tastendruck
+	p.base.login.setHash(h)
 	t.Cleanup(func() { p.Set(false) })
 	if err := p.Start(); err != nil {
 		t.Fatal(err)
@@ -185,5 +187,49 @@ func TestWebPageOffClosesOpenConnections(t *testing.T) {
 	}
 	if err := p.Set(false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Das erste Einschalten braucht einen Tastendruck am Lautsprecher: Auf einem frisch installierten gibt es kein Passwort des
+// Besitzers, und hinzufügen darf ihn, wer im Netz zuerst kommt. Danach reicht der Schalter.
+func TestWebPageFirstTimeNeedsPress(t *testing.T) {
+	start, _ := newSpeaker(t)
+	s := start()
+	s.a.cfg.Set(map[string]string{"WEB_UI": "off"})
+	if ensurePassword(s.a.cfg) != "" {
+		t.Fatal("Passwort erzeugt, obwohl die Seite aus ist: der Tastendruck entfiele")
+	}
+	p, _ := newTestPage(&testApp{app: s.a}, freePort(t))
+	t.Cleanup(func() { p.Set(false) })
+	turn := func(on bool) {
+		s.switchCommand(&esphomeapi.SwitchCommandRequest{Key: esphomeKey("web_page"), State: on})
+	}
+	hint := func() string { return s.webPasswordState().(*esphomeapi.TextSensorStateResponse).State }
+	var fr ringFrame
+
+	s.a.onButton("mute", "short")
+	s.button(esphomeKey("web_page_new_password"))
+	if turn(true); p.On() || p.base.login.currentHash() != "" || hint() != pageNeedsPress || !s.a.setupScene(time.Now(), &fr) {
+		t.Fatalf("ohne Tastendruck: an %v, Hinweis %q", p.On(), hint())
+	}
+	if s.a.onButton("volume", "up"); !p.needsPress() {
+		t.Fatal("Drehrad gibt frei")
+	}
+	turn(false)
+	s.a.onButton("mute", "short") // ausgeschaltet: gibt nichts mehr frei
+	turn(true)
+	p.pressBy = time.Now().Add(-time.Second) // abgelaufen: ebenso
+	s.a.onButton("mute", "short")
+	if time.Sleep(50 * time.Millisecond); p.On() || hint() != "" {
+		t.Fatal("ausgeschaltet oder abgelaufen, trotzdem freigegeben")
+	}
+	turn(true)
+	s.a.onButton("mute", "short")
+	if !waitFor(p.On) || hint() == "" || hint() == pageNeedsPress || s.a.setupScene(time.Now(), &fr) {
+		t.Fatalf("nach dem Tastendruck: an %v, Hinweis %q", p.On(), hint())
+	}
+	turn(false)
+	if turn(true); !p.On() {
+		t.Fatal("beim zweiten Mal wieder ein Tastendruck")
 	}
 }

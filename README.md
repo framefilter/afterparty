@@ -115,7 +115,8 @@ page; if you choose no password for it, the installer makes one up and shows it 
 There is no address, key or token to enter. If the speaker is not listed, check that it is in the same network as Home
 Assistant, or add the **ESPHome** integration by hand with the speaker's address.
 
-A speaker installed for Home Assistant keeps its own web page off. The switch *Web page* in Home Assistant turns it on;
+A speaker installed for Home Assistant keeps its own web page off. The switch *Web page* in Home Assistant turns it on
+(the first time, press a button on the speaker while its ring twinkles);
 *Web page password* then shows its password, and *New web page password* makes a new one. Set your own on the page and
 Home Assistant no longer shows or replaces it. Without Home Assistant, *Erase all settings* brings the page back.
 
