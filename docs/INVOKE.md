@@ -108,7 +108,8 @@ software part (4) is automated by `build.sh` and `install.sh`.
 ## 0. Preparation (PC)
 
 Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
-(GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below).
+(GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below). `docker` must
+work for your user without `sudo` (check with `docker ps`).
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty   # private for now: needs access

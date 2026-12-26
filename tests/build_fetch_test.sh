@@ -23,6 +23,10 @@ unchecked=$(awk '
 ' "$ROOT"/tools/build-*.sh)
 if [ -n "$unchecked" ]; then echo "$unchecked"; echo "FEHLER: Download ohne Prüfung"; exit 1; fi
 
+# Das musl-Image ist Alpine: sein sha256sum (BusyBox) kennt keine langen Optionen wie --quiet, der Bau bräche dort ab
+long=$(grep -l 'invoke-armv7-musl' "$ROOT"/tools/build-*.sh | xargs grep -nE '^[^#]*sha256sum[^|;]* --[a-z]' /dev/null || :)
+if [ -n "$long" ]; then echo "$long"; echo "FEHLER: lange sha256sum-Option im Alpine-Image (BusyBox): -cs nehmen"; exit 1; fi
+
 # Fremde Basis-Images nur mit Digest (eigene invoke-* sind lokal gebaut; "FROM <Stufe>" nennt eine Stufe derselben Datei)
 unpinned=$(for f in "$ROOT"/tools/docker/*.Dockerfile; do
   grep '^FROM ' "$f" | grep -v 'FROM invoke-' | grep -v '@sha256:[0-9a-f]\{64\}' | while read -r _ img _; do

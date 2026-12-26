@@ -15,7 +15,8 @@ docker image inspect invoke-armv7-musl >/dev/null 2>&1 || \
 drun -v "$out:/out" -e TAG="$tag" -e SHA="$sha" invoke-armv7-musl sh -euc '
   cd /tmp
   wget -q -O db.tar.gz "https://github.com/mkj/dropbear/archive/refs/tags/$TAG.tar.gz"
-  echo "$SHA  db.tar.gz" | sha256sum -c --quiet
+  # Alpine: BusyBox sha256sum kennt nur -s, kein --quiet
+  echo "$SHA  db.tar.gz" | sha256sum -cs || { echo "wrong checksum: dropbear $TAG" >&2; exit 1; }
   sha256sum db.tar.gz > /out/source.sha256
   tar xzf db.tar.gz && cd dropbear-*
   cat > localoptions.h <<EOF
