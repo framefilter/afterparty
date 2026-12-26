@@ -2225,7 +2225,11 @@ finds it, sends the Wi-Fi name and password, and gets "connected" or "unable to 
 
 - **Only in setup mode,** that is while the speaker's own setup network is open (192.168.43.1; the exact address, since phone
   hotspots use the same range). A speaker that knows a Wi-Fi never accepts another one this way, not even while the router is
-  off. That is why it needs no button press, unlike the Voice PE, which offers itself again whenever it loses its Wi-Fi.
+  off. The Voice PE offers itself again whenever it loses its Wi-Fi.
+- **A press on the speaker allows it,** as on the Voice PE (ESPHome `improv_ble`): until then Wi-Fi details are refused with
+  "not authorized", and Home Assistant asks for the press. It counts for one minute, and for another after a failed try. Any
+  button works except the volume dial and reset, and that press does nothing else in Afterparty. The Bluetooth button also
+  opens phone pairing, because its own program listens to it. The ring twinkles warm white meanwhile, as on the Voice PE.
 - **Address:** the Wi-Fi address plus 2 in the last byte, set as a random address. Home Assistant derives exactly this one and
   then opens *Add* by itself, if the speaker announces itself within 10 seconds of the answer (so announcements now follow an
   address within 2 seconds). If the chip refuses it, a valid random one; then the speaker waits under discovered devices.

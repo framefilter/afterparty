@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/netip"
@@ -13,7 +14,7 @@ import (
 // der Lautsprecher sein Einrichtungsnetz offen hat, also noch kein WLAN kennt: Ein eingerichteter nimmt so nie ein
 // fremdes WLAN an, auch nicht, wenn der Router gerade aus ist. Das Passwort geht wie beim Voice PE unverschlüsselt
 // durch die Luft, einmal und aus der Nähe; dasselbe gilt für das Einrichtungsnetz des Herstellers, das daneben bleibt.
-// Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
+// Ein Tastendruck am Gerät gibt es frei (improv_auth.go). Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
 
 type improvRadio interface {
 	advertise() error                                   // ankündigen, auch wieder nach einer Verbindung
@@ -33,6 +34,9 @@ type improv struct {
 	linger time.Duration // nach dem Beitritt: Zeit für die Antwort
 	idle   time.Duration // Verbindung ohne Anfrage
 	logf   func(string, ...any)
+
+	auth    *improvAuth
+	waiting atomic.Bool // jemand ist verbunden, und es fehlt der Tastendruck
 
 	joining   atomic.Int32
 	lastSetup time.Time
@@ -95,7 +99,7 @@ func (m *improv) over() bool {
 
 // serve beantwortet eine Verbindung, bis sie endet, nichts mehr kommt oder die Einrichtung vorbei ist.
 func (m *improv) serve(c io.ReadWriteCloser) {
-	g := newGATT(m.name, func(b []byte) error { _, err := c.Write(b); return err }, m.countedJoin, m.logf)
+	g := newGATT(m.name, func(b []byte) error { _, err := c.Write(b); return err }, m.countedJoin, m.auth, m.logf)
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())
 	done := make(chan struct{})
@@ -115,7 +119,9 @@ func (m *improv) serve(c io.ReadWriteCloser) {
 			}
 		}
 	}()
+	defer m.waiting.Store(false)
 	for open := true; open && !m.over(); {
+		m.waiting.Store(g.refresh())
 		select {
 		case <-done:
 			open = false
@@ -177,7 +183,12 @@ func runImprov(logf func(string, ...any)) error {
 		return err
 	}
 	j := newImprovJoiner("https://"+own+"/goform/HandleSACConfiguration", func() bool { return len(announceIPs()) > 0 }, logf)
-	m := &improv{name: name, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
-		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, idle: 2 * time.Minute, logf: logf}
+	auth := &improvAuth{}
+	m := &improv{name: name, auth: auth, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
+		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, idle: 5 * time.Minute, logf: logf}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go auth.listenButtons(ctx, busSock, 2*time.Second)
+	go showSetup(ctx, busSock, m.waiting.Load)
 	return m.run()
 }

@@ -40,8 +40,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
   Wi-Fi password crosses the air unencrypted for a moment. The service is written (FORK_NOTES.md, "Wi-Fi setup over
-  Bluetooth"). Open, in this order:
-  - on a speaker without any Wi-Fi: does Bluetooth come up, does the vendor's setup page take the details, does a wrong
+  Bluetooth"); as with Home Assistant Voice, a press on the speaker allows it. Open, in this order:
+  - on a speaker without any Wi-Fi: do button presses arrive and does the ring show our light, does Bluetooth come up, does the vendor's setup page take the details, does a wrong
     password give a clear answer, and does Home Assistant go on to *Add* by itself; then a phone;
   - mention it in README and INVOKE once it has worked;
   - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.

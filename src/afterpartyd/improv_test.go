@@ -184,7 +184,9 @@ func (c *packetConn) Close() error { c.once.Do(func() { close(c.closed) }); retu
 
 func improvRun(t *testing.T, r *fakeRadio, setup *atomic.Bool, joined func() bool, join func(string, string) error) (done chan error) {
 	t.Helper()
-	im := &improv{name: "Afterparty 000001", radio: r, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
+	auth := &improvAuth{}
+	auth.press()
+	im := &improv{name: "Afterparty 000001", radio: r, auth: auth, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
 		pause: time.Millisecond, gone: 100 * time.Millisecond, linger: 30 * time.Millisecond, idle: time.Second, logf: t.Logf}
 	done = make(chan error, 1)
 	go func() { done <- im.run() }()
@@ -228,7 +230,7 @@ func TestImprovJoinsThenStops(t *testing.T) {
 	})
 	c := newPacketConn()
 	r.conns <- c
-	h := newGATT("", nil, nil, t.Logf).hs
+	h := newGATT("", nil, nil, &improvAuth{}, t.Logf).hs
 	c.in <- append(append([]byte{0x12}, le16(h["result"]+1)...), 1, 0)
 	c.in <- pdu(0x12, []uint16{h["cmd"]}, wifiCommand("n", "12345678")...)
 	for ok := false; !ok; {

@@ -123,6 +123,7 @@ func (b *localBus) handler() http.Handler {
 		}
 		writeJSON(rw, map[string]any{"ok": true, "want": b.a.out.Report(v)})
 	})
+	post("/setup", b.a.setup.report)
 	post("/ring", func(r *http.Request) error {
 		var v struct {
 			Animation string
@@ -181,6 +182,8 @@ func (b *localBus) events(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+func (b *localBus) listeners() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.subs) }
 
 // Serve lauscht auf dem Unix-Socket (nur root darf ihn öffnen).
 func (b *localBus) Serve(path string) {

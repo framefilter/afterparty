@@ -77,6 +77,8 @@ type app struct {
 
 	wakeChecked readyGate // Wörter der Plätze nach dem Start geprüft (wake_install.go)
 
+	setup setupShow // Einrichtung über Bluetooth läuft (improv_auth.go)
+
 	mu       sync.Mutex
 	buttons  []buttonEvent
 	lastRadi int
@@ -211,6 +213,10 @@ func (a *app) onButton(name, val string) {
 	}
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
+	}
+	if a.setupTakes(name) {
+		logf("Setup over Bluetooth: allowed by button %s", name)
+		return
 	}
 	set := a.st.Snapshot()
 	// Mehrfachdruck: Sind "double"/"triple" belegt, wartet ein kurzer Druck pressWindow auf weitere
