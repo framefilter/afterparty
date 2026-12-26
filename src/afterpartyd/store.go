@@ -323,6 +323,13 @@ func (st *store) Snapshot() Settings {
 	return s
 }
 
+// syslog: nur diese Einstellung, ohne alles zu kopieren (wird je Protokollzeile gefragt).
+func (st *store) syslog() SyslogSettings {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.S.Syslog
+}
+
 // checkRadio schneidet Leerraum ab; jeder Sender braucht Name und http(s)-Adresse.
 func checkRadio(list *[]Preset) error {
 	v := *list

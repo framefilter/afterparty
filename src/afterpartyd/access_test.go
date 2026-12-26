@@ -280,3 +280,14 @@ func TestSSHKeyChangeWakesHook(t *testing.T) {
 		t.Fatalf("entfernt: %d, geweckt %d", c, woke)
 	}
 }
+
+// Je Protokollzeile nicht alle Einstellungen kopieren: Ein Dienst, der tausende Zeilen je Sekunde schrieb, lastete so
+// auch afterpartyd aus (ein ganzer Kern).
+func TestLogLinesAreCheap(t *testing.T) {
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	h := newLogHub(ta.app)
+	l := logLine{Service: "sendspin", Text: "mdns query error"}
+	if n := testing.AllocsPerRun(200, func() { h.publish(l) }); n > 5 {
+		t.Fatalf("%.0f Allokationen je Zeile", n)
+	}
+}

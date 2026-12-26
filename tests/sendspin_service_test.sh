@@ -19,7 +19,8 @@ setup(){
       "$p" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
   done
   # afterpartyd -run-as <uid> <programm>: Aufruf merken, Programm starten (Rechte abgeben kann der Test nicht)
-  printf '#!/bin/sh\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T/out" > "$T/d/bin/afterpartyd"
+  # -on-wifi <programm>: ohne WLAN ($T/nowifi) startet nichts
+  printf '#!/bin/sh\nif [ "$1" = -on-wifi ]; then echo x >> "%s/waited"; [ ! -e "%s/nowifi" ] || exit 0; shift; exec "$@"; fi\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T/out" "$T" "$T/out" > "$T/d/bin/afterpartyd"
   # chown nur für die FIFO von alsa-quiet nachgebildet (ein Test ohne root kann keinen anderen Besitzer setzen)
   printf '#!/bin/sh\ncase "$2" in /proc/*/fd/*) echo "$*" > "%s/fifo-chown"; exit 0 ;; esac\nexec %s "$@"\n' "$T/out" "$(command -v chown)" > "$T/d/bin/chown"
   rm -rf "$T/ss"
@@ -31,6 +32,14 @@ setup(){
 run(){ AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r AFTERPARTY_SENDSPIN_HOME=$T/ss sh "$ROOT/device/afterparty/services/sendspin.sh"; }
 ran(){ cat "$T/out/ran" 2>/dev/null; }
 arg(){ grep -qx -- "$1" "$T/out/args"; }
+
+# Ohne WLAN startet kein Player: sendspin-go suchte sonst ohne Pause nach einem Server und lastete den Lautsprecher aus
+touch "$T/nowifi"
+for s in '' 'SENDSPIN_SERVER="ma.local:8927"'; do
+  setup; echo "$s" > "$T/d/config"; run
+  check "ohne WLAN: kein Player (${s:-Suche})" '[ -e "$T/out/waited" ] && [ ! -e "$T/out/ran" ]'
+done
+rm "$T/nowifi"
 
 setup
 echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"

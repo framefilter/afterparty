@@ -2248,6 +2248,13 @@ Known: after "Erase all settings" the Bluetooth card comes back in Home Assistan
 (or restarted), because it ignores an advertisement that never changes. A try to show the state "provisioned" after
 joining was taken back: with that build a speaker in setup mode was not on the air at all, cause not found.
 
+## Without a Wi-Fi, Sendspin used up both cores
+
+In setup mode sendspin-player searched for its server without a pause and logged every try. afterpartyd copied all
+settings for each log line, only to see whether syslog is on. Measured on a speaker: afterpartyd about one core, the player and its
+log filter more than one. Now `sendspin.sh` starts through `afterpartyd -on-wifi`, which waits for an address like
+`-own-host` but keeps the host name (Music Assistant should not see a new player), and the log reader asks for the one setting.
+
 ## One card per speaker in Home Assistant
 
 The first real try showed two cards for one speaker: ESPHome and "DLNA Digital Media Renderer". Compared with the discovery

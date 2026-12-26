@@ -272,7 +272,7 @@ func syslogMessage(host string, l logLine) string {
 }
 
 func (h *logHub) syslog(l logLine) {
-	set := h.a.st.Snapshot().Syslog
+	set := h.a.st.syslog()
 	if !set.Enabled || set.Host == "" {
 		h.closeSyslog()
 		return

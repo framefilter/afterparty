@@ -39,6 +39,9 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   Home Assistant, over Bluetooth. Done in the installer: only known host keys (all speakers share that address), a hint to rejoin after each restart, checks that
   fit a speaker without Wi-Fi, the right last screen. Open: run it on a speaker (update, then a first install over adb),
   then make it the way README and INVOKE describe.
+- [ ] **I8** Held back until a full setup has passed on a speaker: sendspin-player itself must pause between failed searches
+  (our `sendspin-discovery-stop.patch` loops without a pause when the network is gone, so it can still happen if the Wi-Fi
+  drops later); trim logs more often than every 5 minutes (a loop wrote 6.7 MB in 86 s); the Bluetooth card after an erase.
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the

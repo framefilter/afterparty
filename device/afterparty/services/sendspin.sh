@@ -14,6 +14,8 @@
 # Ausgabe über das ALSA-Standardgerät, das asound-music.conf mit AFTERPARTY_SRC=sendspin auf "afterparty_sendspin"
 # (Quellen-Regler) legt; höchstens 48 kHz/24 bit (DSP läuft mit 48 kHz, spart Resampling).
 D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
+# erst mit einer Adresse im WLAN: ohne Netz sucht sendspin-go ohne Pause nach einem Server und lastet den Lautsprecher aus
+[ "${1:-}" = online ] || exec afterpartyd -on-wifi sh "$0" online
 . $D/config 2>/dev/null
 NAME=${DEVICE_NAME:-${AFTERPARTY_NAME:-Afterparty}}
 export ALSA_CONFIG=$D/asound-music.conf AFTERPARTY_SRC=sendspin

@@ -24,6 +24,10 @@ func startNamed(args []string, mac string, every time.Duration, ips func() []str
 	return start(announceHost(mac), args[2:])
 }
 
+// waitStart: Aufrufe, die ein Programm erst mit einer Adresse im WLAN starten; "-on-wifi" ändert den Rechnernamen nicht
+// (Sendspin: Music Assistant soll keinen neuen Player sehen).
+var waitStart = map[string]func(host string, prog []string) error{"-own-host": execAs, "-on-wifi": execPlain}
+
 // execAs kehrt nur bei einem Fehler zurück. Geht der eigene Name nicht (Kernel ohne Namensräume), startet das Programm
 // trotzdem, mit dem Namen des Systems.
 func execAs(host string, prog []string) error {
@@ -36,6 +40,15 @@ func execAs(host string, prog []string) error {
 		fmt.Fprintf(os.Stderr, "afterpartyd -own-host: %v, using the system's host name\n", err)
 	} else if err := syscall.Sethostname([]byte(host)); err != nil {
 		fmt.Fprintf(os.Stderr, "afterpartyd -own-host: %v, using the system's host name\n", err)
+	}
+	return syscall.Exec(path, prog, os.Environ())
+}
+
+// execPlain: dasselbe mit dem Namen des Systems.
+func execPlain(_ string, prog []string) error {
+	path, err := exec.LookPath(prog[0])
+	if err != nil {
+		return err
 	}
 	return syscall.Exec(path, prog, os.Environ())
 }

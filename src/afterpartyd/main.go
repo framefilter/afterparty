@@ -31,10 +31,10 @@ func helperCall(args []string) bool {
 		err := runAs(args) // kehrt nur bei einem Fehler zurück
 		fmt.Fprintln(os.Stderr, "afterpartyd -run-as:", err)
 		os.Exit(1)
-	case len(args) >= 2 && args[1] == "-own-host":
-		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})    // welche Schnittstelle das WLAN ist
-		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, execAs) // kehrt nur bei einem Fehler zurück
-		fmt.Fprintln(os.Stderr, "afterpartyd -own-host:", err)
+	case len(args) >= 2 && waitStart[args[1]] != nil:
+		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})                // welche Schnittstelle das WLAN ist
+		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, waitStart[args[1]]) // kehrt nur bei einem Fehler zurück
+		fmt.Fprintln(os.Stderr, "afterpartyd "+args[1]+":", err)
 		os.Exit(1)
 	case len(args) >= 2 && args[1] == "-ble-setup":
 		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})
