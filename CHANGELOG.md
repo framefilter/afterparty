@@ -19,6 +19,8 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- The speaker could get a new address from the router after a restart. Its request to register the speaker's name looked like a second device to some routers; now it no longer does.
+- Installer: finds the speaker again when its address changes, shows how long it waits and for how long at most, shows a generated web password before the last restart, and says clearly at the end when the check found problems. The check no longer reports Sendspin or blocked ports as missing. The Wi-Fi script says when the setup network has moved and the step must be repeated.
 - First install: it stopped at "waiting for SSH" on a freshly flashed Invoke. The speaker now restarts once in the middle of the install, which starts SSH. The installer also no longer hangs at the final restart, and its check no longer reports Bluetooth as missing when it is only hidden until you press the Bluetooth button.
 - The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
 
@@ -46,6 +48,8 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
+- Der Lautsprecher konnte nach einem Neustart vom Router eine neue Adresse bekommen. Die Anfrage, die seinen Namen anmeldet, sah für manche Router wie ein zweites Gerät aus; das ist behoben.
+- Installer: Er findet den Lautsprecher wieder, wenn sich dessen Adresse ändert, zeigt, wie lange er wartet und wie lange höchstens, nennt ein erzeugtes Web-Passwort schon vor dem letzten Neustart und sagt am Ende deutlich, wenn die Prüfung Probleme gefunden hat. Die Prüfung meldet Sendspin und gesperrte Ports nicht mehr als fehlend. Das WLAN-Skript sagt, wenn das Einrichtungsnetz umgezogen ist und der Schritt wiederholt werden muss.
 - Erstinstallation: Auf einem frisch geflashten Invoke blieb sie bei „warte auf SSH“ stehen. Der Lautsprecher startet jetzt mitten in der Installation einmal neu und damit SSH. Der Installer hängt auch nicht mehr beim letzten Neustart, und seine Prüfung meldet Bluetooth nicht mehr als fehlend, wenn es nur bis zum Druck auf den Bluetooth-Knopf unsichtbar ist.
 - Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
 

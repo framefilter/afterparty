@@ -73,11 +73,16 @@ cat > "$T/bin/ssh" <<S
 #!/bin/sh
 for a; do last=\$a; done
 [ -e "$T/dev/ssh-up" ] || exit 255
+# nach dem Neustart am Ende eine neue Adresse vom Router: an der alten antwortet niemand mehr
+if [ -e "$T/dev/moved" ]; then
+  case " \$* " in *" root@192.168.1.77 "*) ;; *) exit 255 ;; esac
+  case " \$* " in *" HostKeyAlias=speaker "*) echo "probe \$*" >> "$T/calls" ;; esac
+fi
 case \$last in *-web-tls*) [ -e "$T/ssh-flaky" ] && exit 255 ;; esac
 c=\$(printf '%s' "\$last" | "$T/bin/map")
 echo "ssh \$c" >> "$T/calls"
 # Neustart: der Lautsprecher geht aus, ohne die Verbindung zu schließen; ssh hängt dann minutenlang
-case \$last in *"/bin/reboot"*) exec /bin/sleep 60 ;; esac
+case \$last in *"/bin/reboot"*) [ -e "$T/move" ] && touch "$T/dev/moved"; [ -e "$T/lose" ] && rm "$T/dev/ssh-up"; exec /bin/sleep 60 ;; esac
 case \$c in "sh -s"*) s=\$("$T/bin/map"); exec env LF_CALLS=$T/calls AFTERPARTY_DIR=$T/dev/data/afterparty AFTERPARTY_RUN=$T/dev/run sh -c "\$c" sh-ssh <<EOS
 \$s
 EOS
@@ -106,9 +111,11 @@ inst(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123
   "$ROOT/install.sh" --non-interactive --no-reboot --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
   --update-key "$T/upd.pub" --config "$T/config" --settings "$T/settings.json" "$@" > "$T/out" 2>&1; }
 
+# 4: installiert, aber die Prüfung am Ende (verify-install.sh) findet auf dem nachgebildeten Gerät keine Dienste
 newdev; inst; rc=$?
 L=$T/dev/data/afterparty
-check "Erstinstallation läuft durch" '[ $rc = 0 ]'
+check "Prüfung mit Fehlern: am Ende deutlich gesagt" 'tail -n 3 "$T/out" | grep -q "the check above found problems" && ! grep -q "^== Done" "$T/out"'
+check "Erstinstallation läuft durch" '[ $rc = 4 ]'
 check "über adb: Root-Shell, Firmware, Platz geprüft" 'grep -q "shell id" "$T/calls" && grep -q "distro_version" "$T/calls"'
 check "Host-Schlüssel auf dem Gerät erzeugt und gemerkt" '[ -s "$L/host_ed25519" ] && grep -q "^192.168.1.50 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey" "$T/known"'
 check "über adb: target.sh übertragen, dann Neustart statt Start des Hooks" 'p=$(grep -n "^adb .* push .*/data/afterparty/target.sh$" "$T/calls" | head -n 1 | cut -d: -f1); b=$(grep -n "^adb .* shell .*/bin/reboot" "$T/calls" | head -n 1 | cut -d: -f1); [ -n "$p" ] && [ -n "$b" ] && [ "$p" -lt "$b" ] && ! grep -q "^adb .*boot.sh init" "$T/calls"'
@@ -128,7 +135,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T
 pin=$(openssl x509 -in "$T/tls.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
 mkdir -p "$L"; cp "$T/tls.crt" "$L/web-tls.crt"
 inst; rc=$?
-check "HTTPS an: Einstellungen über HTTPS am Port 80, Schlüssel des Geräts festgenagelt" '[ $rc = 0 ] && grep -q "^curl https://192.168.1.50:80/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
+check "HTTPS an: Einstellungen über HTTPS am Port 80, Schlüssel des Geräts festgenagelt" '[ $rc = 4 ] && grep -q "^curl https://192.168.1.50:80/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
 # Port 80 spricht kein HTTPS (älteres afterpartyd): 443 mit demselben Schlüssel
 : > "$T/calls"; touch "$T/no80"; inst; rm -f "$T/no80"
 check "HTTPS am Port 80 nicht da: 443, gleicher Schlüssel" 'grep -q "^curl https://192.168.1.50:443/api/login pin=sha256//$pin" "$T/calls" && ! grep -q "^curl https://192.168.1.50:80/api/login" "$T/calls" && ! grep -q "^curl http:" "$T/calls"'
@@ -169,6 +176,23 @@ newdev; t0=$(date +%s)
 PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_WEB_PASSWORD=geheim123 AFTERPARTY_KNOWN_HOSTS=$T/known \
   timeout 55 "$ROOT/install.sh" --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" \
   --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; rc=$?
-check "Neustart: ssh ohne Antwort hält nicht auf" '[ $rc = 0 ] && [ $(($(date +%s) - t0)) -lt 45 ] && grep -q "Step 13" "$T/out"'
+check "Neustart: ssh ohne Antwort hält nicht auf" '[ $rc = 4 ] && [ $(($(date +%s) - t0)) -lt 45 ] && grep -q "Step 13" "$T/out"'
+# Neue Adresse nach dem Neustart: am Host-Schlüssel wiedergefunden, danach überall benutzt. timeout nachgebildet: im
+# Netz antworten zwei Geräte auf Port 22, nur eines ist der Lautsprecher
+cat > "$T/nosleep/timeout" <<S
+#!/bin/sh
+case "\$*" in *"/dev/tcp/"*) case "\$*" in *"/192.168.1.20/22"*|*"/192.168.1.77/22"*) exit 0 ;; esac; exit 1 ;; esac
+[ "\$1" = 15 ] && { shift; exec /usr/bin/timeout 2 "\$@"; }
+shift; exec "\$@"
+S
+chmod +x "$T/nosleep/timeout"
+full(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known AFTERPARTY_SCAN_AFTER=0 AFTERPARTY_WAIT_LIMIT=5 \
+  "$ROOT/install.sh" --non-interactive --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" --config "$T/config" > "$T/out" 2>&1; }
+newdev; touch "$T/move"; full; rc=$?; rm -f "$T/move"
+check "neue Adresse: gefunden, gemeldet und am Ende genannt" '[ $rc = 4 ] && grep -q "new address: 192.168.1.77" "$T/out" && grep -q "http://192.168.1.77/" "$T/out" && ! grep -q "http://192.168.1.50/" "$T/out"'
+check "neue Adresse: nur mit dem geprüften Host-Schlüssel" 'grep "^probe" "$T/calls" | grep -q "StrictHostKeyChecking=yes" && ! grep "^probe" "$T/calls" | grep -qv "StrictHostKeyChecking=yes" && grep -q "^192.168.1.77 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestHostKey" "$T/known"'
+check "erzeugtes Web-Passwort steht schon vor dem Neustart da" 'p=$(grep -n "Web interface password" "$T/out" | head -n 1 | cut -d: -f1); r=$(grep -n "Step 12" "$T/out" | cut -d: -f1); [ -n "$p" ] && [ "$p" -lt "$r" ]'
+newdev; touch "$T/lose"; full; rc=$?; rm -f "$T/lose"
+check "kommt nicht wieder: Grenze genannt, klares Ende, keine Prüfung an der alten Adresse" '[ $rc = 4 ] && grep -q "at most" "$T/out" && grep -q "did not come back" "$T/out" && ! grep -q "Step 13" "$T/out"'
 [ "$fail" = 0 ] || { tail -30 "$T/out"; }
 exit $fail

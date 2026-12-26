@@ -45,7 +45,7 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 - A Harman Kardon Invoke, a USB cable for its service port, and a paper clip for the reset pinhole.
 - A Linux PC with `adb`, `docker`, `go` (1.26 or newer), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`
   and `ssh`. `gh` (GitHub CLI) downloads the firmware files.
-- A 2.4 GHz WPA2 Wi-Fi you trust, such as a guest or IoT network that Home Assistant can reach. Harman's 2018 system
+- A WPA2 Wi-Fi you trust (2.4 or 5 GHz), such as a guest or IoT network that Home Assistant can reach. Harman's 2018 system
   stays underneath and gets no security fixes ([details](docs/INVOKE.md#the-devices-old-system-software-important)).
 - Home Assistant with its ESPHome integration (built in) and, for voice, an assistant set up under *Settings > Voice
   assistants*.

@@ -187,7 +187,7 @@ Nach dem Flashen öffnet der Lautsprecher einen unverschlüsselten Zugangspunkt 
 192.168.43.1). PC damit verbinden, dann:
 
 ```sh
-scripts/wifi-setup.sh "<deine SSID>" "<deine WLAN-Passphrase>"    # WPA2-PSK, 2,4 GHz
+scripts/wifi-setup.sh "<deine SSID>" "<deine WLAN-Passphrase>"    # WPA2-PSK, 2,4 oder 5 GHz
 ```
 
 Die Antwort `continue` heißt: Er verbindet sich mit deinem Netz. Meldet das Skript, dass das
@@ -224,7 +224,9 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
    auf SSH (und prüft dabei den selbst erzeugten Host-Schlüssel) und schließt dann adb. Über adb gestartete Programme
    enden bei dieser Firmware mit der adb-Sitzung, daher bringt erst der Neustart SSH,
 10. kopiert alle Dateien per SSH (nur geänderte), bietet einen Neustart an und führt zuletzt
-    `scripts/verify-install.sh` aus.
+    `scripts/verify-install.sh` aus. Gibt der Router dem Lautsprecher bei einem Neustart eine neue Adresse, findet der
+    Installer ihn am Host-Schlüssel wieder und nennt sie. Ein selbst erzeugtes Web-Passwort zeigt er vor dem letzten
+    Neustart.
 
 Die Meldungen sind je nach `$LANG` englisch oder deutsch (erzwingen mit `AFTERPARTY_LANG=en|de`). Optionen überspringen
 Fragen: `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Nicht interaktiv** (Skripte):

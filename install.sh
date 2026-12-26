@@ -42,13 +42,18 @@
 #   --dry-run            only show what would be done
 #   --non-interactive    never ask: use the options and defaults (aliases: --yes, -y)
 #
+# Exit: 0 installed and checked; 4 installed, but the check at the end found problems or the speaker did not come back;
+# anything else: not installed.
+#
 # Messages are English or German depending on $LANG (override with AFTERPARTY_LANG=en|de).
 set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck source=scripts/lib.sh
 . scripts/lib.sh
+# shellcheck source=scripts/wait-speaker.sh
+. scripts/wait-speaker.sh
 
-IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
+IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; RESULT=ok; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
 PACKAGE=""; UPDKEY=docs/release-key.pub; UPDKEY_SET=0; ESPKEY=""; SETTINGS=""; REQUIRE_NAME=0
 RELEASES=${AFTERPARTY_RELEASES:-https://api.github.com/repos/framefilter/afterparty/releases}
 while [ $# -gt 0 ]; do
@@ -486,8 +491,7 @@ zwei Minuten."
     info "The speaker restarts, waiting for SSH ..." "Der Lautsprecher startet neu, warte auf SSH ..."
     STRICT=yes
     # bis dahin antwortet auf Port 22 der Original-sshd: sein Host-Schlüssel passt nicht, STRICT=yes lehnt ihn ab
-    for _ in $(seq 1 60); do sshd true 2>/dev/null && break; sleep 5; done
-    sshd true 2>/dev/null || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log). Port 5555 is still an open root shell without a password: run the installer again, or switch the speaker off" \
+    wait_speaker 480 || die "SSH does not come up (log: adb shell cat /data/afterparty/hook.log). Port 5555 is still an open root shell without a password: run the installer again, or switch the speaker off" \
                                  "SSH kommt nicht hoch (Log: adb shell cat /data/afterparty/hook.log). Port 5555 ist noch eine offene Root-Shell ohne Passwort: den Installer noch einmal starten oder den Lautsprecher ausschalten"
     # ab hier geht alles über SSH: adb sofort schließen, nicht erst am Ende
     sshd 'touch /data/afterparty/disable-adb; rm -f /data/afterparty/adb-install' || die "could not close adb (port 5555)" "adb (Port 5555) ließ sich nicht schließen"
@@ -570,6 +574,11 @@ REMOTE
       && ok "web password set (stored as a salted hash)" "Web-Passwort gesetzt (nur als gesalzener Hash gespeichert)" \
       || warn "could not set the web password: use scripts/set-web-password.sh" "Web-Passwort konnte nicht gesetzt werden: scripts/set-web-password.sh nutzen"
   fi
+  # schon hier zeigen, nicht erst am Ende: bricht danach etwas ab, wäre das erzeugte Passwort sonst verloren
+  if [ $WEBPASS_SHOW = 1 ]; then
+    info "Web interface password (user admin): $WEBPASS   <- write it down now" \
+         "Passwort der Weboberfläche (Benutzer admin): $WEBPASS   <- jetzt notieren"
+  fi
   sshd 'touch /data/afterparty/disable-adb; rm -f /data/afterparty/adb-install'
   # Update ohne neue Einstellungsdatei, aber mit --update-key: nur den Schlüssel auf dem Lautsprecher tauschen
   if [ ! -f "$STAGE/data/config" ] && [ "$UPDKEY_SET" = 1 ]; then
@@ -590,15 +599,33 @@ Das dauert etwa 3 Minuten; die Dienste starten etwa 90 Sekunden nach dem Hochfah
     # shellcheck disable=SC2046
     timeout 15 ssh $(ssh_opts) -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "${SSH_ID[@]}" root@"$IP" \
       '/bin/reboot' </dev/null >/dev/null 2>&1 || true
-    info "Waiting for the speaker ..." "Warte auf den Lautsprecher ..."
+    info "The speaker restarts. This usually takes 2 to 3 minutes; if it is not back in time I say what to do." \
+         "Der Lautsprecher startet neu. Das dauert meist 2 bis 3 Minuten; ist er dann nicht da, sage ich, was zu tun ist."
     sleep 40
-    for _ in $(seq 1 60); do sshd true 2>/dev/null && break; sleep 5; done
-    sleep 70
+    if wait_speaker 480; then
+      ok "the speaker is back at $IP; its services start now (about one more minute)" \
+         "der Lautsprecher ist wieder da ($IP); seine Dienste starten jetzt (etwa eine Minute)"
+      sleep 70
+    else RESULT=lost; fi
   else
     info "No restart. The services are running, but a restart is recommended soon (the audio chain with the visualizer tap is only used by services started afterwards)." "Kein Neustart. Die Dienste laufen, ein Neustart wird aber bald empfohlen (die Tonkette mit dem Visualizer-Abgriff nutzen erst später gestartete Dienste)."
   fi
-  say "Step 13: checking" "Schritt 13: Prüfung"
-  ./scripts/verify-install.sh --ip "$IP" --key "$KEY" || true
+  if [ $RESULT = ok ]; then
+    say "Step 13: checking" "Schritt 13: Prüfung"
+    ./scripts/verify-install.sh --ip "$IP" --key "$KEY" || RESULT=problems
+  fi
+fi
+if [ "$RESULT" = lost ]; then
+  say "The speaker did not come back" "Der Lautsprecher ist nicht zurückgekommen"
+  info "Everything is installed, but after the restart I could not find the speaker at $IP or elsewhere in that network.
+  1. Look at the light ring and wait a few minutes; if nothing happens, unplug the speaker and plug it in again.
+  2. Look up its address in your router.
+  3. Check it: scripts/verify-install.sh --ip <address> --key $KEY" \
+"Alles ist installiert, aber nach dem Neustart war der Lautsprecher weder an $IP noch sonst in diesem Netz zu finden.
+  1. Auf den Leuchtring sehen und ein paar Minuten warten; tut sich nichts, Strom abziehen und wieder anstecken.
+  2. Seine Adresse im Router nachsehen.
+  3. Prüfen: scripts/verify-install.sh --ip <Adresse> --key $KEY"
+  exit 4
 fi
 
 # ====================================================================== settings of the web interface
@@ -657,12 +684,12 @@ if [ -n "$SETTINGS" ]; then
 fi
 
 # ====================================================================== done
-say "Done" "Fertig"
+if [ $RESULT = ok ]; then say "Done" "Fertig"; else say "Installed, with problems" "Installiert, mit Problemen"; fi
 CFGSRV=${d_srv:-}; [ -n "$CONFIG" ] && CFGSRV=$(cfgval SENDSPIN_SERVER "$(cat "$CONFIG")")
 if [ -n "$CFGSRV" ]; then mahint=$(t "Sendspin connects to $CFGSRV." "Sendspin verbindet sich mit $CFGSRV.")
 else mahint=$(t "if it is not found automatically, set SENDSPIN_SERVER on the speaker (see settings)." "falls er nicht automatisch gefunden wird, SENDSPIN_SERVER auf dem Lautsprecher setzen (siehe Einstellungen).")
 fi
-if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (shown only now; change it under System > Access & logs)" "Passwort $WEBPASS (wird nur jetzt angezeigt; änderbar unter System > Zugang & Protokolle)")
+if [ $WEBPASS_SHOW = 1 ]; then WEBPW=$(t "password $WEBPASS (not stored anywhere; change it under System > Access & logs)" "Passwort $WEBPASS (nirgends gespeichert; änderbar unter System > Zugang & Protokolle)")
 else WEBPW=$(t "the password you set, or the existing one (reset: scripts/set-web-password.sh)" "das von dir gesetzte oder vorhandene Passwort (zurücksetzen: scripts/set-web-password.sh)"); fi
 info "What now:
   - Web interface: http://$IP/  (login page, $WEBPW):
@@ -694,3 +721,8 @@ info "What now:
   - Nie mit /data/afterparty/disable-hook abschalten: Nach einem Neustart hat der Lautsprecher kein SSH, kein adb
     und keine Weboberfläche, und das lässt sich übers Netz nicht rückgängig machen.
   - Wieder entfernen: ./uninstall.sh"
+if [ $RESULT != ok ]; then
+  warn "installed, but the check above found problems (lines with MISSING). Check again in a few minutes: scripts/verify-install.sh --ip $IP --key $KEY" \
+       "installiert, aber die Prüfung oben hat Probleme gefunden (Zeilen mit MISSING). In ein paar Minuten noch einmal prüfen: scripts/verify-install.sh --ip $IP --key $KEY"
+  exit 4
+fi

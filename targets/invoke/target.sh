@@ -140,7 +140,9 @@ dhcp_name(){
   [ -n "$n" ] || return 0
   ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{sub(/\/.*/,"",$2); print $2; exit}')
   [ -n "$ip" ] || return 1
-  if busybox udhcpc -i wlan0 -f -q -n -t 4 -T 3 -r "$ip" -x hostname:"$n" -F "$n" -s /bin/true >/dev/null 2>&1; then
+  # -C: ohne Client-ID, wie das dhcpcd des Herstellers. Mit ihr (busybox: die MAC) hält mancher Router beide für zwei
+  # Geräte, und der Lautsprecher bekommt nach dem nächsten Start eine andere Adresse.
+  if busybox udhcpc -C -i wlan0 -f -q -n -t 4 -T 3 -r "$ip" -x hostname:"$n" -F "$n" -s /bin/true >/dev/null 2>&1; then
     log "DHCP name $n registered for $ip"; return 0
   fi
   log "DHCP name $n: no answer"; return 1

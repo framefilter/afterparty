@@ -2171,3 +2171,17 @@ the installing computer's address: either could shut the owner out for good afte
 Tests: `first_install_test.sh` (its adb stub no longer brings up SSH from `boot.sh init`, only from a restart with
 `target.sh` in place; a hanging reboot connection), `lockdown_test.sh` (5555 with and without `adb-install` and `disable-adb`),
 `verify_install_test.sh`. Not yet run on a device.
+
+## Address changes after a restart
+
+On a first install the speaker kept its address over the first restart and got another one after the next. In between,
+`dhcp_name` had run for the first time: `busybox udhcpc` sends the MAC as client ID (option 61), the vendor's dhcpcd
+sends none (no `clientid` in its configuration or command line). A server that keys leases by client ID then sees two
+clients: the lease belongs to the one with the ID, and the one without gets another address at the next boot. The request
+now goes out with `-C` (no client ID). This is read from the configuration and the order of events, not from a packet
+capture; the check on a device is open (TODO.md, B19). A speaker that already has a lease under the old ID may change its
+address once more after the update.
+
+The installer no longer depends on the address: `scripts/wait-speaker.sh` looks for the speaker in the same /24 on port 22
+and accepts only the host key it had verified before, with a known-hosts file of its own and strict checking, so ssh stops
+before the login at any other device.

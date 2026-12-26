@@ -22,13 +22,15 @@ ps=$(S 'ps' 2>/dev/null)
 # nur eingeschaltete Dienste prüfen (Kopfzeilen "# group:"/"# process:" der Dienstskripte, Schalter SERVICE_<GRUPPE>)
 svc=$(S 'cd /data/afterparty; for s in services/*.sh; do [ -x "$s" ] || continue
   g=$(sed -n "1,12s/^# group: *//p" "$s"); p=$(sed -n "1,12s/^# process: *//p" "$s"); d=$(sed -n "1,12s/^# default: *//p" "$s")
+  # zwei mögliche Programme ("# requires: a|b"): jedes davon zählt
+  for r in $(sed -n "1,12s/^# requires: *//p" "$s"); do case "|$r|" in *"|$p|"*) p=$r ;; esac; done
   G=$(echo "$g" | tr "a-z-" "A-Z_"); v=$(. ./config 2>/dev/null; eval "echo \${SERVICE_$G:-}")
   [ -z "$v" ] && [ "$g" = airplay ] && v=$(. ./config 2>/dev/null; echo "${AIRPLAY:-}")
   [ "$g" = core ] && v=on; echo "$p ${v:-$d}"; done' 2>/dev/null)
 while read -r p state; do
   [ -n "$p" ] || continue
   if [ "$state" = off ]; then info "  --    $p switched off" "  --    $p ausgeschaltet"; continue; fi
-  if echo "$ps" | grep -q "[/ ]$p"; then ok "process $p" "Prozess $p"; else bad "process $p is not running" "Prozess $p läuft nicht"; fi
+  if echo "$ps" | grep -qE "[/ ]($p)"; then ok "process $p" "Prozess $p"; else bad "process $p is not running" "Prozess $p läuft nicht"; fi
 done <<< "$svc"
 if S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f}"'; then
   bad "a service keeps failing (see web interface > Settings > Services)" "ein Dienst fällt wiederholt aus (Weboberfläche > Einstellungen > Dienste)"
@@ -59,8 +61,9 @@ for port in 80; do
   if (timeout 4 bash -c "echo > /dev/tcp/$IP/$port") 2>/dev/null; then ok "port $port/tcp reachable" "Port $port/tcp erreichbar"
   else bad "port $port/tcp not reachable" "Port $port/tcp nicht erreichbar"; fi
 done
-# Ports der eingeschalteten Dienste (aus der Firewall-Kette)
-for port in $(S 'iptables -S AFTERPARTY 2>/dev/null' | sed -n 's/.*-p tcp .*--dport \([0-9]*\) .*/\1/p' | sort -u); do
+# Ports der eingeschalteten Dienste: was die Firewall-Kette erlaubt (RETURN), nicht was sie sperrt; ohne Regeln für
+# eine Schnittstelle (Einrichtungs-Zugangspunkt) oder einzelne Absender (FIREWALL_FROM)
+for port in $(S 'iptables -S AFTERPARTY 2>/dev/null' | grep -e '-j RETURN' | grep -v -e ' -i ' -e ' -s ' | sed -n 's/.*-p tcp .*--dport \([0-9]*\) .*/\1/p' | sort -u); do
   case $port in 22|53|443|12345) continue ;; esac
   if (timeout 4 bash -c "echo > /dev/tcp/$IP/$port") 2>/dev/null; then ok "port $port/tcp reachable" "Port $port/tcp erreichbar"
   else bad "port $port/tcp not reachable" "Port $port/tcp nicht erreichbar"; fi

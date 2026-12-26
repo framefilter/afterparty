@@ -3,7 +3,7 @@
 # "HK Invoke_XXXXXX" (address 192.168.43.1). Connect this computer to that Wi-Fi first.
 # Bringt einen frisch geflashten Invoke ins Heimnetz (zuerst den Rechner mit dem Zugangspunkt "HK Invoke_XXXXXX" verbinden).
 #   scripts/wifi-setup.sh                      interactive
-#   scripts/wifi-setup.sh "<SSID>" "<passphrase>"     (WPA2-PSK, 2.4 GHz)
+#   scripts/wifi-setup.sh "<SSID>" "<passphrase>"     (WPA2-PSK, 2.4 or 5 GHz)
 #   scripts/wifi-setup.sh "<SSID>" --pass-file FILE   passphrase from the first line of FILE (not in the process list)
 # Exit: 0 the speaker joins your Wi-Fi; 3 join its setup network again and run this once more; 1 anything else
 set -euo pipefail

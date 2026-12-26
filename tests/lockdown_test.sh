@@ -111,6 +111,13 @@ check "geänderte Angabe: wieder auf Probe" 'echo "$r" | grep -qx -- "-p tcp -s 
 check "leer: keine Probe mehr" '[ -z "$(fw_rules | fw_restrict | grep -- "-s ")" ] && [ ! -e $T/r/afterparty/fw-trial ]'
 
 # ---- Firewall früh beim Start (boot.sh) und Hersteller-Ports auch für bestehende Verbindungen zu ----
+# DHCP-Name: ohne Client-ID (-C), wie das dhcpcd des Herstellers; sonst hält mancher Router das für ein zweites Gerät und
+# vergibt nach dem nächsten Start eine andere Adresse
+(ip(){ echo "    inet 10.0.0.5/24 scope global wlan0"; }; busybox(){ echo "busybox $*" >> $T/dhcp; }
+ echo 'DHCP_HOSTNAME="raum"' > $T/d/config; dhcp_name)
+: > $T/d/config
+check "DHCP-Name ohne Client-ID gemeldet" 'grep -q "^busybox udhcpc .*-C " $T/dhcp && grep -q -- "-r 10.0.0.5 .*hostname:raum" $T/dhcp'
+
 # Erstinstallation über adb: 5555 nur mit adb-install (install.sh, bis SSH geprüft ist) und nur im Heimnetz offen; sonst
 # gäbe es keinen Weg mehr hinein, wenn SSH nach dem Neustart nicht hochkommt. Ohne die Datei zu, auch ohne disable-adb
 closed(){ echo "$r" | grep -qx -- "-p tcp --dport 5555 -j DROP" && ! echo "$r" | grep -q -- "--dport 5555 -j RETURN"; }

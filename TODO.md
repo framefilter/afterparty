@@ -6,7 +6,10 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 ## Before the first release
 
-- [ ] **B14** First install over adb on a fresh Invoke, start to finish without a workaround.
+- [ ] **B14** First install over adb on a fresh Invoke, start to finish without a workaround. It ran through once, but the
+  speaker's address changed on the way and the final check looked at the old one; repeat with the fixes.
+- [ ] **B19** Confirm on a speaker and a router where the address changed that it now stays the same over restarts (the
+  name request without client ID, `dhcp_name` in `targets/invoke/target.sh`).
 - [ ] **T1** On a new speaker: Erase all settings by the reset button and from the web page (afterwards the setup
   network is back and Afterparty still installed), set it up again, everyday use, two speakers hearing one wake word.
 - [ ] **T2** On a new speaker: a good update installs, a badly signed one is refused, one that never starts is rolled
@@ -19,8 +22,6 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 - [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
   it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into
   USB mode without buttons (`reboot_usb.sh`); try it between backup and flash.
-- [ ] **D2** The README asks for 2.4 GHz Wi-Fi. A speaker was set up with a 5 GHz network; check which band it uses and
-  correct the README and `docs/INVOKE.md`.
 - [ ] **D3** Describe the way into flashing mode without buttons (from the backup ramdisk) once it has worked on a second
   speaker; it did on the first.
 
@@ -30,9 +31,23 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   needs Docker and Go, because there is no published release for `--prebuilt`; `--prebuilt` and `--package` do without
   Docker but still need Go to check the signature. Possible way, not decided: publish signed releases and make the
   package the normal path, and check the signature without Go. Building from source may keep needing containers.
-- [ ] **I2** Wi-Fi setup from Home Assistant or a phone over Bluetooth Low Energy (Improv) instead of the vendor's setup
-  network. First find out whether the speaker's kernel and chip can advertise and accept a connection, and whether
-  Afterparty runs before there is Wi-Fi. If so, a design comes before any code; if not, the setup network stays.
+- [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv, from Home Assistant or a phone) instead of the vendor's
+  setup network: Wi-Fi details without the computer leaving its own network, the speaker's current address reported back,
+  progress and clear errors such as a wrong password. The Wi-Fi password must not cross an unprotected link. First find
+  out whether the kernel and chip can advertise and accept a connection, and whether Afterparty runs before there is
+  Wi-Fi; then a design, then code. For a first install it only helps if Afterparty is on the speaker before it joins
+  Wi-Fi: check whether it can be written to `/data` (yaffs2) over USB from the backup ramdisk, which would also remove the
+  time with an open adb port. If none of this works, the setup network stays.
+- [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device:
+  *Discovered*, *Add*, done. No address, encryption key or access token to type. Today the port and the announcement stay
+  off until an allowed address is entered, and only a client that already has the key can connect. Home Assistant can
+  hand a new device its key when it is added (`noise_encryption_set_key`); the speaker has to support that, and once it
+  has a key only that key counts. Speakers that are already connected must stay connected.
+- [ ] **I3** Choose the room after Home Assistant is connected, from a dropdown of its real areas, not by typing it
+  beforehand. The first run asks for the name only; without Home Assistant there is no room question unless something
+  else uses it; if the areas cannot be loaded, say why instead of falling back to a text field. To find out for the
+  design: Home Assistant may use the suggested area only when it first creates the device, so choosing in Home Assistant
+  and reading it back may be the better way; and whether the areas can be had without a long-lived token.
 
 ## Later
 

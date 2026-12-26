@@ -180,7 +180,7 @@ After the flash the speaker opens an unencrypted access point `HK Invoke_XXXXXX`
 the PC to it, then:
 
 ```sh
-scripts/wifi-setup.sh "<your SSID>" "<your Wi-Fi passphrase>"    # WPA2-PSK, 2.4 GHz
+scripts/wifi-setup.sh "<your SSID>" "<your Wi-Fi passphrase>"    # WPA2-PSK, 2.4 or 5 GHz
 scripts/wifi-setup.sh "<your SSID>" --pass-file FILE              # passphrase from a file, not on the command line
 ```
 
@@ -215,7 +215,8 @@ The installer is **interactive**: it explains each step and asks for what it nee
    `dnsmasq.conf.orig`), restarts the speaker once, waits for SSH (checking the host key that it generated) and then closes adb.
    Programs started over adb end with the adb session on this firmware, so only the restart can start SSH,
 10. copies all files over SSH (only changed ones), offers a reboot, and finally runs
-    `scripts/verify-install.sh`.
+    `scripts/verify-install.sh`. If the router gives the speaker a new address during a restart, the installer finds it
+    again by its host key and tells you the new address. A web password it made up is shown before the last restart.
 
 Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_LANG=en|de`). Options skip questions:
 `--ip`, `--key`, `--config`, `--tidal`/`--no-tidal`, `--no-reboot`, `--dry-run`. **Non-interactive** (scripts):
