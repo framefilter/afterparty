@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Baut librespot (Spotify Connect) statisch für den Invoke (armv7 musl), ohne ALSA:
 # Ausgabe über das subprocess-Backend an das aplay des Geräts (Geräte-alsa-lib, dmix "music").
+# Patch tools/patches/libmdns-busy-network.patch: beantwortet auch geteilte und dicht aufeinander folgende Anfragen
+# (Netz mit vielen Spotify-Geräten).
 # Patch tools/patches/librespot-fixed-volume.patch: "--volume-ctrl fixed" dämpft gar nicht; die Lautstärke aus der
 # Spotify-App setzt afterpartyd über audio-ui (Ereignis volume_changed über --onevent), wie beim Drehrad.
 #   tools/build-librespot.sh [tag commit]   -> build/librespot/librespot
@@ -20,8 +22,16 @@ drun -v "$out:/out" -v "$here/build/cargo-cache:/usr/local/cargo/registry" -v "$
   [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "ERROR: $TAG is not commit $COMMIT" >&2; exit 1; }
   git rev-parse HEAD > /out/source.commit
   git apply /patches/librespot-fixed-volume.patch
-  cargo build -q --release --locked --target armv7-unknown-linux-musleabihf \
+  # libmdns with our patch: a copy of exactly the crate Cargo.lock names (cargo checks it on download), nothing else changes
+  cargo fetch -q --locked
+  cp -r /usr/local/cargo/registry/src/*/libmdns-0.10.1 /tmp/libmdns
+  (cd /tmp/libmdns && git apply /patches/libmdns-busy-network.patch)
+  cp Cargo.lock /tmp/Cargo.lock.orig
+  cargo build -q --release --offline --target armv7-unknown-linux-musleabihf \
+    --config "patch.crates-io.libmdns.path=\"/tmp/libmdns\"" \
     --no-default-features --features "rustls-tls-webpki-roots,with-libmdns"
+  n=$(diff /tmp/Cargo.lock.orig Cargo.lock | grep -c "^[<>]" || true)
+  [ "$n" = 2 ] || { echo "ERROR: Cargo.lock changed in more than the libmdns entry:" >&2; diff /tmp/Cargo.lock.orig Cargo.lock >&2; exit 1; }
   cp target/armv7-unknown-linux-musleabihf/release/librespot /out/
   /opt/tc/bin/strip /out/librespot
 '

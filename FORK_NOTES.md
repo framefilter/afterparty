@@ -2208,3 +2208,12 @@ own voice wizard for a satellite that can play announcements: update, connection
 update step also covers the few seconds without a connection while the key changes. Every step was run against Home
 Assistant 2026.12.3 with a simulated speaker that hears a recorded wake word. The wizard looks for a switch with "mute" in
 its name, so *Microphone* (on) became *Mute* (off).
+
+## Spotify in a network with many devices
+
+librespot announces itself through libmdns 0.10.1, which had two faults (`tools/patches/libmdns-busy-network.patch`). It
+dropped every query whose list of known answers continues in a second packet, and it never read a packet that arrived right
+behind another, but handled the first one again. Its record lives 60 seconds and is renewed by exactly such queries. Compared
+in an isolated network: the unpatched version answered 0 of 3 split queries and 0 of 5 that followed another packet, the
+patched one all of them; plain queries work in both. The build takes the crate that `Cargo.lock` names, checked by cargo,
+and stops if anything but the libmdns entry changes. Not reported upstream yet.

@@ -41,7 +41,10 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
   Wi-Fi password crosses the air unencrypted for a moment. Open, in this order:
   - advertising and answering without any Wi-Fi; joining a real network, with a clear answer to a wrong password;
-  - the service itself: separate random address, only while there is no Wi-Fi, one copy at a time; then a phone;
+  - the service itself: only while there is no Wi-Fi, one copy at a time; then a phone. Address: the Wi-Fi address with 2
+    added to its last byte, set as the random address. Home Assistant waits 10 s for a speaker with exactly that relation
+    and then opens *Add* by itself (`wifi_mac_to_bluetooth_mac`; the comment there says 1, the code adds 2). Shown to work
+    on a speaker. Another random address as the fallback if the chip refuses it;
   - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.
   The vendor's setup network stays as the fallback.
 - [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device,
@@ -50,11 +53,9 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
 - [ ] **I5** Stop accepting the encryption key over the unencrypted first connection once ESPHome does (announced for
   2027.2.0). Only Home Assistant versions that do not yet know pairing with the all-zero key send it that way; newer ones,
   2026.9 included, send it encrypted. Until then someone already on the network who listens at that moment could read it.
-- [ ] **I3** Choose the room after Home Assistant is connected, from a dropdown of its real areas, not by typing it
-  beforehand. The first run asks for the name only; without Home Assistant there is no room question unless something
-  else uses it; if the areas cannot be loaded, say why instead of falling back to a text field. To find out for the
-  design: Home Assistant may use the suggested area only when it first creates the device, so choosing in Home Assistant
-  and reading it back may be the better way; and whether the areas can be had without a long-lived token.
+- [ ] **I3** Choose the room after Home Assistant is connected, from a dropdown of its real areas. Home Assistant's own voice
+  wizard does this right after *Add* (checked with a simulated speaker), so nothing of ours is needed. Open: see it once on a
+  real speaker.
 - [ ] **I6** (requested) `install.sh` asks early on how the speaker will be used: 1 with Home Assistant, 2 on its own. No
   preselected answer; `--ha` and `--solo` skip the menu.
   - With Home Assistant: the ESPHome connection is on and announced; no room question; the last screen says to open Home
