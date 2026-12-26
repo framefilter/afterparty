@@ -56,6 +56,8 @@ cd "$(dirname "$0")"
 . scripts/lib.sh
 # shellcheck source=scripts/wait-speaker.sh
 . scripts/wait-speaker.sh
+# shellcheck source=scripts/release-package.sh
+. scripts/release-package.sh
 
 IP=""; KEY=""; CONFIG=""; TIDAL=""; REBOOT=""; DRY=0; RESULT=ok; WEBPASS=${AFTERPARTY_WEB_PASSWORD:-}; PREBUILT=""
 PACKAGE=""; UPDKEY=docs/release-key.pub; UPDKEY_SET=0; ESPKEY=""; SETTINGS=""; REQUIRE_NAME=0; USE=""
@@ -388,9 +390,10 @@ if [ "$TIDAL" = 1 ]; then need+=(build/tidal/bin/tidal_connect_application build
 missing=(); [ -n "$PREBUILT" ] || for f in "${need[@]}"; do [ -e "$f" ] || missing+=("$f"); done
 # nichts Eigenes gebaut: das veröffentlichte Paket nehmen (ohne Docker und Go). Nur mit dem Schlüssel des Projekts; ein
 # Fork mit eigenem nennt auch seine Releases (AFTERPARTY_RELEASES). Mit Tidal geht nur bauen.
-if [ ${#missing[@]} -gt 0 ] && [ "$TIDAL" != 1 ] && { [ $UPDKEY_SET = 0 ] || [ -n "${AFTERPARTY_RELEASES:-}" ]; } \
+AUTOPKG=0
+if [ ${#missing[@]} = ${#need[@]} ] && [ "$TIDAL" != 1 ] && { [ $UPDKEY_SET = 0 ] || [ -n "${AFTERPARTY_RELEASES:-}" ]; } \
   && curl -fsSL --max-time 20 "$RELEASES/latest" 2>/dev/null | grep -q 'invoke\.tar\.gz'; then
-  PREBUILT=latest; missing=()
+  PREBUILT=latest; AUTOPKG=1; missing=()
 fi
 if [ ${#missing[@]} -gt 0 ]; then
   say "Step 7: building the programs" "Schritt 7: Programme bauen"
@@ -409,37 +412,6 @@ und braucht einige GB Platz; fertige Teile werden beim nächsten Mal übersprung
 fi
 
 # ====================================================================== staging (file tree as on the speaker)
-# fetch_prebuilt <Ziel>: Release-Paket laden, prüfen und auspacken
-fetch_prebuilt(){
-  local dst=$1 api tag url sha sig pub ver
-  say "Step 7: release package" "Schritt 7: Release-Paket"
-  if [ -n "$PACKAGE" ]; then
-    [ -f "$PACKAGE" ] && [ -f "$PACKAGE.sig" ] || die "$PACKAGE or $PACKAGE.sig missing" "$PACKAGE oder $PACKAGE.sig fehlt"
-    cp "$PACKAGE" "$STAGE/pkg.tar.gz"; cp "$PACKAGE.sig" "$STAGE/pkg.tar.gz.sig"
-    info "Package $PACKAGE" "Paket $PACKAGE"
-  else
-    command -v curl >/dev/null || die "curl is missing" "curl fehlt"
-    if [ "$PREBUILT" = latest ]; then api="$RELEASES/latest"; else api="$RELEASES/tags/$PREBUILT"; fi
-    local js; js=$(curl -fsSL "$api") || die "release not found ($api)" "Release nicht gefunden ($api)"
-    tag=$(printf '%s' "$js" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
-    url=$(printf '%s' "$js" | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith("-invoke.tar.gz")))') \
-      || die "release $tag has no package" "Release $tag hat kein Paket"
-    info "Release $tag" "Release $tag"
-    curl -fsSL -o "$STAGE/pkg.tar.gz" "$url" || die "download failed" "Download fehlgeschlagen"
-    curl -fsSL -o "$STAGE/pkg.sha256" "$url.sha256" || die "checksum missing" "Prüfsumme fehlt"
-    sha=$(awk '{print $1}' "$STAGE/pkg.sha256")
-    [ "$(sha256sum "$STAGE/pkg.tar.gz" | awk '{print $1}')" = "$sha" ] || die "checksum does not match" "Prüfsumme stimmt nicht"
-    ok "checksum" "Prüfsumme"
-    curl -fsSL -o "$STAGE/pkg.tar.gz.sig" "$url.sig" || die "signature missing" "Signatur fehlt"
-  fi
-  pub=$(pubkey)
-  ver=$(scripts/verify-release.sh "$pub" "$STAGE/pkg.tar.gz" "$STAGE/pkg.tar.gz.sig" invoke) \
-    || die "signature not valid (key in $UPDKEY)" "Signatur ungültig (Schlüssel in $UPDKEY)"
-  ok "signature ($ver)" "Signatur ($ver)"
-  mkdir -p "$dst"; tar --no-same-owner -xzf "$STAGE/pkg.tar.gz" -C "$dst"
-  [ "$(cat "$dst/VERSION" 2>/dev/null)" = "$ver" ] || die "VERSION in the package is not the signed one" "VERSION im Paket ist nicht die signierte"
-}
-
 assemble(){
   local S=$STAGE/data d=device/afterparty name=""
   if [ "$DRY" = 1 ] && [ -z "$PREBUILT" ] && [ ! -e build/dropbear/dropbearmulti ]; then

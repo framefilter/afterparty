@@ -15,7 +15,7 @@ cat > "$T/bin/ssh" <<S
 #!/bin/sh
 [ -f "$T/remote" ] || exit 255
 for a; do last=\$a; done
-case \$last in *"cat /data/afterparty/config"*) cat "$T/remote" ;; esac
+case \$last in *"cat /data/afterparty/config"*) cat "$T/remote" ;; *"cat /data/afterparty/VERSION"*) cat "$T/version" ;; esac
 exit 0
 S
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ping"; cp "$T/bin/ping" "$T/bin/adb"
@@ -128,6 +128,22 @@ fresh norel --no-tidal; rc=$?
 check "ohne build/ und ohne Release: bauen" 'has "dry-run\] ./build.sh"'
 fresh rel --tidal
 check "mit Tidal: bauen (im Paket ist es nie)" 'has "dry-run\] ./build.sh" && ! has "signature (v1.1.0)"'
+# Update: das von selbst gewählte Release setzt keinen Lautsprecher zurück; ausdrücklich verlangt (--prebuilt) schon
+cp "$T/config" "$T/remote"
+for v in v1.2.0 v1.1.0-3-gabc1234 v1.1.0-dirty; do
+  echo $v > "$T/version"; fresh rel --no-tidal; rc=$?
+  check "Lautsprecher mit $v: nicht auf v1.1.0 zurück" '[ $rc != 0 ] && has "speaker runs $v" && ! has "Summary"'
+done
+fresh rel "--no-tidal --prebuilt"; rc=$?
+check "--prebuilt: auch älter" '[ $rc = 0 ]'
+for v in v1.0.9 v1.1.0; do
+  echo $v > "$T/version"; fresh rel --no-tidal; rc=$?
+  check "Lautsprecher mit $v: Update auf v1.1.0" '[ $rc = 0 ]'
+done
+rm "$T/remote"; sed -i 's/"tag_name": "v1.1.0"/"tag_name": "v1.3.0"/' "$T/rel/latest"
+fresh rel --no-tidal; rc=$?
+check "Paket einer anderen Version als das Release: abgelehnt" '[ $rc != 0 ] && has "v1.3.0"'
+sed -i 's/"tag_name": "v1.3.0"/"tag_name": "v1.1.0"/' "$T/rel/latest"
 printf 'x' >> "$T/rel/afterparty-v1.1.0-invoke.tar.gz"; (cd "$T/rel" && sha256sum afterparty-v1.1.0-invoke.tar.gz > afterparty-v1.1.0-invoke.tar.gz.sha256)
 fresh rel --no-tidal; rc=$?
 check "verändertes Paket: abgelehnt, nicht ersatzweise gebaut" '[ $rc != 0 ] && has "signature not valid" && ! has "build.sh"'
