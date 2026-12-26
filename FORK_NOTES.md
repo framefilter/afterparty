@@ -2265,6 +2265,13 @@ and the voice setup stopped. Reproduced in a real browser with a speaker that ha
 entered on that page. After the fix, that speaker and a new one both go straight to the voice setup, without an error.
 Home Assistant's first attempt without encryption after the key was set is its own way of loading the new key.
 
+Compared on 2026-12-26, in a browser, with ESPHome 2026.12.2 built for the PC: its own connection and voice code, stand-ins
+only for microphone, player and wake word detection. Each device had its own fresh Home Assistant 2026.12.3 and got the same
+clicks. The screens are the same: Add, Submit, Hello, say the wake word twice, area, how to process voice (the test Home
+Assistant has no add-ons and ends there). Ours first shows "Checking for updates", because it offers an update entity;
+ESPHome without one shows "Your voice assistant is not available" for those five seconds. Not compared: a real Voice PE,
+setup over Bluetooth, and a real speaker.
+
 ## The web page as a switch in Home Assistant
 
 Decided: a speaker set up for Home Assistant has its management page off, and Home Assistant can switch it on. If Home
@@ -2285,3 +2292,8 @@ encrypted, but everyone with an account there can see it, and its history keeps 
 shown. Switching the page on never leaves the first password to whoever opens it first. Home
 Assistant makes a new password only while a generated one counts, never over one the owner set: whoever is first in the
 network can add a speaker that is not in Home Assistant yet, and the page can do more (SSH keys, updates).
+
+Known and accepted with the decision above: on a speaker installed with `--ha` no owner password exists. Until it is added,
+whoever in the network adds it first can also switch the page on, and through it gets full access. The owner notices, because
+the speaker can't be added any more; *Erase all settings* ends it. A press on the speaker could be required, but that is one
+more step for the owner and not decided.
