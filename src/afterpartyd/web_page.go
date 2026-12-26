@@ -78,10 +78,20 @@ func (p *webPage) Set(on bool) error {
 	return nil
 }
 
-// NewPassword erzeugt ein neues Passwort und meldet alle ab.
+// ownPassword: der Besitzer hat selbst eines gesetzt.
+func (p *webPage) ownPassword() bool {
+	return p.base.login.currentHash() != "" && !generatedPasswordActive(p.a.cfg)
+}
+
+// NewPassword erzeugt ein neues Passwort und meldet alle ab. Ein eigenes ersetzt es nie: Hinzufügen darf den Lautsprecher,
+// wer im Netz zuerst kommt, und die Weboberfläche kann mehr als Home Assistant (SSH-Schlüssel, Updates).
 func (p *webPage) NewPassword() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.ownPassword() {
+		logf("Web interface: the owner set a password, no new one from Home Assistant")
+		return
+	}
 	p.newPasswordLocked()
 }
 
@@ -169,14 +179,18 @@ func served(err error) {
 
 func (s *esphomeSvc) webPageEntities() []espEntity {
 	key := esphomeKey("web_page")
-	return []espEntity{{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "web_page", Key: key, Name: "Web page",
+	out := []espEntity{{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "web_page", Key: key, Name: "Web page",
 		Icon: "mdi:web", EntityCategory: esphomeapi.CategoryConfig},
 		state: func() esphomeapi.Message { return &esphomeapi.SwitchStateResponse{Key: key, State: s.a.page.On()} }},
 		{info: &esphomeapi.ListEntitiesTextSensorResponse{ObjectID: "web_page_password", Key: esphomeKey("web_page_password"),
 			Name: "Web page password", Icon: "mdi:form-textbox-password", EntityCategory: esphomeapi.CategoryDiagnostic}, state: s.webPasswordState},
-		{info: &esphomeapi.ListEntitiesButtonResponse{ObjectID: "web_page_new_password", Key: esphomeKey("web_page_new_password"),
-			Name: "New web page password", Icon: "mdi:lock-reset", EntityCategory: esphomeapi.CategoryConfig}},
 	}
+	if !s.a.page.ownPassword() {
+		out = append(out, espEntity{info: &esphomeapi.ListEntitiesButtonResponse{ObjectID: "web_page_new_password",
+			Key: esphomeKey("web_page_new_password"), Name: "New web page password", Icon: "mdi:lock-reset",
+			EntityCategory: esphomeapi.CategoryConfig}})
+	}
+	return out
 }
 
 func (s *esphomeSvc) webPasswordState() esphomeapi.Message {

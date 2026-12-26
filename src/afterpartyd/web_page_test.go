@@ -86,31 +86,37 @@ func pairedESPHome(t *testing.T, s *esphomeSvc) *esphomeapi.Client {
 	return dialESPHome(t, s, key)
 }
 
-// Das Passwort der Seite steht in Home Assistant, solange sie an ist und das erzeugte Passwort gilt; ein Knopf erzeugt ein
-// neues und meldet alle ab. Ein eigenes zeigt der Lautsprecher nie (er kennt nur den Hash).
-func TestWebPagePasswordInHomeAssistant(t *testing.T) {
+func passwordPage(t *testing.T) (s *esphomeSvc, p *webPage, shown func() string, valid func(string) bool) {
+	t.Helper()
 	start, _ := newSpeaker(t)
-	s := start()
+	s = start()
 	ta := &testApp{app: s.a}
 	ta.cfg.Set(map[string]string{"WEB_UI": "off"})
 	os.WriteFile(passwordOpenFile(ta.cfg), nil, 0o600) // nach "Alle Einstellungen löschen": noch keines
 	ta.wakeHook = func() {}
-	p, _ := newTestPage(ta, freePort(t))
+	p, _ = newTestPage(ta, freePort(t))
 	t.Cleanup(func() { p.Set(false) })
-	shown := func() string {
+	shown = func() string {
 		m := s.webPasswordState().(*esphomeapi.TextSensorStateResponse)
 		if m.MissingState != (m.State == "") {
 			t.Fatalf("%+v", m)
 		}
 		return m.State
 	}
-	valid := func(pw string) bool { return pw != "" && verifyPassword(pw, p.base.login.currentHash()) }
+	valid = func(pw string) bool { return pw != "" && verifyPassword(pw, p.base.login.currentHash()) }
+	return s, p, shown, valid
+}
+
+// Das Passwort der Seite steht in Home Assistant, solange sie an ist und das erzeugte Passwort gilt; ein Knopf erzeugt ein
+// neues und meldet alle ab. Ein eigenes zeigt der Lautsprecher nie (er kennt nur den Hash).
+func TestWebPagePasswordInHomeAssistant(t *testing.T) {
+	s, p, shown, valid := passwordPage(t)
 	if shown() != "" {
 		t.Fatal("Passwort bei ausgeschalteter Seite")
 	}
 	p.Set(true)
 	first := shown()
-	if !valid(first) || passwordOpen(ta.cfg) {
+	if !valid(first) || passwordOpen(s.a.cfg) {
 		t.Fatalf("eingeschaltet: %q gilt nicht, oder jeder im Netz kann noch das erste setzen", first)
 	}
 	p.Set(false)
@@ -123,12 +129,23 @@ func TestWebPagePasswordInHomeAssistant(t *testing.T) {
 	if !waitFor(func() bool { return shown() != first }) || !valid(shown()) || valid(first) || len(p.base.login.sessions) != 0 {
 		t.Fatal("Knopf: kein neues gültiges Passwort, oder noch jemand angemeldet")
 	}
-	h, _ := storePassword(ta.cfg, "eigenes-1")
+}
+
+// Ein eigenes Passwort zeigt und ersetzt Home Assistant nie: Wer einen Lautsprecher zuerst hinzufügt, bekommt damit nicht
+// die Weboberfläche des Besitzers.
+func TestWebPageKeepsOwnPassword(t *testing.T) {
+	s, p, shown, valid := passwordPage(t)
+	h, _ := storePassword(s.a.cfg, "eigenes-1")
 	p.base.login.setHash(h)
-	p.Set(false)
 	p.Set(true)
+	s.button(esphomeKey("web_page_new_password"))
 	if shown() != "" || !valid("eigenes-1") {
-		t.Fatal("eigenes Passwort ersetzt")
+		t.Fatal("eigenes Passwort gezeigt oder ersetzt")
+	}
+	for _, e := range s.entities() {
+		if b, ok := e.info.(*esphomeapi.ListEntitiesButtonResponse); ok && b.ObjectID == "web_page_new_password" {
+			t.Fatal("Knopf ohne Wirkung angeboten")
+		}
 	}
 }
 

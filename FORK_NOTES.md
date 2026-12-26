@@ -2270,4 +2270,6 @@ Assistant is gone, *Erase all settings* is the way back; there is no other way i
 
 The generated password is a text sensor, shown only while the page is on and that password counts. It reaches Home Assistant
 encrypted, but everyone with an account there can see it, and its history keeps it: a password set on the page is never
-shown. Switching the page on never leaves the first password to whoever opens it first.
+shown. Switching the page on never leaves the first password to whoever opens it first. Home
+Assistant makes a new password only while a generated one counts, never over one the owner set: whoever is first in the
+network can add a speaker that is not in Home Assistant yet, and the page can do more (SSH keys, updates).
