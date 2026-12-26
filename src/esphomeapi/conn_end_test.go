@@ -22,7 +22,7 @@ func TestConnectionEndIsLogged(t *testing.T) {
 		{"Verbindung zu", func(c *testClient) { c.Close() }, "ended (EOF)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, _, addr := startServer(t, testPSK, nil)
+			s, _, addr := startServer(t, testPSK)
 			var mu sync.Mutex
 			var lines []string
 			s.Logf = func(f string, a ...any) { mu.Lock(); lines = append(lines, fmt.Sprintf(f, a...)); mu.Unlock() }
@@ -59,7 +59,7 @@ func TestDevicePingsQuietHomeAssistant(t *testing.T) {
 		answer bool
 	}{{"antwortet", true}, {"antwortet nicht", false}} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, _, addr := startServer(t, testPSK, nil)
+			s, _, addr := startServer(t, testPSK)
 			s.mu.Lock()
 			s.pingAfter, s.idle = 100*time.Millisecond, 400*time.Millisecond
 			s.mu.Unlock()

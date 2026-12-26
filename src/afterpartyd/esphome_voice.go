@@ -112,6 +112,10 @@ func (s *esphomeSvc) voiceMessage(c *esphomeapi.Conn, m esphomeapi.Message) bool
 		s.voice.mu.Unlock()
 		go s.announce(c, m)
 	case *esphomeapi.VoiceAssistantConfigurationRequest:
+		if !c.Paired() { // beim Hinzufügen: nur die Liste, ohne die Angebote zu merken
+			c.Send(s.voiceConfig())
+			return true
+		}
 		c.Send(s.configHandshake(m))
 	case *esphomeapi.VoiceAssistantSetConfiguration:
 		s.setWakeWords(m.ActiveWakeWords)

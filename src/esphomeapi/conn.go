@@ -1,8 +1,9 @@
 package esphomeapi
 
 // Verbindung zu einem Client (Home Assistant): Rahmen mit Kennbyte 0x01 und 2 Byte Länge (Big Endian), zuerst der
-// Gruß, dann der Noise-Handschlag, danach verschlüsselte Nachrichten (2 Byte Typ, 2 Byte Länge, Daten). Ohne
-// Verschlüsselung (Kennbyte 0x00) antwortet das Gerät wie ESPHome mit einem Fehler und schließt.
+// Gruß, dann der Noise-Handschlag, danach verschlüsselte Nachrichten (2 Byte Typ, 2 Byte Länge, Daten).
+// Unverschlüsselt (Kennbyte 0x00, dann Länge und Typ als varint, Daten) geht es nur, solange das Gerät keinen Schlüssel
+// hat (pairing.go); sonst antwortet es wie ESPHome mit einem Fehler und schließt.
 
 import (
 	"bufio"
@@ -33,6 +34,9 @@ type Conn struct {
 	send   *cipherState
 	recv   *cipherState
 	closed bool
+	plain  bool // unverschlüsselt
+	paired bool // mit dem Schlüssel des Geräts verbunden; sonst nur zum Koppeln (pairingMessage)
+	gen    int  // Schlüsselstand des Servers beim Verbinden
 
 	Remote netip.Addr
 	mu     sync.Mutex
@@ -46,6 +50,9 @@ func newConn(nc net.Conn) *Conn {
 	}
 	return c
 }
+
+// Paired: mit dem Schlüssel des Geräts verbunden (sonst nur zum Koppeln).
+func (c *Conn) Paired() bool { return c.paired }
 
 // Subscribed: hat der Client das Thema abonniert?
 func (c *Conn) Subscribed(topic string) bool {
@@ -85,16 +92,27 @@ func (c *Conn) writeFrame(p []byte) error {
 	}
 	b := make([]byte, 0, 3+len(p))
 	b = append(b, 0x01, byte(len(p)>>8), byte(len(p)))
-	b = append(b, p...)
-	c.nc.SetWriteDeadline(time.Now().Add(writeTimeout))
-	_, err := c.nc.Write(b)
-	return err
+	return c.write(append(b, p...))
 }
 
 // handshake: Gruß des Clients (leerer Rahmen), eigener Gruß mit Name und MAC, dann Noise. Mit falschem Schlüssel
-// erfährt der Client den Grund ("Handshake MAC failure"), wie bei ESPHome.
-func (c *Conn) handshake(r noiseResponder, name, mac string) error {
+// erfährt der Client den Grund ("Handshake MAC failure"), wie bei ESPHome. r nil: noch kein Schlüssel; dann geht auch
+// Klartext oder der Null-Schlüssel.
+func (c *Conn) handshake(r *noiseResponder, name, mac string) error {
 	c.nc.SetReadDeadline(time.Now().Add(handshakeTimeout))
+	if r == nil {
+		if b, err := c.r.Peek(1); err != nil {
+			return err
+		} else if b[0] == 0x00 {
+			c.plain = true
+			return nil
+		}
+		z, err := newResponder(make([]byte, 32))
+		if err != nil {
+			return err
+		}
+		r = &z
+	}
 	if _, err := c.readFrame(); err != nil {
 		if errors.Is(err, errIndicator) {
 			c.writeFrame([]byte("\x01Bad indicator byte"))
@@ -126,6 +144,9 @@ func (c *Conn) handshake(r noiseResponder, name, mac string) error {
 // readMessage liest und entschlüsselt die nächste Nachricht: Typ und Daten.
 func (c *Conn) readMessage(idle time.Duration) (uint16, []byte, error) {
 	c.nc.SetReadDeadline(time.Now().Add(idle))
+	if c.plain {
+		return c.readPlain()
+	}
 	f, err := c.readFrame()
 	if err != nil {
 		return 0, nil, err
@@ -140,17 +161,56 @@ func (c *Conn) readMessage(idle time.Duration) (uint16, []byte, error) {
 	return binary.BigEndian.Uint16(p), p[4:], nil
 }
 
-// Send verschlüsselt und schickt Nachrichten (in dieser Reihenfolge).
+// readPlain: nächste unverschlüsselte Nachricht (vor dem Koppeln).
+func (c *Conn) readPlain() (uint16, []byte, error) {
+	if b, err := c.r.ReadByte(); err != nil {
+		return 0, nil, err
+	} else if b != 0x00 {
+		return 0, nil, errPlainFrame
+	}
+	n, err := binary.ReadUvarint(c.r)
+	if err != nil {
+		return 0, nil, err
+	}
+	typ, err := binary.ReadUvarint(c.r)
+	if err != nil {
+		return 0, nil, err
+	}
+	if n > maxFrame || typ > 0xffff {
+		return 0, nil, errPlainFrame
+	}
+	b := make([]byte, n)
+	_, err = io.ReadFull(c.r, b)
+	return uint16(typ), b, err
+}
+
+var errPlainFrame = errors.New("esphomeapi: broken frame")
+
+func (c *Conn) write(b []byte) error {
+	c.nc.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_, err := c.nc.Write(b)
+	return err
+}
+
+// Send verschlüsselt (außer vor dem Koppeln) und schickt Nachrichten (in dieser Reihenfolge).
 func (c *Conn) Send(msgs ...Message) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	if c.closed || c.send == nil {
+	if c.closed || c.send == nil && !c.plain {
 		return errClosed
 	}
 	for _, m := range msgs {
 		data := Marshal(m)
 		if len(data) > maxFrame-4-tagSize {
 			return errors.New("esphomeapi: message too large")
+		}
+		if c.plain {
+			b := binary.AppendUvarint(binary.AppendUvarint([]byte{0}, uint64(len(data))), uint64(m.ID()))
+			if err := c.write(append(b, data...)); err != nil {
+				c.closeLocked()
+				return err
+			}
+			continue
 		}
 		p := make([]byte, 4, 4+len(data))
 		binary.BigEndian.PutUint16(p, m.ID())

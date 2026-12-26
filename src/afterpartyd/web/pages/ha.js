@@ -1,21 +1,17 @@
 'use strict';
 // Bereich „Home Assistant“
 
-// Zustand der ESPHome-API: ohne Adresse von Home Assistant bleibt sie zu (kein Fehler, der Lautsprecher arbeitet für sich)
+// Zustand der Anbindung; ein neuer Lautsprecher sagt, wo man ihn hinzufügt
 const espHTML = () => {
   const e = S.esphome || {};
-  if (e.on) return `<p class="mono">${e.connected ? T('ESPHome: Home Assistant connected', 'ESPHome: Home Assistant verbunden') : T('ESPHome: waiting for Home Assistant (port 6053)', 'ESPHome: wartet auf Home Assistant (Port 6053)')}</p>`;
-  if (e.error) return `<div class="callout callout-warn"><b>${T('ESPHome API is not running', 'ESPHome-API läuft nicht')}</b>: ${esc(say(e, 'error'))}</div>`;
-  return `<p class="mono" data-state="off">${T('Not connected · the speaker works on its own. To connect, enter Home Assistant\'s address below.', 'Nicht verbunden · der Lautsprecher arbeitet für sich. Zum Verbinden unten die Adresse von Home Assistant eintragen.')}</p>`;
+  if (e.connected) return `<p>${T('Connected to Home Assistant.', 'Mit Home Assistant verbunden.')}</p>`;
+  if (e.error) return `<div class="callout callout-warn"><b>${T('The connection for Home Assistant is not running', 'Die Verbindung für Home Assistant läuft nicht')}</b>: ${esc(say(e, 'error'))}</div>`;
+  if (e.on && e.paired) return `<p>${T('Added to Home Assistant. Waiting for it to connect.', 'In Home Assistant hinzugefügt. Wartet auf die Verbindung.')}</p>`;
+  if (e.on) return `<p>${T('Ready to add: in Home Assistant, open Settings > Devices & services. The speaker is listed there as discovered. Click Add.', 'Bereit zum Hinzufügen: in Home Assistant Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher steht dort unter den entdeckten Geräten. Auf Hinzufügen klicken.')}</p>`;
+  return `<p>${T('Starting …', 'Startet …')}</p>`;
 };
-function linkCardHTML() {
-  return `<div class="card" data-tier="yellow">${head('Connection', 'Anbindung', 'halink')}
-    <div id="esp-st">${espHTML()}</div>
-    <details class="more"><summary>${T('How to set it up', 'So richtest du es ein')}</summary>
-    <p class="small">${T('ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. Only the allowed Home Assistant address below may connect.', 'ESPHome: Home Assistant fügt den Lautsprecher wie seine anderen Sprachgeräte hinzu (Einstellungen > Geräte > Integration hinzufügen > ESPHome, Port 6053, Schlüssel unten). Mediaplayer, Sprachassistent mit dem Aktivierungswort auf dem Lautsprecher, Leuchtring, Sensoren und Knöpfe. Verbinden darf sich nur die erlaubte Adresse von Home Assistant unten.')}</p></details>
-    <div class="field wide hidden" id="esp-keyf" data-nodirty><label for="esp-key">${T('Encryption key', 'Schlüssel')}</label><input class="input mono" id="esp-key" readonly autocomplete="off"></div>
-    <div class="row"><button class="btn btn-outline btn-sm" id="esp-show" data-nodirty>${ico('key')}${T('Show ESPHome key', 'ESPHome-Schlüssel zeigen')}</button></div></div>`;
-}
+const linkCardHTML = () => `<div class="card" data-tier="yellow">${head('Connection', 'Anbindung', 'halink')}
+    <div id="esp-st">${espHTML()}</div></div>`;
 const managedHTML = () => `<div class="card" id="ha-managed"><h3>${T('Managed in Home Assistant', 'In Home Assistant verwaltet')}</h3>
     <p class="small">${T('Volume, wake words, timers and announcements come from the ESPHome device in Home Assistant. Changes here still work and show up there.', 'Lautstärke, Aktivierungswörter, Timer und Durchsagen kommen vom ESPHome-Gerät in Home Assistant. Änderungen hier gehen weiterhin und erscheinen dort.')}</p></div>`;
 function voiceCardHTML(V) {
@@ -24,26 +20,22 @@ function voiceCardHTML(V) {
     ${sw('vo-en', V.enabled, 'Enabled', 'Aktiv')}${sw('vo-mute', V.muted, 'Microphone off', 'Mikrofon aus')}
     ${modeFieldHTML(V) + wakeFieldHTML(V)}
     <div class="alarm">${micFieldHTML(V.mic || '')}
-      ${fld('vo-area', 'Area (Home Assistant)', 'Bereich (Home Assistant)', V.area || '', 'list="ha-areas" autocomplete="off"', 'area')}
       ${fld('vo-duck', 'Lower music meanwhile (dB)', 'Musik solange absenken (dB)', V.duckDB ?? 20, 'type="number" min="0" max="40"', 'duck')}
       <div class="field wide" data-nodirty><span class="field-label">${T('Microphone level', 'Mikrofonpegel')}</span><div class="row"><div class="progress-bar" style="flex:1 1 6rem" aria-hidden="true"><i id="mic-bar" style="width:0%"></i></div><span class="mono small" id="mic-db">${T('not measured', 'nicht gemessen')}</span>
-        <button type="button" class="btn btn-outline btn-sm" id="mic-chk">${ico('mic')}${micPoll ? T('Stop', 'Stopp') : T('Check level', 'Pegel prüfen')}</button></div></div>
-      ${fld('vo-allow', 'Home Assistant address (IP)', 'Adresse von Home Assistant (IP)', V.allow, 'placeholder="192.0.2.10" autocomplete="off"', ['Only this address may connect over ESPHome. Left empty, the address from the Home Assistant URL below is used; without either the port stays closed and the speaker works on its own. While the microphone sends sound, one LED of the light ring is lit.', 'Nur diese Adresse darf sich über ESPHome verbinden. Ohne Eintrag gilt die Adresse aus der URL von Home Assistant unten; ohne beides bleibt der Port zu und der Lautsprecher arbeitet für sich. Solange das Mikrofon Ton schickt, leuchtet eine LED des Rings.'])}
-      <div class="field"><button class="btn btn-outline btn-sm" id="vo-allow-ha" aria-label="${tt('Look up Home Assistant\'s address', 'Adresse von Home Assistant ermitteln')}">${T('Look up', 'Ermitteln')}</button></div></div>
+        <button type="button" class="btn btn-outline btn-sm" id="mic-chk">${ico('mic')}${micPoll ? T('Stop', 'Stopp') : T('Check level', 'Pegel prüfen')}</button></div></div></div>
     <div class="row">${saveBtn('vo-save')}<button class="btn btn-outline btn-sm" id="vo-listen">${ico('mic')}${T('Listen now', 'Jetzt zuhören')}</button>${hp(['No echo cancellation: while it answers, the microphone sends silence. Map the action "Voice assistant: listen" to a button for push-to-talk.', 'Keine Echounterdrückung: Während der Antwort schickt das Mikrofon Stille. Für Drücken-und-Sprechen die Aktion „Sprachassistent: zuhören“ auf eine Taste legen.'], tt('Listen now', 'Jetzt zuhören'))}</div></div>`;
 }
 // das Wort erkennt der Lautsprecher; Home Assistant kann es über ESPHome ebenfalls wählen
 const modeFieldHTML = V => `<div class="field"><span class="field-label">${T('Listening', 'Zuhören')}</span>${seg('vo-mode', [['local', 'Wake word on the speaker', 'Aktivierungswort auf dem Lautsprecher'], ['button', 'Only after a button press', 'Nur nach Tastendruck']], V.mode === 'button' ? 'button' : 'local')}</div>`;
 function haCardHTML(H) {
   return `<div class="card">${head('Home Assistant for the speaker', 'Home Assistant für den Lautsprecher', ['So that the briefing can speak (text-to-speech) and read templates, the speaker needs the address of Home Assistant and a long-lived access token (profile > security). Recommended: the token of a separate user without administrator rights; speech works, templates and the selection lists need an administrator. A new address needs the token again.', 'Damit das Briefing sprechen (Sprachausgabe) und Vorlagen lesen kann, braucht der Lautsprecher die Adresse von Home Assistant und ein langlebiges Zugriffstoken (Profil > Sicherheit). Empfohlen: das Token eines eigenen Benutzers ohne Administratorrechte; Sprachausgabe geht, Vorlagen und Auswahllisten brauchen einen Administrator. Eine neue Adresse braucht das Token erneut.'])}
-    ${hint('Used by the briefing and as the allowed address.', 'Für das Briefing und als erlaubte Adresse.')}
+    ${hint('Only for the briefing. The speaker works in Home Assistant without it.', 'Nur für das Briefing. In Home Assistant geht der Lautsprecher auch ohne.')}
     ${fld('ha-url', 'Address', 'Adresse', H.url || '', 'placeholder="http://homeassistant.local:8123"')}
     <div class="row"><button type="button" class="btn btn-outline btn-sm" id="ha-find" data-nodirty>${ico('search')}${T('Find Home Assistant', 'Home Assistant suchen')}</button></div><div id="ha-found"></div>
     <div class="field">${lab('ha-tok', 'Token', 'Token', 'token')}<input class="input" id="ha-tok" type="password" autocomplete="off" placeholder="${tt('empty = keep', 'leer = behalten')}"></div>
     ${fld('ha-tts', 'Text-to-speech entity', 'Sprachausgabe-Entität', H.ttsEngine || '', 'list="ha-tts-list" autocomplete="off" placeholder="tts.piper"', 'tts')}
     <p class="small" id="ha-opt-st">${haOptsHTML()}</p>
     <datalist id="ha-tts-list">${(haOpts ? haOpts.tts : []).map(x => `<option value="${esc(x.id)}" label="${esc(x.name)}">`).join('')}</datalist>
-    <datalist id="ha-areas">${(haOpts ? haOpts.areas : []).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <div class="row">${saveBtn('ha-save')}<button class="btn btn-outline btn-sm" id="ha-test" data-nodirty>${ico('test')}${T('Test connection', 'Verbindung testen')}</button></div><p class="small" id="ha-test-res"></p></div>`;
 }
 function viewHA() {
@@ -64,13 +56,13 @@ function startMic() {
   micPoll = setInterval(tickMic, 800); tickMic();
 }
 function stopMic() { clearInterval(micPoll); micPoll = null; }
-// Auswahllisten: Aufnahmegeräte des Lautsprechers und (mit Adresse und Token) Sprachausgabe und Bereiche aus Home Assistant
+// Auswahllisten: Aufnahmegeräte des Lautsprechers und (mit Adresse und Token) Sprachausgabe aus Home Assistant
 let audioIns = null, haOpts = null, haOptsErr = '', haOptsBusy = false;
 // ohne Token antwortet /api/ha/options mit 400
 const haReady = () => { const H = CFG.settings.homeAssistant || {}; return !!(H.url && H.tokenSet); };
-const haOptsHTML = () => !haReady() ? T('Enter address and token below to choose entities and areas from Home Assistant.', 'Adresse und Token eintragen, dann lassen sich Entitäten und Bereiche aus Home Assistant auswählen.')
+const haOptsHTML = () => !haReady() ? T('Enter address and token to choose entities from Home Assistant.', 'Adresse und Token eintragen, dann lassen sich Entitäten aus Home Assistant auswählen.')
   : haOptsErr ? T('Could not load the lists from Home Assistant: ', 'Listen aus Home Assistant nicht geladen: ') + esc(haOptsErr)
-    : haOpts ? T(`From Home Assistant: ${haOpts.tts.length} text-to-speech entities, ${haOpts.areas.length} areas (type or pick).`, `Aus Home Assistant: ${haOpts.tts.length} Sprachausgabe-Entitäten, ${haOpts.areas.length} Bereiche (tippen oder auswählen).`) : T('Loading lists from Home Assistant …', 'Lade Listen aus Home Assistant …');
+    : haOpts ? T(`From Home Assistant: ${haOpts.tts.length} text-to-speech entities (type or pick).`, `Aus Home Assistant: ${haOpts.tts.length} Sprachausgabe-Entitäten (tippen oder auswählen).`) : T('Loading lists from Home Assistant …', 'Lade Listen aus Home Assistant …');
 function micLabel(x) {
   return x.recommended ? tt('Built-in microphones (recommended)', 'Eingebaute Mikrofone (empfohlen)')
     : `${x.name} – ${tt('card', 'Karte')} ${x.card}, ${tt('device', 'Gerät')} ${x.device} (${tt('raw', 'roh')})`;
@@ -115,14 +107,10 @@ function bindHA() {
   saver('ha-save', async () => { await api('/api/settings/homeAssistant', 'PUT', { url: $('#ha-url').value.trim(), token: $('#ha-tok').value.trim(), ttsEngine: $('#ha-tts').value.trim() }); $('#ha-tok').value = ''; await loadCfg(); haOpts = null; haOptsErr = ''; dirty = false; loadHAOptions(); });
   saver('vo-save', async () => {
     const wc = wakeChoice();
-    await api('/api/settings/voice', 'PUT', { enabled: swVal('vo-en'), muted: swVal('vo-mute'), mode: segVal('vo-mode'), wakeWords: wc.wakeWords, wakeOff: wc.wakeOff, mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), area: $('#vo-area').value.trim(), allow: $('#vo-allow').value.trim(), duckDB: +$('#vo-duck').value || 0 });
+    await api('/api/settings/voice', 'PUT', { ...(CFG.settings.voice || {}), enabled: swVal('vo-en'), muted: swVal('vo-mute'), mode: segVal('vo-mode'), wakeWords: wc.wakeWords, wakeOff: wc.wakeOff, mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), duckDB: +$('#vo-duck').value || 0 });
     await loadCfg();
   });
   $('#vo-listen').onclick = () => act(() => api('/api/voice/listen', 'POST', {}));
-  // Schlüssel nur auf Wunsch zeigen (die Antwort geht nur an eine angemeldete Sitzung)
-  $('#esp-show').onclick = () => act(async () => { const r = await api('/api/esphome/key'); $('#esp-key').value = r.key; $('#esp-keyf').classList.remove('hidden'); });
-  // Name in der URL: einmal auflösen und anzeigen; gilt erst nach Speichern (afterpartyd löst selbst nie auf)
-  $('#vo-allow-ha').onclick = () => act(async () => { const r = await api('/api/voice/ha-address', 'POST', {}); $('#vo-allow').value = r.addresses; markDirtyIds(['vo-save']); }, tt('Check the address, then save', 'Adresse prüfen, dann speichern'));
 }
 
 function tickHA() {

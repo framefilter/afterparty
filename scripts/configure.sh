@@ -13,7 +13,7 @@
 # settings.json: one entry per section of the web interface, sent as PUT /api/settings/<section>, in file order:
 #   {"haLink": {"link": "esphome"},
 #    "voice": {"enabled": true, "mic": "afterparty_mic", "mode": "local", "duckDB": 20,
-#              "muted": false, "allow": "192.168.1.10", "wakeWord": "hey_jarvis"},
+#              "muted": false, "wakeWord": "hey_jarvis"},
 #    "timezone": {"timezone": "America/New_York"}}
 # A section replaces the whole section on the speaker (send all of its fields).
 set -euo pipefail

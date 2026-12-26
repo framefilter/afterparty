@@ -44,7 +44,8 @@ ok(st('healthWifi', { wifi: { rssi: -55, good: false } }) === 'warn', 'WLAN star
 ok(st('healthWifi', { wifi: {} }) === 'off', 'WLAN ohne Messwert: unbekannt, nicht gut');
 // Home Assistant
 ok(st('healthHA', { esphome: { on: true, connected: true } }) === 'ok', 'ESPHome verbunden');
-ok(st('healthHA', { esphome: { on: true, connected: false } }) === 'warn', 'ESPHome wartet');
+ok(st('healthHA', { esphome: { on: true, paired: true, connected: false } }) === 'warn', 'hinzugefügt, nicht verbunden: Warnung');
+ok(st('healthHA', { esphome: { on: true, paired: false, connected: false } }) === 'off', 'noch nicht hinzugefügt: keine Warnung (geht auch ohne Home Assistant)');
 ok(st('healthHA', { esphome: { on: false, error: 'x' } }) === 'bad', 'ESPHome aus mit Fehler: Fehler');
 ok(st('healthHA', { esphome: { on: false } }) === 'off', 'ESPHome zu ohne Home Assistant: nicht eingerichtet, kein Fehler');
 ok(st('healthHA', {}) === 'off', 'nichts eingerichtet: aus, kein Fehler');

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,8 +25,8 @@ import (
 // Welches ALSA-Gerät die Mikrofone liefert, ist am Gerät zu prüfen (scripts/smoke.sh listet und misst die
 // Aufnahmegeräte); ohne Eintrag (Voice.Mic) bleibt der Satellit aus.
 //
-// Verbinden darf sich nur Home Assistant von den Adressen in Voice.Allow (voice_allow.go; ohne Eintrag bleibt der Port
-// der ESPHome-API zu), und solange das Mikrofon Ton schickt, leuchtet eine LED auf dem Ring (micRing).
+// Zugehört wird erst, wenn Home Assistant mit dem Schlüssel des Lautsprechers verbunden ist (esphomeapi/pairing.go), und
+// solange das Mikrofon Ton schickt, leuchtet eine LED auf dem Ring (micRing).
 
 type VoiceSettings struct {
 	Enabled bool   `json:"enabled"`
@@ -36,7 +35,6 @@ type VoiceSettings struct {
 	Area    string `json:"area"`   // Bereich in Home Assistant (optional)
 	DuckDB  int    `json:"duckDB"` // Musik während Zuhören und Antwort absenken
 	Muted   bool   `json:"muted"`  // Mikrofon aus (Privatsphäre)
-	Allow   string `json:"allow"`  // Adresse(n) von Home Assistant, die sich verbinden dürfen
 	// Aktivierungswörter im Modus local: WakeWords sind die Plätze (höchstens 2, wie wake_word und wake_word_2 in
 	// Home Assistant, jeder mit eigenem Assistenten); WakeOff: keines, dann hört der Lautsprecher nur nach einem
 	// Tastendruck zu. WakeWord ist das Feld älterer Versionen und nennt immer ein eingebautes Wort (das erste der
@@ -48,9 +46,9 @@ type VoiceSettings struct {
 	HiddenWakeWords []string `json:"hiddenWakeWords,omitempty"`
 }
 
-func defaultVoice() VoiceSettings { return VoiceSettings{Mode: "local", DuckDB: 20} }
-
-// ready: eingeschaltet, mit Mikrofon und erlaubter Adresse von Home Assistant.
+func defaultVoice() VoiceSettings {
+	return VoiceSettings{Enabled: true, Mic: "afterparty_mic", Mode: "local", DuckDB: 20}
+}
 
 const (
 	micRate  = 16000
@@ -95,7 +93,6 @@ type voiceSat struct {
 	lvlPeak  float64
 	lvlAt    time.Time
 	kick     chan struct{}
-	allowIPs atomic.Pointer[[]netip.Addr] // erlaubte Gegenstellen (voice_allow.go)
 	applyMu  sync.Mutex
 
 	pausedTimers map[string]string // Timer per Sprache, gerade angehalten: Kennung -> Name (voice_ha.go)
@@ -122,24 +119,20 @@ func newVoice(a *app) *voiceSat {
 
 func (v *voiceSat) settings() VoiceSettings { return v.a.st.Voice() }
 
-// Apply wendet die Einstellungen an (beim Start und nach jeder Änderung): erlaubte Adressen, Hinweis bei fehlender
-// Adresse, dann die ESPHome-API, über die Home Assistant den Sprachassistenten nutzt.
+// Apply wendet die Einstellungen an (beim Start und nach jeder Änderung): die ESPHome-API, über die
+// Home Assistant den Sprachassistenten nutzt, liest sie dabei neu.
 func (v *voiceSat) Apply() {
 	v.applyMu.Lock() // Aufrufe aus Einstellungen (Sprachassistent, Home Assistant) nacheinander
 	defer v.applyMu.Unlock()
-	v.refreshAllow()
 	set := v.settings()
-	if set.Enabled && set.Mic != "" && len(v.allowList()) == 0 {
-		v.setErr(uiErrorf("voice needs Home Assistant's address: enter it as allowed address, or set the Home Assistant URL",
-			"Der Sprachassistent braucht die Adresse von Home Assistant: als erlaubte Adresse eintragen oder die URL von Home Assistant setzen"))
-	} else if v.ready(set) {
+	if v.ready(set) {
 		v.mu.Lock()
 		v.errText, v.errEn = "", ""
 		v.mu.Unlock()
 	}
 	v.wake()
 	if v.a.esphome != nil {
-		v.a.esphome.Apply() // erlaubte Adressen und Sprachfunktionen gelten dort
+		v.a.esphome.Apply()
 	}
 	v.a.writePorts()
 }
@@ -514,12 +507,8 @@ func (v *VoiceSettings) check() error {
 	if v.Mic != "" && !micAllowed(v.Mic) {
 		return uiErrorf("microphone: ALSA device name like afterparty_mic or plughw:2,0", "Mikrofon: ALSA-Gerätename wie afterparty_mic oder plughw:2,0")
 	}
-	allow := splitAllow(v.Allow)
-	for _, a := range allow {
-		if _, err := netip.ParseAddr(a); err != nil {
-			return uiErrorf("allowed address: IP address of Home Assistant like 192.168.1.10", "Erlaubte Adresse: IP-Adresse von Home Assistant wie 192.168.1.10")
-		}
-	}
-	v.Allow = strings.Join(allow, ", ")
 	return nil
 }
+
+// ready: eingeschaltet und mit Mikrofon.
+func (v *voiceSat) ready(set VoiceSettings) bool { return set.Enabled && set.Mic != "" }

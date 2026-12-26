@@ -7,6 +7,7 @@
 Afterparty no longer assumes Germany, and Home Assistant connects one way only: as an ESPHome device. Some features that worked only for Germany are gone, and so are MQTT and Afterparty's own Home Assistant integration; read the Note before updating.
 
 #### New
+- **Home Assistant adds the speaker with one click.** It finds the speaker by itself, sets the encryption key and asks for the room; no address, key or token to enter. The voice assistant is on once the speaker is added.
 - ESPHome: what is playing (title, artist), a number that starts a timer, the count of running timers, the alarm state, Wi-Fi packet loss, the time of the last boot, door bell and beep buttons, and the speaker's buttons as event entities (short, double, triple and long press) for automations.
 - Briefing: weather in °C or °F (choosing a place in a country that uses °F switches to it), and the spoken time in 12 or 24 hours.
 - API keys now work in every mode, also while Home Assistant is connected over ESPHome (scripts, other speakers, Prometheus).
@@ -16,7 +17,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Calendars from Outlook and Exchange in any Windows time zone are read at the right time; before, only nine European and North American zones were known.
 - The station search offers every country, with none preselected.
 - Updates: if the new version does not start at all after an update, the speaker now goes back to the previous version by itself. Before, it did so only when a service kept failing. The ten minutes in which it watches a new version now count only while the speaker is running.
-- Two speakers in one network no longer share a name. Harman's system calls every speaker "podium", so Home Assistant and the list of other speakers could reach the wrong one. Each speaker now announces its own name, waits for the Wi-Fi if there is none yet, and follows a changed address; Chromecast does the last two as well.
+- Two speakers in one network no longer share a name. Harman's system calls every speaker "podium", so Home Assistant, Spotify, AirPlay and the list of other speakers could reach the wrong one. Each speaker now announces its own name, waits for the Wi-Fi if there is none yet, and follows a changed address; Chromecast does the last two as well.
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
@@ -28,7 +29,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 #### Note
 - **Public holidays:** the German holiday list is gone. Alarms that were set to skip public holidays now ring on holidays too; "Skip next" still works.
 - **Briefing:** the severe weather warnings and pollen items (German weather service) are removed and drop out of saved briefings by themselves. The German news presets are gone; a saved feed keeps playing and shows as "Other feed".
-- **MQTT and the Afterparty integration are gone; connect over ESPHome instead.** In Home Assistant, add the speaker with the built-in ESPHome integration (port 6053) and the key from *Show ESPHome key* on the speaker's Home Assistant page, then remove the old integration and the MQTT device and check automations that used their entities. The Wyoming voice satellite went with them.
+- **MQTT and the Afterparty integration are gone; connect over ESPHome instead.** In Home Assistant, the speaker shows up by itself under *Settings > Devices & services*: click *Add*. Then remove the old integration and the MQTT device and check automations that used their entities. The Wyoming voice satellite went with them.
 - **Voice:** the mode "wake word in Home Assistant" worked only over Wyoming; it becomes "wake word on the speaker".
 - **API keys:** on a speaker that was connected over ESPHome, its API keys were switched off; the update removes them once. Create new ones where needed. Speakers that used the integration keep their keys.
 
@@ -37,6 +38,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den Lautsprecher nur noch auf einem Weg an: als ESPHome-Gerät. Einige Funktionen, die nur in Deutschland gingen, sind entfernt, ebenso MQTT und die eigene Home-Assistant-Integration von Afterparty; vor dem Update den Hinweis lesen.
 
 #### Neu
+- **Home Assistant fügt den Lautsprecher mit einem Klick hinzu.** Es findet ihn von selbst, setzt den Schlüssel und fragt nach dem Raum; keine Adresse, kein Schlüssel, kein Token einzutragen. Der Sprachassistent ist nach dem Hinzufügen an.
 - ESPHome: was gerade läuft (Titel, Interpret), eine Zahl, die einen Timer startet, die Zahl laufender Timer, der Zustand des Weckers, WLAN-Paketverlust, die Zeit des letzten Starts, Knöpfe für Türklingel und Piepton, und die Tasten des Lautsprechers als Ereignis-Entitäten (kurz, doppelt, dreifach, lang) für Automationen.
 - Briefing: Wetter in °C oder °F (wer einen Ort in einem Land mit °F wählt, bekommt °F), und die gesprochene Uhrzeit in 12 oder 24 Stunden.
 - API-Schlüssel gelten jetzt in jedem Fall, auch während Home Assistant über ESPHome angebunden ist (Skripte, andere Lautsprecher, Prometheus).
@@ -46,7 +48,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.
 - Die Sendersuche bietet jedes Land an, ohne Vorauswahl.
 - Updates: Startet die neue Version nach einem Update gar nicht, kehrt der Lautsprecher jetzt von selbst zur vorigen zurück. Bisher tat er das nur, wenn ein Dienst wiederholt ausfiel. Die zehn Minuten, in denen er eine neue Version beobachtet, zählen jetzt nur, solange der Lautsprecher läuft.
-- Zwei Lautsprecher in einem Netz teilen sich keinen Namen mehr. Harmans System nennt jeden „podium“, deshalb konnten Home Assistant und die Liste der anderen Lautsprecher den falschen erreichen. Jeder kündigt jetzt seinen eigenen Namen an, wartet damit auf das WLAN und folgt einer geänderten Adresse; die letzten beiden Punkte gelten auch für Chromecast.
+- Zwei Lautsprecher in einem Netz teilen sich keinen Namen mehr. Harmans System nennt jeden „podium“, deshalb konnten Home Assistant, Spotify, AirPlay und die Liste der anderen Lautsprecher den falschen erreichen. Jeder kündigt jetzt seinen eigenen Namen an, wartet damit auf das WLAN und folgt einer geänderten Adresse; die letzten beiden Punkte gelten auch für Chromecast.
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
@@ -58,7 +60,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 #### Hinweis
 - **Feiertage:** Die deutsche Feiertagsliste ist entfernt. Wecker, die an Feiertagen aussetzen sollten, klingeln jetzt auch an Feiertagen; „Nächstes Mal aussetzen“ geht weiter.
 - **Briefing:** Die Bausteine Unwetterwarnungen und Pollenflug (Deutscher Wetterdienst) sind entfernt und fallen aus gespeicherten Briefings von selbst heraus. Die deutschen Nachrichten-Vorgaben sind weg; ein gespeicherter Feed spielt weiter und erscheint als „Anderer Feed“.
-- **MQTT und die Afterparty-Integration sind entfernt; stattdessen über ESPHome anbinden.** In Home Assistant den Lautsprecher mit der eingebauten ESPHome-Integration hinzufügen (Port 6053) und den Schlüssel eintragen, den *ESPHome-Schlüssel zeigen* im Bereich Home Assistant des Lautsprechers anzeigt; danach die alte Integration und das MQTT-Gerät entfernen und Automationen prüfen, die deren Entitäten nutzten. Der Wyoming-Sprachsatellit ist mit entfernt.
+- **MQTT und die Afterparty-Integration sind entfernt; stattdessen über ESPHome anbinden.** In Home Assistant erscheint der Lautsprecher von selbst unter *Einstellungen > Geräte & Dienste*: auf *Hinzufügen* klicken. Danach die alte Integration und das MQTT-Gerät entfernen und Automationen prüfen, die deren Entitäten nutzten. Der Wyoming-Sprachsatellit ist mit entfernt.
 - **Sprache:** Der Modus „Aktivierungswort in Home Assistant“ ging nur über Wyoming; er wird zu „Aktivierungswort auf dem Lautsprecher“.
 - **API-Schlüssel:** Auf einem Lautsprecher, der über ESPHome angebunden war, waren seine API-Schlüssel aus; das Update entfernt sie einmal. Bei Bedarf neue anlegen. Lautsprecher, die die Integration nutzten, behalten ihre Schlüssel.
 

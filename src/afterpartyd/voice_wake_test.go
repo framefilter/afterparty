@@ -36,7 +36,7 @@ func testWakeDir(t *testing.T) string {
 func localWakeSetup(t *testing.T) (*testApp, *voiceSat, *fakeHA, chan bool) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
-		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", WakeWord: "hey_jarvis", Allow: "127.0.0.1"}
+		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", WakeWord: "hey_jarvis"}
 	})
 	portsFile = t.TempDir() + "/ports.afterpartyd"
 	wakeDir = testWakeDir(t)
@@ -220,7 +220,7 @@ func (l *fakeHA) sent() []string                { l.mu.Lock(); defer l.mu.Unlock
 func TestCaptureRestartsOnModeChange(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
-		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "button", WakeWord: "hey_jarvis", Allow: "127.0.0.1"}
+		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "button", WakeWord: "hey_jarvis"}
 	})
 	portsFile = t.TempDir() + "/ports.afterpartyd"
 	wakeDir = testWakeDir(t)

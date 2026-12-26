@@ -195,7 +195,7 @@ func sessionOnly(path string) bool {
 // API-Schlüssel könnte sonst das Token umleiten, das Mikrofon an einen anderen Ort schicken oder Updates zurückdrehen.
 var sessionOnlyPaths = map[string]bool{
 	"/api/settings/homeAssistant": true, "/api/settings/voice": true,
-	"/api/settings/update": true, "/api/settings/haLink": true, "/api/esphome/key": true, "/api/ha/test": true, "/api/voice/ha-address": true, "/api/update/upload": true, "/api/update/rollback": true,
+	"/api/settings/update": true, "/api/settings/haLink": true, "/api/esphome/key": true, "/api/ha/test": true, "/api/update/upload": true, "/api/update/rollback": true,
 	"/api/audio/level": true, "/api/system/erase": true, "/api/system/erase-result": true, "/api/first-password": true,
 	// Protokolle und Diagnosepaket (Adressen, Namen, Fehlermeldungen) und das Ziel der Protokolle
 	"/api/diag": true, "/api/logs": true, "/api/logs/names": true, "/api/logs/stream": true, "/api/settings/syslog": true,

@@ -148,7 +148,7 @@ func check104Briefing(t *testing.T, s Settings) {
 func check104Link(t *testing.T, st *store) {
 	t.Helper()
 	s := st.Snapshot()
-	if s.HA.Link != "esphome" || s.Voice.Mode != "local" || s.Voice.Allow != "192.168.1.10" || s.HA.Token != "example-token" ||
+	if s.HA.Link != "esphome" || s.Voice.Mode != "local" || s.HA.Token != "example-token" ||
 		!s.Voice.Enabled || s.Schema != settingsSchema {
 		t.Fatalf("Anbindung: %+v %+v", s.HA, s.Voice)
 	}

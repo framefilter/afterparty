@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/netip"
 	"reflect"
 	"strings"
 	"sync"
@@ -134,13 +133,12 @@ func testLog(t testing.TB, out func(string, ...any)) func(string, ...any) {
 	}
 }
 
-func startServer(t *testing.T, psk []byte, allow func(netip.Addr) bool) (*Server, *fakeDevice, string) {
+func startServer(t *testing.T, psk []byte) (*Server, *fakeDevice, string) {
 	d := &fakeDevice{}
 	s, err := NewServer("testlautsprecher", "020000000001", psk, d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Allow = allow
 	s.Logf = testLog(t, t.Logf)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -166,7 +164,7 @@ func serve(t *testing.T, s *Server) string {
 var testPSK = bytes.Repeat([]byte{0x42}, 32)
 
 func TestHandshakeAndMessages(t *testing.T) {
-	_, d, addr := startServer(t, testPSK, nil)
+	_, d, addr := startServer(t, testPSK)
 	c, err := dialTest(t, addr, testPSK)
 	if err != nil {
 		t.Fatal(err)
@@ -214,10 +212,9 @@ func TestHandshakeAndMessages(t *testing.T) {
 	}
 }
 
-// Falscher Schlüssel: Handschlag scheitert mit dem Grund wie bei ESPHome; unverschlüsselt: abgewiesen; nicht
-// erlaubte Adresse: sofort geschlossen.
+// Falscher Schlüssel: Handschlag scheitert mit dem Grund wie bei ESPHome; unverschlüsselt: abgewiesen.
 func TestRefusals(t *testing.T) {
-	_, _, addr := startServer(t, testPSK, nil)
+	_, _, addr := startServer(t, testPSK)
 	if _, err := dialTest(t, addr, bytes.Repeat([]byte{1}, 32)); err == nil || !strings.Contains(err.Error(), "Handshake MAC failure") {
 		t.Fatalf("falscher Schlüssel: %v", err)
 	}
@@ -229,14 +226,10 @@ func TestRefusals(t *testing.T) {
 	if !bytes.Contains(b, []byte("Bad indicator byte")) {
 		t.Fatalf("Klartext: %q", b)
 	}
-	_, _, addr2 := startServer(t, testPSK, func(netip.Addr) bool { return false })
-	if _, err := dialTest(t, addr2, testPSK); err == nil {
-		t.Fatal("nicht erlaubte Adresse angenommen")
-	}
 }
 
 func TestBroadcastOnlyToSubscribers(t *testing.T) {
-	s, _, addr := startServer(t, testPSK, nil)
+	s, _, addr := startServer(t, testPSK)
 	a, _ := dialTest(t, addr, testPSK)
 	b, _ := dialTest(t, addr, testPSK)
 	a.write(&SubscribeStatesRequest{})

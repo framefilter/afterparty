@@ -17,7 +17,7 @@ func TestWithAioesphomeapi(t *testing.T) {
 	if py == "" {
 		t.Skip("ESPHOME_PY nicht gesetzt (tests/esphome/run.sh)")
 	}
-	_, d, addr := startServer(t, testPSK, nil)
+	_, d, addr := startServer(t, testPSK)
 	host, port, _ := net.SplitHostPort(addr)
 	cmd := exec.Command(py, "../../tests/esphome/protocol_client.py", host, port, base64.StdEncoding.EncodeToString(testPSK))
 	out, err := cmd.CombinedOutput()

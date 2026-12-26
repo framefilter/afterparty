@@ -88,7 +88,8 @@ const wakeName = n => esc(((wakeList && wakeList.models.find(m => m.name === n))
 function healthHA() {
   const e = S.esphome || {};
   if (e.connected) return ['ok', T('Connected via ESPHome', 'Verbunden über ESPHome')];
-  if (e.on) return ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')];
+  if (e.on && e.paired) return ['warn', T('Waiting for Home Assistant', 'Wartet auf Home Assistant')];
+  if (e.on) return ['off', T('Ready to add', 'Bereit zum Hinzufügen')];
   return e.error ? ['bad', T('ESPHome is off', 'ESPHome ist aus')] : ['off', T('Not set up', 'Nicht eingerichtet')];
 }
 function healthMA() {
@@ -256,25 +257,25 @@ function tickOverview() {
 // ---------------------------------------------------------------- Erste Einrichtung
 // setupDone = false, oder Standardpasswort ohne HA/MA; #/setup öffnet sie. Passwort zuletzt (meldet ab).
 const FR_KEY = 'lf-firstrun-off';
-const FR_STEPS = [['pw', 'Password', 'Passwort'], ['link', 'Connect', 'Anbinden'], ['name', 'Name & room', 'Name & Raum'], ['done', 'Done', 'Fertig']];
-const FR_LINKS = [['esphome', 'With Home Assistant (ESPHome)', 'Mit Home Assistant (ESPHome)'], ['none', 'No Home Assistant', 'Ohne Home Assistant']];
-let fr = null; // { step, pw, link, name, room }
+const FR_STEPS = [['pw', 'Password', 'Passwort'], ['link', 'Connect', 'Anbinden'], ['name', 'Name', 'Name'], ['done', 'Done', 'Fertig']];
+const FR_LINKS = [['esphome', 'With Home Assistant', 'Mit Home Assistant'], ['none', 'No Home Assistant', 'Ohne Home Assistant']];
+let fr = null; // { step, pw, link, name }
 const frDone = async () => { await api('/api/settings/setup', 'PUT', { done: true }); frOff(true); fr = null; };
 const frOff = on => { try { if (on) localStorage.setItem(FR_KEY, '1'); return localStorage.getItem(FR_KEY) === '1'; } catch (e) { return false; } };
 const frWanted = () => CFG.settings.setupDone === false || (!!S.webDefaultPassword && healthHA()[0] !== 'ok' && healthMA()[0] !== 'ok' && !frOff());
 function firstRunOpen(force) {
   if (fr || !(force || frWanted())) return;
   const H = CFG.settings.homeAssistant || {};
-  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.url || (S.esphome || {}).on ? 'esphome' : 'none', name: CFG.device.name, room: (CFG.settings.voice || {}).area || '' };
+  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.url || (S.esphome || {}).on ? 'esphome' : 'none', name: CFG.device.name };
 }
 function frStepHTML(k) {
   if (k === 'pw') return `<p>${T('Choose your own password for this page; the default one is known to everyone.', 'Wähle ein eigenes Passwort für diese Seite; das voreingestellte kennt jeder.')}</p>
     ${fld('fr-pw', 'New password (at least 6 characters)', 'Neues Passwort (mindestens 6 Zeichen)', fr.pw, 'type="password" autocomplete="new-password" minlength="6"')}`;
   if (k === 'link') return `<fieldset class="choices"><legend>${T('How do you want to use the speaker?', 'Wie möchtest du den Lautsprecher nutzen?')}${hp('halink')}</legend>
     ${FR_LINKS.map(([v, en, de]) => `<label class="choice"><input type="radio" name="fr-link" value="${v}" ${fr.link === v ? 'checked' : ''}>${T(en, de)}</label>`).join('')}</fieldset>`;
-  if (k === 'name') return fld('fr-name', 'Name', 'Name', fr.name, '', 'devname') + fld('fr-room', 'Room', 'Raum', fr.room, 'autocomplete="off"', 'area');
+  if (k === 'name') return fld('fr-name', 'Name', 'Name', fr.name, '', 'devname');
   return `<p>${T('“Finish” saves it all.', '„Fertig“ speichert alles.')}</p>${fr.pw ? hint('New password: you sign in again afterwards.', 'Neues Passwort: danach meldest du dich neu an.') : ''}
-    ${fr.link === 'none' ? '' : hint('Next: the Home Assistant section shows how to add the speaker there.', 'Danach: Der Bereich Home Assistant zeigt, wie du ihn dort hinzufügst.')}`;
+    ${fr.link === 'none' ? '' : hint('Next: Home Assistant finds the speaker by itself. Click Add there and pick the room.', 'Danach: Home Assistant findet den Lautsprecher von selbst. Dort auf Hinzufügen klicken und den Raum wählen.')}`;
 }
 function firstRunHTML() {
   const k = FR_STEPS[fr.step][0];
@@ -289,12 +290,11 @@ function frKeep() {
   const v = id => { const e = $('#' + id); return e ? e.value.trim() : null; }, l = $('input[name="fr-link"]:checked');
   if (v('fr-pw') !== null) fr.pw = $('#fr-pw').value;
   if (l) fr.link = l.value;
-  if (v('fr-name') !== null) { fr.name = v('fr-name') || fr.name; fr.room = v('fr-room'); }
+  if (v('fr-name') !== null) fr.name = v('fr-name') || fr.name;
 }
 async function frFinish() {
-  const V = CFG.settings.voice || {}, { pw } = fr, toHA = fr.link !== 'none';
+  const { pw } = fr, toHA = fr.link !== 'none';
   if (fr.name !== CFG.device.name) { await api('/api/settings/device', 'PUT', { name: fr.name }); needsRestart(['DEVICE_NAME']); }
-  if (fr.room !== (V.area || '')) await api('/api/settings/voice', 'PUT', { ...V, area: fr.room });
   await frDone();
   if (pw) { await api('/api/settings/device', 'PUT', { webPassword: pw }); location.reload(); return; }
   await loadCfg();

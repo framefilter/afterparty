@@ -57,7 +57,6 @@ var allRoutes = []routeCase{
 	{"/api/eq/preview", http.MethodGet, 405, "", false},
 	{"/api/voice/listen", http.MethodGet, 405, "", false},
 	{"/api/voice/mute", http.MethodGet, 405, "", false},
-	{"/api/voice/ha-address", http.MethodGet, 405, "", true},
 	{"/api/voice/wake-words", "", 0, "", false},
 	{"/api/voice/wake-words/upload", "", 0, "/api/voice/wake-words/", true},
 	{"/api/voice/wake-words/user_x/test", "", 0, "/api/voice/wake-words/", true},

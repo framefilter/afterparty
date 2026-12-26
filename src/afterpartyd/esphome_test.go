@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"io"
 	"net"
@@ -11,22 +12,26 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"afterparty/esphomeapi"
 )
 
-// esphomeSetup: Gerät im ESPHome-Modus (Home Assistant über die ESPHome-API) auf 127.0.0.1, Mikrofon liefert Ruhe.
+var esphomeTestKey = bytes.Repeat([]byte{0x42}, 32)
+
+// esphomeSetup: gekoppeltes Gerät (Home Assistant über die ESPHome-API) auf 127.0.0.1, Mikrofon liefert Ruhe.
 func esphomeSetup(t *testing.T, mic string) (*testApp, *esphomeSvc) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
 		s.HA.Link = "esphome"
-		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", WakeWord: "hey_jarvis", Allow: "127.0.0.1", DuckDB: 20}
+		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", WakeWord: "hey_jarvis", DuckDB: 20}
 	})
 	dir := t.TempDir()
 	portsFile = filepath.Join(dir, "ports.afterpartyd")
 	esphomeKeyFile = filepath.Join(dir, "esphome.key")
+	os.WriteFile(esphomeKeyFile, []byte(base64.StdEncoding.EncodeToString(esphomeTestKey)+"\n"), 0o600)
 	wakeDir = testWakeDir(t)
 	// zweites Wort zum Umstellen (dasselbe Modell unter anderem Namen)
 	b, _ := os.ReadFile(filepath.Join(wakeDir, "hey_jarvis.tflite"))
@@ -88,47 +93,128 @@ func expectMsg(t *testing.T, c *esphomeapi.Client, typ uint16) []byte {
 	return nil
 }
 
-// Schlüssel: auf dem Gerät erzeugt, nur für den Besitzer lesbar, ein falscher wird abgewiesen.
-func TestESPHomeKey(t *testing.T) {
-	_, s := esphomeSetup(t, "")
-	fi, err := os.Stat(esphomeKeyFile)
-	if err != nil || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("Schlüsseldatei: %v %v", err, fi)
+// newSpeaker: ein Lautsprecher ohne Schlüssel. start startet die API (auch noch einmal, wie nach einem Neustart), last
+// ist seine letzte Ankündigung im Netz.
+func newSpeaker(t *testing.T) (start func() *esphomeSvc, last func() string) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	dir := t.TempDir()
+	portsFile, esphomeKeyFile = filepath.Join(dir, "ports.afterpartyd"), filepath.Join(dir, "esphome.key")
+	wakeDir = testWakeDir(t)
+	ta.voice = newVoice(ta.app)
+	var mu sync.Mutex
+	txt := ""
+	start = func() *esphomeSvc {
+		s := newESPHome(ta.app)
+		s.addr, s.mac = "127.0.0.1:0", "02:00:00:00:00:01"
+		s.zc = func(_ string, _ int, l []string) func() {
+			mu.Lock()
+			defer mu.Unlock()
+			txt = strings.Join(l, " ") + " "
+			return func() {}
+		}
+		ta.esphome = s
+		s.Apply()
+		t.Cleanup(s.stop)
+		return s
 	}
-	b, _ := os.ReadFile(esphomeKeyFile)
-	if k, err := base64.StdEncoding.DecodeString(string(b[:len(b)-1])); err != nil || len(k) != 32 || string(k) != string(s.Key()) {
-		t.Fatalf("Schlüssel: %v", err)
+	return start, func() string { mu.Lock(); defer mu.Unlock(); return txt }
+}
+
+func dialESPHome(t *testing.T, s *esphomeSvc, key []byte) *esphomeapi.Client {
+	t.Helper()
+	c, err := esphomeapi.Dial(s.Addr(), key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := esphomeapi.Dial(s.Addr(), make([]byte, 32)); err == nil {
-		t.Fatal("falscher Schlüssel angenommen")
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// Neuer Lautsprecher, nichts eingestellt: Er kündigt sich im Netz an, der Port ist offen, und ohne weitere Einstellung
+// gibt es einen Sprachassistenten.
+func TestESPHomeNewSpeakerIsReady(t *testing.T) {
+	start, last := newSpeaker(t)
+	s := start()
+	if s.Addr() == "" {
+		t.Fatal("neuer Lautsprecher: ESPHome-API aus")
 	}
 	if p, _ := os.ReadFile(portsFile); !slices.Contains(strings.Split(string(p), "\n"), "tcp 6053 esphome") {
 		t.Fatalf("Port fehlt in der Firewall: %q", p)
 	}
+	if a := last(); !strings.Contains(a, "api_encryption_supported=Noise") || !strings.Contains(a, "api_provisioning=zero-psk") || strings.Contains(a, "api_encryption=") {
+		t.Fatalf("Ankündigung: %q", a)
+	}
+	if st := s.Status(); !st.On || st.Paired || st.Error != "" {
+		t.Fatalf("%+v", st)
+	}
+	if s.DeviceInfo().VoiceAssistantFeatureFlags == 0 {
+		t.Fatal("ohne weitere Einstellung kein Sprachassistent")
+	}
+	if _, err := os.Stat(esphomeKeyFile); err == nil {
+		t.Fatal("Schlüssel vor dem Hinzufügen")
+	}
+	// Home Assistant fragt beim Hinzufügen nach den Aktivierungswörtern; ohne Antwort zeigt es "No wake word". Was es dabei
+	// zum Laden anbietet, zählt vor dem Koppeln nicht.
+	c := dialESPHome(t, s, make([]byte, 32))
+	c.Send(&esphomeapi.VoiceAssistantConfigurationRequest{ExternalWakeWords: []esphomeapi.VoiceAssistantExternalWakeWord{{ID: "x",
+		WakeWord: "Fremd", ModelType: "micro", ModelSize: 10, ModelHash: strings.Repeat("a", 64), URL: "http://192.0.2.9/x"}}})
+	var vc esphomeapi.VoiceAssistantConfigurationResponse
+	esphomeapi.Unmarshal(expectMsg(t, c, 122), &vc)
+	if !slices.Equal(vc.ActiveWakeWords, []string{"hey_jarvis"}) || slices.ContainsFunc(vc.AvailableWakeWords,
+		func(w esphomeapi.VoiceAssistantWakeWord) bool { return w.WakeWord == "Fremd" }) {
+		t.Fatalf("Aktivierungswörter vor dem Koppeln: %+v", vc)
+	}
 }
 
-// ESPHome ist die einzige Anbindung: auch eine gespeicherte alte ("legacy") startet die API. Ohne erlaubte Adresse
-// von Home Assistant bleibt der Port zu, ohne Fehler (ein Lautsprecher ohne Home Assistant); eine andere Adresse als
-// die erlaubte bekommt keine Verbindung.
-func TestESPHomeIsTheConnection(t *testing.T) {
-	ta, s := esphomeSetup(t, "")
-	ta.st.Update(func(st *Settings) { st.HA.Link = "legacy" })
-	s.Apply()
-	if s.Addr() == "" {
-		t.Fatal("ESPHome-API aus mit einer alten Anbindung")
+// Home Assistant koppelt ihn beim Hinzufügen, ohne dass jemand eine Adresse oder einen Schlüssel eintippt. Danach gilt nur
+// dieser Schlüssel, auch nach einem Neustart, bis Home Assistant ihn wieder entfernt.
+func TestESPHomeNewSpeakerIsAddedByHomeAssistant(t *testing.T) {
+	start, last := newSpeaker(t)
+	s := start()
+	key := bytes.Repeat([]byte{7}, 32)
+	c := dialESPHome(t, s, make([]byte, 32))
+	c.Send(&esphomeapi.NoiseEncryptionSetKeyRequest{Key: []byte(base64.StdEncoding.EncodeToString(key))})
+	expectMsg(t, c, 125)
+	if !waitFor(func() bool { return strings.Contains(last(), "api_encryption=Noise") }) || strings.Contains(last(), "api_provisioning") {
+		t.Fatalf("Ankündigung nach dem Hinzufügen: %q", last())
 	}
-	ta.st.Update(func(st *Settings) { st.Voice.Allow = "192.0.2.7" })
-	ta.voice.Apply()
-	if _, err := esphomeapi.Dial(s.Addr(), s.Key()); err == nil {
-		t.Fatal("Verbindung von einer nicht erlaubten Adresse")
+	if fi, err := os.Stat(esphomeKeyFile); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("Schlüsseldatei: %v %v", err, fi)
 	}
-	ta.st.Update(func(st *Settings) { st.Voice.Allow, st.HA.URL = "", "http://homeassistant.local:8123" })
-	ta.voice.Apply()
-	if s.Addr() != "" {
-		t.Fatal("ESPHome-API ohne erlaubte Adresse offen")
+	if !s.Status().Paired {
+		t.Fatal("nicht gekoppelt gemeldet")
 	}
-	if st := s.Status(); st.Error != "" {
-		t.Fatalf("ohne Home Assistant ein Fehler: %q", st.Error)
+	s.stop()
+	s = start()
+	if _, err := esphomeapi.Dial(s.Addr(), make([]byte, 32)); err == nil {
+		t.Fatal("nach dem Neustart wieder ohne Schlüssel erreichbar")
+	}
+	c = dialESPHome(t, s, key)
+	// in Home Assistant entfernt: Schlüssel weg, wieder neu
+	c.Send(&esphomeapi.NoiseEncryptionSetKeyRequest{})
+	expectMsg(t, c, 125)
+	if _, err := os.Stat(esphomeKeyFile); err == nil || !waitFor(func() bool { return strings.Contains(last(), "api_provisioning") }) {
+		t.Fatalf("entfernt, aber nicht wieder neu: %v, %q", err, last())
+	}
+}
+
+// Ein gekoppelter Lautsprecher (auch von vor diesem Verfahren) behält seinen Schlüssel; ein falscher wird abgewiesen.
+// Eine unbrauchbare Schlüsseldatei zählt als neu, eine unlesbare nicht: Dann bleibt der Port zu.
+func TestESPHomeKeyFile(t *testing.T) {
+	_, s := esphomeSetup(t, "")
+	if string(s.Key()) != string(esphomeTestKey) {
+		t.Fatal("anderer Schlüssel als gespeichert")
+	}
+	if _, err := esphomeapi.Dial(s.Addr(), make([]byte, 32)); err == nil {
+		t.Fatal("falscher Schlüssel angenommen")
+	}
+	p := filepath.Join(t.TempDir(), "esphome.key")
+	os.WriteFile(p, []byte("kaputt\n"), 0o600)
+	if k, err := loadESPHomeKey(p); k != nil || err != nil {
+		t.Fatalf("%x %v", k, err)
+	}
+	if k, err := loadESPHomeKey(filepath.Dir(p)); k != nil || err == nil {
+		t.Fatalf("unlesbar: %x %v", k, err)
 	}
 }
 

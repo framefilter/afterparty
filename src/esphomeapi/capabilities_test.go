@@ -34,7 +34,7 @@ func ask[T any](t *testing.T, c *testClient, m Message, want uint16) T {
 
 // API 1.15: Fähigkeiten und Pairing-Token des Sendspin-Clients für Home Assistant (esphome/sendspin.py).
 func TestCapabilitiesAndPairingToken(t *testing.T) {
-	_, _, addr := startServer(t, testPSK, nil)
+	_, _, addr := startServer(t, testPSK)
 	c, err := dialTest(t, addr, testPSK)
 	if err != nil {
 		t.Fatal(err)

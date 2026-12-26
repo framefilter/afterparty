@@ -12,7 +12,7 @@ func TestVoiceSceneStates(t *testing.T) {
 		t.Fatal("ohne Sprachassistent")
 	}
 	ta.voice = newVoice(ta.app)
-	ta.st.Update(func(s *Settings) { s.Voice.Enabled, s.Voice.Mic, s.Voice.Allow = true, "x", "127.0.0.1" })
+	ta.st.Update(func(s *Settings) { s.Voice.Enabled, s.Voice.Mic = true, "x" })
 	for _, st := range []string{"listening", "thinking", "speaking"} {
 		ta.voice.state = st
 		var fr ringFrame
@@ -23,19 +23,6 @@ func TestVoiceSceneStates(t *testing.T) {
 	ta.voice.state = "idle"
 	if ta.voiceScene(time.Now(), &ringFrame{}) {
 		t.Fatal("idle zeigt etwas")
-	}
-}
-
-func TestVoiceAllowCheck(t *testing.T) {
-	v := VoiceSettings{Allow: " 192.168.1.10, fe80::1 "}
-	if err := v.check(); err != nil || v.Allow != "192.168.1.10, fe80::1" {
-		t.Fatalf("%v %q", err, v.Allow)
-	}
-	for _, bad := range []string{"homeassistant.local", "192.168.1.0/24", "1.2.3"} {
-		v := VoiceSettings{Allow: bad}
-		if v.check() == nil {
-			t.Errorf("%q angenommen", bad)
-		}
 	}
 }
 

@@ -2185,3 +2185,20 @@ address once more after the update.
 The installer no longer depends on the address: `scripts/wait-speaker.sh` looks for the speaker in the same /24 on port 22
 and accepts only the host key it had verified before, with a known-hosts file of its own and strict checking, so ssh stops
 before the login at any other device.
+
+## Home Assistant pairs by itself, and each speaker has its own name
+
+A new speaker has no ESPHome key and announces that (`api_encryption_supported`, `api_provisioning=zero-psk`). Home
+Assistant discovers it, and *Add* sets the key (`src/esphomeapi/pairing.go`). From then on only that key is accepted;
+removing the device in Home Assistant clears it. This replaces the allowed address (`voice.allow`, `voice_allow.go`,
+`POST /api/voice/ha-address`), the key shown on the web page and the typed room; earlier sections that mention them
+describe older versions.
+
+- **Before pairing** a client can only read what the device is and which wake words it knows: no commands, no states, no
+  microphone. Whoever is first in the network can add it, as with every ESPHome device without a fixed key. Cost: someone
+  already in the network could add a new speaker before its owner does. It would then not be offered in the owner's Home
+  Assistant; *Erase all settings* makes it new again.
+- **Voice comes on with the first key** (`voiceOn`, `TestVoiceComesOnWhenAdded`), because older versions had it off until it
+  was set up. A later key does not switch it on again, and mute is kept.
+- **Own host name:** the vendor's is "podium" on every speaker, and records of one speaker led to the address of another.
+  See ARCHITECTURE.md, mDNS. The system's host name stays, since vendor programs read it.

@@ -14,7 +14,7 @@ func TestNoProjectURLAtRuntime(t *testing.T) {
 	}
 	a := newTestApp(t, "2026-12-22 12:00:00")
 	s := &esphomeSvc{a: a.app, mac: "02:00:00:00:00:01"}
-	b, _ := json.Marshal([]any{s.DeviceInfo(), s.txt()})
+	b, _ := json.Marshal([]any{s.DeviceInfo(), s.txt(true)})
 	if strings.Contains(string(b), "github.com") || strings.Contains(string(b), "http") {
 		t.Fatalf("Gerät nennt eine Adresse: %s", b)
 	}

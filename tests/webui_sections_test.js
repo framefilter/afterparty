@@ -43,19 +43,22 @@ async function redirects(demo) {
 async function modes(demo) {
   const esp = (await D.drawPage(demo, 'ha')).view;
   for (const id of ['ha-other', 'ha-link', 'link-save', 'vo-port']) ok(!esp.includes(`id="${id}"`), `nur ESPHome: kein ${id}`);
-  // Mikrofon, Stumm, Zuhören, Wörter, Bereich (SuggestedArea), Absenken, erlaubte Adresse, Schlüssel, API-Schlüssel
-  for (const id of ['vo-en', 'vo-mute', 'vo-mode', 'vo-ww', 'vo-mic', 'vo-area', 'vo-duck', 'vo-allow', 'vo-allow-ha', 'mic-chk', 'vo-listen', 'ha-url', 'ha-tts', 'ww-up', 'esp-show', 'tk-add']) ok(esp.includes(`id="${id}"`), `${id} sichtbar`);
+  // Home Assistant findet den Lautsprecher und setzt den Schlüssel selbst; den Raum fragt es beim Hinzufügen
+  for (const id of ['vo-area', 'vo-allow', 'vo-allow-ha', 'esp-key', 'esp-show']) ok(!esp.includes(`id="${id}"`), `nichts einzutippen: kein ${id}`);
+  // Mikrofon, Stumm, Zuhören, Wörter, Absenken, API-Schlüssel
+  for (const id of ['vo-en', 'vo-mute', 'vo-mode', 'vo-ww', 'vo-mic', 'vo-duck', 'mic-chk', 'vo-listen', 'ha-url', 'ha-tts', 'ww-up', 'tk-add']) ok(esp.includes(`id="${id}"`), `${id} sichtbar`);
   ok(!/value="wake"|data-v="wake"/.test(esp), 'Zuhören: kein „Wort in Home Assistant“ mehr (ging nur über Wyoming)');
   ok(esp.includes('id="ha-managed"') && /Managed in Home Assistant/.test(esp), 'Hinweis „In Home Assistant verwaltet“');
-  ok(/id="vo-allow-ha" aria-label="Look up Home Assistant's address">/.test(esp), '„Ermitteln“: Name sagt, was ermittelt wird');
-  // ohne Adresse von Home Assistant: ruhiger Hinweis, wie man verbindet, keine Warnung
-  const alone = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: false }; } })).view;
-  ok(!/ESPHome API is not running/.test(alone) && /the speaker works on its own/.test(alone), 'ohne Home Assistant: Hinweis statt Warnung');
+  // noch nicht hinzugefügt: ruhiger Hinweis, wo man klickt, keine Warnung
+  const alone = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: true, paired: false }; } })).view;
+  ok(!/is not running/.test(alone) && /Ready to add: in Home Assistant/.test(alone), 'neuer Lautsprecher: sagt, wo man ihn hinzufügt');
+  const waits = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: true, paired: true }; } })).view;
+  ok(/Added to Home Assistant\. Waiting/.test(waits) && !/Ready to add/.test(waits), 'hinzugefügt, nicht verbunden: wartet');
   // API läuft nicht, mit Grund: als Problem mit dem Grund
   const off = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: false, error: 'x', errorEn: 'ESPHome port 6053: address in use' }; } })).view;
-  ok(/class="callout callout-warn"><b><span lang="en">ESPHome API is not running<\/span>.*?<\/b>: ESPHome port 6053/.test(off), 'ESPHome aus: Warnung mit Grund');
+  ok(/class="callout callout-warn"><b><span lang="en">The connection for Home Assistant is not running<\/span>.*?<\/b>: ESPHome port 6053/.test(off), 'ESPHome aus: Warnung mit Grund');
   const on = (await D.drawPage(demo, 'ha', { edit: (p, j) => { if (p === '/api/status') j.esphome = { on: true, connected: true }; } })).view;
-  ok(!/ESPHome API is not running/.test(on) && /ESPHome: Home Assistant connected/.test(on), 'ESPHome verbunden: keine Warnung');
+  ok(!/is not running/.test(on) && /Connected to Home Assistant\./.test(on), 'ESPHome verbunden: keine Warnung');
 }
 
 async function haOptions(demo) {

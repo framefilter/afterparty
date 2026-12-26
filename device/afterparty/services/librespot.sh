@@ -22,7 +22,8 @@ rm -rf $D/librespot-cache/files
 umask 077
 mkdir -p $D/librespot-cache && chmod 700 $D/librespot-cache
 [ -f $D/librespot-cache/credentials.json ] && chmod 600 $D/librespot-cache/credentials.json
-exec alsa-quiet librespot \
+# eigener Rechnername statt "podium", das jeder Lautsprecher trägt (ownhost.go)
+exec alsa-quiet "$D/bin/afterpartyd" -own-host librespot \
   --name "$NAME" --device-type speaker --bitrate 320 \
   --backend subprocess --device "aplay -q -D afterparty_spotify -f S16_LE -r 44100 -c 2 -t raw" \
   --cache $D/librespot-cache --disable-audio-cache --zeroconf-port 57500 \

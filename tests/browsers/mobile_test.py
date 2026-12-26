@@ -193,7 +193,6 @@ def first_run(pw, base):
     page.check('input[name="fr-link"][value="esphome"]')
     page.click('#fr-next')
     page.fill('#fr-name', 'Living Room Speaker')
-    page.fill('#fr-room', 'Living Room')
     page.click('#fr-next')
     ok('sign in again' in page.locator('#c-fr').inner_text(), 'erste Einrichtung: letzter Schritt sagt, dass das Passwort abmeldet')
     with page.expect_navigation():

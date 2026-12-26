@@ -42,6 +42,7 @@ type DeviceInfoResponse struct {
 	SuggestedArea              string `pb:"16"`
 	VoiceAssistantFeatureFlags uint32 `pb:"17"`
 	APIEncryptionSupported     bool   `pb:"19"`
+	APIEncryptionProvisionable bool   `pb:"26"` // ohne Schlüssel: koppelbar über den Null-Schlüssel
 }
 type ListEntitiesRequest struct{}
 type ListEntitiesDoneResponse struct{}
@@ -552,6 +553,8 @@ func (VoiceAssistantConfigurationResponse) ID() uint16   { return 122 }
 func (VoiceAssistantSetConfiguration) ID() uint16        { return 123 }
 func (DeviceCapabilitiesRequest) ID() uint16             { return 149 }
 func (DeviceCapabilitiesResponse) ID() uint16            { return 150 }
+func (NoiseEncryptionSetKeyRequest) ID() uint16          { return 124 }
+func (NoiseEncryptionSetKeyResponse) ID() uint16         { return 125 }
 func (SendspinPairingTokenRequest) ID() uint16           { return 159 }
 func (SendspinPairingTokenResponse) ID() uint16          { return 160 }
 
@@ -575,6 +578,14 @@ const SendspinFeaturePairingToken = 1 << 0
 
 // Pairing-Token des Sendspin-Clients: Home Assistant reicht ihn an den Sendspin-Server (Music Assistant) weiter, der
 // damit ohne Bestätigung koppelt. Ein dauerhaftes Geheimnis: nie protokollieren.
+// NoiseEncryptionSetKeyRequest: Home Assistant gibt dem Gerät seinen Schlüssel (Base64 von 32 Byte; leer: zurücknehmen).
+type NoiseEncryptionSetKeyRequest struct {
+	Key []byte `pb:"1"`
+}
+type NoiseEncryptionSetKeyResponse struct {
+	Success bool `pb:"1"`
+}
+
 type SendspinPairingTokenRequest struct{}
 type SendspinPairingTokenResponse struct {
 	Status uint32 `pb:"1"` // SendspinToken…
@@ -584,7 +595,7 @@ type SendspinPairingTokenResponse struct {
 const (
 	SendspinTokenNotReady           = 0 // Client läuft (noch) nicht
 	SendspinTokenOK                 = 1
-	SendspinTokenEncryptionRequired = 2 // unverschlüsselte Verbindung (hier nie: der Server spricht nur Noise)
+	SendspinTokenEncryptionRequired = 2 // Verbindung ohne Schlüssel (hier nie: vor dem Koppeln gibt es keine Antwort)
 	SendspinTokenDisabled           = 3 // kein Sendspin-Client, der koppelt
 	SendspinTokenFailed             = 4
 )
@@ -612,6 +623,7 @@ var incoming = map[uint16]func() Message{
 	119: func() Message { return &VoiceAssistantAnnounceRequest{} },
 	121: func() Message { return &VoiceAssistantConfigurationRequest{} },
 	123: func() Message { return &VoiceAssistantSetConfiguration{} },
+	124: func() Message { return &NoiseEncryptionSetKeyRequest{} },
 	149: func() Message { return &DeviceCapabilitiesRequest{} },
 	159: func() Message { return &SendspinPairingTokenRequest{} },
 }

@@ -10,7 +10,7 @@ import (
 func TestScenesReadSettingsCheaply(t *testing.T) {
 	ta := newTestApp(t, "2026-10-05 07:00:00")
 	ta.st.Update(func(s *Settings) {
-		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local", Allow: "192.0.2.7"}
+		s.Voice = VoiceSettings{Enabled: true, Mic: "plughw:9,0", Mode: "local"}
 		s.Viz.TimerRing = true
 		s.Timers = []Timer{{ID: "a", Name: "Tee", End: time.Now().Add(time.Minute), Total: 120}}
 		for range 40 {

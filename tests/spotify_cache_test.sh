@@ -11,12 +11,14 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 printf '#!/bin/sh\nfor a; do echo "$a"; done > "%s/args"; umask > "%s/umask"\n' "$T" "$T" > "$T/d/bin/librespot"
 chmod 755 "$T/d/bin/librespot"
+printf '#!/bin/sh\n[ "$1" = -own-host ] || exit 9\nshift; echo own-host > "%s/own"\nexec "$@"\n' "$T" > "$T/d/bin/afterpartyd"; chmod 755 "$T/d/bin/afterpartyd"
 cp "$ROOT/device/afterparty/bin/alsa-quiet" "$T/d/bin/"   # wie in der Installation
 echo '{}' > "$T/d/librespot-cache/credentials.json"; chmod 644 "$T/d/librespot-cache/credentials.json"; chmod 755 "$T/d/librespot-cache"
 echo 50 > "$T/d/librespot-cache/volume"
 head -c 4096 /dev/zero > "$T/d/librespot-cache/files/87/titel"
 : > "$T/d/config"
 AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r sh "$ROOT/device/afterparty/services/librespot.sh"
+check "librespot startet unter eigenem Rechnernamen (nicht \"podium\")" '[ -s "$T/own" ]'
 check "librespot gestartet, Cache-Verzeichnis wie bisher" 'grep -qx -- "--cache" "$T/args" && grep -qx "$T/d/librespot-cache" "$T/args"'
 check "keine Audiodaten im Cache (--disable-audio-cache)" 'grep -qx -- "--disable-audio-cache" "$T/args"'
 check "gespeicherte Audiodaten entfernt" '[ ! -e "$T/d/librespot-cache/files" ]'

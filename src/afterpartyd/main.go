@@ -30,8 +30,21 @@ func helperCall(args []string) bool {
 		err := runAs(args) // kehrt nur bei einem Fehler zurück
 		fmt.Fprintln(os.Stderr, "afterpartyd -run-as:", err)
 		os.Exit(1)
+	case len(args) >= 2 && args[1] == "-own-host":
+		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})    // welche Schnittstelle das WLAN ist
+		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, execAs) // kehrt nur bei einem Fehler zurück
+		fmt.Fprintln(os.Stderr, "afterpartyd -own-host:", err)
+		os.Exit(1)
 	}
 	return false
+}
+
+// configureTarget: Zielgerät und WLAN-Schnittstelle aus der Konfiguration.
+func configureTarget(cfg *shellConfig) {
+	selectTarget(envOr("AFTERPARTY_TARGET", cfg.Get("TARGET", defaultTarget)))
+	if w := cfg.Get("WIFI_IFACE", ""); w != "" {
+		hw.WifiIface = w
+	}
 }
 
 func main() {
@@ -69,12 +82,9 @@ func main() {
 	cfg := &shellConfig{path: *cfgPath}
 	setMediaUID(cfg.Get("MEDIA_UID", "")) // gst-launch ohne root (media.go)
 	sendspinUIDFn = func() int { return parseUID(cfg.Get("SENDSPIN_UID", "")) }
-	selectTarget(envOr("AFTERPARTY_TARGET", cfg.Get("TARGET", defaultTarget)))
+	configureTarget(cfg)
 	if c := cfg.Get("ALSA_CARD", ""); c != "" {
 		hw.MixerCard = c
-	}
-	if w := cfg.Get("WIFI_IFACE", ""); w != "" {
-		hw.WifiIface = w
 	}
 	adoptLegacySettings(*dataPath)
 	st := loadStore(*dataPath)

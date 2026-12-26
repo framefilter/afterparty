@@ -329,7 +329,7 @@ func runDemo(listen string) {
 		s.SetupDone = true // der Assistent ist über #/setup erreichbar
 		s.HA = HASettings{URL: sp.HA.URL, Token: sp.HA.Token, TTSEngine: sp.HA.TTSEngine, Link: "esphome"}
 		v := sp.Voice
-		s.Voice = VoiceSettings{Enabled: true, Mic: v.Mic, Mode: v.Mode, Area: v.Area.in(lang), DuckDB: v.DuckDB, Allow: "192.0.2.10"}
+		s.Voice = VoiceSettings{Enabled: true, Mic: v.Mic, Mode: v.Mode, Area: v.Area.in(lang), DuckDB: v.DuckDB}
 		s.Eq = EqSettings{Version: sp.Eq.Version, Bass: sp.Eq.Bass, Loudness: sp.Eq.Loudness, RoomOn: sp.Eq.RoomOn}
 		for _, b := range sp.Eq.Room {
 			s.Eq.Room = append(s.Eq.Room, PEQBand{Hz: b.Hz, DB: b.DB, Q: b.Q})

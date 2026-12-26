@@ -107,13 +107,14 @@ password, it makes one up and shows it once. Scripted installs:
 
 ## Connect to Home Assistant
 
-1. Open `http://<speaker-ip>/` and sign in. A setup card asks for a new password, the name and room, and how Home
-   Assistant connects: choose **With Home Assistant (ESPHome)**.
-2. On the **Home Assistant** page, under **Voice assistant (Assist)**, enter the **Home Assistant address (IP)** and
-   save. The speaker accepts Home Assistant only from this address. For voice, also switch **Enabled** on.
-3. Press **Show ESPHome key** and copy the key.
-4. In Home Assistant, the speaker appears under *Settings > Devices & services* as a discovered ESPHome device. If it
-   doesn't, add the **ESPHome** integration by hand with the speaker's address and port 6053. Enter the key.
+1. In Home Assistant, open *Settings > Devices & services*. The speaker is listed there as discovered. Click **Add**.
+   Home Assistant sets the encryption key itself, then asks for the room.
+2. Say "hey Jarvis". The voice assistant is on once the speaker is added; it needs an assistant in Home Assistant.
+
+There is no address, key or token to enter. If the speaker is not listed, check that it is in the same network as Home
+Assistant, or add the **ESPHome** integration by hand with the speaker's address.
+
+Open `http://<speaker-ip>/` once to choose your own password for the speaker's web page.
 
 The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 

@@ -47,4 +47,5 @@ metadata = {
 alsa = { output_device = "afterparty_airplay"; };
 CFG
 mv -f "$TMP" "$CONF" || exit 1
-exec alsa-quiet shairport-sync -c "$CONF"
+# eigener Rechnername statt "podium", das jeder Lautsprecher trägt (ownhost.go)
+exec alsa-quiet "$D/bin/afterpartyd" -own-host shairport-sync -c "$CONF"

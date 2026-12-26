@@ -79,12 +79,12 @@ parts stays.
 Old addresses (`#/alarms`, `#/settings/sound`, `#/devices`, `#/system` …) are replaced by the new one for the same
 part (`OLD_ROUTES`, `resolveRoute()`), so bookmarks and links in help texts keep working.
 
-The Home Assistant section has one connection, ESPHome, and shows everything inline: its state and key, a short
-"Managed in Home Assistant" card, the voice assistant (listening mode, wake-word slots, microphone, mute, area sent as
-suggested area, ducking, the allowed address the ESPHome API accepts), "Home Assistant for the speaker" (used by the
-briefing) and API keys (scripts, other speakers, Prometheus). With no allowed address the API stays closed and the card
-says so calmly (the speaker works on its own); a real failure (port taken) shows as a warning with the daemon's reason.
-Entity and area lists are fetched only when an address and a token are stored (`tokenSet`; the token itself is never sent).
+The Home Assistant section has one connection, ESPHome, and shows everything inline: its state (a new speaker says where to
+click *Add* in Home Assistant), a short "Managed in Home Assistant" card, the voice assistant (listening mode, wake-word
+slots, microphone, mute, ducking), "Home Assistant for the speaker" (used by the briefing) and API keys (scripts, other
+speakers, Prometheus). There is no address, key or room to enter: Home Assistant finds the speaker, sets the key and asks for
+the room. A real failure (port taken) shows as a warning with the daemon's reason. Entity lists are fetched only when an
+address and a token are stored (`tokenSet`; the token itself is never sent).
 
 First run: while `setupDone` is false, or the web password is the default and neither Home Assistant nor Music
 Assistant is connected, Home starts with a short setup card: password, how to use it (with Home Assistant over ESPHome, or without),

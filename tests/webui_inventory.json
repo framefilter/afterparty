@@ -928,7 +928,16 @@
   "link-save": "Afterparty integration and Wyoming removed: ESPHome is the way to connect",
   "vo-port": "Afterparty integration and Wyoming removed: ESPHome is the way to connect",
   "Afterparty integration (custom_components/afterparty, also via HACS): finds the speaker by itself, needs an API key (Access & logs, scope \"full\"); voice runs over Wyoming (card below).": "Afterparty integration and Wyoming removed: ESPHome is the way to connect",
-  "Wyoming is the protocol Home Assistant uses for voice satellites. Home Assistant finds the speaker by itself (Settings > Devices > Wyoming).": "Afterparty integration and Wyoming removed: ESPHome is the way to connect"
+  "Wyoming is the protocol Home Assistant uses for voice satellites. Home Assistant finds the speaker by itself (Settings > Devices > Wyoming).": "Afterparty integration and Wyoming removed: ESPHome is the way to connect",
+  "esp-key": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "esp-show": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "vo-allow": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "vo-allow-ha": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "vo-area": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. API keys and Wyoming are off meanwhile; the allowed Home Assistant address below applies.": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "How Home Assistant talks to the speaker. ESPHome is the way of Home Assistant's own voice devices and needs no extra integration; the Afterparty integration with Wyoming is the older way.": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "Only this address may connect: the voice protocol has no login. Left empty, the address from the Home Assistant URL below is used; without either the voice assistant stays off. While the microphone sends sound, one LED of the light ring is lit.": "Home Assistant adds the speaker by itself, sets the key and asks for the room",
+  "Suggested room when Home Assistant adds the voice satellite.": "Home Assistant adds the speaker by itself, sets the key and asks for the room"
  },
  "modeOnly": {},
  "reworded": {
@@ -936,10 +945,7 @@
   "Go through the first steps again (name, time zone, place, stations, Home Assistant).": "Go through the first steps again: password, connection, name and room.",
   "A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).": "A short morning overview: greeting, weather, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).",
   "A key for programs (Home Assistant, scripts, other speakers): \"full\" may change settings, \"read\" only read.": "A key for programs (scripts, other speakers, Prometheus): \"full\" may change settings, \"read\" only read.",
-  "ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. API keys and Wyoming are off meanwhile; the allowed Home Assistant address below applies.": "ESPHome: Home Assistant adds the speaker like its other voice devices (Settings > Devices > Add integration > ESPHome, port 6053, encryption key below). Media player, voice assistant with the wake word on the speaker, light ring, sensors and buttons. Only the allowed Home Assistant address below may connect.",
   "For Home Assistant, scripts, other speakers and Prometheus: header \"Authorization: Bearer &lt;key&gt;\". \"read\" may only read (status, metrics). Keys cannot manage access. See docs/API.md.": "For scripts, other speakers and Prometheus: header \"Authorization: Bearer &lt;key&gt;\". \"read\" may only read (status, metrics). Keys cannot manage access. See docs/API.md.",
-  "How Home Assistant talks to the speaker. ESPHome is the way of Home Assistant's own voice devices and needs no extra integration; the Afterparty integration with Wyoming is the older way.": "How Home Assistant talks to the speaker: through ESPHome, the way of Home Assistant's own voice devices. It needs no extra integration.",
-  "Only this address may connect: the voice protocol has no login. Left empty, the address from the Home Assistant URL below is used; without either the voice assistant stays off. While the microphone sends sound, one LED of the light ring is lit.": "Only this address may connect over ESPHome. Left empty, the address from the Home Assistant URL below is used; without either the port stays closed and the speaker works on its own. While the microphone sends sound, one LED of the light ring is lit.",
   "The speaker becomes a voice satellite for Home Assistant. Speech recognition and answers come from Home Assistant; the wake word is detected on the speaker or by Home Assistant.": "The speaker becomes a voice satellite for Home Assistant. Speech recognition and answers come from Home Assistant; the speaker detects the wake word itself."
  },
  "notes": {
@@ -947,7 +953,7 @@
   "modeOnly": "shown only in this Home Assistant mode; since the ESPHome-only cleanup every control shows in every mode",
   "reworded": "old help text -> new text: it named a place that moved or steps that changed",
   "folded": "since the ESPHome-only cleanup nothing is folded under \"Other ways to connect\" (the disclosure is gone); before, API keys, MQTT and Wyoming were",
-  "retired": "removed with the feature (FORK_NOTES.md, \"Regional cleanup and ESPHome only\")"
+  "retired": "removed with the feature (FORK_NOTES.md, \"Regional cleanup and ESPHome only\"); or no longer needed since Home Assistant pairs by itself"
  },
  "folded": {}
 }

@@ -2,14 +2,11 @@ package main
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"net"
-	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,10 +18,10 @@ import (
 // Sprachgeräte. Das ist der Weg, ihn mit Home Assistant zu verbinden.
 //
 // Sicherheit:
-//   - nur verschlüsselt (Noise, esphomeapi); der Schlüssel entsteht auf dem Gerät (esphome.key, 0600) und ist nur in
-//     einer angemeldeten Sitzung zu sehen (/api/esphome/key), nie mit API-Schlüssel und nie im Protokoll;
-//   - davor dieselben erlaubten Adressen wie für den Sprachassistenten (nur IP-Adressen, voice_allow.go); ohne sie
-//     bleibt der Port zu;
+//   - ein neuer Lautsprecher hat keinen Schlüssel und lässt sich nur koppeln (esphomeapi/pairing.go), wie jedes
+//     ESPHome-Gerät: Home Assistant entdeckt ihn und gibt ihm beim Hinzufügen einen Schlüssel (esphome.key, 0600);
+//   - danach nur verschlüsselt (Noise) mit diesem Schlüssel; er ist nur in einer angemeldeten Sitzung zu sehen
+//     (/api/esphome/key), nie mit API-Schlüssel und nie im Protokoll;
 //   - Adressen von Home Assistant (Medien, Durchsagen, Antworten) lädt afterpartyd selbst (PlayFetched): Sie
 //     erreichen weder eine Shell noch eine Pipeline-Beschreibung von gst-launch.
 
@@ -49,6 +46,7 @@ type esphomeSvc struct {
 	sentAt  map[uint32]time.Time
 	listSig string // Entitätenliste, die Home Assistant kennt
 	unzc    func()
+	zcMu    sync.Mutex // Anmeldung im Netz nacheinander
 	media   mediaState
 	voice   espVoice
 	ext     wakeExt   // Aktivierungswörter aus Home Assistant (esphome_wake.go)
@@ -108,37 +106,28 @@ func (s *esphomeSvc) Addr() string {
 	return s.ln.Addr().String()
 }
 
-// Key: der Schlüssel (32 Byte; nil, solange die API nie lief).
+// Key: der Schlüssel (32 Byte); nil: noch nicht in Home Assistant hinzugefügt.
 func (s *esphomeSvc) Key() []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.key
 }
 
-// Apply startet oder stoppt die API nach den Einstellungen (erlaubte Adressen, Sprachassistent). Ohne Adresse von Home
-// Assistant bleibt der Port zu; das ist kein Fehler (ein Lautsprecher ohne Home Assistant), die Oberfläche sagt, was
-// zum Verbinden fehlt.
+// Apply startet die API, falls sie noch nicht läuft, und übernimmt geänderte Sprachfunktionen.
 func (s *esphomeSvc) Apply() {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	allow := s.a.voice != nil && len(s.a.voice.allowList()) > 0
 	flags := s.voiceFlags()
 	s.mu.Lock()
 	running, reconnect := s.ln != nil, s.ln != nil && flags != s.flags
 	s.flags = flags
 	s.mu.Unlock()
-	switch {
-	case running && !allow:
-		s.stop()
-	case allow && !running:
+	if !running {
 		if err := s.start(); err != nil {
 			s.setErr(err)
 		}
-	case reconnect:
+	} else if reconnect {
 		s.srv.CloseAll() // Home Assistant liest die Sprachfunktionen beim Verbinden neu
-	}
-	if !allow {
-		s.setErr(nil)
 	}
 	s.a.writePorts()
 }
@@ -152,7 +141,7 @@ func (s *esphomeSvc) start() error {
 	if err != nil {
 		return err
 	}
-	srv.Allow = s.allowed
+	srv.SaveKey = s.saveKey
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
 		return uiErrorf("ESPHome port %d: %v", "ESPHome-Port %d: %v", esphomePort, err)
@@ -161,11 +150,13 @@ func (s *esphomeSvc) start() error {
 	s.mu.Lock()
 	s.srv, s.ln, s.key, s.stopC, s.doneC, s.sent, s.listSig = srv, ln, key, stop, done, map[uint32][]byte{}, s.entitySig()
 	s.errText, s.errEn = "", ""
-	if s.zc != nil {
-		s.unzc = s.zc(s.node(), esphomePort, s.txt())
-	}
 	s.mu.Unlock()
-	logf("ESPHome API: waiting for Home Assistant (port %d, encrypted)", esphomePort)
+	s.advertise()
+	if key == nil {
+		logf("ESPHome API: ready to be added in Home Assistant (port %d)", esphomePort)
+	} else {
+		logf("ESPHome API: waiting for Home Assistant (port %d, encrypted)", esphomePort)
+	}
 	go srv.Serve(ln)
 	go s.watch(stop, done)
 	return nil
@@ -190,15 +181,87 @@ func (s *esphomeSvc) stop() {
 	logf("ESPHome API: off")
 }
 
-// txt: Angaben für mDNS (_esphomelib._tcp), ohne Geheimnisse: Home Assistant erkennt daran Gerät und Verschlüsselung.
-func (s *esphomeSvc) txt() []string {
-	return []string{"friendly_name=" + s.a.cfg.Get("DEVICE_NAME", hw.DefaultName), "version=" + s.a.version,
-		"mac=" + strings.ReplaceAll(s.mac, ":", ""), "platform=" + hw.ID, "board=" + hw.Model, "network=wifi",
-		"api_encryption=Noise_NNpsk0_25519_ChaChaPoly_SHA256"}
+// txt: Angaben für mDNS (_esphomelib._tcp), ohne Geheimnisse: Home Assistant erkennt daran das Gerät und ob es schon
+// einen Schlüssel hat; ohne bietet es an, ihn hinzuzufügen, und fragt nach keinem.
+func (s *esphomeSvc) txt(paired bool) []string {
+	const noise = "Noise_NNpsk0_25519_ChaChaPoly_SHA256"
+	t := []string{"friendly_name=" + s.a.cfg.Get("DEVICE_NAME", hw.DefaultName), "version=" + s.a.version,
+		"mac=" + strings.ReplaceAll(s.mac, ":", ""), "platform=" + hw.ID, "board=" + hw.Model, "network=wifi"}
+	if paired {
+		return append(t, "api_encryption="+noise)
+	}
+	return append(t, "api_encryption_supported="+noise, "api_provisioning=zero-psk")
 }
 
-func (s *esphomeSvc) allowed(ip netip.Addr) bool {
-	return s.a.voice != nil && slices.Contains(s.a.voice.allowList(), ip.Unmap())
+// advertise meldet den Lautsprecher im Netz an (mDNS), nach einem Schlüsselwechsel neu.
+func (s *esphomeSvc) advertise() {
+	s.zcMu.Lock()
+	defer s.zcMu.Unlock()
+	s.mu.Lock()
+	on, paired, unzc := s.ln != nil, s.key != nil, s.unzc
+	s.unzc = nil
+	s.mu.Unlock()
+	if unzc != nil {
+		unzc()
+	}
+	if !on || s.zc == nil {
+		return
+	}
+	un := s.zc(s.node(), esphomePort, s.txt(paired))
+	s.mu.Lock()
+	stopped := s.ln == nil
+	if !stopped {
+		s.unzc = un
+	}
+	s.mu.Unlock()
+	if stopped {
+		un()
+	}
+}
+
+// saveKey: Home Assistant hat dem Lautsprecher seinen Schlüssel gegeben (nil: ihn entfernt).
+func (s *esphomeSvc) saveKey(key []byte) error {
+	var err error
+	if key != nil {
+		err = writePrivate(esphomeKeyFile, []byte(base64.StdEncoding.EncodeToString(key)+"\n"))
+	} else if err = os.Remove(esphomeKeyFile); os.IsNotExist(err) {
+		err = nil
+	}
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	added := s.key == nil && key != nil
+	s.key = key
+	s.mu.Unlock()
+	if added {
+		s.voiceOn()
+	}
+	go s.advertise()
+	s.a.emit("voice", nil)
+	return nil
+}
+
+// voiceOn: neu hinzugefügt soll der Lautsprecher auf sein Aktivierungswort hören, auch wenn der Sprachassistent aus einer
+// Version stammt, in der er erst einzuschalten war. Das Mikrofon stumm zu schalten geht weiter vor.
+func (s *esphomeSvc) voiceOn() {
+	if v := s.a.st.Voice(); s.a.voice == nil || v.Enabled && v.Mic != "" {
+		return
+	}
+	if err := s.a.st.Update(func(set *Settings) {
+		set.Voice.Enabled = true
+		if set.Voice.Mic == "" {
+			set.Voice.Mic = defaultVoice().Mic
+		}
+	}); err != nil {
+		logf("Voice assistant: switching on failed: %v", err)
+		return
+	}
+	flags := s.voiceFlags()
+	s.mu.Lock()
+	s.flags = flags // Home Assistant verbindet sich gleich mit dem neuen Schlüssel: diese Verbindung nicht trennen
+	s.mu.Unlock()
+	go s.a.voice.Apply()
 }
 
 func (s *esphomeSvc) setErr(err error) {
@@ -219,6 +282,7 @@ type esphomeStatus struct {
 	Connected bool   `json:"connected"`
 	Port      int    `json:"port"`
 	Node      string `json:"node"`
+	Paired    bool   `json:"paired"` // in Home Assistant hinzugefügt (hat einen Schlüssel)
 	Error     string `json:"error,omitempty"`
 	ErrorEn   string `json:"errorEn,omitempty"`
 }
@@ -226,30 +290,28 @@ type esphomeStatus struct {
 func (s *esphomeSvc) Status() esphomeStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := esphomeStatus{On: s.ln != nil, Port: esphomePort, Node: s.node(), Error: s.errText, ErrorEn: s.errEn}
+	st := esphomeStatus{On: s.ln != nil, Paired: s.key != nil, Port: esphomePort, Node: s.node(), Error: s.errText, ErrorEn: s.errEn}
 	if s.srv != nil {
 		st.Connected = len(s.srv.Conns()) > 0
 	}
 	return st
 }
 
-// loadESPHomeKey liest den Schlüssel (Base64, 32 Byte) oder legt einen neuen an (nur für den Besitzer lesbar).
+// loadESPHomeKey liest den Schlüssel (Base64, 32 Byte). nil ohne Fehler: noch keiner (oder eine unbrauchbare Datei),
+// der Lautsprecher lässt sich hinzufügen. Lässt sich die Datei nicht lesen, bleibt die API zu, statt offen zu sein.
 func loadESPHomeKey(path string) ([]byte, error) {
-	if b, err := os.ReadFile(path); err == nil {
-		k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
-		if err == nil && len(k) == 32 {
-			return k, nil
-		}
-		logf("ESPHome API: key file unusable, creating a new key")
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
 	}
-	k := make([]byte, 32)
-	if _, err := rand.Read(k); err != nil {
-		return nil, err
+	if err != nil {
+		return nil, uiErrorf("ESPHome key not readable: %v", "ESPHome-Schlüssel nicht lesbar: %v", err)
 	}
-	if err := writePrivate(path, []byte(base64.StdEncoding.EncodeToString(k)+"\n")); err != nil {
-		return nil, uiErrorf("ESPHome key not saved: %v", "ESPHome-Schlüssel nicht gespeichert: %v", err)
+	if k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b))); err == nil && len(k) == 32 {
+		return k, nil
 	}
-	return k, nil
+	logf("ESPHome API: key file unusable, the speaker has to be added to Home Assistant again")
+	return nil, nil
 }
 
 // ---- Handler für esphomeapi ----
@@ -260,7 +322,7 @@ func (s *esphomeSvc) DeviceInfo() esphomeapi.DeviceInfoResponse {
 		SuggestedArea: s.a.st.Voice().Area, VoiceAssistantFeatureFlags: s.voiceFlags()}
 }
 
-// voiceFlags: Sprachfunktionen, solange der Sprachassistent eingerichtet ist (Mikrofon, erlaubte Adresse).
+// voiceFlags: Sprachfunktionen, solange der Sprachassistent eingerichtet ist (eingeschaltet, mit Mikrofon).
 func (s *esphomeSvc) voiceFlags() uint32 {
 	if s.a.voice == nil || !s.a.voice.ready(s.a.voice.settings()) {
 		return 0
@@ -436,8 +498,8 @@ func (s *esphomeSvc) entitySig() string {
 	return b.String()
 }
 
-// esphomeKeyInfo: was Home Assistant zum Hinzufügen braucht (nur für eine angemeldete Sitzung, sessionOnlyPaths).
-// Der Schlüssel entsteht beim ersten Abruf, falls die API noch nie lief.
+// esphomeKeyInfo: der Schlüssel, falls Home Assistant neu aufgesetzt wurde und danach fragt (nur für eine angemeldete
+// Sitzung, sessionOnlyPaths). Leer, solange der Lautsprecher nicht hinzugefügt ist.
 func (a *app) esphomeKeyInfo() (any, error) {
 	if a.esphome == nil {
 		return nil, uiErrorf("ESPHome API not available", "ESPHome-API nicht verfügbar")

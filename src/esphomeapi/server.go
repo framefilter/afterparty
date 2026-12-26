@@ -2,13 +2,12 @@ package esphomeapi
 
 // Server der ESPHome-API (Gerät). Er beantwortet selbst, was jedes ESPHome-Gerät gleich beantwortet (Gruß, Ping,
 // Abmelden, Geräteinfo, Liste der Entitäten, Zustände, Uhrzeit) und reicht alles andere an den Handler weiter.
-// Nur verschlüsselt (Noise); erlaubt sind nur Adressen, die Allow zulässt (Schutz zusätzlich zur Verschlüsselung).
+// Mit Schlüssel nur verschlüsselt (Noise); ohne Schlüssel lässt sich das Gerät nur koppeln (pairing.go).
 
 import (
 	"errors"
 	"log"
 	"net"
-	"net/netip"
 	"sync"
 	"time"
 )
@@ -35,7 +34,7 @@ type CapabilitiesHandler interface {
 }
 
 // SendspinHandler: wahlweise am Handler, wenn das Gerät einen Sendspin-Client hat, der mit Token koppelt; sonst
-// lautet die Antwort "abgeschaltet". Der Token geht nur verschlüsselt hinaus (der Server spricht nur Noise).
+// lautet die Antwort "abgeschaltet". Der Token geht nur über eine Verbindung mit dem Schlüssel hinaus (pairingMessage).
 type SendspinHandler interface {
 	SendspinPairingToken() SendspinPairingTokenResponse
 }
@@ -45,19 +44,20 @@ type Server struct {
 	Name    string
 	MAC     string
 	Handler Handler
-	Allow   func(netip.Addr) bool
+	SaveKey func(key []byte) error // speichert den Schlüssel von Home Assistant (nil: vergessen); nil: nicht änderbar
 	Logf    func(format string, args ...any)
 
 	mu        sync.Mutex
-	psk       noiseResponder
+	psk       *noiseResponder // nil: noch kein Schlüssel, koppelbar (pairing.go)
+	gen       int             // zählt die Schlüsselwechsel
 	conns     map[*Conn]bool
 	pingAfter time.Duration // so lange ohne Nachricht von Home Assistant: selbst einen Ping schicken
 	idle      time.Duration // so lange ohne Nachricht: Verbindung tot, trennen
 }
 
-// NewServer: psk ist der gemeinsame Schlüssel (32 Byte).
+// NewServer: psk ist der gemeinsame Schlüssel (32 Byte); nil: noch keiner, das Gerät ist koppelbar.
 func NewServer(name, mac string, psk []byte, h Handler) (*Server, error) {
-	r, err := newResponder(psk)
+	r, err := newKey(psk)
 	if err != nil {
 		return nil, err
 	}
@@ -89,17 +89,21 @@ func (s *Server) Serve(ln net.Listener) error {
 
 func (s *Server) serveConn(nc net.Conn) {
 	c := newConn(nc)
-	if s.Allow != nil && !s.Allow(c.Remote) {
-		s.logf("ESPHome API: connection from %s refused (not Home Assistant)", nc.RemoteAddr())
-		nc.Close()
-		return
-	}
-	if err := c.handshake(s.psk, s.Name, s.MAC); err != nil {
+	s.mu.Lock()
+	psk := s.psk
+	c.paired, c.gen = psk != nil, s.gen
+	s.mu.Unlock()
+	if err := c.handshake(psk, s.Name, s.MAC); err != nil {
 		s.logf("ESPHome API: handshake with %s failed (%v)", nc.RemoteAddr(), err)
 		c.Close()
 		return
 	}
 	s.mu.Lock()
+	if c.gen != s.gen { // Schlüssel während des Handschlags gewechselt
+		s.mu.Unlock()
+		c.Close()
+		return
+	}
 	s.conns[c] = true
 	pingAfter, idle := s.pingAfter, s.idle
 	s.mu.Unlock()
@@ -134,6 +138,9 @@ func (s *Server) serveConn(nc net.Conn) {
 			s.logf("ESPHome API: invalid message %d from %s", typ, nc.RemoteAddr())
 			return
 		}
+		if !c.paired && !pairingMessage(m) {
+			continue
+		}
 		if !s.builtin(c, m) {
 			return
 		}
@@ -142,7 +149,7 @@ func (s *Server) serveConn(nc net.Conn) {
 
 // builtin beantwortet die allgemeinen Nachrichten; false: Verbindung beenden.
 func (s *Server) builtin(c *Conn, m Message) bool {
-	switch m.(type) {
+	switch m := m.(type) {
 	case *HelloRequest:
 		c.Send(&HelloResponse{APIVersionMajor: APIVersionMajor, APIVersionMinor: APIVersionMinor,
 			ServerInfo: "afterparty", Name: s.Name})
@@ -159,16 +166,14 @@ func (s *Server) builtin(c *Conn, m Message) bool {
 	case *PingResponse:
 	case *DeviceInfoRequest:
 		di := s.Handler.DeviceInfo()
-		di.APIEncryptionSupported = true
+		di.APIEncryptionSupported, di.APIEncryptionProvisionable = true, !c.paired
 		c.Send(&di)
+	case *NoiseEncryptionSetKeyRequest:
+		s.answerSetKey(c, m.Key)
 	case *DeviceCapabilitiesRequest:
 		c.Send(s.capabilities())
 	case *SendspinPairingTokenRequest:
-		r := &SendspinPairingTokenResponse{Status: SendspinTokenDisabled}
-		if h, ok := s.Handler.(SendspinHandler); ok {
-			*r = h.SendspinPairingToken()
-		}
-		c.Send(r)
+		c.Send(s.sendspinToken())
 	case *ListEntitiesRequest:
 		c.Send(append(s.Handler.Entities(), &ListEntitiesDoneResponse{})...)
 	case *SubscribeStatesRequest:
@@ -181,6 +186,23 @@ func (s *Server) builtin(c *Conn, m Message) bool {
 		s.Handler.Handle(c, m)
 	}
 	return true
+}
+
+// answerSetKey: erst antworten, dann Verbindungen mit dem alten Schlüssel trennen.
+func (s *Server) answerSetKey(c *Conn, key []byte) {
+	ok := s.setKey(c, key)
+	c.Send(&NoiseEncryptionSetKeyResponse{Success: ok})
+	if ok {
+		s.dropOld()
+	}
+}
+
+func (s *Server) sendspinToken() *SendspinPairingTokenResponse {
+	if h, ok := s.Handler.(SendspinHandler); ok {
+		r := h.SendspinPairingToken()
+		return &r
+	}
+	return &SendspinPairingTokenResponse{Status: SendspinTokenDisabled}
 }
 
 func (s *Server) capabilities() *DeviceCapabilitiesResponse {

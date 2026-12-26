@@ -27,6 +27,11 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 ## Installing and setup
 
+**The test for all of this:** after the flash, someone who has never seen this project plugs the speaker in. Home Assistant
+or a phone finds it. They pick their Wi-Fi, type its password, click *Add*, choose a room from a list and say "hey Jarvis",
+and it answers. No terminal, address, port, key, token or web page, and no step where nothing visibly happens. If something
+is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I6, I1.
+
 - [ ] **I1** Installing Afterparty must not need Docker or podman. Today a fresh clone builds everything itself, which
   needs Docker and Go, because there is no published release for `--prebuilt`; `--prebuilt` and `--package` do without
   Docker but still need Go to check the signature. Possible way, not decided: publish signed releases and make the
@@ -39,11 +44,12 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   - the service itself: separate random address, only while there is no Wi-Fi, one copy at a time; then a phone;
   - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.
   The vendor's setup network stays as the fallback.
-- [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device:
-  *Discovered*, *Add*, done. No address, encryption key or access token to type. Today the port and the announcement stay
-  off until an allowed address is entered, and only a client that already has the key can connect. Home Assistant can
-  hand a new device its key when it is added (`noise_encryption_set_key`); the speaker has to support that, and once it
-  has a key only that key counts. Speakers that are already connected must stay connected.
+- [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device,
+  with nothing to type, and voice is on afterwards. Works against a stock Home Assistant with a simulated speaker. Open: try
+  it on a real speaker, also with a second one in the network.
+- [ ] **I5** Stop accepting the encryption key over the unencrypted first connection once ESPHome does (announced for
+  2027.2.0). Only Home Assistant versions that do not yet know pairing with the all-zero key send it that way; newer ones,
+  2026.9 included, send it encrypted. Until then someone already on the network who listens at that moment could read it.
 - [ ] **I3** Choose the room after Home Assistant is connected, from a dropdown of its real areas, not by typing it
   beforehand. The first run asks for the name only; without Home Assistant there is no room question unless something
   else uses it; if the areas cannot be loaded, say why instead of falling back to a text field. To find out for the
