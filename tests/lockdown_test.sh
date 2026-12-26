@@ -15,14 +15,14 @@ export AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r HOOK_LIB=1 AFTERPARTY_SYSCTL=$T/s
 mkdir -p $T/d/services $T/d/log $T/r $T/bin $T/vendor $T/usr/sbin $T/usr/bin $T/data
 # $D ist auf dem Gerät nur für root zugänglich (Schlüssel, Zugangsdaten)
 chmod 700 $T/d
-echo 1000 > $T/now
+echo 1000 > $T/now; echo 5 > $T/wall   # Laufzeit seit dem Einschalten; Uhr
 cat > $T/bin/date <<'S'
 #!/bin/sh
 case "${1:-}" in +%s) cat "$NOWFILE" ;; *) echo "2026-12-19 12:00:00" ;; esac
 S
 for c in iptables start stop mount umount; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' $c > $T/bin/$c; done
 chmod 755 $T/bin/*
-export PATH=$T/bin:$PATH NOWFILE=$T/now CALLS=$T/calls
+export PATH=$T/bin:$PATH NOWFILE=$T/wall CALLS=$T/calls UPTIME_FILE=$T/now
 fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 val(){ cat "$T/sys/$1"; }
@@ -89,11 +89,14 @@ check "ESPHome nur vom Home-Assistant-Rechner" 'echo "$r" | grep -qx -- "-p tcp 
 check "ungültige Angaben ändern nichts (Port 80 offen)" 'echo "$r" | grep -qx -- "-p tcp --dport 80 -j RETURN" && ! echo "$r" | grep -q unsinn'
 check "Setup-AP-Regeln unverändert, DROP am Ende" 'echo "$r" | grep -qx -- "-i p2p0 -p tcp --dport 443 -j RETURN" && [ "$(echo "$r" | tail -n 1)" = "-j DROP" ]'
 check "Probezeit gemeldet" 'grep -q "on trial" $T/d/hook.log'
-echo 1299 > $T/now
+echo 1299 > $T/now; echo 1800000000 > $T/wall
 check "in der Probezeit: gilt" 'echo "$(fw_rules | fw_restrict)" | grep -q -- "-s 192.168.1.10 --dport 6053"'
 echo 1300 > $T/now
 r=$(fw_rules | fw_restrict)
 check "nach 5 Minuten ohne Bestätigung: zurückgenommen" 'echo "$r" | grep -qx -- "-p tcp --dport 22 -j RETURN" && ! echo "$r" | grep -q -- "-s " && grep -q "not confirmed" $T/d/hook.log'
+printf '1800000000\n%s\n' "$(sed 1d $T/r/afterparty/fw-trial)" > $T/r/afterparty/fw-trial; fw_rules | fw_restrict >/dev/null
+check "Beginn der Probe liegt in der Zukunft (Uhrzeit aus einer älteren Fassung): zählt ab jetzt" '[ "$(head -n 1 $T/r/afterparty/fw-trial)" = 1300 ]'
+echo 1600 > $T/now; fw_rules | fw_restrict >/dev/null
 check "zurückgenommen: Bestätigen geht nicht mehr" '! sh "$ROOT/device/afterparty/hook.sh" --confirm-firewall >/dev/null'
 rm -f $T/r/afterparty/fw-trial
 fw_rules | fw_restrict >/dev/null

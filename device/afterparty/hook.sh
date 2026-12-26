@@ -151,7 +151,7 @@ fw_from_active(){
   [ -n "$spec" ] || { rm -f $FW_TRY; return 0; }
   if [ "$spec" = "$(cat $FW_OK 2>/dev/null)" ]; then rm -f $FW_TRY; echo "$spec"; return 0; fi
 
-  now=$(date +%s)
+  now=$(uptime_s)
   own_dir $RL 700 || return 0
   if [ "$(sed 1d $FW_TRY 2>/dev/null)" != "$spec" ]; then
     printf '%s\n%s\n' "$now" "$spec" > $FW_TRY
@@ -159,6 +159,7 @@ fw_from_active(){
   fi
   t=$(head -n 1 $FW_TRY)
   [ "$t" = reverted ] && return 0
+  if [ "$t" -gt "$now" ]; then t=$now; printf '%s\n%s\n' "$t" "$spec" > $FW_TRY; fi   # Uhrzeit aus einer älteren Fassung
   if [ $((now - t)) -lt "$FW_TRIAL" ]; then echo "$spec"; return 0; fi
 
   { echo reverted; echo "$spec"; } > $FW_TRY
@@ -473,8 +474,9 @@ daemon_hung(){
 
 # ---- Dienste starten, überwachen, mit wachsender Pause neu starten ----
 # Zustand je Dienst: "<Fehlschläge> <frühester Neustart> <Startzeit oder 0> <Neustarts gesamt>"
+# Zeiten in .state: Laufzeit seit dem Einschalten. Die Uhr steht beim Start auf 1970 und springt später auf heute.
 services(){
-  now=$(date +%s)
+  now=$(uptime_s)
   for s in $D/services/*.sh; do
     [ -x "$s" ] || continue
     n=$(basename "$s" .sh); pf=$R/afterparty-svc-$n.pid; sf=$R/afterparty-svc-$n.state; lf=$D/log/$n.log
@@ -560,8 +562,14 @@ update_watch(){
   [ ! -e $D/update-starts ] || rm -f $D/update-starts
   [ -f $D/update-pending ] || return 0
   update_busy && return 0
-  t=$(head -n 1 $D/update-pending 2>/dev/null); now=$(date +%s)
-  case $t in ''|*[!0-9]*) t=$now; echo $t > $D/update-pending ;; esac
+  # Beginn in Laufzeit seit dem Einschalten, je Update und Start neu: weder die Zeit ohne Strom noch ein Sprung der Uhr
+  # zählen als "10 Minuten ohne Ausfall"
+  id=$(head -n 1 $D/update-pending 2>/dev/null | tr -cd 0-9); id=${id:-0}; now=$(uptime_s); seen=; t=
+  if own_dir $RL 700; then   # nur root: in /run selbst könnte jeder den Beginn vorgeben
+    { read -r seen t < $RL/update.seen; } 2>/dev/null
+    case $t in ''|*[!0-9]*) t=; seen= ;; esac
+    if [ "$seen" != "$id" ] || [ "$t" -gt "$now" ]; then t=$now; echo "$id $t" > $RL/update.seen; fi
+  else t=$now; fi   # ohne sicheren Ort nie bestätigen; der Rückfall unten geht weiter
   for sf in $R/afterparty-svc-*.state; do
     [ -f "$sf" ] || continue
     read -r fails _ < "$sf"

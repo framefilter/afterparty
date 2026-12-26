@@ -15,7 +15,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 #### Improved
 - Calendars from Outlook and Exchange in any Windows time zone are read at the right time; before, only nine European and North American zones were known.
 - The station search offers every country, with none preselected.
-- Updates: if the new version does not start at all after an update, the speaker now goes back to the previous version by itself. Before, it did so only when a service kept failing.
+- Updates: if the new version does not start at all after an update, the speaker now goes back to the previous version by itself. Before, it did so only when a service kept failing. The ten minutes in which it watches a new version now count only while the speaker is running.
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
@@ -44,7 +44,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 #### Verbessert
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.
 - Die Sendersuche bietet jedes Land an, ohne Vorauswahl.
-- Updates: Startet die neue Version nach einem Update gar nicht, kehrt der Lautsprecher jetzt von selbst zur vorigen zurück. Bisher tat er das nur, wenn ein Dienst wiederholt ausfiel.
+- Updates: Startet die neue Version nach einem Update gar nicht, kehrt der Lautsprecher jetzt von selbst zur vorigen zurück. Bisher tat er das nur, wenn ein Dienst wiederholt ausfiel. Die zehn Minuten, in denen er eine neue Version beobachtet, zählen jetzt nur, solange der Lautsprecher läuft.
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben

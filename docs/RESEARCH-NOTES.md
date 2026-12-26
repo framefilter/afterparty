@@ -149,8 +149,14 @@ Am 2026-09-30 erfolgreich benutzt (siehe unten).
   und damit Afterparty. Ohne WLAN läuft es also nie. `tools/build-image.py` setzt den Aufruf von boot.sh vor die Schleife;
   sonst bleibt das Dateisystem gleich (nach dem Bau verglichen).
 - Das Abbild enthält nur den Eintrag rootfs. `tools/usb-flash.sh --system`, dann `tools/uboot-send.sh "l2nand -m 83"`.
-  Ob U-Boot ein Abbild mit einem Eintrag annimmt, ist noch nicht ausprobiert. Zurück: StockRoot wie bisher flashen (setzt
-  /data zurück).
+  Am Gerät: 720 Blöcke gelöscht, geschrieben, 38 s; /data und Bootloader unberührt. Zurück: StockRoot wie bisher flashen
+  (setzt /data zurück).
+- Die Daten folgen direkt auf die Einträge: 0x40 + 0x40 * Anzahl (9 Einträge 0x280, einer 0x80). U-Boot löscht zuerst und
+  prüft dann die CRC; bei falscher Lage bleibt rootfs leer, die Konsole aber offen.
+- Start danach: Hook nach etwa 16 s, 5,5 s vor dnsmasq, genau einmal. Die Uhr steht dann noch auf 1970: Dauern im Hook
+  deshalb nur aus /proc/uptime.
+- In den Flash-Modus ohne Knöpfe, auch aus dem laufenden System: `busybox devmem 0xF7FE1404 8 0x3`, dann `/bin/reboot`
+  (wie reboot_usb.sh der Ramdisk; busybox aus 82_IMAGE). Warmstart danach normal.
 
 ## Plan
 

@@ -8,8 +8,8 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 - [ ] **B14** First install over adb on a fresh Invoke, start to finish without a workaround. It ran through once, but the
   speaker's address changed on the way and the final check looked at the old one; repeat with the fixes.
-- [ ] **B19** Confirm on a speaker and a router where the address changed that it now stays the same over restarts (the
-  name request without client ID, `dhcp_name` in `targets/invoke/target.sh`).
+- [ ] **D5** Replace the two screenshots on the project page (`docs/overview.webp`, `docs/settings.webp`): they still show the
+  original project. Take them from the new web page.
 - [ ] **T1** On a new speaker: Erase all settings by the reset button and from the web page (afterwards the setup
   network is back and Afterparty still installed), set it up again, everyday use, two speakers hearing one wake word.
 - [ ] **T2** On a new speaker: a good update installs, a badly signed one is refused, one that never starts is rolled
@@ -22,8 +22,8 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 - [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
   it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into
   USB mode without buttons (`reboot_usb.sh`); try it between backup and flash.
-- [ ] **D3** Describe the way into flashing mode without buttons (from the backup ramdisk) once it has worked on a second
-  speaker; it did on the first.
+- [ ] **D3** Describe the way into flashing mode without buttons from the running system. It worked from the backup ramdisk on
+  the first speaker and from the running system on the second (steps in docs/RESEARCH-NOTES.md).
 
 ## Installing and setup
 
@@ -31,13 +31,14 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   needs Docker and Go, because there is no published release for `--prebuilt`; `--prebuilt` and `--package` do without
   Docker but still need Go to check the signature. Possible way, not decided: publish signed releases and make the
   package the normal path, and check the signature without Go. Building from source may keep needing containers.
-- [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv, from Home Assistant or a phone) instead of the vendor's
-  setup network: Wi-Fi details without the computer leaving its own network, the speaker's current address reported back,
-  progress and clear errors such as a wrong password. The Wi-Fi password must not cross an unprotected link. First find
-  out whether the kernel and chip can advertise and accept a connection, and whether Afterparty runs before there is
-  Wi-Fi; then a design, then code. For a first install it only helps if Afterparty is on the speaker before it joins
-  Wi-Fi: check whether it can be written to `/data` (yaffs2) over USB from the backup ramdisk, which would also remove the
-  time with an open adb port. If none of this works, the setup network stays.
+- [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
+  the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
+  test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
+  Wi-Fi password crosses the air unencrypted for a moment. Open, in this order:
+  - advertising and answering without any Wi-Fi; joining a real network, with a clear answer to a wrong password;
+  - the service itself: separate random address, only while there is no Wi-Fi, one copy at a time; then a phone;
+  - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.
+  The vendor's setup network stays as the fallback.
 - [ ] **I4** (high priority, before v1.1.0) Home Assistant finds the speaker by itself and adds it like any ESPHome device:
   *Discovered*, *Add*, done. No address, encryption key or access token to type. Today the port and the announcement stay
   off until an allowed address is entered, and only a client that already has the key can connect. Home Assistant can
@@ -48,6 +49,16 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
   else uses it; if the areas cannot be loaded, say why instead of falling back to a text field. To find out for the
   design: Home Assistant may use the suggested area only when it first creates the device, so choosing in Home Assistant
   and reading it back may be the better way; and whether the areas can be had without a long-lived token.
+- [ ] **I6** (requested) `install.sh` asks early on how the speaker will be used: 1 with Home Assistant, 2 on its own. No
+  preselected answer; `--ha` and `--solo` skip the menu.
+  - With Home Assistant: the ESPHome connection is on and announced; no room question; the last screen says to open Home
+    Assistant and click *Add*.
+  - On its own: that connection is off, not announced and its port closed; no Home Assistant questions or hints; the last
+    screen lists the apps that are on. Music Assistant (Sendspin) starts off, with a switch on the web page.
+  - `--non-interactive` without a flag stops a first install and names both. Both flags together are an error. An update
+    keeps the speaker's choice unless a flag changes it.
+  - One setting for the installer, the first run, the web page and setup over Bluetooth. People read "Home Assistant", not
+    "ESPHome".
 
 ## Later
 

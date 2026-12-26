@@ -137,7 +137,9 @@ func readPid(name string) int {
 	return p
 }
 
-func serviceStatus(cfg *shellConfig, now int64) []serviceInfo {
+// serviceStatus: uptime ist /proc/uptime; der Hook gibt den nächsten Versuch in Laufzeit an, nicht in Uhrzeit.
+func serviceStatus(cfg *shellConfig, uptime string) []serviceInfo {
+	now, up := readUptime(uptime)
 	var out []serviceInfo
 	for _, d := range serviceDefs() {
 		si := serviceInfo{serviceDef: d, Enabled: groupEnabled(cfg, d), Running: pidAlive(readPid(d.Name))}
@@ -154,8 +156,8 @@ func serviceStatus(cfg *shellConfig, now int64) []serviceInfo {
 				return 0
 			}
 			si.Fails, si.Restarts = int(n(0)), int(n(3))
-			if next := n(1); next > now {
-				si.Waiting = int(next - now)
+			if next := int(n(1)); up && next > now {
+				si.Waiting = next - now
 			}
 		}
 		si.Failing = si.Enabled && si.Fails >= 3

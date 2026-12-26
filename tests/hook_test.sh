@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r HOOK_LIB=1
 mkdir -p $T/d/services $T/d/log $T/r $T/bin
-echo 1000 > $T/now
+echo 1000 > $T/now; echo 5 > $T/wall   # now: Laufzeit seit dem Einschalten; wall: Uhr (steht beim Start auf 1970)
 cat > $T/bin/date <<'S'
 #!/bin/sh
 case "${1:-}" in +%s) cat "$NOWFILE" ;; *) echo "2026-10-01 12:00:00" ;; esac
@@ -27,7 +27,7 @@ cat > $T/bin/setsid <<'S'
 "$@"
 S
 chmod 755 $T/bin/*
-export PATH=$T/bin:$PATH NOWFILE=$T/now IPTLOG=$T/ipt.log
+export PATH=$T/bin:$PATH NOWFILE=$T/wall IPTLOG=$T/ipt.log UPTIME_FILE=$T/now
 fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 
@@ -111,6 +111,14 @@ echo $(( $(cat $T/now) + 5 )) > $T/now
 services
 read -r fails next _ < $T/r/afterparty-svc-shairport.state
 check "absichtliches Beenden zählt nicht" '[ "$fails" = 0 ] && [ ! -e $T/r/afterparty-svc-shairport.expected ]'
+# Die Uhr springt nach dem Start von 1970 auf heute: keine 5 Minuten Laufzeit, Fehlschläge bleiben gezählt
+sleep 60 & jp=$!; cp -p $T/r/afterparty-svc-shairport.state $T/jump.state; cp -p $T/r/afterparty-svc-shairport.pid $T/jump.pid 2>/dev/null
+echo $jp > $T/r/afterparty-svc-shairport.pid; echo "2 0 $(cat $T/now) 2" > $T/r/afterparty-svc-shairport.state
+echo 1800000000 > $T/wall; services; read -r fails _ < $T/r/afterparty-svc-shairport.state
+check "Uhr springt: Fehlschläge nicht vergessen" '[ "$fails" = 2 ]'
+echo $(( $(cat $T/now) + 301 )) > $T/now; services; read -r fails _ < $T/r/afterparty-svc-shairport.state
+check "5 Minuten Laufzeit: Fehlschläge vergessen" '[ "$fails" = 0 ]'
+kill $jp; mv $T/jump.state $T/r/afterparty-svc-shairport.state; [ ! -e $T/jump.pid ] || mv $T/jump.pid $T/r/afterparty-svc-shairport.pid; echo 5 > $T/wall
 
 # C8: hängt afterpartyd (Takt in $R/afterparty/alarm.tick bleibt stehen), beendet der Hook es nach 60 s Laufzeit
 # ohne neuen Takt und zählt das wie einen Absturz; die Messung folgt /proc/uptime, nicht der Uhr
@@ -128,7 +136,7 @@ check "Uhr zurückgestellt (anderer Inhalt): kein Hängen" 'kill -0 $wp'
 echo "665.00 1.00" > $T/uptime; services; sleep 0.3
 check "Takt 65 s unverändert: afterpartyd beendet, im Protokoll" '! kill -0 $wp 2>/dev/null && grep -q "afterpartyd: no scheduler tick for 65 s" $T/d/hook.log'
 read -r f0 _ _ _ < $T/r/afterparty-svc-afterpartyd.state
-echo $(( $(cat $T/now) + 600 )) > $T/now; services
+echo "1265.00 1.00" > $T/uptime; services
 read -r f1 _ _ _ < $T/r/afterparty-svc-afterpartyd.state; rdv wp2 $T/r/afterparty-svc-afterpartyd.pid
 check "zählt als Fehlschlag (auch nach langer Laufzeit), neu gestartet" '[ "$f1" = $((f0 + 1)) ] && [ "$wp2" != "$wp" ] && kill -0 $wp2'
 kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.*; UPTIME_FILE=/proc/uptime
@@ -257,12 +265,29 @@ trap - USR1
 
 # Bestätigtes Update: die Rücknahme-Kopie (.prev) bleibt, auch bei knappem Platz (ein Fehler, der Tage später auffällt,
 # lässt sich so noch mit einem Befehl zurücknehmen); Platz für das nächste Update schafft afterpartyd beim Auspacken
-mkdir -p $T/d/.prev/bin; echo alt > $T/d/.prev/bin/x; echo 0 > $T/d/update-pending; echo 5000 > $T/now
+mkdir -p $T/d/.prev/bin; echo alt > $T/d/.prev/bin/x; echo 5 > $T/d/update-pending; UPTIME_FILE=$T/up2; echo "43.10 1.00" > $T/up2; echo 5 > $T/wall
 printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted"\necho "/dev/x 125952 100000 20000 80%% /data"\n' > $T/bin/df
 chmod 755 $T/bin/df
 echo 2 > $T/d/update-starts
 update_watch
 check "Durchlauf erreicht: Zähler der Starts gelöscht" '[ ! -e $T/d/update-starts ]'
+# 10 Minuten laufen, nicht 10 Minuten nach der Uhr: weder ihr Sprung nach dem Start noch die Zeit ohne Strom zählen
+echo 1800000000 > $T/wall; echo "86.00 1.00" > $T/up2; update_watch
+check "Uhr springt: Update nicht bestätigt" '[ -e $T/d/update-pending ]'
+echo "640.00 1.00" > $T/up2; update_watch
+check "597 s gelaufen: noch nicht" '[ -e $T/d/update-pending ]'
+rm -f $T/r/* $T/r/afterparty/update.seen; echo "20.00 1.00" > $T/up2; update_watch; echo "600.00 1.00" > $T/up2; update_watch
+check "Neustart dazwischen: zählt von vorn" '[ -e $T/d/update-pending ]'
+echo 1800000900 > $T/d/update-pending; echo "640.00 1.00" > $T/up2; update_watch
+check "nächstes Update im selben Lauf: zählt von vorn" '[ -e $T/d/update-pending ]'
+# /run ist für alle beschreibbar: eine dort untergeschobene Datei gilt nicht, Unsinn und ein Beginn in der Zukunft auch nicht
+echo "1800000900 1" > $T/r/afterparty-update.seen; rm -f $T/r/afterparty/update.seen; update_watch
+check "untergeschobener Beginn in /run: nicht bestätigt" '[ -e $T/d/update-pending ]'
+echo "1800000900 a[1]" > $T/r/afterparty/update.seen; update_watch
+check "unlesbarer Beginn: zählt ab jetzt" '[ -e $T/d/update-pending ] && [ "$(cat $T/r/afterparty/update.seen)" = "1800000900 640" ]'
+echo "1800000900 9999" > $T/r/afterparty/update.seen; update_watch
+check "Beginn in der Zukunft: zählt ab jetzt" '[ "$(cat $T/r/afterparty/update.seen)" = "1800000900 640" ]'
+echo "1241.00 1.00" > $T/up2; update_watch; UPTIME_FILE=/proc/uptime
 check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ]'
 rm -f $T/bin/df; rm -rf $T/d/.prev
 

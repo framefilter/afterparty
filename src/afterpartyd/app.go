@@ -124,7 +124,7 @@ func newApp(cfg *shellConfig, st *store) *app {
 	a.sch = newScheduler(a)
 	a.wifi = newWifiWatch(a)
 	a.sysFn = cachedSys(collectSys, 5*time.Second)
-	a.svcFn = func() []serviceInfo { return serviceStatus(cfg, time.Now().Unix()) }
+	a.svcFn = func() []serviceInfo { return serviceStatus(cfg, "/proc/uptime") }
 	a.clkFn = clockState
 	a.wifiFn = a.wifi.Status
 	a.btFn = readBT
