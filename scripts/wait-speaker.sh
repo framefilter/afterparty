@@ -49,6 +49,8 @@ mmss(){ printf '%d:%02d' $(($1 / 60)) $(($1 % 60)); }
 wait_speaker(){
   local limit=${AFTERPARTY_WAIT_LIMIT:-$1} t0=$SECONDS scan=${AFTERPARTY_SCAN_AFTER:-30} el
   WAIT_SHOWN=$((SECONDS - 30))
+  [ "${SETUPNET:-0}" = 0 ] || info "Join the speaker's Wi-Fi \"HK Invoke_...\" again once it is back; your computer may have left it." \
+    "Tritt dem WLAN „HK Invoke_...“ des Lautsprechers wieder bei, sobald es da ist; dein Rechner hat es vielleicht verlassen."
   while :; do
     el=$((SECONDS - t0))
     wait_line "$(t "  waiting for the speaker: $(mmss $el), at most $(mmss "$limit")" \

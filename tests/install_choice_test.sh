@@ -147,5 +147,10 @@ sed -i 's/"tag_name": "v1.3.0"/"tag_name": "v1.1.0"/' "$T/rel/latest"
 printf 'x' >> "$T/rel/afterparty-v1.1.0-invoke.tar.gz"; (cd "$T/rel" && sha256sum afterparty-v1.1.0-invoke.tar.gz > afterparty-v1.1.0-invoke.tar.gz.sha256)
 fresh rel --no-tidal; rc=$?
 check "verändertes Paket: abgelehnt, nicht ersatzweise gebaut" '[ $rc != 0 ] && has "signature not valid" && ! has "build.sh"'
+# über das eigene Einrichtungsnetz des Lautsprechers, ohne WLAN: der Schluss nennt Bluetooth; dort gibt es kein Internet
+auto --ha --ip 192.168.43.1; rc=$?
+check "Einrichtungsnetz: WLAN über Bluetooth in Home Assistant" '[ $rc = 0 ] && has "over Bluetooth" && has "Wi-Fi password" && ! has "192.168.43.1 by hand"'
+fresh norel "--no-tidal --ip 192.168.43.1"; rc=$?
+check "Einrichtungsnetz ohne Paket: sagt, was vorher zu tun ist" '[ $rc != 0 ] && has "no internet" && has "--package"'
 [ "$fail" = 0 ] || tail -n 40 "$T/out"
 exit $fail

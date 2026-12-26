@@ -22,7 +22,7 @@ exit 0
 S
 # timeout prüft nur Ports: 5555 und 8080 sind zu, der Rest offen
 printf '#!/bin/sh\ncase "$*" in */5555*|*/8080*) exit 1 ;; esac\nexit 0\n' > "$T/bin/timeout"; : > "$T/ps"; : > "$T/chain"; mkdir "$T/services"; chmod +x "$T/bin/"*
-v(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en "$ROOT/scripts/verify-install.sh" --ip 192.168.1.50 --key "$T/id.pub" > "$T/out" 2>&1 </dev/null; }
+v(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en "$ROOT/scripts/verify-install.sh" --ip "${AT:-192.168.1.50}" --key "$T/id.pub" > "$T/out" 2>&1 </dev/null; }
 hidden='UP RUNNING PSCAN'; open='UP RUNNING PSCAN ISCAN'
 echo "$hidden" > "$T/hci"
 : > "$T/config"; v
@@ -55,4 +55,12 @@ S
 v
 check "gesperrte Ports sind kein Fehler" '! grep -q "5555/tcp" "$T/out" && grep -q "OK.*4070/tcp" "$T/out"'
 check "offener Port nicht erreichbar: Fehler" 'grep -q "MISSING.*8080/tcp" "$T/out"'
+# im eigenen Einrichtungsnetz, noch ohne WLAN: was erst mit WLAN startet, ist kein Fehler; die Einrichtung über Bluetooth muss laufen
+echo "$hidden" > "$T/hci"; echo 'WEB_UI="off"' > "$T/config"; AT=192.168.43.1
+printf -- '-A AFTERPARTY -p tcp -m tcp --dport 22 -j RETURN\n-A AFTERPARTY -p tcp -m tcp --dport 8080 -j RETURN\n' > "$T/chain"
+echo '  99 root afterpartyd -ble-setup' > "$T/ps"; v
+check "ohne WLAN: Dienste und Ports noch nicht verlangt" '! grep -qE "MISSING.*(sendspin|8080)" "$T/out" && grep -q "on the Wi-Fi" "$T/out" && grep -q "OK.*setup over Bluetooth" "$T/out"'
+: > "$T/ps"; v
+check "ohne WLAN: Einrichtung über Bluetooth fehlt, Fehler" 'grep -q "MISSING.*setup over Bluetooth" "$T/out"'
+AT=
 exit $fail

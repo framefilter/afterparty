@@ -156,6 +156,10 @@ if [ -z "$KEY" ] && [ "$INTERACTIVE" = 1 ]; then choose_key; fi
 ok "$KEY"
 if [ -f "${KEY%.pub}" ]; then SSH_ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else SSH_ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
 KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}
+# Im eigenen Einrichtungsnetz ("HK Invoke_...", noch ohne WLAN) hat jeder Lautsprecher dieselbe Adresse: den Host-Schlüssel
+# nur für diesen Lauf merken, sonst wird der nächste Lautsprecher abgewiesen
+SETUPNET=0; [ "$IP" != 192.168.43.1 ] || { SETUPNET=1; KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$STAGE/known_hosts}; }
+export AFTERPARTY_KNOWN_HOSTS=$KNOWN
 STRICT=accept-new
 ssh_opts(){ echo -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking="$STRICT"; }
 # shellcheck disable=SC2046
@@ -394,6 +398,9 @@ AUTOPKG=0
 if [ ${#missing[@]} = ${#need[@]} ] && [ "$TIDAL" != 1 ] && { [ $UPDKEY_SET = 0 ] || [ -n "${AFTERPARTY_RELEASES:-}" ]; } \
   && curl -fsSL --max-time 20 "$RELEASES/latest" 2>/dev/null | grep -q 'invoke\.tar\.gz'; then
   PREBUILT=latest; AUTOPKG=1; missing=()
+elif [ ${#missing[@]} -gt 0 ] && [ $SETUPNET = 1 ]; then
+  die "nothing to install here, and the speaker's own Wi-Fi has no internet: go back to your Wi-Fi, run ./build.sh (or download a package and use --package FILE), then join the speaker's Wi-Fi again" \
+      "hier ist nichts zum Installieren, und im WLAN des Lautsprechers gibt es kein Internet: ins eigene WLAN wechseln, ./build.sh ausführen (oder ein Paket laden und --package DATEI nehmen), dann wieder ins WLAN des Lautsprechers"
 fi
 if [ ${#missing[@]} -gt 0 ]; then
   say "Step 7: building the programs" "Schritt 7: Programme bauen"
@@ -739,7 +746,13 @@ fi
 
 # ====================================================================== done
 if [ $RESULT = ok ]; then say "Done" "Fertig"; else say "Installed, with problems" "Installiert, mit Problemen"; fi
-if [ "$LINK_OFF" = 0 ]; then
+if [ "$LINK_OFF" = 0 ] && [ $SETUPNET = 1 ]; then
+  info "Home Assistant: open Settings > Devices & services. The speaker is found over Bluetooth: click Add, choose your
+Wi-Fi, enter the Wi-Fi password, and press a button on the speaker when asked. Home Assistant needs Bluetooth near it." \
+"Home Assistant: Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher wird über Bluetooth gefunden: auf Hinzufügen
+klicken, WLAN und WLAN-Passwort eingeben und, wenn danach gefragt wird, eine Taste am Lautsprecher drücken. Home
+Assistant braucht dafür Bluetooth in seiner Nähe."
+elif [ "$LINK_OFF" = 0 ]; then
   info "Home Assistant: open Settings > Devices & services. The speaker is listed there as discovered: click Add and
 follow the steps. Not listed? Add the ESPHome integration by hand with the address $IP." \
 "Home Assistant: Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher steht dort unter den entdeckten Geräten:

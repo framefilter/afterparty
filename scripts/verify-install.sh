@@ -13,8 +13,10 @@ ID=()
 if [ -n "$KEY" ]; then
   if [ -f "${KEY%.pub}" ]; then ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
 fi
-S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
+S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o UserKnownHostsFile="${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}" -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
 fail=0
+# im eigenen Einrichtungsnetz des Lautsprechers: noch kein WLAN, vieles startet erst damit
+nowifi=0; [ "$IP" != 192.168.43.1 ] || nowifi=1
 bad(){ printf '  %sMISSING%s %s\n' "$C_R" "$C_N" "$(t "$1" "${2:-}")"; fail=1; }
 S true 2>/dev/null || { bad "SSH access (key) does not work" "SSH-Zugang (Schlüssel) geht nicht"; exit 1; }
 ok "SSH with key" "SSH mit Schlüssel"
@@ -30,9 +32,14 @@ svc=$(S 'cd /data/afterparty; for s in services/*.sh; do [ -x "$s" ] || continue
 while read -r p state; do
   [ -n "$p" ] || continue
   if [ "$state" = off ]; then info "  --    $p switched off" "  --    $p ausgeschaltet"; continue; fi
-  if echo "$ps" | grep -qE "[/ ]($p)"; then ok "process $p" "Prozess $p"; else bad "process $p is not running" "Prozess $p läuft nicht"; fi
+  if echo "$ps" | grep -qE "[/ ]($p)"; then ok "process $p" "Prozess $p"
+  elif [ $nowifi = 1 ] && [ "$p" != afterpartyd ]; then info "  --    $p starts once the speaker is on the Wi-Fi" "  --    $p startet, sobald der Lautsprecher im WLAN ist"
+  else bad "process $p is not running" "Prozess $p läuft nicht"; fi
 done <<< "$svc"
-if S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f}"'; then
+if [ $nowifi = 1 ]; then
+  if echo "$ps" | grep -q -e '-ble-setup'; then ok "setup over Bluetooth is waiting" "Einrichtung über Bluetooth wartet"
+  else bad "setup over Bluetooth is not running" "Einrichtung über Bluetooth läuft nicht"; fi
+elif S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f}"'; then
   bad "a service keeps failing (see web interface > Settings > Services)" "ein Dienst fällt wiederholt aus (Weboberfläche > Einstellungen > Dienste)"
 fi
 if echo "$ps" | grep -q "tidal_connect"; then ok "process tidal_connect_application" "Prozess tidal_connect_application"
@@ -64,6 +71,7 @@ for port in $webport; do
   if (timeout 4 bash -c "echo > /dev/tcp/$IP/$port") 2>/dev/null; then ok "port $port/tcp reachable" "Port $port/tcp erreichbar"
   else bad "port $port/tcp not reachable" "Port $port/tcp nicht erreichbar"; fi
 done
+[ $nowifi = 0 ] || { [ $fail = 0 ] && info "All good so far; the rest starts on the Wi-Fi." "Soweit alles in Ordnung; der Rest startet im WLAN."; exit $fail; }
 # Ports der eingeschalteten Dienste: was die Firewall-Kette erlaubt (RETURN), nicht was sie sperrt; ohne Regeln für
 # eine Schnittstelle (Einrichtungs-Zugangspunkt) oder einzelne Absender (FIREWALL_FROM)
 for port in $(S 'iptables -S AFTERPARTY 2>/dev/null' | grep -e '-j RETURN' | grep -v -e ' -i ' -e ' -s ' | sed -n 's/.*-p tcp .*--dport \([0-9]*\) .*/\1/p' | sort -u); do
