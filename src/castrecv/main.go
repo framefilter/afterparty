@@ -23,8 +23,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/grandcat/zeroconf"
 )
 
 const (
@@ -408,32 +406,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	var ifs []net.Interface
-	var ips []string
-	if *iface != "" {
-		if ni, err := net.InterfaceByName(*iface); err == nil {
-			ifs = []net.Interface{*ni}
-			addrs, _ := ni.Addrs()
-			for _, a := range addrs {
-				if ip, _, err := net.ParseCIDR(a.String()); err == nil && ip.To4() != nil {
-					ips = append(ips, ip.String())
-				}
-			}
-		}
-	}
-	txt := []string{"id=" + devID, "cd=" + devID, "rm=", "ve=05", "md=Chromecast Audio", "ic=/setup/icon.png",
-		"fn=" + *name, "ca=4", "st=0", "bs=" + devID[:12], "nf=1", "rs="}
-	host := devID
-	var reg *zeroconf.Server
-	if len(ips) > 0 {
-		reg, err = zeroconf.RegisterProxy("HK-Invoke-"+devID, "_googlecast._tcp", "local.", *port, host, ips, txt, ifs)
-	} else {
-		reg, err = zeroconf.Register("HK-Invoke-"+devID, "_googlecast._tcp", "local.", *port, txt, ifs)
-	}
-	if err != nil {
-		log.Fatalf("mDNS: %v", err)
-	}
-	defer reg.Shutdown()
-	log.Printf("castrecv %q id=%s ips=%v port=%d", *name, devID, ips, *port)
+	go announceCast(*iface, *name, devID, *port)
+	log.Printf("castrecv %q id=%s port=%d", *name, devID, *port)
 	srv.serve(ln)
 }

@@ -319,25 +319,15 @@ func (h *peerHub) Announce(port int, tlsOn bool) {
 		scheme = "https"
 	}
 	txt := []string{"name=" + name, "version=" + h.a.version, "id=" + h.id, "scheme=" + scheme}
-	ifs := mdnsIfaces()
-	srv, err := zeroconf.Register("Afterparty-"+h.id, peerService, "local.", port, txt, ifs)
-	if err != nil {
-		logf("mDNS (%s): %v", peerService, err)
-		return
-	}
+	stop := announce("Afterparty-"+h.id, peerService, announceHost(h.id), port, txt)
 	h.mu.Lock()
-	h.stopZ = append(h.stopZ, srv.Shutdown)
+	h.stopZ = append(h.stopZ, stop)
 	h.mu.Unlock()
 }
 
 // ESPHomeZeroconf: Anmeldung der ESPHome-API (für esphomeSvc.zc), so findet Home Assistant das Gerät.
 func (h *peerHub) ESPHomeZeroconf(node string, port int, txt []string) func() {
-	srv, err := zeroconf.Register(node, "_esphomelib._tcp", "local.", port, txt, mdnsIfaces())
-	if err != nil {
-		logf("mDNS (_esphomelib._tcp): %v", err)
-		return func() {}
-	}
-	return srv.Shutdown
+	return announce(node, "_esphomelib._tcp", node, port, txt)
 }
 
 func mdnsIfaces() []net.Interface {
