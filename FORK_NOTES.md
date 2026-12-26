@@ -70,7 +70,7 @@ AirPlay config and build-script checks, structure check.
 3. **Update source.** Decided: the release check is off by default (`UPDATE_CHECK="on"` switches it on) and looks
    at the fork's releases (`framefilter/afterparty`), of which there are none yet. Updates come with `install.sh` or
    `scripts/rollout.sh`.
-4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check.
+4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check (TODO.md, Q1).
 5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
    web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).
 6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
@@ -79,10 +79,9 @@ AirPlay config and build-script checks, structure check.
 7. **Voice entities**: settled by removing the integration and Wyoming (section "Regional cleanup and ESPHome only");
    the ESPHome device has the voice assistant entity Home Assistant provides itself.
 
-## Before going public (checklist)
+## Before going public (what was done)
 
-Open items that must be done before the fork is published or before the named feature is switched on. Tick an item
-in the commit that does it.
+Open items, this list's and all others, are in [TODO.md](TODO.md). Done so far:
 
 - [x] **B1** Upstream addresses in docs, `install.sh`, the update check, the integration manifest and CI: switch all
   in one commit once the fork has an address; `fork_identity_test.sh` then fails on an upstream address outside the
@@ -94,41 +93,23 @@ in the commit that does it.
   release 8 (only `UPDATE_CHECK="on"` asks); it points at the fork's releases since B1.*
 - [x] **B4** A file-by-file sweep before publishing: every tracked file got a verdict; the original's agent rules,
   review guide and audit, its shared demo data and stale notes went (section "Sweep before publishing").
-- [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, re-check just before
-  applying. Automatic installs stay off until then.
 - [x] **B6** Update: roll back when the new hook never reaches its loop (`restart_all` waits for a fresh heartbeat
   and a daemon pid; `boot.sh` rolls back on a stale `update-pending`). *Done: section "Update whose hook never
   starts".*
-- [ ] **B7** `/data` reserve also for sound and wake-word uploads, settings saves and backup restore; remove the
-  vendor OTA/OOBE logs once. *Since release 8 own tones, replaced sounds, wake words and a restored backup leave the
-  8 MB reserve free, so settings and state still have room (`checkDataReserve`, test `TestUploadsKeepDataReserve`).
-  Open: the vendor logs.*
-- [ ] **B8** Re-check of the low findings; REL-16: an alarm in the skipped hour of the summer-time change rings at
-  the first minute after it. *REL-16 done in release 8 (`alarmAt`: ringing, next alarm and the make-up after a
-  restart agree; test `TestAlarmInSkippedHourRingsAfterIt`). Open: REL-11, -12, -13, -17, -18.*
-- [ ] **B9** Media decoders and sendspin-cli without root by default on the Invoke target (`install.sh`).
-- [ ] **B10** Key management: two accepted keys, the seed encrypted at rest, a rotation runbook.
-- [ ] **B11** Reproducible packages (`--mtime=@$SOURCE_DATE_EPOCH --numeric-owner`).
 - [x] **B12** `WEB_UI="off"`: no listener, firewall port closed (release 8: no web port, no announcement in the
   network, no HTTPS start; the hook leaves 80/443 closed; tests `TestWebUIOffSwitch`, `hook_test.sh`).
 - [x] **B13** "Known limits" and the switch from the original project in the README. *Both done. `HOMEASSISTANT.md` is
   gone with the integration; the README's "Connect to Home Assistant" covers ESPHome.*
-- [ ] **B14** Run the first install over adb on a fresh Invoke. (Four faults found by an earlier first install are fixed,
-  see "First install over adb"; the fixed version has not run on a device yet.)
 - [x] **B15** HACS and MQTT: obsolete, both removed (section "Regional cleanup and ESPHome only").
 - [x] **B16** Transition code: only what served our own way back is removed; the move from upstream Leuchtfeuer
   stays and is tested (release 6; section "Renamed to Afterparty").
 - [x] **B17** `config.example`: `SERVICE_TIDAL`. *Stays "on": the switch does nothing unless Tidal was chosen in the
   installer, and whoever chose it expects it to work.*
-- [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH): firmware fix pending.
-- [ ] **C11 (code half)** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them.
-
-## Backlog (noted, not scheduled)
-
-- **Wake word labels in Home Assistant**: the wake word selects show an own model by the phrase in its description,
-  as written there (an own model reads "my_word"). A title-cased display label ("My Word") would read better.
-  Home Assistant matches the detected phrase to pick the assistant, so the label and the reported phrase must change
-  together, and two models whose phrases differ only in case must still be offered once.
+- **B7** (part): own tones, replaced sounds, wake words and a restored backup leave the 8 MB reserve of `/data` free, so
+  settings and state still have room (`checkDataReserve`, test `TestUploadsKeepDataReserve`; release 8).
+- **B8** (part): REL-16, an alarm in the skipped hour of the summer-time change rings at the first minute after it
+  (`alarmAt`: ringing, next alarm and the make-up after a restart agree; test `TestAlarmInSkippedHourRingsAfterIt`;
+  release 8).
 
 ## CI
 
@@ -2023,11 +2004,7 @@ device buttons as event entities).
 
 ### To remove in the next release
 
-- [ ] The `ignoredSection` entries `holidays` and `mqtt` in `settings_api.go` (older speakers copying settings here).
-- [ ] `HASettings.Link` and the `haLink` section's acceptance of `legacy`/empty (kept so a rollback finds `esphome`
-  and an older interface can still save).
-- [ ] `migrateAPIKeys` and `apiKeysPurge`, once no speaker from before schema 2 is expected; keep the `wake` → `local`
-  and dropped-item rules longer, since backups can be old.
+In [TODO.md](TODO.md), X1 to X3.
 
 ### Data that needs regenerating
 

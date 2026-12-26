@@ -114,7 +114,8 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 ## 0. Vorbereitung (PC)
 
 Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
-(GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten).
+(GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten). `docker` muss für
+deinen Benutzer ohne `sudo` gehen (prüfen mit `docker ps`).
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty   # vorerst privat: braucht Zugang
@@ -137,7 +138,10 @@ Im Normalbetrieb meldet sich der Invoke nicht am USB. So kommt man ins Marvell-B
 3. Innerhalb von 5 s **genau 4× die Mic-aus-Taste** drücken. Der Leuchtring wird gelb.
 4. Reset loslassen, sobald Konsole/U-Boot in der Skriptausgabe erscheint.
 
-Das kann mehrere Anläufe brauchen (das Boot-ROM setzt sich manchmal 2-3× zurück, bevor die Kette durchläuft).
+Das kann mehrere Anläufe brauchen (das Boot-ROM setzt sich manchmal 2-3× zurück, bevor die Kette durchläuft). Das
+Skript muss schon laufen, bevor der Strom drankommt. Verlass dich auf sein Konsolen-Log oder die USB-Meldungen des PCs,
+nicht auf den Ring: Er wird auch bei einem gelungenen Anlauf nicht immer gelb. Läuft das Skript mit `sudo`, dann auch
+`tools/uboot-send.sh` mit `sudo` starten.
 
 ## 1. NAND sichern (Pflicht)
 
@@ -209,9 +213,10 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
 8. zeigt eine Zusammenfassung und fragt, bevor etwas geändert wird,
 9. bei einem **frischen StockRoot-Gerät**: verbindet sich per adb (Port 5555), prüft Root, Firmware und freien Platz,
    richtet das eigene dropbear mit gerätespezifischem Host-Schlüssel und deinem Schlüssel ein, hängt den Autostart-Haken
-   an `/data/dnsmasq.conf` (Original als `dnsmasq.conf.orig` gesichert), wartet auf SSH (und prüft dabei den selbst
-   erzeugten Host-Schlüssel),
-10. kopiert alle Dateien per SSH (nur geänderte), schließt adb, bietet einen Neustart an und führt zuletzt
+   an `/data/dnsmasq.conf` (Original als `dnsmasq.conf.orig` gesichert), startet den Lautsprecher einmal neu, wartet
+   auf SSH (und prüft dabei den selbst erzeugten Host-Schlüssel) und schließt dann adb. Über adb gestartete Programme
+   enden bei dieser Firmware mit der adb-Sitzung, daher bringt erst der Neustart SSH,
+10. kopiert alle Dateien per SSH (nur geänderte), bietet einen Neustart an und führt zuletzt
     `scripts/verify-install.sh` aus.
 
 Die Meldungen sind je nach `$LANG` englisch oder deutsch (erzwingen mit `AFTERPARTY_LANG=en|de`). Optionen überspringen
