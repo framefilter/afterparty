@@ -2179,7 +2179,7 @@ On a first install the speaker kept its address over the first restart and got a
 sends none (no `clientid` in its configuration or command line). A server that keys leases by client ID then sees two
 clients: the lease belongs to the one with the ID, and the one without gets another address at the next boot. The request
 now goes out with `-C` (no client ID). This is read from the configuration and the order of events, not from a packet
-capture; the check on a device is open (TODO.md, B19). A speaker that already has a lease under the old ID may change its
+capture, and not confirmed on a device. A speaker that already has a lease under the old ID may change its
 address once more after the update.
 
 The installer no longer depends on the address: `scripts/wait-speaker.sh` looks for the speaker in the same /24 on port 22

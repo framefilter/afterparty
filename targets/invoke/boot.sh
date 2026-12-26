@@ -2,6 +2,8 @@
 # Autostart-Haken: dnsmasq (/etc/dnsmasq.conf -> /data/dnsmasq.conf) ruft dieses Skript als
 # dhcp-script auf; wegen "leasefile-ro" beim Start mit "init". dnsmasq erwartet auf stdout
 # eine Lease-Liste -> nichts ausgeben, sofort zurückkehren, eigentliche Arbeit in hook.sh.
+# Mit dem eigenen Systemabbild (tools/build-image.py) ruft es zuerst run-dnscacher.sh mit "init early" auf, noch vor dem
+# WLAN; der Aufruf von dnsmasq findet dann den Hook schon laufen.
 [ "$1" = init ] || exit 0
 # Zuerst die Startkette schützen (hook.sh: data_guard): die Hersteller-Firmware setzt /data bei jedem Start auf 0777,
 # dann könnte jeder Benutzer dnsmasq.conf oder /data/afterparty ersetzen. Verweise in Sticky-Verzeichnissen nur noch
@@ -39,7 +41,7 @@ pid=; [ ! -L "$pf" ] && [ "$(stat -c %u "$pf" 2>/dev/null)" = "$(id -u)" ] && { 
 # Hand): zwei solche Starts, dann beim dritten den vorigen Stand zurück; apply-update.sh startet danach alles. Der Hook
 # löscht den Zähler in seinem ersten Durchlauf. Nicht beim Löschen aller Einstellungen (startet absichtlich vorher neu).
 d=$(dirname "$0")
-if [ "$how" = dnsmasq-start ] && [ -d "$d/.prev" ] && [ ! -e "$d/disable-hook" ] && [ ! -e "$d/erase-pending" ] &&
+if { [ "$how" = dnsmasq-start ] || [ "${2:-}" = early ]; } && [ -d "$d/.prev" ] && [ ! -e "$d/disable-hook" ] && [ ! -e "$d/erase-pending" ] &&
    { [ -e "$d/update-pending" ] || [ -e "$d/update-applying" ]; }; then
   n=; { read -r n < "$d/update-starts"; } 2>/dev/null
   case $n in ''|*[!0-9]*) n=0 ;; esac

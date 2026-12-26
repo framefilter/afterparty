@@ -547,7 +547,8 @@ func runOutput(args []string) (string, error) {
 
 func rebootNow() error {
 	syscall.Sync()
-	if err := exec.Command("reboot").Run(); err == nil {
+	// mit Pfad: das /sbin/reboot der Invoke (busybox) meldet Erfolg und tut nichts
+	if err := exec.Command("/bin/reboot").Run(); err == nil {
 		time.Sleep(time.Minute)
 	}
 	return syscall.Reboot(syscall.LINUX_REBOOT_CMD_RESTART)

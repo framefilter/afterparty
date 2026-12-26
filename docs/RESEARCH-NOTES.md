@@ -143,6 +143,15 @@ Am 2026-09-30 erfolgreich benutzt (siehe unten).
   `scripts/verify-after-flash.sh` (factory_setting inkl. OOB, B-Partitionen, fw_stat, BBT
   gegen Sicherung; geschriebene Partitionen gegen Abbild) – am ungeflashten Gerät getestet.
 
+## Eigenes Systemabbild (Start ohne WLAN)
+
+- `run-dnscacher.sh` (letzter `start` in `on boot`) wartet in einer Schleife auf wlan0 = `up`; erst danach startet dnsmasq
+  und damit Afterparty. Ohne WLAN läuft es also nie. `tools/build-image.py` setzt den Aufruf von boot.sh vor die Schleife;
+  sonst bleibt das Dateisystem gleich (nach dem Bau verglichen).
+- Das Abbild enthält nur den Eintrag rootfs. `tools/usb-flash.sh --system`, dann `tools/uboot-send.sh "l2nand -m 83"`.
+  Ob U-Boot ein Abbild mit einem Eintrag annimmt, ist noch nicht ausprobiert. Zurück: StockRoot wie bisher flashen (setzt
+  /data zurück).
+
 ## Plan
 
 1. udev-Regel installieren (sudo), Flashing-Modus, `tools/usb-ramboot.sh backup`,

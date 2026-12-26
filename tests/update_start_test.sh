@@ -58,7 +58,7 @@ boot_setup(){
   rm -rf $B $T/r; mkdir -p $B/.prev $T/r $T/sys/fs $T/data; : > $CALLS
   cp "$ROOT/targets/invoke/boot.sh" $B/; : > $B/hook.sh; : > $B/migrate.sh; : > $B/apply-update.sh
 }
-boot(){ : > $CALLS; AFTERPARTY_PROC=$T/proc AFTERPARTY_SYSCTL=$T/sys AFTERPARTY_DATA_ROOT=$T/data PATH=$T/bin:$PATH sh $B/boot.sh init
+boot(){ : > $CALLS; AFTERPARTY_PROC=$T/proc AFTERPARTY_SYSCTL=$T/sys AFTERPARTY_DATA_ROOT=$T/data PATH=$T/bin:$PATH sh $B/boot.sh init "$@"
   i=0; while [ $i -lt 50 ] && [ ! -s $CALLS ]; do /bin/sleep 0.1; i=$((i + 1)); done; }
 hook(){ grep -q "hook.sh" $CALLS && ! grep -q rollback $CALLS; }
 back(){ grep -q "apply-update.sh rollback" $CALLS && ! grep -q "hook.sh" $CALLS; }
@@ -77,4 +77,6 @@ boot_setup; echo 1 > $B/update-pending; rm -rf $B/.prev; boot; boot; boot
 check "boot.sh: ohne Rücknahme-Kopie startet immer der Hook" 'hook'
 boot_setup; echo 1 > $B/update-pending; echo sh > $T/proc/$$/comm; boot; boot; boot
 check "boot.sh: von Hand oder vom Update gerufen zählt nicht" 'hook'
+boot_setup; echo 1 > $B/update-pending; boot early; boot early; boot early
+check "boot.sh: früher Start (eigenes Systemabbild) zählt wie der von dnsmasq" 'back'
 exit $fail
