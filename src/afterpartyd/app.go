@@ -215,7 +215,6 @@ func (a *app) onButton(name, val string) {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}
 	if a.setupTakes(name) {
-		logf("Setup over Bluetooth: allowed by button %s", name)
 		return
 	}
 	set := a.st.Snapshot()

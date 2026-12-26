@@ -136,8 +136,12 @@ func (s *setupShow) get(now time.Time) (running, waiting bool) {
 
 // setupTakes: der Druck gibt gerade die Einrichtung frei und soll nichts anderes auslösen (etwa stumm schalten).
 func (a *app) setupTakes(name string) bool {
-	_, waiting := a.setup.get(time.Now())
-	return waiting && setupButton(name)
+	running, waiting := a.setup.get(time.Now())
+	takes := waiting && setupButton(name)
+	if running {
+		logf("Setup over Bluetooth: button %s (waiting for one: %v, allows it: %v)", name, waiting, takes)
+	}
+	return takes
 }
 
 // setupScene: Einrichtung über Bluetooth läuft: warmweißes Funkeln (Farbe und Helligkeit wie beim Voice PE).
