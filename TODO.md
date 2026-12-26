@@ -36,7 +36,7 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   published package, and Python alone checks its signature. Open: publish the first release, then make README step 1 a plain
   download, and run it once on a computer without Docker and Go. Tidal Connect and own changes keep needing a build.
 - [ ] **I7** The main way for `--ha`: install over the speaker's own setup network (192.168.43.1) and enter the Wi-Fi only in
-  Home Assistant, over Bluetooth. Done in the installer: host key per run, a hint to rejoin after each restart, checks that
+  Home Assistant, over Bluetooth. Done in the installer: only known host keys (all speakers share that address), a hint to rejoin after each restart, checks that
   fit a speaker without Wi-Fi, the right last screen. Open: run it on a speaker (update, then a first install over adb),
   then make it the way README and INVOKE describe.
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:

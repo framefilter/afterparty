@@ -6,6 +6,29 @@
 # known_key <Adresse>: gemerkte Host-Schlüssel dieser Adresse, je Zeile "<Art> <Schlüssel>"
 known_key(){ ssh-keygen -F "$1" -f "$KNOWN" 2>/dev/null | awk '!/^#/ && NF>=3 {print $2" "$3}'; }
 
+# Im eigenen Einrichtungsnetz hat jeder Lautsprecher dieselbe Adresse. Dort zählt deshalb jeder Host-Schlüssel, den
+# dieser Rechner schon kennt (gleich unter welcher Adresse), und kein anderer: Das Netz ist offen, und ein nachgemachter
+# Lautsprecher bekäme sonst die Einstellungen samt Passwörtern. Datei nur für diesen Lauf.
+setup_known(){
+  KNOWN=$STAGE/known_hosts; STRICT=yes
+  awk -v ip="$IP" '!/^[#@]/ && NF>=3 {print ip" "$2" "$3}' "$KNOWN_USER" 2>/dev/null | sort -u > "$KNOWN" || true
+}
+# remember_key <Art Schlüssel>: für das nächste Mal, ohne Adresse
+remember_key(){ mkdir -p "$(dirname "$KNOWN_USER")"; grep -qsF " $1" "$KNOWN_USER" || echo "afterparty-speaker $1" >> "$KNOWN_USER"; }
+# setup_unknown: Zugang ginge, aber der Host-Schlüssel ist neu: nachfragen (ohne Terminal: Halt). 1: kein Zugang
+setup_unknown(){
+  local before=$KNOWN fp
+  KNOWN=$STAGE/known.new; STRICT=accept-new; : > "$KNOWN"
+  if ! sshd true 2>/dev/null; then KNOWN=$before; STRICT=yes; return 1; fi
+  STRICT=yes; fp=$(ssh-keygen -lf "$KNOWN" | awk 'NR==1 {print $2}')
+  warn "this computer does not know this speaker yet (host key $fp)" "dieser Rechner kennt diesen Lautsprecher noch nicht (Host-Schlüssel $fp)"
+  ask_yn "Is it your speaker, and did you install it from another computer?" \
+         "Ist es dein Lautsprecher, und hast du ihn von einem anderen Rechner aus installiert?" n \
+    || die "stopped: unknown speaker, nothing was sent" "angehalten: unbekannter Lautsprecher, nichts gesendet"
+  remember_key "$(awk 'NR==1 {print $2" "$3}' "$KNOWN")"
+  export AFTERPARTY_KNOWN_HOSTS=$KNOWN
+}
+
 # ssh_hosts <Adresse>: Adressen im selben /24, an denen Port 22 offen ist
 ssh_hosts(){
   local base=${1%.*} i

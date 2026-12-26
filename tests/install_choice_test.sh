@@ -14,7 +14,12 @@ mkdir -p "$T/bin" "$T/pkg"
 cat > "$T/bin/ssh" <<S
 #!/bin/sh
 [ -f "$T/remote" ] || exit 255
-for a; do last=\$a; done
+for a; do last=\$a; case \$a in UserKnownHostsFile=*) kh=\${a#*=} ;; StrictHostKeyChecking=*) st=\${a#*=} ;; esac; done
+if [ -n "\${HK_FILE:-}" ]; then
+  k=\$(cut -d" " -f1,2 "\$HK_FILE")
+  if grep -q "^192.168.43.1 " "\$kh" 2>/dev/null; then grep -qF "192.168.43.1 \$k" "\$kh" || exit 255
+  elif [ "\$st" = yes ]; then exit 255; else echo "192.168.43.1 \$k" >> "\$kh"; fi
+fi
 case \$last in *"cat /data/afterparty/config"*) cat "$T/remote" ;; *"cat /data/afterparty/VERSION"*) cat "$T/version" ;; esac
 exit 0
 S
@@ -150,6 +155,15 @@ check "verändertes Paket: abgelehnt, nicht ersatzweise gebaut" '[ $rc != 0 ] &&
 # über das eigene Einrichtungsnetz des Lautsprechers, ohne WLAN: der Schluss nennt Bluetooth; dort gibt es kein Internet
 auto --ha --ip 192.168.43.1; rc=$?
 check "Einrichtungsnetz: WLAN über Bluetooth in Home Assistant" '[ $rc = 0 ] && has "over Bluetooth" && has "Wi-Fi password" && ! has "192.168.43.1 by hand"'
+# Update dort: nur ein Lautsprecher, dessen Host-Schlüssel dieser Rechner schon kennt (sonst könnte ein nachgemachter
+# Lautsprecher in der Nähe die Einstellungen samt Passwörtern bekommen)
+cp "$T/config" "$T/remote"; mkdir -p "$T/home/.ssh"; echo v1.0.0 > "$T/version"; ssh-keygen -q -t ed25519 -N '' -f "$T/hk" >/dev/null
+export HK_FILE=$T/hk.pub; HOME_OLD=$HOME; export HOME=$T/home
+: > "$HOME/.ssh/known_hosts"; auto --ha --ip 192.168.43.1; rc=$?
+check "Einrichtungsnetz, unbekannter Lautsprecher: hält an, nennt den Fingerabdruck" '[ $rc != 0 ] && has "SHA256:" && ! has "Step 5"'
+echo "192.168.1.77 $(cut -d" " -f1,2 "$T/hk.pub")" > "$HOME/.ssh/known_hosts"; auto --ip 192.168.43.1; rc=$?
+check "Einrichtungsnetz, im Heimnetz schon bekannt: weiter" '[ $rc = 0 ] && has "this will be an update"'
+export HOME=$HOME_OLD; unset HK_FILE; rm "$T/remote"
 fresh norel "--no-tidal --ip 192.168.43.1"; rc=$?
 check "Einrichtungsnetz ohne Paket: sagt, was vorher zu tun ist" '[ $rc != 0 ] && has "no internet" && has "--package"'
 [ "$fail" = 0 ] || tail -n 40 "$T/out"

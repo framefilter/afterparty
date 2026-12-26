@@ -156,10 +156,8 @@ if [ -z "$KEY" ] && [ "$INTERACTIVE" = 1 ]; then choose_key; fi
 ok "$KEY"
 if [ -f "${KEY%.pub}" ]; then SSH_ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else SSH_ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
 KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}
-# Im eigenen Einrichtungsnetz ("HK Invoke_...", noch ohne WLAN) hat jeder Lautsprecher dieselbe Adresse: den Host-Schlüssel
-# nur für diesen Lauf merken, sonst wird der nächste Lautsprecher abgewiesen
-SETUPNET=0; [ "$IP" != 192.168.43.1 ] || { SETUPNET=1; KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$STAGE/known_hosts}; }
-export AFTERPARTY_KNOWN_HOSTS=$KNOWN
+KNOWN_USER=$KNOWN SETUPNET=0
+[ "$IP" != 192.168.43.1 ] || SETUPNET=1   # eigenes Einrichtungsnetz ("HK Invoke_..."), noch ohne WLAN
 STRICT=accept-new
 ssh_opts(){ echo -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking="$STRICT"; }
 # shellcheck disable=SC2046
@@ -167,7 +165,9 @@ sshd(){ ssh $(ssh_opts) "${SSH_ID[@]}" root@"$IP" "$@"; }
 
 # ====================================================================== first install or update?
 say "Step 4: what is on the speaker?" "Schritt 4: Was ist auf dem Lautsprecher?"
-if sshd true 2>/dev/null; then
+[ $SETUPNET = 0 ] || setup_known
+export AFTERPARTY_KNOWN_HOSTS=$KNOWN
+if sshd true 2>/dev/null || { [ $SETUPNET = 1 ] && setup_unknown; }; then
   MODE=update
   ok "SSH with your key works: Afterparty is already installed, this will be an update." \
      "SSH mit deinem Schlüssel geht: Afterparty ist schon installiert, das wird ein Update."
@@ -536,6 +536,7 @@ zwei Minuten."
     mkdir -p "$(dirname "$KNOWN")"; touch "$KNOWN"
     ssh-keygen -R "$IP" -f "$KNOWN" >/dev/null 2>&1 || true
     echo "$IP $HOSTPUB" >> "$KNOWN"
+    [ $SETUPNET = 0 ] || remember_key "$HOSTPUB"
     # Neustart statt "boot.sh init" über adb: dieses adbd beendet am Ende der Sitzung alle ihre Prozesse, auch mit
     # setsid. Nach dem Neustart ruft dnsmasq boot.sh. Die adb-Verbindung kann dabei hängen bleiben, daher timeout.
     # adb-install: die Firewall lässt adb offen, bis SSH geprüft ist (target.sh: target_fw_rules)
