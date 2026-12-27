@@ -1,0 +1,62 @@
+diff --git a/pkg/discovery/browse_test.go b/pkg/discovery/browse_test.go
+index b2170e3..87fe5a6 100644
+--- a/pkg/discovery/browse_test.go
++++ b/pkg/discovery/browse_test.go
+@@ -1,6 +1,7 @@
+ package discovery
+ 
+ import (
++	"errors"
+ 	"net"
+ 	"runtime"
+ 	"sync/atomic"
+@@ -71,3 +72,25 @@ func TestBrowseDoesNotLeakWhenNobodyReads(t *testing.T) {
+ 		t.Fatalf("%d stale servers kept for the next rediscovery", len(m.servers))
+ 	}
+ }
++
++// Without a network every query fails at once. The browse loop must pause
++// then: it used to query and log as fast as the CPU allowed.
++func TestBrowsePausesAfterFailedQuery(t *testing.T) {
++	var calls atomic.Int32
++	m := NewManager(Config{ServiceName: "test"})
++	defer m.Stop()
++	m.query = func(*mdns.QueryParam) error {
++		calls.Add(1)
++		return errors.New("network is unreachable")
++	}
++	m.Browse()
++	time.Sleep(300 * time.Millisecond)
++	if n := calls.Load(); n != 1 {
++		t.Fatalf("%d queries in 300 ms without a network, want 1", n)
++	}
++	before := time.Now()
++	m.StopBrowse()
++	if time.Since(before) > 100*time.Millisecond {
++		t.Fatal("StopBrowse waits for the pause")
++	}
++}
+diff --git a/pkg/discovery/mdns.go b/pkg/discovery/mdns.go
+index dbba301..dc5e535 100644
+--- a/pkg/discovery/mdns.go
++++ b/pkg/discovery/mdns.go
+@@ -195,11 +195,19 @@ func (m *Manager) browseLoop(ctx context.Context) {
+ 			Logger:  silentLogger,
+ 		}
+ 
++		failed := false
+ 		if err := m.query(params); err != nil {
+ 			log.Printf("mdns query error: %v", err)
++			failed = true
+ 		}
+ 		close(entries)
+ 		<-done
++		if failed { // no network: the query returns at once
++			select {
++			case <-ctx.Done():
++			case <-time.After(5 * time.Second):
++			}
++		}
+ 	}
+ }
+ 
