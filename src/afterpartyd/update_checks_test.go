@@ -2,6 +2,8 @@ package main
 
 import (
 	"afterparty/esphomeapi"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +164,25 @@ func TestUpdateStatusFitsHA(t *testing.T) {
 	st := findEntity(s, "update_status").state().(*esphomeapi.TextSensorStateResponse).State
 	if n := len([]rune(st)); n > 255 || !strings.HasPrefix(st, "installing v1.0.5 failed: Prüfung") || !strings.HasSuffix(st, "…") {
 		t.Fatalf("%d Zeichen: %q", n, st)
+	}
+}
+
+// Only test versions published: the release page answers 404. The status says so instead of "check failed"; other answers
+// still are failures.
+func TestUpdateStatusNoRelease(t *testing.T) {
+	code := http.StatusNotFound
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(code) }))
+	t.Cleanup(srv.Close)
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	ta.st.Update(func(s *Settings) { s.Update.URL = srv.URL + "/latest" })
+	u := newUpdater(ta.app)
+	u.Check()
+	if st := u.Status(); !strings.HasPrefix(st, "no finished release found") || u.checkErr || u.channelSeen() != "stable" {
+		t.Fatalf("%q, failed %v, channel %q", st, u.checkErr, u.channelSeen())
+	}
+	code = http.StatusInternalServerError
+	u.Check()
+	if st := u.Status(); !strings.HasPrefix(st, "check failed") || !u.checkErr {
+		t.Fatalf("%q, failed %v", st, u.checkErr)
 	}
 }

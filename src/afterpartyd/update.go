@@ -279,6 +279,10 @@ func (a *app) checkUpdate() (updateInfo, error) {
 	return a.checkReleaseAPI(info)
 }
 
+// errNoRelease: nothing finished is published; that is not a failed check.
+var errNoRelease = uiErrorf(`no finished release found (test versions: update channel "beta")`,
+	`keine fertige Version gefunden (Testfassungen: Kanal „beta“)`)
+
 // checkReleaseAPI: alte Release-API (GitHub-Format) für eigene Release-Adressen und Releases ohne Manifest.
 func (a *app) checkReleaseAPI(info updateInfo) (updateInfo, error) {
 	req, _ := http.NewRequest("GET", updateURL(a), nil)
@@ -289,6 +293,9 @@ func (a *app) checkReleaseAPI(info updateInfo) (updateInfo, error) {
 		return info, uiErrorf("release page not reachable: %v", "Release-Seite nicht erreichbar: %v", err)
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return info, errNoRelease // GitHub's answer while there are only test versions
+	}
 	if res.StatusCode != 200 {
 		return info, uiErrorf("release page: %s", "Release-Seite: %s", res.Status)
 	}

@@ -9,6 +9,7 @@ package main
 // dafür bleibt es bei der Installation von Hand). Ergebnis im Status (update_status in Home Assistant).
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -181,10 +182,12 @@ func (u *updater) run(scheduled bool) (updateInfo, error) {
 	if scheduled {
 		u.next = now.Add(updateInterval + u.rnd(updateJitter))
 	}
-	u.checkErr = err != nil
+	u.checkErr = err != nil && !errors.Is(err, errNoRelease)
 	notice := u.notice
 	u.mu.Unlock()
 	switch {
+	case errors.Is(err, errNoRelease):
+		u.setResult(english(err))
 	case err != nil:
 		u.setResult("check failed: " + english(err))
 	case info.Available:
