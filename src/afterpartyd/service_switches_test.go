@@ -85,8 +85,8 @@ func TestSSHSwitch(t *testing.T) {
 	}
 }
 
-// Trennt man Home Assistant auf der Weboberfläche, gäbe es keinen Schalter für SSH mehr: dann geht es wieder an.
-func TestSSHBackOnWithoutHomeAssistant(t *testing.T) {
+// SSH geht nie von selbst wieder an, auch nicht, wenn man Home Assistant trennt: die Weboberfläche hat den Schalter auch.
+func TestSSHStaysOffWithoutHomeAssistant(t *testing.T) {
 	ta, s := esphomeSetup(t, "")
 	link := func(l string) {
 		r := httptest.NewRequest("PUT", "/api/settings/haLink", strings.NewReader(`{"link":"`+l+`"}`))
@@ -100,7 +100,7 @@ func TestSSHBackOnWithoutHomeAssistant(t *testing.T) {
 		t.Fatal("mit Home Assistant eingeschaltet")
 	}
 	link("none")
-	if !ta.app.sshOn() {
-		t.Fatal("SSH bleibt aus, ohne dass es noch einen Schalter gibt")
+	if ta.app.sshOn() {
+		t.Fatal("SSH ging von selbst an")
 	}
 }

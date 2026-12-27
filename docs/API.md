@@ -14,7 +14,7 @@ over the ESPHome native API instead (`haLink` below).
 
 - Keys are shown once when they are created. The speaker stores only their SHA-256 (`/data/afterparty/tokens.json`).
 - Access management needs a session and never works with a key. This covers API keys (`/api/tokens*`), SSH keys
-  (`/api/ssh-keys*`), other speakers (`/api/peers*`), the device section with the web password
+  (`/api/confirm`, `/api/ssh`, `/api/ssh-keys*`), other speakers (`/api/peers*`), the device section with the web password
   (`PUT /api/settings/device`), backup and restore.
 - Credentials for other services, the microphone and updates need a session too: `PUT /api/settings/homeAssistant`,
   `.../haLink`, `.../voice`, `.../update`, `GET /api/esphome/key`, `POST /api/ha/test`, `/api/update/upload` and `/api/update/rollback`. A stolen
@@ -207,7 +207,7 @@ speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (neve
 | `timezone` | `{timezone: "America/New_York"}` (any IANA zone, default `UTC`; the time zone database is built in). On the Invoke the system clock follows it too (`/data/localtime`), at once and at every start |
 | `setup` | `{done: true}`: the setup card is finished or skipped |
 | `update` | `{url, channel, auto, autoWindow}`: `url` release page (https, or a mirror under `file:///data/afterparty/updates/`; empty = default), `channel` `""`/`stable` or `beta`, `auto` installs updates in the night window `autoWindow` (`"02:00-05:00"` when empty, local time). Session only. |
-| `device` | `{name, dhcpHostname, sendspinServer, bluetoothPairing, startSound?, webPassword?}`. Fields left out stay unchanged; an empty `sendspinServer` means find Music Assistant automatically. `startSound` (only where the target has a vendor start sound): `chime`, `original`, `off` or `own` (the one uploaded under Sounds); `GET /api/settings` reports it in `device.startSound`, with `device.startSoundOwn` when an own one is uploaded. Session only. |
+| `device` | `{name, dhcpHostname, sendspinServer, bluetoothPairing, startSound?, webPassword?, currentPassword?}`. `webPassword` needs `currentPassword`. Fields left out stay unchanged; an empty `sendspinServer` means find Music Assistant automatically. `startSound` (only where the target has a vendor start sound): `chime`, `original`, `off` or `own` (the one uploaded under Sounds); `GET /api/settings` reports it in `device.startSound`, with `device.startSoundOwn` when an own one is uploaded. Session only. |
 | `https` | `{mode ""\|"on"\|"acme", port 443, domain, email, dns "cloudflare"\|"hetzner"\|"desec"\|"netcup"\|"gandi"\|"porkbun"\|"namecheap"\|"acmedns", alias (CNAME target for the challenge, optional), staging, token?, netcupCustomer, netcupPassword?, user (Namecheap, ACME-DNS), server and subdomain (ACME-DNS), secret? (Porkbun)}`. `GET /api/settings` returns it as `https` (secrets only as `tokenSet`, `netcupPasswordSet`, `secretSet`) together with `dnsProviders` (a list of `{id, name, fields: [{id, secret}]}`: the providers and the extra fields each one requires). Saving restarts the web interface. Session only. |
 
 Further helpers for the settings:
@@ -255,7 +255,9 @@ Further helpers for the settings:
 | `POST /api/tokens {name, scope "read"\|"full"}` | `{token, info}`: the key is shown only now |
 | `POST /api/tokens/delete {id}` | |
 | `GET /api/ssh-keys` | `[{type, comment, fingerprint, options}]` |
-| `POST /api/ssh-keys {key}` | adds one key (ed25519, ECDSA or RSA ≥ 2048 bit); active within 30 s |
+| `POST /api/confirm {password}` | checks the current web password |
+| `POST /api/ssh {on, password?}` | SSH on or off; on needs the current web password |
+| `POST /api/ssh-keys {key, password}` | adds one key (ed25519, ECDSA or RSA ≥ 2048 bit) with the current web password; active within 30 s |
 | `POST /api/ssh-keys/delete {fingerprint}` | the last key cannot be deleted |
 | `GET /api/peers` | `{peers [{name, url, online, version, volume, muted, playing, tempC, error, errorEn}], found [{name, url, version, id, known}]}` (found via mDNS `_afterparty._tcp`) |
 | `POST /api/peers/add {name, url, token}` | another speaker with one of its keys (scope `full`); with https the certificate fingerprint is pinned |
@@ -268,7 +270,8 @@ Further helpers for the settings:
 
 - `GET /api/backup`: download the backup, tar.gz with secrets. Session only.
 - `GET /api/diag`: diagnostics package without secrets. Session only.
-- `POST /api/restore`: upload a backup (tar.gz body). Session only.
+- `POST /api/restore`: upload a backup (tar.gz body), with the current web password percent-encoded in the header
+  `X-Confirm-Password`. Session only.
 - `GET /api/update`: check for a new version.
 - `POST /api/update/install`: install it.
 - `POST /api/update/upload`: multipart `file` + `sig`.
@@ -281,7 +284,9 @@ Further helpers for the settings:
 - `GET /api/first-password` → `{"open"}`, `POST /api/first-password {"password"}`: after an erase there is no web
   password; the sign-in page sets the new one once and gets a session. Only under an IP address or the
   speaker's own name (`Host`: its host name, `.local`, `.lan`, `localhost`, `ACME_DOMAIN`), not over the setup
-  access point, without a key; `409` once a password is set.
+  access point, without a key; `409` once a password is set. The first try answers `428`: then someone presses a button on
+  the speaker (not the volume dial or reset) within a minute, and the same request again succeeds.
+  If a second device asks meanwhile, a press counts for neither (`403`).
 
 Packages are per target; the only one is `afterparty-<version>-invoke.tar.gz`, which the update check picks.
 

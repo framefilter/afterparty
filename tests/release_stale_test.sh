@@ -29,6 +29,11 @@ echo p > tools/patches/sendspin-x.patch; git add tools/patches && git commit -q 
 bash tools/make-release.sh > out 2>&1; rc=$?
 check "alter sendspin-player abgelehnt" '[ $rc = 1 ] && grep -q "build/sendspin/sendspin-player is older than" out && ! grep -q ASSEMBLE out'
 touch build/sendspin/sendspin-player
+mkdir -p build/gmrender; echo bin > build/gmrender/gmediarender; touch -d '2000-01-01' build/gmrender/gmediarender
+echo p > tools/patches/gmrender-x.patch; git add tools/patches && git commit -q -m gm
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "alter gmediarender abgelehnt" '[ $rc = 1 ] && grep -q "build/gmrender/gmediarender is older than" out && ! grep -q ASSEMBLE out'
+touch build/gmrender/gmediarender
 # Das Paket nennt nur root als Besitzer (auch als Nummer), egal wem die Dateien beim Bau gehören: sonst übernähme
 # ein Entpacken als root die Nummer des Bau-Rechners
 printf '#!/bin/sh\nmkdir -p "$1/bin" && echo x > "$1/bin/prog" && echo v1.0.0 > "$1/VERSION"\n' > scripts/assemble.sh

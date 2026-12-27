@@ -78,6 +78,8 @@ func (a *app) handleSourceEvent(ev sourceEvent) {
 		a.src.spotifyEvent(ev.Env)
 	case "airplay":
 		a.src.airplayEvent(ev.Args)
+	case "snapcast":
+		a.snapVol.event(ev.Args)
 	case "button": // kurzer Druck der Reset-Taste über die Sperre von Harmans Zurücksetzen (targets/invoke/target.sh)
 		if len(ev.Args) == 2 && ev.Args[0] == "reset" && ev.Args[1] == "short" {
 			a.onButton("reset", "short")

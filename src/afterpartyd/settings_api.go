@@ -30,13 +30,18 @@ func section[T any](check func(*T) error, set func(s *Settings, v T)) sectionFn 
 }
 
 var sections = map[string]sectionFn{
-	"haLink":        putHALink,
-	"radio":         section(checkRadio, func(s *Settings, v []Preset) { s.Radio = v }),
-	"alarms":        section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
-	"buttons":       section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
-	"wifi":          section((*WifiSettings).check, func(s *Settings, v WifiSettings) { s.Wifi = v }),
-	"viz":           section((*VizSettings).check, func(s *Settings, v VizSettings) { s.Viz = v }),
-	"sources":       section((*SourceSettings).check, func(s *Settings, v SourceSettings) { s.Sources = v }),
+	"haLink":  putHALink,
+	"radio":   section(checkRadio, func(s *Settings, v []Preset) { s.Radio = v }),
+	"alarms":  section(checkAlarms, func(s *Settings, v []Alarm) { s.Alarms = v }),
+	"buttons": section(checkButtons, func(s *Settings, v map[string]map[string]string) { s.Buttons = v }),
+	"wifi":    section((*WifiSettings).check, func(s *Settings, v WifiSettings) { s.Wifi = v }),
+	"viz":     section((*VizSettings).check, func(s *Settings, v VizSettings) { s.Viz = v }),
+	"sources": section((*SourceSettings).check, func(s *Settings, v SourceSettings) {
+		if v.AnnounceVol == 0 { // die Weboberfläche kennt sie nicht und schickt sie nicht mit
+			v.AnnounceVol = s.Sources.AnnounceVol
+		}
+		s.Sources = v
+	}),
 	"eq":            section((*EqSettings).check, func(s *Settings, v EqSettings) { s.Eq = v }),
 	"briefing":      putBriefing,
 	"homeAssistant": putHA,
@@ -85,7 +90,7 @@ func putHA(w *webServer, r *http.Request) error {
 		return err
 	}
 	if w.app.voice != nil {
-		go w.app.voice.Apply()
+		w.app.later(w.app.voice.Apply)
 	}
 	return nil
 }
@@ -112,11 +117,8 @@ func putHALink(w *webServer, r *http.Request) error {
 		return err
 	}
 	kv := map[string]string{"HOME_ASSISTANT": "on"}
-	if v.Link == "none" { // der Schalter für SSH ist nur in Home Assistant: ohne ihn bliebe es für immer aus
-		kv = map[string]string{"HOME_ASSISTANT": "off", "SSH": "on"}
-	}
-	if v.Link == "none" && !w.app.sshOn() {
-		logf("SSH on: without Home Assistant there is no switch for it")
+	if v.Link == "none" {
+		kv = map[string]string{"HOME_ASSISTANT": "off"}
 	}
 	if err := w.app.cfg.Set(kv); err != nil {
 		return err
@@ -142,7 +144,7 @@ func putVoice(w *webServer, r *http.Request) error {
 		return err
 	}
 	if w.app.voice != nil {
-		go w.app.voice.Apply()
+		w.app.later(w.app.voice.Apply)
 	}
 	return nil
 }
@@ -178,14 +180,9 @@ func (w *webServer) putDevice(r *http.Request) error {
 		kv["BLUETOOTH_PAIRING"] = v.BluetoothPairing
 	}
 	if v.WebPassword != "" {
-		if err := checkNewPassword(v.WebPassword); err != nil {
+		if err := w.changePassword(r, v.WebPassword, v.CurrentPassword); err != nil {
 			return err
 		}
-		h, err := storePassword(a.cfg, v.WebPassword)
-		if err != nil {
-			return err
-		}
-		w.login.setHash(h)
 	}
 	if err := a.cfg.Set(kv); err != nil {
 		return err

@@ -96,16 +96,10 @@ check "SSH=off: Port 22 nicht offen" '! echo "$(fw_open)" | grep -q -- "--dport 
 printf 'SSH="off"\n' > $T/d/config; touch $T/d/adb-install
 check "SSH=off gilt nicht während der Erstinstallation" 'echo "$(fw_open)" | grep -q -- "--dport 22 "'
 rm $T/d/adb-install
-# afterpartyd kommt nicht mehr hoch: Schalter, Weboberfläche und Zurücksetzen stecken alle darin, SSH ist der letzte Weg
+# aus heißt aus, auch wenn afterpartyd ausfällt oder fehlt
 mv $T/r/afterparty-svc-afterpartyd.state $T/keep.state 2>/dev/null; mv $T/r/afterparty-svc-afterpartyd.mode $T/keep.mode 2>/dev/null
-echo "2 0 0 0" > $T/r/afterparty-svc-afterpartyd.state
-check "SSH=off, afterpartyd zweimal gescheitert: bleibt zu" '! ssh_on'
-echo "3 0 0 0" > $T/r/afterparty-svc-afterpartyd.state
-check "SSH=off, afterpartyd scheitert dauernd: SSH geht auf" 'ssh_on && echo "$(fw_open)" | grep -q -- "--dport 22 "'
-echo "0 0 99 0" > $T/r/afterparty-svc-afterpartyd.state
-check "SSH=off, afterpartyd läuft wieder: SSH zu" '! ssh_on'
-echo missing > $T/r/afterparty-svc-afterpartyd.mode
-check "SSH=off, afterpartyd fehlt: SSH geht auf" ssh_on
+echo "9 0 0 0" > $T/r/afterparty-svc-afterpartyd.state; echo missing > $T/r/afterparty-svc-afterpartyd.mode
+check "SSH=off, afterpartyd scheitert oder fehlt: SSH bleibt zu" '! ssh_on && ! echo "$(fw_open)" | grep -q -- "--dport 22 "'
 rm $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.mode
 mv $T/keep.state $T/r/afterparty-svc-afterpartyd.state 2>/dev/null; mv $T/keep.mode $T/r/afterparty-svc-afterpartyd.mode 2>/dev/null
 printf 'SSH="on"\n' > $T/d/config
@@ -139,6 +133,15 @@ echo 1800000000 > $T/wall; services; read -r fails _ < $T/r/afterparty-svc-shair
 check "Uhr springt: Fehlschläge nicht vergessen" '[ "$fails" = 2 ]'
 echo $(( $(cat $T/now) + 301 )) > $T/now; services; read -r fails _ < $T/r/afterparty-svc-shairport.state
 check "5 Minuten Laufzeit: Fehlschläge vergessen" '[ "$fails" = 0 ]'
+# Nach einem Update zählt jeder Absturz von afterpartyd, auch einer alle paar Minuten; ohne Update und bei anderen nicht
+slow(){ echo "$2 0 $(cat $T/now) 2" > $T/r/afterparty-svc-$1.state; echo 999999 > $T/r/afterparty-svc-$1.pid
+  echo $(( $(cat $T/now) + 200 )) > $T/now; services; read -r fails _ < $T/r/afterparty-svc-$1.state; }
+printf '#!/bin/sh\n# title: P\n# process: p\n# default: on\nexit 1\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh
+slow afterpartyd 1; check "langsamer Absturz ohne Update: zählt nicht" '[ "$fails" = 0 ]'
+touch $T/d/update-pending
+slow afterpartyd 1; check "langsamer Absturz nach einem Update: zählt" '[ "$fails" = 2 ]'
+rm -f $T/d/update-pending $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.pid $T/r/afterparty-svc-afterpartyd.mode
+slow shairport 1; check "anderer Dienst, langsamer Absturz: zählt nicht" '[ "$fails" = 0 ]'
 kill $jp; mv $T/jump.state $T/r/afterparty-svc-shairport.state; [ ! -e $T/jump.pid ] || mv $T/jump.pid $T/r/afterparty-svc-shairport.pid; echo 5 > $T/wall
 
 # C8: hängt afterpartyd (Takt in $R/afterparty/alarm.tick bleibt stehen), beendet der Hook es nach 60 s Laufzeit
@@ -160,7 +163,7 @@ read -r f0 _ _ _ < $T/r/afterparty-svc-afterpartyd.state
 echo "1265.00 1.00" > $T/uptime; services
 read -r f1 _ _ _ < $T/r/afterparty-svc-afterpartyd.state; rdv wp2 $T/r/afterparty-svc-afterpartyd.pid
 check "zählt als Fehlschlag (auch nach langer Laufzeit), neu gestartet" '[ "$f1" = $((f0 + 1)) ] && [ "$wp2" != "$wp" ] && kill -0 $wp2'
-kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.*; UPTIME_FILE=/proc/uptime
+kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.pid $T/r/afterparty-svc-afterpartyd.mode; UPTIME_FILE=/proc/uptime
 rdv sp $T/r/afterparty-svc-shairport.pid; [ -n "$sp" ] && kill "$sp" 2>/dev/null; rm -f $T/r/afterparty-svc-shairport.*; cp -p $T/keep/* $T/r/
 
 # ein cat, das bei PID- und Zustandsdateien hängt (auf einem Lautsprecher beobachtet): der Durchlauf liest sie selbst

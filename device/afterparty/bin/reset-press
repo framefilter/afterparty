@@ -1,0 +1,18 @@
+#!/bin/sh
+# Ein kurzer Druck der Reset-Taste (aus der Sperre über Harmans Zurücksetzen, target.sh): fünfmal in 10 s geht zurück zur
+# vorigen Version, wie apply-update.sh rollback. Braucht weder afterpartyd noch den Hook: der letzte Weg am Gerät selbst,
+# auch wenn SSH aus ist. Einstellungen bleiben; ohne vorige Version geschieht nichts.
+D=${AFTERPARTY_DIR:-/data/afterparty}; RL=${AFTERPARTY_RUN:-/run}/afterparty; f=$RL/reset-presses
+[ -d "$RL" ] && [ ! -L "$RL" ] || exit 1   # legt der Hook an, nur für root (dort liegt auch die Sperre)
+read -r u _ < "${UPTIME_FILE:-/proc/uptime}" || exit 1
+u=${u%%.*}; n=1; new=$u
+if [ -f "$f" ]; then
+  for t in $(cat "$f"); do
+    case $t in *[!0-9]*) continue ;; esac
+    if [ "$t" -le "$u" ] && [ $((u - t)) -le 10 ]; then n=$((n + 1)); new="$new $t"; fi
+  done
+fi
+if [ $n -lt 5 ]; then echo "$new" > "$f"; exit 0; fi
+rm -f "$f"
+echo "$(date '+%Y-%m-%d %H:%M:%S') Reset button pressed five times: going back to the previous version" >> "$D/hook.log"
+exec setsid sh "$D/apply-update.sh" rollback "reset button" >> "$D/hook.log" 2>&1

@@ -90,6 +90,9 @@ func (s *esphomeSvc) lastBoot() (string, bool) {
 		if up <= 0 {
 			return "", false
 		}
+		if s.a.clock().Year() < 2025 { // ohne Netz gestartet: die Uhr steht noch auf 1970
+			return "", false
+		}
 		s.boot = s.a.clock().Add(-time.Duration(up) * time.Second).Truncate(time.Minute)
 	}
 	return s.boot.Format(time.RFC3339), true

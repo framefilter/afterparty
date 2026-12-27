@@ -57,6 +57,12 @@ func (u *busLink) start() {
 			pl.pause()
 		}
 	})
+	u.c.OnConnect(func() { // afterpartyd neu gestartet: Zustand noch einmal melden
+		u.mu.Lock()
+		u.last = ""
+		u.mu.Unlock()
+		u.reportState()
+	})
 	go u.c.Run()
 }
 

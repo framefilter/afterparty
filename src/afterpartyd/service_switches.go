@@ -4,6 +4,7 @@ package main
 // Weboberfläche aus, ohne sie gäbe es sonst keinen Weg, sie zu schalten. Bluetooth hat seinen eigenen (bluetooth.go).
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -82,13 +83,14 @@ func (s *esphomeSvc) serviceCommand(m *esphomeapi.SwitchCommandRequest) {
 
 func (a *app) sshOn() bool { return a.cfg.Get("SSH", "") != "off" }
 
-// setSSH: der Hook startet oder beendet dropbear und öffnet oder schließt Port 22. Aus schließt niemanden aus: Home
-// Assistant schaltet es wieder ein, "Alle Einstellungen löschen" am Lautsprecher auch.
+// setSSH: der Hook startet oder beendet dropbear und öffnet oder schließt Port 22. Wieder an geht es hier
+// oder auf der Weboberfläche, nie von selbst.
 func (a *app) setSSH(on bool) error {
 	v := map[bool]string{true: "on", false: "off"}[on]
 	if err := a.cfg.Set(map[string]string{"SSH": v}); err != nil {
 		return err
 	}
+	os.Remove(filepath.Join(dataDir, "first-install")) // von Hand gewählt: der Installer schaltet nichts mehr um
 	logf("SSH %s", v)
 	a.emit("settings", nil)
 	a.wake()

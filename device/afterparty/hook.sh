@@ -98,13 +98,9 @@ fw_rules(){
   echo "-j DROP"
 }
 
-# ssh_on: SSH="off" schaltet es ab, außer während der Erstinstallation (install.sh braucht es dann selbst) und solange
-# afterpartyd nicht läuft: Schalter, Weboberfläche und Zurücksetzen stecken darin, ohne SSH käme niemand mehr hinein
-ssh_on(){
-  [ "$(cfg SSH)" = off ] && [ ! -e $D/adb-install ] || return 0
-  rdv m $R/afterparty-svc-afterpartyd.mode; [ "$m" != missing ] || return 0
-  rdv st $R/afterparty-svc-afterpartyd.state; [ "${st%% *}" -ge 3 ] 2>/dev/null
-}
+# ssh_on: SSH="off" heißt aus, auch wenn afterpartyd ausfällt: kein Zugang, den der Besitzer abgeschaltet hat, geht von
+# selbst wieder auf. Ausnahme: die Erstinstallation, bis install.sh fertig ist (es arbeitet über SSH).
+ssh_on(){ [ "$(cfg SSH)" != off ] || [ -e $D/adb-install ]; }
 
 # fw_open: was die Kette erlaubt
 fw_open(){
@@ -512,14 +508,16 @@ services(){
     fi
     if [ $running = 1 ]; then
       # läuft stabil seit 5 Minuten: Fehlschläge vergessen
-      if [ "$fails" -gt 0 ] && [ $((now - started)) -gt 300 ]; then echo "0 0 $started $restarts" > $sf; fi
+      if [ "$fails" -gt 0 ] && [ $((now - started)) -gt 300 ] && ! { [ $n = afterpartyd ] && [ -e $D/update-pending ]; }; then echo "0 0 $started $restarts" > $sf; fi
       continue
     fi
     if [ "$started" -gt 0 ]; then   # gerade gestorben
       if [ -e $R/afterparty-svc-$n.expected ]; then
         rm -f $R/afterparty-svc-$n.expected; next=0
       else
-        if [ $((now - started)) -lt 120 ] || [ -e $R/afterparty-svc-$n.hung ]; then fails=$((fails + 1)); else fails=0; fi
+        # nach einem Update zählt jeder Absturz von afterpartyd, auch nach mehr als 2 Minuten: sonst bliebe die neue Version,
+        # obwohl sie alle paar Minuten stirbt (update_watch)
+        if [ $((now - started)) -lt 120 ] || [ -e $R/afterparty-svc-$n.hung ] || { [ $n = afterpartyd ] && [ -e $D/update-pending ]; }; then fails=$((fails + 1)); else fails=0; fi
         rm -f $R/afterparty-svc-$n.hung
         delay=0
         [ "$fails" -ge 2 ] && { delay=30; i=2; while [ $i -lt "$fails" ] && [ $delay -lt 1800 ]; do delay=$((delay * 2)); i=$((i + 1)); done; }

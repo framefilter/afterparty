@@ -100,9 +100,11 @@ VENDOR_RESET_SOUND=${AFTERPARTY_VENDOR_RESET_SOUND:-/usr/share/sounds/cortana/S_
 vendor_reset_off(){
   own_dir $RL 700 || return 1
   stub=$RL/no-factory-reset
-  body=$(printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd\n%s\n%s\nexit 0' \
+  # Fünfmal kurz in 10 s: zurück zur vorigen Version, auch wenn afterpartyd nicht mehr läuft
+  body=$(printf '#!/bin/sh\n# Afterparty: replaces the vendor reset, which deleted Afterparty; a short press goes to afterpartyd,\n# five within 10 s go back to the previous version\n%s\n%s\n%s\nexit 0' \
     '[ "$1" = now ] && exit 0' \
-    "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &")
+    "$D/bin/afterpartyd -source-event button reset short </dev/null >/dev/null 2>&1 &" \
+    "$D/bin/reset-press </dev/null >/dev/null 2>&1 &")
   if [ ! -x $stub ] || [ "$(cat $stub)" != "$body" ]; then
     printf '%s\n' "$body" > $stub.tmp && chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1
     # eine eingehängte ältere Fassung (Update ohne Neustart) zeigt weiter die alte Datei: neu einhängen
@@ -212,6 +214,7 @@ target_fw_rules(){
     echo "-i p2p0 -p tcp --dport 5555 -j DROP"
     echo "-i $TARGET_IFACE -p tcp --dport 5555 -j RETURN"
   fi
+  echo "-i p2p0 -p tcp --dport 6053 -j DROP"  # Home Assistant: nie über den offenen Einrichtungs-Zugangspunkt
   for p in 443 12345 53; do echo "-i p2p0 -p tcp --dport $p -j RETURN"; done
   for p in 67 53 48301; do echo "-i p2p0 -p udp --dport $p -j RETURN"; done
   # die eigene Weboberfläche nie über den offenen Einrichtungs-Zugangspunkt (dort ist jeder in Reichweite); 443
@@ -390,7 +393,8 @@ target_tick(){
   adb_off
   vendor_sshd_off
   vendor_reset_off
-  if ssh_on; then ssh_up; else ssh_down; fi
+  # ohne ssh_on (älteres hook.sh nach einem Stromausfall mitten im Rückfall): es gilt die Einstellung
+  if if command -v ssh_on >/dev/null; then ssh_on; else [ "$(cfg SSH)" != off ]; fi; then ssh_up; else ssh_down; fi
   ipv6_off
   bt_radio
   dns_user

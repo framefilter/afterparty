@@ -260,17 +260,18 @@ function tickOverview() {
 const FR_KEY = 'lf-firstrun-off';
 const FR_STEPS = [['pw', 'Password', 'Passwort'], ['link', 'Connect', 'Anbinden'], ['name', 'Name', 'Name'], ['done', 'Done', 'Fertig']];
 const FR_LINKS = [['esphome', 'With Home Assistant', 'Mit Home Assistant'], ['none', 'No Home Assistant', 'Ohne Home Assistant']];
-let fr = null; // { step, pw, link, name }
+let fr = null; // { step, pw, cur, link, name }
 const frDone = async () => { await api('/api/settings/setup', 'PUT', { done: true }); frOff(true); fr = null; };
 const frOff = on => { try { if (on) localStorage.setItem(FR_KEY, '1'); return localStorage.getItem(FR_KEY) === '1'; } catch (e) { return false; } };
 const frWanted = () => CFG.settings.setupDone === false || (!!S.webDefaultPassword && healthHA()[0] !== 'ok' && healthMA()[0] !== 'ok' && !frOff());
 function firstRunOpen(force) {
   if (fr || !(force || frWanted())) return;
   const H = CFG.settings.homeAssistant || {};
-  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', link: H.url || (S.esphome || {}).on ? 'esphome' : 'none', name: CFG.device.name };
+  fr = { step: S.webDefaultPassword ? 0 : 1, pw: '', cur: '', link: H.url || (S.esphome || {}).on ? 'esphome' : 'none', name: CFG.device.name };
 }
 function frStepHTML(k) {
   if (k === 'pw') return `<p>${T('Choose your own password for this page; the default one is known to everyone.', 'Wähle ein eigenes Passwort für diese Seite; das voreingestellte kennt jeder.')}</p>
+    ${fld('fr-cur', 'Password you signed in with', 'Passwort, mit dem du dich angemeldet hast', fr.cur, 'type="password" autocomplete="current-password"')}
     ${fld('fr-pw', 'New password (at least 6 characters)', 'Neues Passwort (mindestens 6 Zeichen)', fr.pw, 'type="password" autocomplete="new-password" minlength="6"')}`;
   if (k === 'link') return `<fieldset class="choices"><legend>${T('How do you want to use the speaker?', 'Wie möchtest du den Lautsprecher nutzen?')}${hp('halink')}</legend>
     ${FR_LINKS.map(([v, en, de]) => `<label class="choice"><input type="radio" name="fr-link" value="${v}" ${fr.link === v ? 'checked' : ''}>${T(en, de)}</label>`).join('')}</fieldset>`;
@@ -289,16 +290,16 @@ function firstRunHTML() {
 }
 function frKeep() {
   const v = id => { const e = $('#' + id); return e ? e.value.trim() : null; }, l = $('input[name="fr-link"]:checked');
-  if (v('fr-pw') !== null) fr.pw = $('#fr-pw').value;
+  if (v('fr-pw') !== null) { fr.pw = $('#fr-pw').value; fr.cur = $('#fr-cur').value; }
   if (l) fr.link = l.value;
   if (v('fr-name') !== null) fr.name = v('fr-name') || fr.name;
 }
 async function frFinish() {
-  const { pw } = fr, toHA = fr.link !== 'none';
+  const { pw, cur } = fr, toHA = fr.link !== 'none';
   if (fr.name !== CFG.device.name) { await api('/api/settings/device', 'PUT', { name: fr.name }); needsRestart(['DEVICE_NAME']); }
   await api('/api/settings/haLink', 'PUT', { link: fr.link });
   await frDone();
-  if (pw) { await api('/api/settings/device', 'PUT', { webPassword: pw }); location.reload(); return; }
+  if (pw) { await api('/api/settings/device', 'PUT', { webPassword: pw, currentPassword: cur }); location.reload(); return; }
   await loadCfg();
   if (toHA) location.hash = '#/ha'; else renderAll();
 }
@@ -306,10 +307,15 @@ function bindFirstRun() {
   if (!fr) return;
   $('#fr-close').onclick = () => act(async () => { await frDone(); await loadCfg(); render('overview'); });
   const b = $('#fr-back'); if (b) b.onclick = () => { frKeep(); fr.step--; render('overview'); };
-  $('#fr-next').onclick = () => {
+  $('#fr-next').onclick = async () => {
     frKeep();
     const k = FR_STEPS[fr.step][0];
     if (k === 'pw' && fr.pw && fr.pw.length < 6) { toast(tt('At least 6 characters', 'Mindestens 6 Zeichen'), 'error'); return; }
+    if (k === 'pw' && fr.pw) {
+      const n = $('#fr-next'); n.disabled = true; // ein zweiter Klick überspränge den nächsten Schritt
+      try { await api('/api/confirm', 'POST', { password: fr.cur }); } catch (e) { toast(friendly(e.message), 'error'); n.disabled = false; return; }
+      if (!fr) return;
+    }
     if (k === 'done') { act(frFinish, tt('Set up', 'Eingerichtet')); return; }
     fr.step++; render('overview'); $('#fr-h').focus();
   };

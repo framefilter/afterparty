@@ -1207,14 +1207,21 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
 - **The same socket brings title and artist and takes `play` and `pause`.** Pause and stop from Home Assistant really pause Music
   Assistant (its whole group, as there), and so does the sleep timer: muted only, it played on all night, and new music chosen in
   the morning stayed silent (no new stream starts). With a player that cannot pause it is muted; muted by a pause or the sleep timer, a source comes back only when it starts anew, not when the source that took over ends.
-- **Spotify's slider is followed proportionally** (`followSlider`): the app never learns the speaker's level, and its value taken
+- **DLNA and Snapcast use the same link** (`remote_volume.go`). gmediarender only remembers volume and mute
+  (`tools/patches/gmrender-external-volume.patch`) and afterpartyd reads and sets them over UPnP once a second; a value of our own
+  read back is not taken for a new wish. snapclient runs `bin/snapcast-volume` on each change (`--mixer script`), and the
+  speaker's level goes to the server's control port, 1705. Is that closed, the slider is followed in steps. A single jump to
+  100 there is a server that lost its settings, not a slider, and is refused. Tried against a real gmediarender and a
+  real snapserver, both on a computer, not yet on a speaker.
+- **Spotify's and AirPlay's sliders are followed proportionally** (`followSlider`): the app never learns the speaker's level, and its value taken
   as it is could jump from 20 to 94 on one step down. Upwards at most twice the slider's step.
 - **No jump when music starts:** Music Assistant (2.11) treats Sendspin, AirPlay and DLNA of one speaker as one player and, when it
   starts over Sendspin, first sends the level it knows from another of them, 100 for DLNA. While Sendspin is not heard, a level
-  above 50 that is more than 20 above the speaker's is refused and the real one reported. On connect it sends nothing (read
+  above 25 that is more than 20 above the speaker's is refused and the real one reported. On connect it sends nothing (read
   in Music Assistant 2.11.2 and aiosendspin 14.0.2). With DLNA, AirPlay and Cast all off there is no other level, so the guard
   is off: it only got in the way of the owner's slider. It stays for 10 minutes after the last of them was switched off, because
-  Music Assistant notices only after up to 90 s that DLNA is gone.
+  Music Assistant notices only after up to 90 s that DLNA is gone. A level the server itself had lowered may come back for 10
+  minutes (60, 20, 60).
 - **Mute from Music Assistant** can carry volume 0; only the mute is taken over, or the speaker would stay at 0 afterwards.
 
 - **Why:** with Cast on, Music Assistant controlled the speaker's player volume through Chromecast, i.e. the speaker's
@@ -2339,6 +2346,21 @@ Assistant has no add-ons and ends there). Ours first shows "Checking for updates
 ESPHome without one shows "Your voice assistant is not available" for those five seconds. Not compared: a real Voice PE,
 setup over Bluetooth, and a real speaker.
 
+## What survives a restart of afterpartyd
+
+- **Who plays, who is muted or paused** is in `/run/afterparty/sources.json` (`sources_state.go`), so a restart of the speaker
+  starts clean. Services with their own events count only while the same process runs; Cast and Bluetooth report again by
+  themselves when they reconnect.
+- **The volume from before an alarm or sleep fade** is in `alarm-volume.json` until it has been put back. A restart during the
+  fade puts it back; the alarm counts as stopped, and the sleep timer is finished. While an alarm rings on, its end does it.
+- **Snoozed alarms** wait next to each other (`scheduler.parked`); the next one due is the one shown and stopped.
+- **`SSH="off"` stays off even then** (owner's decision: the owner's safety before our access). It used to open again when
+  afterpartyd kept failing. A speaker whose afterpartyd is broken and whose SSH is off goes back to
+  the previous version with five presses of the reset button, otherwise it is recovered over USB.
+  Restoring a backup from a time with SSH on keeps it off. Going back to a version older than the switch cannot: it does not
+  know the setting. A rollback after `install.sh --config` also brings back the old config with its SSH setting.
+- **Spotify or AirPlay that ended during the restart** is noticed when it has no playback device open for 10 seconds.
+
 ## The web page as a switch in Home Assistant
 
 Decided: a speaker set up for Home Assistant has its management page off, and Home Assistant can switch it on. If Home
@@ -2363,3 +2385,22 @@ network can add a speaker that is not in Home Assistant yet, and the page can do
 On a speaker installed with `--ha` no owner password exists, and until it is added anyone in the network can add it first.
 So the first time the page is switched on needs a press on the speaker (one minute, ring twinkles, any button but the volume
 dial and reset); the password is made only then. Once there is a password, the switch alone is enough.
+
+## Safe for the owner, and still recoverable
+
+- **SSH is off after the first install.** The installer needs it on while it works and turns it off as its last step, only
+  if the check found no problems; `SSH="on"` in an own config file keeps it. Speakers in use keep their setting. Nothing
+  turns it on by itself: not a failing afterpartyd, not disconnecting Home Assistant, not *Erase all settings*, not a restored backup.
+  Cost if wrong: someone who wants a shell has to flip one switch.
+- **Ways back without SSH:** the update watch, the button on the web page, and five presses of the reset button in 10 seconds
+  (`bin/reset-press`; needs only the vendor's button handler and a shell). Not yet tried on a speaker: whether the vendor's
+  handler passes on presses that quick.
+- **The first web password after an erase needs a button press,** so the speaker does not belong to whoever opens the page first.
+  One device at a time waits, for a minute; if a second one asks, a press counts for neither. Someone in the network can so
+  delay the owner, not take the speaker. A target without buttons skips it.
+- **A signed-in browser alone is not enough** for SSH, SSH keys, restoring a backup and changing the password: sessions last
+  30 days. Turning SSH off and removing keys ask nothing.
+- **The first install keeps no rollback copy.** It held no old version, only "delete everything", and would have locked the owner
+  out. A first install that was interrupted and run again turns SSH off as well (marker `first-install`).
+- **Left as it is:** a new version that crashes only every 3.5 to 10 minutes is still confirmed. Going back after two crashes
+  would also react to the restarts `install.sh` causes itself.

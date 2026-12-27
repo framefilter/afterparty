@@ -45,6 +45,8 @@ type esphomeSvc struct {
 	sentAt  map[uint32]time.Time
 	listSig string // Entitätenliste, die Home Assistant kennt
 	unzc    func()
+	name    string     // zuletzt gemeldeter Name
+	started time.Time  // für volUnknownWait
 	zcMu    sync.Mutex // Anmeldung im Netz nacheinander
 	media   mediaState
 	voice   espVoice
@@ -63,7 +65,7 @@ type esphomeSvc struct {
 }
 
 func newESPHome(a *app) *esphomeSvc {
-	return &esphomeSvc{a: a, addr: fmt.Sprintf(":%d", esphomePort), mac: deviceMAC(), kickC: make(chan struct{}, 1),
+	return &esphomeSvc{a: a, addr: fmt.Sprintf(":%d", esphomePort), mac: deviceMAC(), kickC: make(chan struct{}, 1), started: time.Now(),
 		tts: newPlayer(map[string]string{"": "afterparty_announce"})}
 }
 
@@ -262,7 +264,7 @@ func (s *esphomeSvc) voiceOn() {
 		logf("Voice assistant: switching on failed: %v", err)
 		return
 	}
-	go s.a.voice.Apply()
+	s.a.later(s.a.voice.Apply)
 }
 
 func (s *esphomeSvc) setErr(err error) {
@@ -355,8 +357,11 @@ func (s *esphomeSvc) States() []esphomeapi.Message {
 func (s *esphomeSvc) stateList() []esphomeapi.Message {
 	var out []esphomeapi.Message
 	for _, e := range s.entities() {
-		if e.state != nil {
-			out = append(out, e.state())
+		if e.state == nil {
+			continue
+		}
+		if m := e.state(); m != nil { // nil: noch nicht bekannt
+			out = append(out, m)
 		}
 	}
 	return out
@@ -466,7 +471,31 @@ func (s *esphomeSvc) watch(stop, done chan struct{}) {
 	}
 }
 
+// renamed: der Name in den Einstellungen ist ein anderer als der gemeldete.
+func (s *esphomeSvc) renamed() bool {
+	now := s.a.cfg.Get("DEVICE_NAME", hw.DefaultName)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := s.name
+	s.name = now
+	return was != "" && was != now
+}
+
 func (s *esphomeSvc) pushStates() {
+	if s.renamed() { // neu ankündigen; Home Assistant liest den Namen beim Verbinden
+		s.advertise()
+		if s.a.page != nil {
+			s.a.page.Reannounce()
+		}
+		s.mu.Lock()
+		srv := s.srv
+		s.mu.Unlock()
+		if srv != nil {
+			logf("ESPHome API: new name, Home Assistant reconnects")
+			srv.CloseAll()
+		}
+		return
+	}
 	changed, relist := s.changedStates()
 	s.mu.Lock()
 	srv := s.srv

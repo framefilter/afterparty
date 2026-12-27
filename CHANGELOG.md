@@ -14,7 +14,10 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Installing without Docker and Go.** If nothing is built on your computer, the installer takes the published package and checks its signature with Python alone. Tidal Connect still needs a build.
 - **The web page can be switched on and off in Home Assistant** (*Web page*), without a restart. While it is on with a generated password, Home Assistant shows that password (*Web page password*); *New web page password* makes a new one and signs everyone out. The first time, press a button on the speaker to confirm.
 - **Switches in Home Assistant for the music services and for SSH.** Spotify Connect, AirPlay, DLNA, Google Cast, Sendspin, Tidal Connect and Snapcast, as far as installed. *SSH* off closes the port and ends open sessions.
-- **The sound settings and alarms are in Home Assistant too:** bass, treble, loudness, night mode, room correction (once measured), the highest volume, how far music drops for announcements, whether the newest source plays alone, the timer on the light ring, switching to a better access point, and a switch for each alarm.
+- **SSH is off after a new install.** The installer turns it off when it is done; switch it on in Home Assistant or, new, on the web page (*System > Access & logs*) when you need it. It never turns on by itself any more. Speakers in use keep their setting.
+- **Back to the previous version with the reset button:** five short presses within 10 seconds, even when Afterparty's own program is dead. Wait at least 3 minutes after plugging in.
+- **A button press on the speaker is needed for the first web password after *Erase all settings*.** Adding an SSH key, switching SSH on, restoring a backup and changing the password ask for the current web password.
+- **The sound settings and alarms are in Home Assistant too:** bass, treble, loudness, night mode, room correction (once measured), the highest volume, how far music drops for announcements and how loud they are, whether the newest source plays alone, the timer on the light ring, switching to a better access point, and a switch for each alarm.
 - **No more "Entity not found" while adding a speaker.** A speaker whose voice assistant was off showed up without it first; Home Assistant then asked for name and room on the wrong page and stopped with errors. It now opens its voice setup at once. Switching the voice assistant on or off no longer interrupts the connection.
 - **UPnP/DLNA is off on new installs.** With it, Home Assistant offered the same speaker twice. Speakers already in use keep their setting; the switch is under *System > Services*.
 - ESPHome: what is playing (title, artist), a number that starts a timer, the count of running timers, the alarm state, Wi-Fi packet loss, the time of the last boot, door bell and beep buttons, and the speaker's buttons as event entities (short, double, triple and long press) for automations.
@@ -43,6 +46,15 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Installer: finds the speaker again when its address changes, shows how long it waits and for how long at most, shows a generated web password before the last restart, and says clearly at the end when the check found problems. The check no longer reports Sendspin or blocked ports as missing. The Wi-Fi script says when the setup network has moved and the step must be repeated.
 - First install: it stopped at "waiting for SSH" on a freshly flashed Invoke. The speaker now restarts once in the middle of the install, which starts SSH. The installer also no longer hangs at the final restart, and its check no longer reports Bluetooth as missing when it is only hidden until you press the Bluetooth button.
 - The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
+- UPnP/DLNA and Snapcast no longer have a second volume of their own: their sliders are the speaker's volume and follow the knob. If one of them was turned down, it is louder after the update: set the speaker's volume first.
+- AirPlay: the phone's slider moves the volume in steps, so touching it no longer makes the speaker jump.
+- After a restart of its software, the speaker still knows what is playing and what was paused, and a volume lowered by an alarm or the sleep timer comes back.
+- A snoozed alarm rings again even if another alarm rang in between.
+- Home Assistant: no more volume 0 % after a start and no 1970 as last boot, a new speaker name shows at once, and the player no longer stays on "paused" after other music has ended.
+- Pausing Bluetooth from Home Assistant and then disconnecting the phone no longer keeps other music silent.
+- After an update, a main program that crashes every few minutes now also makes the speaker go back to the previous version.
+- Home Assistant's port is no longer reachable over the speaker's open setup network.
+- SSH switched off now stays off. Before, it opened again by itself when Afterparty's main program kept failing.
 
 #### Note
 - **Google Cast is off unless it was switched on in the settings file;** switch it on under *System > Services* or in Home Assistant.
@@ -65,13 +77,16 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Der Installer fragt, wie du den Lautsprecher nutzt:** mit Home Assistant (`--ha`: die eigene Weboberfläche bleibt aus, bis du sie in Home Assistant einschaltest) oder für sich (`--solo`: Weboberfläche an, kein Angebot an Home Assistant, Music Assistant aus, bis du es einschaltest). Eine Erstinstallation per Skript braucht eines von beiden; Updates behalten die Wahl.
 - **Installieren ohne Docker und Go.** Ist auf deinem Rechner nichts gebaut, nimmt der Installer das veröffentlichte Paket und prüft die Signatur allein mit Python. Tidal Connect braucht weiter einen Bau.
 - **Die Weboberfläche lässt sich in Home Assistant ein- und ausschalten** (*Web page*), ohne Neustart. Solange sie mit einem erzeugten Passwort an ist, zeigt Home Assistant es an (*Web page password*); *New web page password* erzeugt ein neues und meldet alle ab. Beim ersten Mal bestätigst du mit einem Tastendruck am Lautsprecher.
+- **SSH ist nach einer neuen Installation aus.** Der Installer schaltet es am Ende aus; einschalten bei Bedarf in Home Assistant oder, neu, auf der Weboberfläche (*System > Zugang & Protokolle*). Von selbst geht es nie mehr an. Lautsprecher in Gebrauch behalten ihre Einstellung.
+- **Mit der Reset-Taste zurück zur vorigen Version:** fünfmal kurz in 10 Sekunden, auch wenn das Hauptprogramm von Afterparty tot ist. Nach dem Einstecken mindestens 3 Minuten warten.
+- **Das erste Web-Passwort nach *Alle Einstellungen löschen* braucht einen Tastendruck am Lautsprecher.** SSH-Schlüssel eintragen, SSH einschalten, eine Sicherung einspielen und das Passwort ändern fragen nach dem aktuellen Web-Passwort.
 - **Kein „Entity not found“ mehr beim Hinzufügen.** Ein Lautsprecher mit ausgeschaltetem Sprachassistenten erschien erst ohne ihn; Home Assistant fragte dann auf der falschen Seite nach Name und Raum und brach mit Fehlern ab. Jetzt öffnet es gleich die Einrichtung der Sprache. Den Sprachassistenten ein- oder auszuschalten unterbricht die Verbindung nicht mehr.
 - **UPnP/DLNA ist bei neuen Installationen aus.** Home Assistant bot denselben Lautsprecher sonst zweimal an. Lautsprecher in Gebrauch behalten ihre Einstellung; der Schalter ist unter *System > Dienste*.
 - ESPHome: was gerade läuft (Titel, Interpret), eine Zahl, die einen Timer startet, die Zahl laufender Timer, der Zustand des Weckers, WLAN-Paketverlust, die Zeit des letzten Starts, Knöpfe für Türklingel und Piepton, und die Tasten des Lautsprechers als Ereignis-Entitäten (kurz, doppelt, dreifach, lang) für Automationen.
 - Briefing: Wetter in °C oder °F (wer einen Ort in einem Land mit °F wählt, bekommt °F), und die gesprochene Uhrzeit in 12 oder 24 Stunden.
 - API-Schlüssel gelten jetzt in jedem Fall, auch während Home Assistant über ESPHome angebunden ist (Skripte, andere Lautsprecher, Prometheus).
 - **Alle Einstellungen löschen:** die Reset-Taste etwa 10 Sekunden halten (der Leuchtring wird rot und läuft ab; jede Taste bricht ab) oder unter System > Sicherung & Update, das nach dem Web-Passwort fragt. Gelöscht werden alle Einstellungen, Anmeldungen, Kopplungen und Schlüssel und das WLAN; die installierte Afterparty-Fassung bleibt. Der Lautsprecher startet im Einrichtungsmodus neu. Danach ins WLAN bringen, ein neues Web-Passwort wählen und erneut zu Home Assistant hinzufügen. Home Assistant kann es nicht auslösen.
-- **Klang und Wecker auch in Home Assistant:** Bass, Höhen, Loudness, Nachtmodus, Raumkorrektur (sobald gemessen), höchste Lautstärke, Absenkung bei Durchsagen, ob nur die neueste Quelle spielt, Timer auf dem Leuchtring, Wechsel zu einem besseren Access Point und ein Schalter je Wecker.
+- **Klang und Wecker auch in Home Assistant:** Bass, Höhen, Loudness, Nachtmodus, Raumkorrektur (sobald gemessen), höchste Lautstärke, Absenkung bei Durchsagen und deren Lautstärke, ob nur die neueste Quelle spielt, Timer auf dem Leuchtring, Wechsel zu einem besseren Access Point und ein Schalter je Wecker.
 
 #### Verbessert
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.
@@ -94,6 +109,15 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Installer: Er findet den Lautsprecher wieder, wenn sich dessen Adresse ändert, zeigt, wie lange er wartet und wie lange höchstens, nennt ein erzeugtes Web-Passwort schon vor dem letzten Neustart und sagt am Ende deutlich, wenn die Prüfung Probleme gefunden hat. Die Prüfung meldet Sendspin und gesperrte Ports nicht mehr als fehlend. Das WLAN-Skript sagt, wenn das Einrichtungsnetz umgezogen ist und der Schritt wiederholt werden muss.
 - Erstinstallation: Auf einem frisch geflashten Invoke blieb sie bei „warte auf SSH“ stehen. Der Lautsprecher startet jetzt mitten in der Installation einmal neu und damit SSH. Der Installer hängt auch nicht mehr beim letzten Neustart, und seine Prüfung meldet Bluetooth nicht mehr als fehlend, wenn es nur bis zum Druck auf den Bluetooth-Knopf unsichtbar ist.
 - Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
+- UPnP/DLNA und Snapcast haben keine zweite, eigene Lautstärke mehr: Ihre Regler stellen die des Lautsprechers und folgen dem Drehrad. War einer davon leiser gestellt, ist er nach dem Update lauter: zuerst die Lautstärke des Lautsprechers einstellen.
+- AirPlay: Der Regler des Handys bewegt die Lautstärke schrittweise; ihn anzufassen lässt den Lautsprecher nicht mehr springen.
+- Nach einem Neustart seiner Software weiß der Lautsprecher noch, was spielt und was angehalten war, und eine von Wecker oder Schlummertimer gesenkte Lautstärke kommt zurück.
+- Ein schlummernder Wecker klingelt auch dann wieder, wenn dazwischen ein anderer geklingelt hat.
+- Home Assistant: nach dem Start keine Lautstärke 0 % und kein letzter Start im Jahr 1970 mehr, ein neuer Name erscheint sofort, und der Player bleibt nicht mehr auf „pausiert“, wenn andere Musik zu Ende ist.
+- Bluetooth in Home Assistant anhalten und dann das Handy trennen hält andere Musik nicht mehr stumm.
+- Stürzt das Hauptprogramm nach einem Update alle paar Minuten ab, kehrt der Lautsprecher jetzt auch dann zur vorigen Version zurück.
+- Der Port für Home Assistant ist über das offene Einrichtungsnetz des Lautsprechers nicht mehr erreichbar.
+- Ausgeschaltetes SSH bleibt jetzt aus. Bisher ging es von selbst wieder auf, wenn das Hauptprogramm von Afterparty immer wieder scheiterte.
 
 #### Hinweis
 - **Google Cast ist aus, wenn es in der Einstellungsdatei nicht eingeschaltet war;** einschalten unter *System > Dienste* oder in Home Assistant.

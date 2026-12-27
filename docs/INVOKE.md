@@ -217,7 +217,7 @@ The installer is **interactive**: it explains each step and asks for what it nee
    `dnsmasq.conf.orig`), restarts the speaker once, waits for SSH (checking the host key that it generated) and then closes adb.
    Programs started over adb end with the adb session on this firmware, so only the restart can start SSH,
 10. copies all files over SSH (only changed ones), offers a reboot, and finally runs
-    `scripts/verify-install.sh`. If the router gives the speaker a new address during a restart, the installer finds it
+    `scripts/verify-install.sh`; after a first install without problems it turns SSH off (unless your own config says `SSH="on"`). If the router gives the speaker a new address during a restart, the installer finds it
     again by its host key and tells you the new address. A web password it made up is shown before the last restart.
 
 Messages are in English or German depending on `$LANG` (force with `AFTERPARTY_LANG=en|de`). Options skip questions:
@@ -260,9 +260,9 @@ After the reboot the services come up within about 90 s.
 | Tidal | "HK Invoke" appears in the Tidal app's Tidal Connect list |
 | Snapcast | off by default. System > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
 
-The volume knob sets all sources; the volume slider in Music Assistant, Cast and Bluetooth is the same volume and follows
-the knob. Spotify and AirPlay move it too, but their sliders do not follow the knob. UPnP and Snapcast keep a volume of their own on
-top. Logs are in `/data/afterparty/log/` on the speaker
+The volume knob sets all sources; the volume slider in Music Assistant, Cast, Bluetooth, UPnP and Snapcast is the same volume and
+follows the knob. Spotify and AirPlay move it too, step by step, but their sliders do not follow the knob. Snapcast needs the
+server's control port (1705) for this; without it, its slider works like Spotify's. Logs are in `/data/afterparty/log/` on the speaker
 (`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Web interface, alarms, Home Assistant
@@ -330,8 +330,10 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 
 - **Update:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (or `./install.sh --prebuilt`). Before new files
   are put in place the old ones are saved to `/data/afterparty/.prev`; if a service then keeps failing within 10 minutes, the
-  speaker goes back to the previous version by itself (System > Backup & update shows it, and has a button to roll back by hand). Once the 10 minutes pass, the backup is discarded when less than 60 MB are
-  free (the normal case on the Invoke, where it takes about 40 MB); the button has nothing to restore then.
+  speaker goes back to the previous version by itself (System > Backup & update shows it, and has a button to roll back by hand). The old
+  version stays after the 10 minutes, until the next update needs the space. Pressing the reset button five times within 10
+  seconds goes back as well, even when the speaker's own program no longer runs; wait at least 3 minutes after power-on first (before that, a press runs
+  Harman's reset, which deletes Afterparty). `install.sh` needs SSH on.
 - **Update from the web interface:** System > Backup & update checks the release page and installs a newer release. It needs the
   release signing key in `/data/afterparty/config` (`UPDATE_PUBKEY`, set by `install.sh` from `--update-key FILE`
   or `docs/release-key.pub` whenever it installs a config, and with `--update-key` also on a plain update): only
@@ -384,8 +386,8 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 |---|---|
 | `adb shell id` is not root | Not StockRoot (firmware 12.x has adbd off and port 22 closed) – part 2 |
 | `install.sh` slow or timing out | Wi-Fi link (ping loss); move the speaker, re-run – unchanged files are skipped |
-| SSH refuses | `--key` must be the public key matching your private key / agent; too many agent keys can exhaust dropbear's 10 tries → `-o IdentitiesOnly=yes` |
-| No SSH at all after an install | adb stays off for good once installed, even if the own dropbear fails (the hook retries every pass). The web interface still works: a signed update (System > Backup & update) can replace a broken dropbear, and System > Access & logs manages the SSH keys. Otherwise only the flashing path of part 2 is left (`tools/usb-ramboot.sh backup` only reads) |
+| SSH refuses | It is off after a first install: turn it on in Home Assistant (*SSH*) or under System > Access & logs. Otherwise `--key` must be the public key matching your private key / agent; too many agent keys can exhaust dropbear's 10 tries → `-o IdentitiesOnly=yes` |
+| No SSH although it is switched on | adb stays off for good once installed, even if the own dropbear fails (the hook retries every pass). The web interface still works: a signed update (System > Backup & update) can replace a broken dropbear, and System > Access & logs manages the SSH keys. Otherwise only the flashing path of part 2 is left (`tools/usb-ramboot.sh backup` only reads) |
 | Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
 | Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
 | Music Assistant says "legacy mode" for Sendspin | Expected only with sendspin-go, which speaks the unencrypted dialect: it runs when `SENDSPIN_SERVER` is empty or `SENDSPIN_CLIENT="go"`, and is accepted while "Allow legacy clients" is on. With `SENDSPIN_SERVER="host:8927"` the speaker uses sendspin-cli (current protocol) |

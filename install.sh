@@ -174,11 +174,12 @@ if sshd true 2>/dev/null || { [ $SETUPNET = 1 ] && setup_unknown; }; then
 else
   MODE=first
   info "No SSH access with this key yet: this is a first installation. I will connect over adb (port 5555), set up
-SSH and the autostart hook, and then continue over SSH. (Already installed? Then turn on the switch \"SSH\" in Home
-Assistant first.)" \
+SSH and the autostart hook, and then continue over SSH. (Already installed? Then turn on SSH first: in Home
+Assistant or on the web page under System > Access & logs. After \"Erase all settings\" add your key there too.)" \
 "Noch kein SSH-Zugang mit diesem Schlüssel: Das ist eine Erstinstallation. Ich verbinde mich über adb (Port 5555),
-richte SSH und den Autostart-Haken ein und mache dann über SSH weiter. (Schon installiert? Dann zuerst in Home Assistant
-den Schalter \"SSH\" einschalten.)"
+richte SSH und den Autostart-Haken ein und mache dann über SSH weiter. (Schon installiert? Dann zuerst SSH einschalten:
+in Home Assistant oder auf der Weboberfläche unter System > Zugang & Protokolle. Nach \"Alle Einstellungen löschen\" dort auch
+den Schlüssel eintragen.)"
   command -v adb >/dev/null || die "adb is required for the first installation" "adb ist für die Erstinstallation nötig"
 fi
 
@@ -298,15 +299,17 @@ use_values(){
        done ;;
   esac
 }
+SSH_OFF=0   # 1: nach der Installation SSH ausschalten, keep: die eigene Datei will es an
 if [ "$MODE" = first ] && [ -z "$CONFIG" ]; then CONFIG=device/afterparty/config.example; fi
 if [ -n "$CONFIG" ]; then
   [ "$CONFIG" = "$STAGE/config.chosen" ] || { CFGSRC=$CONFIG; cp "$CONFIG" "$STAGE/config.chosen"; CONFIG="$STAGE/config.chosen"; }
   use_values > "$STAGE/use"
   while read -r k v; do setcfg "$CONFIG" "$k" "$v"; done < "$STAGE/use"
-  # diese Installation läuft über SSH: "off" trennte sie mittendrin, bei der ersten ohne Weg zurück
-  [ "$(cfgval SSH "$(cat "$CONFIG")")" != off ] || info "SSH stays on for the installation. Switch it off in Home Assistant afterwards." "SSH bleibt für die Installation an. Danach in Home Assistant ausschalten."
+  # diese Installation läuft über SSH: "off" trennte sie mittendrin, bei der ersten ohne Weg zurück. Danach gilt die Datei.
+  case $MODE:$(cfgval SSH "$(cat "$CONFIG")") in *:off|first:) SSH_OFF=1 ;; *:on) SSH_OFF=keep ;; esac
   setcfg "$CONFIG" SSH on
 elif [ -n "$USE" ]; then use_values > "$STAGE/use"; fi
+if [ "$MODE$SSH_OFF" = update0 ] && sshd '[ -e /data/afterparty/first-install ]' 2>/dev/null; then SSH_OFF=1; fi
 # what holds after the installation, for the questions and the last screen
 effective(){ local v=""; [ ! -f "$STAGE/use" ] || v=$(sed -n "s/^$1 //p" "$STAGE/use"); [ -n "$v" ] || v=$(cfgval "$1" "$( [ -n "$CONFIG" ] && cat "$CONFIG" || printf '%s\n' "$OLDCFG")"); echo "$v"; }
 PAGE_OFF=0; [ "$(effective WEB_UI)" != off ] || PAGE_OFF=1
@@ -546,6 +549,7 @@ zwei Minuten."
     # setsid. Nach dem Neustart ruft dnsmasq boot.sh. Die adb-Verbindung kann dabei hängen bleiben, daher timeout.
     # adb-install: die Firewall lässt adb offen, bis SSH geprüft ist (target.sh: target_fw_rules)
     adbsh 'touch /data/afterparty/adb-install'
+    [ $SSH_OFF != 1 ] || adbsh 'touch /data/afterparty/first-install'   # auch ein zweiter Versuch (als Update) schaltet SSH aus
     timeout 15 adb -s "$A" shell 'sync; /bin/reboot' </dev/null >/dev/null 2>&1 || true
     info "The speaker restarts, waiting for SSH ..." "Der Lautsprecher startet neu, warte auf SSH ..."
     STRICT=yes
@@ -750,6 +754,10 @@ elif [ -n "$SETTINGS" ]; then
   fi
 fi
 
+# ====================================================================== SSH off again
+# shellcheck source=scripts/ssh-off.sh
+. scripts/ssh-off.sh
+
 # ====================================================================== done
 if [ $RESULT = ok ]; then say "Done" "Fertig"; else say "Installed, with problems" "Installiert, mit Problemen"; fi
 if [ "$LINK_OFF" = 0 ] && [ $SETUPNET = 1 ]; then
@@ -773,15 +781,16 @@ else
   else WEBPW=$(t "user admin; forgot the password? scripts/set-web-password.sh" "Benutzer admin; Passwort vergessen? scripts/set-web-password.sh"); fi
   info "Web page: http://$IP/  $WEBPW" "Weboberfläche: http://$IP/  $WEBPW"
 fi
+printf 'Speaker address: %s\n' "$IP"   # feste Zeile, auch auf Deutsch: andere Programme lesen sie
 apps=$(playing_apps)
 info "Play music: pick the speaker by its name in the app: $apps.
 Bluetooth: press the speaker's Bluetooth button briefly, then pair it on your phone within 5 minutes.
-Log in: ssh -i ${KEY%.pub} root@$IP   (settings: /data/afterparty/config, logs: /data/afterparty/log/)
+$LOGIN
 Remove again: ./uninstall.sh. Never use /data/afterparty/disable-hook for that: after a restart there would be no way
 in over the network." \
 "Musik: den Lautsprecher in der App über seinen Namen wählen: $apps.
 Bluetooth: den Bluetooth-Knopf am Lautsprecher kurz drücken und ihn innerhalb von 5 Minuten am Handy koppeln.
-Anmelden: ssh -i ${KEY%.pub} root@$IP   (Einstellungen: /data/afterparty/config, Logs: /data/afterparty/log/)
+$LOGIN
 Wieder entfernen: ./uninstall.sh. Dafür nie /data/afterparty/disable-hook nehmen: Nach einem Neustart gäbe es übers
 Netz keinen Weg mehr hinein."
 if [ $RESULT != ok ]; then

@@ -125,6 +125,7 @@ func newTestApp(t *testing.T, start string) *testApp {
 	}
 	ta := &testApp{vol: &fakeVol{vol: 30}, pl: &fakePlayer{}, led: &fakeLED{}, now: now}
 	a := &app{cfg: cfg, st: st}
+	t.Cleanup(a.bg.Wait) // was noch im Hintergrund läuft, schriebe sonst in den nächsten Test
 	a.bus = newLocalBus(a)
 	a.out = newOutputMgr(a)
 	a.out.confFile = func() string { return filepath.Join(t.TempDir(), "output.conf") }

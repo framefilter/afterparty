@@ -35,6 +35,11 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 		}
 		return w.tokens.Delete(v.ID)
 	})
+	w.sshRoutes(mux)
+}
+
+func (w *webServer) sshRoutes(mux *http.ServeMux) {
+	post := postRoute(mux)
 	mux.HandleFunc("/api/ssh-keys", func(rw http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -45,8 +50,12 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 			}
 			writeJSON(rw, k)
 		case http.MethodPost:
-			var v struct{ Key string }
-			if err := decode(r, &v); err != nil {
+			var v struct{ Key, Password string }
+			err := decode(r, &v)
+			if err == nil {
+				err = w.confirm(r, v.Password)
+			}
+			if err != nil {
 				fail(rw, 400, err)
 				return
 			}
@@ -61,6 +70,29 @@ func (w *webServer) accessRoutes(mux *http.ServeMux) {
 		default:
 			http.Error(rw, "GET or POST required", http.StatusMethodNotAllowed)
 		}
+	})
+	// das aktuelle Passwort prüfen, bevor die Einrichtung weitergeht
+	post("/api/confirm", func(r *http.Request) error {
+		var v struct{ Password string }
+		if err := decode(r, &v); err != nil {
+			return err
+		}
+		return w.confirm(r, v.Password)
+	})
+	post("/api/ssh", func(r *http.Request) error {
+		var v struct {
+			On       bool
+			Password string
+		}
+		if err := decode(r, &v); err != nil {
+			return err
+		}
+		if v.On { // aus geht ohne
+			if err := w.confirm(r, v.Password); err != nil {
+				return err
+			}
+		}
+		return w.app.setSSH(v.On)
 	})
 	post("/api/ssh-keys/delete", func(r *http.Request) error {
 		var v struct{ Fingerprint string }

@@ -226,7 +226,7 @@ Der Installer ist **interaktiv**: Er erklärt jeden Schritt und fragt, was er br
    auf SSH (und prüft dabei den selbst erzeugten Host-Schlüssel) und schließt dann adb. Über adb gestartete Programme
    enden bei dieser Firmware mit der adb-Sitzung, daher bringt erst der Neustart SSH,
 10. kopiert alle Dateien per SSH (nur geänderte), bietet einen Neustart an und führt zuletzt
-    `scripts/verify-install.sh` aus. Gibt der Router dem Lautsprecher bei einem Neustart eine neue Adresse, findet der
+    `scripts/verify-install.sh` aus; nach einer Erstinstallation ohne Probleme schaltet er SSH aus (außer die eigene config sagt `SSH="on"`). Gibt der Router dem Lautsprecher bei einem Neustart eine neue Adresse, findet der
     Installer ihn am Host-Schlüssel wieder und nennt sie. Ein selbst erzeugtes Web-Passwort zeigt er vor dem letzten
     Neustart.
 
@@ -270,9 +270,10 @@ Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 | Tidal | „HK Invoke“ erscheint in der Tidal-Connect-Liste der Tidal-App |
 | Snapcast | anfangs aus. System > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
 
-Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast und Bluetooth bewegt dieselbe Lautstärke
-(UPnP und Snapcast behalten zusätzlich eine eigene). In Music Assistant, Cast und Bluetooth folgt der Regler auch dem Drehrad, in
-Spotify und AirPlay nicht. Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
+Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast und Bluetooth bewegt dieselbe Lautstärke,
+ebenso der in UPnP und Snapcast. In Music Assistant, Cast, Bluetooth, UPnP und Snapcast folgt der Regler auch dem Drehrad, in
+Spotify und AirPlay nicht (der Lautsprecher folgt ihnen schrittweise). Snapcast braucht dafür den Steuer-Port des Servers
+(1705); ohne ihn ist es wie bei Spotify. Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
 (`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Weboberfläche, Wecker, Home Assistant
@@ -347,8 +348,10 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 - **Aktualisieren:** `git pull && ./build.sh && ./install.sh --ip <ip> --key <pub>` (oder `./install.sh --prebuilt`). Bevor
   neue Dateien an ihren Platz kommen, werden die alten nach `/data/afterparty/.prev` gesichert; fällt danach binnen 10 Minuten
   ein Dienst wiederholt aus, kehrt der Lautsprecher von selbst zur vorigen Version zurück (System > Sicherung & Update zeigt
-  das und hat einen Knopf zum Zurücknehmen von Hand). Nach bestandener Beobachtung wird die Sicherung verworfen, wenn weniger
-  als 60 MB frei sind (beim Invoke der Normalfall, sie belegt rund 40 MB); der Knopf entfällt dann.
+  das und hat einen Knopf zum Zurücknehmen von Hand). Die vorige Version bleibt auch
+  nach den 10 Minuten, bis das nächste Update den Platz braucht. Fünfmal kurz die Reset-Taste in 10 Sekunden geht ebenfalls
+  zurück, auch wenn das eigene Programm des Lautsprechers nicht mehr läuft; nach dem Einstecken erst mindestens 3 Minuten warten
+  (vorher startet ein Druck Harmans Zurücksetzen, das Afterparty löscht). `install.sh` braucht eingeschaltetes SSH.
 - **Update aus der Weboberfläche:** System > Sicherung & Update prüft die Release-Seite und installiert ein neueres Release.
   Dafür braucht es den Signaturschlüssel der Releases in `/data/afterparty/config` (`UPDATE_PUBKEY`, setzt `install.sh` aus
   `--update-key DATEI` oder `docs/release-key.pub`, sobald es eine config installiert, und mit `--update-key` auch bei
@@ -420,8 +423,8 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
 |---|---|
 | `adb shell id` zeigt nicht root | Kein StockRoot (Firmware 12.x hat adbd aus und Port 22 zu) – Teil 2 |
 | `install.sh` langsam oder Zeitüberschreitung | WLAN-Verbindung (Ping-Verlust); Lautsprecher näher stellen, erneut starten – unveränderte Dateien werden übersprungen |
-| SSH verweigert | `--key` muss der öffentliche Schlüssel zum privaten Schlüssel/Agenten sein; zu viele Agent-Schlüssel erschöpfen die 10 Versuche von dropbear → `-o IdentitiesOnly=yes` |
-| Nach einer Installation gar kein SSH | adb bleibt nach der Installation endgültig aus, auch wenn das eigene dropbear ausfällt (der Hook versucht es in jedem Durchlauf neu). Die Weboberfläche geht weiter: Ein signiertes Update (System > Sicherung & Update) kann ein kaputtes dropbear ersetzen, System > Zugang & Protokolle verwaltet die SSH-Schlüssel. Sonst bleibt nur der Weg über das Flashen aus Teil 2 (`tools/usb-ramboot.sh backup` liest nur) |
+| SSH verweigert | Nach einer Erstinstallation ist es aus: in Home Assistant (*SSH*) oder unter System > Zugang & Protokolle einschalten. Sonst: `--key` muss der öffentliche Schlüssel zum privaten Schlüssel/Agenten sein; zu viele Agent-Schlüssel erschöpfen die 10 Versuche von dropbear → `-o IdentitiesOnly=yes` |
+| Kein SSH, obwohl es eingeschaltet ist | adb bleibt nach der Installation endgültig aus, auch wenn das eigene dropbear ausfällt (der Hook versucht es in jedem Durchlauf neu). Die Weboberfläche geht weiter: Ein signiertes Update (System > Sicherung & Update) kann ein kaputtes dropbear ersetzen, System > Zugang & Protokolle verwaltet die SSH-Schlüssel. Sonst bleibt nur der Weg über das Flashen aus Teil 2 (`tools/usb-ramboot.sh backup` liest nur) |
 | Dienst fehlt | `ssh root@<ip> 'ps; tail /data/afterparty/log/<dienst>.log'`; der Haken startet tote Dienste alle 30 s neu |
 | Bluetooth nicht sichtbar | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` muss `UP RUNNING PSCAN ISCAN` zeigen |
 | Music Assistant meldet „Legacy-Modus“ bei Sendspin | Nur mit sendspin-go erwartet, das den unverschlüsselten Dialekt spricht: Es läuft, wenn `SENDSPIN_SERVER` leer ist oder `SENDSPIN_CLIENT="go"` gesetzt ist, und wird akzeptiert, solange „Allow legacy clients“ an ist. Mit `SENDSPIN_SERVER="host:8927"` nutzt der Lautsprecher sendspin-cli (aktuelles Protokoll) |

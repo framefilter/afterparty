@@ -11,7 +11,7 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 log(){ :; }
 cfg(){ :; }
-eval "$(sed -n "/^rdv()/p; /^ssh_on()/,/^}/p" "$ROOT/device/afterparty/hook.sh")"   # der echte Schalter
+eval "$(sed -n "/^rdv()/p; /^ssh_on()/p" "$ROOT/device/afterparty/hook.sh")"   # der echte Schalter
 RL=$R/afterparty; own_dir(){ mkdir -p "$1"; }   # aus hook.sh
 start(){ echo "start $*" >> "$T/calls"; }
 stop(){ echo "stop $*" >> "$T/calls"; }

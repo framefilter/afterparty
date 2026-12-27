@@ -94,8 +94,12 @@ func TestSpotifyEvents(t *testing.T) {
 func TestAirplayEvents(t *testing.T) {
 	ta := newTestApp(t, "2026-10-01 20:00:00")
 	ta.src.airplayEvent([]string{"volume", "-15.00,0.00,-96.30,0.00"})
-	if ta.vol.level() != 50 {
-		t.Fatalf("AirPlay -15 dB -> %d %%", ta.vol.level())
+	if ta.vol.level() != 30 { // nur der Bezug
+		t.Fatalf("erster Wert: %d %%", ta.vol.level())
+	}
+	ta.src.airplayEvent([]string{"volume", "-12.00,0.00,-96.30,0.00"})
+	if ta.vol.level() != 44 {
+		t.Fatalf("AirPlay -15 dB auf -12 dB -> %d %%", ta.vol.level())
 	}
 	if airplayPercent(-144) != 0 || airplayPercent(0) != 100 {
 		t.Fatal("Grenzen")

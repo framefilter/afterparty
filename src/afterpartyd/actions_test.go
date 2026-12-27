@@ -121,6 +121,10 @@ func TestAlarmAndTimerActions(t *testing.T) {
 
 	ringAlarm(t, ta, "b", "07:31")
 	ta.Do("alarm_stop")
+	if st := ta.sch.State(); st.State != "snoozed" || st.Name == "b" { // der erste schlummert weiter
+		t.Fatalf("alarm_stop: %+v", st)
+	}
+	ta.Do("alarm_stop")
 	if ta.sch.State().State != "idle" {
 		t.Fatal("alarm_stop ohne Wirkung")
 	}

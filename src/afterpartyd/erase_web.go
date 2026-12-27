@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Auslöser Weboberfläche: POST /api/system/erase {"password"} (System > Sicherung & Update). Nur mit Anmeldung im
@@ -80,11 +81,18 @@ func (w *webServer) firstPassword(rw http.ResponseWriter, r *http.Request) {
 		fail(rw, http.StatusBadRequest, err)
 		return
 	}
+	if len(hw.ButtonNames) > 0 { // sonst gehörte der Lautsprecher dem Ersten im Netz, der die Seite öffnet
+		if err := w.app.first.allow(clientIP(r), time.Now()); err != nil {
+			fail(rw, map[bool]int{true: http.StatusPreconditionRequired, false: http.StatusForbidden}[err == errPressNeeded], err)
+			return
+		}
+	}
 	h, err := storePassword(cfg, v.Password)
 	if err != nil {
 		fail(rw, http.StatusInternalServerError, err)
 		return
 	}
+	w.app.first.done()
 	os.Remove(passwordOpenFile(cfg))
 	w.login.setHash(h)
 	w.login.startSession(rw, nil)

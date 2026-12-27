@@ -56,25 +56,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
   on, and the last screen could name no app. Comes after the switches in Home Assistant.
 - [ ] **I11** Show that Spotify Connect works with the current librespot, or stop promising it (librespot issue 1737).
-- [ ] **I12** Two rare cases around the SSH switch: a new `target.sh` with an old `hook.sh` counts as SSH off (a power cut in the middle
-  of a rollback), and SSH stays off if `services/afterpartyd.sh` itself is missing.
-- [ ] **I16** *Last boot* in Home Assistant says 1970 until the next restart if the speaker started without a network.
-- [ ] **I17** After a start, Home Assistant shows volume 0 % until the vendor's volume service answers (seen: 8 seconds, once two
-  minutes). It keeps asking now; `mediaStateMsg` still sends the unknown volume as 0; do not report it before it is known.
-- [ ] **I19** A restart of afterpartyd loses who plays and who is muted: Cast, Bluetooth, Spotify and AirPlay show as idle until
-  their next event, and a source muted by a pause or the sleep timer is heard again. castrecv and btagent should report again
-  after reconnecting (`OnConnect`); keep the muted list in `/run`.
-- [ ] **I20** An announcement from Home Assistant can no longer have its own volume (lost with MQTT and the integration;
-  `announceReq.Volume` still works). A number *Announcement volume* would bring it back.
-- [ ] **I21** AirPlay: the knob does not move the phone's slider, so the next touch can jump, and the phone's volume at the start
-  is taken as it is. Follow the slider in steps, as for Spotify (`followSlider`).
-- [ ] **I22** DLNA and Snapcast have a second volume of their own, as Sendspin had. Link it or say so in the docs.
-- [ ] **I23** A new speaker name reaches Home Assistant and the other speakers only after a reconnect or restart: announce again.
-- [ ] **I24** Home Assistant can stay on "paused" after a source it paused has played again and ended (`esphome_media.go`).
-- [ ] **I25** Shared volume, rare leftovers of the guard at the start (`tooLoudAtStart`): up to 50 % still passes (5 to 45 at night);
-  a level the server lowered while idle cannot be raised back by it (60, 20, 60 ends at 20).
-- [ ] **I26** Bluetooth paused from Home Assistant and then disconnected: Music Assistant, muted behind it, stays silent until its
-  next stream starts (`Hold` does not put Bluetooth on the held list).
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
@@ -105,10 +86,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **B8** Low findings of the review still open: REL-11, -12, -13, -17, -18.
 - [ ] **B9** Media decoders and sendspin-cli without root by default on the Invoke (`install.sh`).
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH). Matters to developers only.
-- [ ] **B19** A restart during an alarm's fade-out or the sleep timer's fade leaves the volume low, and the stopped alarm rings
-  again: keep the volume from before and the fade in `alarm-state.json`. Rare; older than the rework in `sched_volume.go`.
-- [ ] **B20** A snoozed alarm is forgotten when another alarm rings before its snooze is over: the scheduler keeps only one
-  running alarm.
 - [ ] **C11** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them (code half).
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");
   "My Word" would read better. Home Assistant matches the detected phrase to pick the assistant, so label and reported

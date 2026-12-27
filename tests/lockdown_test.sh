@@ -346,6 +346,13 @@ sh $T/r/afterparty/no-factory-reset now; sleep 1
 check "init-Dienst factory_reset: nichts" '[ ! -e $T/vreset/args ]'
 sh $T/r/afterparty/no-factory-reset; sleep 1
 check "kurzer Druck: Taste reset an afterpartyd" '[ "$(cat $T/vreset/args)" = "-source-event button reset short" ]'
+# fünfmal in 10 s: zurück zur vorigen Version, ohne afterpartyd und Hook; langsamer oder seltener nicht
+RP=$ROOT/device/afterparty/bin/reset-press
+press(){ for u in "$@"; do echo "$u.50 1.0" > $T/vreset/up; UPTIME_FILE=$T/vreset/up AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r sh $RP; done; }
+: > $T/calls; press 100 101 102 103 114 118 122 126 130 134; check "vier schnelle oder langsame Drücke: kein Rückfall" '[ ! -s $T/calls ]'
+press 200 202 204 206 208; check "fünf Drücke in 10 s: Rückfall auf die vorige Version" '[ "$(cat $T/calls)" = "setsid sh $T/d/apply-update.sh rollback reset button" ] && grep -q "pressed five times" $T/d/hook.log'
+press 209; check "sechster Druck: kein zweiter Rückfall" '[ "$(wc -l < $T/calls)" = 1 ]'
+check "Sperre ruft reset-press" 'grep -q "/bin/reset-press " $T/r/afterparty/no-factory-reset'
 printf '#!/bin/sh\nold stub\n' > $T/r/afterparty/no-factory-reset
 echo "x $T/vreset/factory-reset x" > $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
@@ -360,6 +367,7 @@ rm -f $T/d/bin/afterpartyd
 # ---- Weboberfläche nicht über den offenen Einrichtungs-Zugangspunkt (p2p0) ----
 printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables
 check "Weboberfläche nicht über den Einrichtungs-Zugangspunkt" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 80 -j DROP"'
+check "Home Assistant (6053) ebenso" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 6053 -j DROP"'
 printf 'WEB_TLS="on"\nWEB_TLS_PORT="8443"\n' > $T/d/config
 check "HTTPS-Port ebenso" 'target_fw_rules | grep -qx -- "-i p2p0 -p tcp --dport 8443 -j DROP"'
 printf 'WEB_TLS="acme"\n' > $T/d/config

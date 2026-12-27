@@ -195,7 +195,8 @@ backup(){
       if inplace "$f" || ! ln "$D/$f" "$P/$f" 2>/dev/null; then cp -p "$D/$f" "$P/$f"; fi
     else echo "$f" >> "$P/.new-files"; fi
   done
-  cat $D/VERSION > "$P/VERSION" 2>/dev/null || true
+  # update-applying: ein abgebrochenes Ersetzen, VERSION kann schon neu sein, ohne dass die Programme da sind
+  [ -e $D/update-applying ] || cat $D/VERSION > "$P/VERSION" 2>/dev/null || true
 }
 
 apply(){
@@ -231,6 +232,9 @@ apply(){
   PHASE=
   cd $D; rm -rf "$S" || true
   rm -f $D/update-starts || true
+  # Vorher keine vollständige Version da (Erstinstallation, auch eine fortgesetzte): .prev enthielte nur "alles löschen",
+  # und ein Rückfall nähme dem Lautsprecher jeden Zugang
+  [ -s "$P/VERSION" ] || rm -rf "$P"
   if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
   scrub_logs || log "removing pairing tokens from the logs failed"
@@ -275,6 +279,10 @@ case ${1:-} in
     WATCH=1; RESTART=1
     for o in "${3:-}" "${4:-}"; do case $o in nowatch) WATCH=0 ;; norestart) RESTART=0 ;; esac; done
     lock; apply "${2:?staging dir missing}"; [ $RESTART = 0 ] || { restart_all; confirm_start; } ;;
-  rollback) lock; rollback "${2:-}"; restart_all ;;
+  rollback)
+    lock
+    # .prev einer Erstinstallation durch einen älteren Installer: dasselbe (ein unterbrochenes Ersetzen darf zurück)
+    if [ -d "$P" ] && [ ! -s "$P/VERSION" ] && [ ! -e $D/update-applying ]; then log "the rollback copy holds no version, removed"; rm -rf "$P"; fi
+    rollback "${2:-}"; restart_all ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

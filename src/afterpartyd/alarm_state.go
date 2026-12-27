@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -22,6 +23,14 @@ type alarmSaved struct {
 	Started   time.Time         `json:"started,omitzero"`
 	Ringing   bool              `json:"ringing,omitempty"`
 	SnoozedTo time.Time         `json:"snoozedTo,omitzero"`
+	Fading    bool              `json:"fading,omitempty"` // gestoppt, blendete nur noch aus
+	Parked    []parkedAlarm     `json:"parked,omitempty"` // weitere schlummernde
+}
+
+type parkedAlarm struct {
+	ID        string    `json:"id"`
+	Started   time.Time `json:"started"`
+	SnoozedTo time.Time `json:"snoozedTo"`
 }
 
 // saveAlarms schreibt den Zustand (nicht unter s.mu aufrufen).
@@ -35,6 +44,10 @@ func (s *scheduler) saveAlarms() {
 	}
 	if r := s.run; r != nil {
 		sv.RunID, sv.Started, sv.Ringing, sv.SnoozedTo = r.ID, r.Started, r.Ringing, r.SnoozedTo
+		sv.Fading = r.fading
+	}
+	for _, p := range s.parked {
+		sv.Parked = append(sv.Parked, parkedAlarm{p.ID, p.Started, p.SnoozedTo})
 	}
 	s.mu.Unlock()
 	b, _ := json.Marshal(sv)
@@ -85,6 +98,8 @@ func (s *scheduler) restoreAlarms() {
 	s.mu.Unlock()
 	now := s.Now()
 	alarms := s.app.st.Snapshot().Alarms
+	s.restoreParked(alarms, sv.Parked, now)
+	defer s.wakeParked()
 	for _, a := range alarms {
 		if a.ID == sv.RunID && s.resumeRun(a, sv, now) {
 			return
@@ -93,9 +108,38 @@ func (s *scheduler) restoreAlarms() {
 	s.makeUpMissed(alarms, now, s.downSince(s.app.clock()))
 }
 
+// restoreParked: weitere schlummernde Wecker, höchstens alarmMakeUp zu spät.
+func (s *scheduler) restoreParked(alarms []Alarm, saved []parkedAlarm, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range saved {
+		i := slices.IndexFunc(alarms, func(a Alarm) bool { return a.ID == p.ID && a.Enabled })
+		if i >= 0 && now.Sub(p.SnoozedTo) <= alarmMakeUp {
+			s.parked = append(s.parked, &alarmRun{Alarm: alarms[i], Started: p.Started, SnoozedTo: p.SnoozedTo, lateMax: alarmMakeUp})
+		}
+	}
+}
+
+// wakeParked: läuft sonst keiner, ist der nächste schlummernde der aktuelle.
+func (s *scheduler) wakeParked() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.run == nil {
+		s.run = s.nextParkedLocked()
+	}
+}
+
 // resumeRun: klingelnden oder schlummernden Wecker fortsetzen; false, wenn es dafür zu spät ist
 func (s *scheduler) resumeRun(a Alarm, sv alarmSaved, now time.Time) bool {
 	switch {
+	case sv.Fading:
+		logf("Alarm %q was stopped just before the restart", a.Name)
+		return false
+	case sv.Ringing && now.Year() < 2025: // die Uhr steht noch auf 1970: entscheiden, wenn sie gestellt ist (snoozeOver)
+		s.mu.Lock()
+		s.run = &alarmRun{Alarm: a, Started: sv.Started, SnoozedTo: sv.Started,
+			lateMax: max(alarmMakeUp, time.Duration(a.MaxMins)*time.Minute)}
+		s.mu.Unlock()
 	case sv.Ringing:
 		limit := max(alarmMakeUp, time.Duration(a.MaxMins)*time.Minute)
 		if now.Sub(sv.Started) > limit {
@@ -112,7 +156,7 @@ func (s *scheduler) resumeRun(a Alarm, sv alarmSaved, now time.Time) bool {
 	case now.Before(sv.SnoozedTo):
 		logf("Alarm %q stays snoozed until %s after the restart", a.Name, sv.SnoozedTo.In(s.location()).Format("15:04"))
 		s.mu.Lock()
-		s.run = &alarmRun{Alarm: a, Started: sv.Started, SnoozedTo: sv.SnoozedTo}
+		s.run = &alarmRun{Alarm: a, Started: sv.Started, SnoozedTo: sv.SnoozedTo, lateMax: alarmMakeUp}
 		s.mu.Unlock()
 		s.app.emit("alarm", map[string]any{"name": a.Name, "state": "snoozed"})
 	case now.Sub(sv.SnoozedTo) <= alarmMakeUp:

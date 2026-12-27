@@ -146,7 +146,7 @@ func (a *app) setupTakes(name string) bool {
 
 // setupScene: Einrichtung über Bluetooth läuft, oder die Weboberfläche wartet auf ihre erste Freigabe: warmweißes Funkeln (Farbe und Helligkeit wie beim Voice PE).
 func (a *app) setupScene(now time.Time, fr *ringFrame) bool {
-	if running, _ := a.setup.get(now); !running && (a.page == nil || !a.page.needsPress()) {
+	if running, _ := a.setup.get(now); !running && (a.page == nil || !a.page.needsPress()) && !a.first.waiting(time.Now()) {
 		return false
 	}
 	t := float64(now.UnixMilli()%60000) / 1000

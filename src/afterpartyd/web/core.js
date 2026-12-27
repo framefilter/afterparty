@@ -105,11 +105,11 @@ let cfgSig = '';
 
 // api(pfad, methode, inhalt, frist, roh): Frist (ms) für Abfragen im Hintergrund, sonst hängen sie im Netzausfall
 // minutenlang und belegen die wenigen Verbindungen des Browsers. roh: Datei (ihr Content-Type) oder FormData (true)
-async function api(path, method = 'GET', body, waitMs, raw) {
+async function api(path, method = 'GET', body, waitMs, raw, extra) {
   const ctl = waitMs ? new AbortController() : null;
   const t = ctl && setTimeout(() => ctl.abort(), waitMs);
   try {
-    const r = await fetch(path, { method, headers: raw === true ? undefined : { 'Content-Type': raw || 'application/json' }, body: raw || body === undefined ? body : JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+    const r = await fetch(path, { method, headers: raw === true ? undefined : { 'Content-Type': raw || 'application/json', ...extra }, body: raw || body === undefined ? body : JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
     const j = await r.json().catch(() => ({}));
     if (sessionGone(r, j) && path !== '/api/login') { throw signedOut(); }
     if (!r.ok) throw new Error(tt(j.errorEn || j.error, j.error) || r.statusText);
@@ -157,6 +157,17 @@ function ask(msg, yes, danger) {
     d.onclose = () => res(false); // Esc
     d.showModal(); (danger ? n : y).focus();
   });
+}
+// askPw: wie ask, mit dem aktuellen Web-Passwort (Zugang ändern); '' = abgebrochen
+async function askPw(msg, yes, danger) {
+  const p = $('#ask-pw');
+  if (!p || typeof $('#ask').showModal !== 'function') return prompt(msg) || '';
+  p.value = ''; p.classList.remove('hidden');
+  p.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#ask-yes').click(); } };
+  const answer = ask(`${msg} ${tt('Enter the current web password.', 'Dafür das aktuelle Web-Passwort eingeben.')}`, yes, danger); p.focus();
+  const ok = await answer, v = p.value;
+  p.value = ''; p.classList.add('hidden');
+  return ok ? v : '';
 }
 // Fehlermeldungen mit Lösungsweg: bekannte Ursachen erklären, die Originalmeldung bleibt in Klammern
 const ERRHINTS = [

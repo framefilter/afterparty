@@ -106,6 +106,7 @@ func main() {
 	a.mix.mirror = hw.MirrorCtl
 	a.mix.SetTrims(st.Snapshot().Sources.Trims())
 	a.Listen(a.settingsChanged)
+	a.src.restore()
 	go a.mix.Run()
 	// Treiber des Zielgeräts (Invoke: WAMP-Router, Tasten), lokaler Bus für btagent und castrecv
 	if hw.start != nil {
@@ -114,6 +115,7 @@ func main() {
 	go a.bus.Serve(busSock)
 	go a.wifi.Run()
 	go a.src.Run()
+	a.snapVol = newSnapVolume(a)
 	go a.serveEvents()
 	go a.readAirplayMeta()
 	a.startWatchers()
@@ -127,7 +129,9 @@ func main() {
 	}
 	// vor dem ersten Takt: Timer und Wecker aus der Zeit vor dem Neustart
 	a.sch.restartTimers()
+	sleeping := a.sch.vol.load()
 	a.sch.restoreAlarms()
+	go a.sch.finishVolume(sleeping)
 	go a.sch.Run()
 	a.logs = newLogHub(a)
 	go a.logs.Run()
@@ -177,6 +181,8 @@ func startVoice(a *app) {
 	a.voice.Apply()
 	go a.voice.Run()
 	go newSsVolume(a).Run()
+	go newDlnaVolume(a).Run()
+	go a.snapVol.Run()
 	a.startWakeRecheck()
 }
 

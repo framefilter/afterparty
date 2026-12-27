@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 // Wecker und Timer. Zeiten gelten in der eingestellten Zeitzone (das Gerät selbst läuft auf Pacific Time).
 
 type alarmRun struct {
+	lateMax time.Duration // aus der Zeit vor einem Neustart: höchstens so viel zu spät (0: klingelt immer)
 	Alarm
 	Started   time.Time
 	Ringing   bool
@@ -27,14 +29,15 @@ type alarmRun struct {
 const alarmStreamWait = 15 * time.Second
 
 type scheduler struct {
-	app   *app
-	vol   *volClaim
-	turn  sync.Mutex // Wechsel des Weckers und seiner Lautstärke in einem Schritt; vor mu und vol.mu
-	mu    sync.Mutex
-	fired map[string]string // Wecker-ID -> "Datum Uhrzeit" der letzten Auslösung
-	run   *alarmRun
-	tdone map[string]bool
-	theld map[string]bool // Timer, die auf das Ende eines klingelnden Weckers warten (nur fürs Protokoll)
+	app    *app
+	vol    *volClaim
+	turn   sync.Mutex // Wechsel des Weckers und seiner Lautstärke in einem Schritt; vor mu und vol.mu
+	mu     sync.Mutex
+	fired  map[string]string // Wecker-ID -> "Datum Uhrzeit" der letzten Auslösung
+	run    *alarmRun
+	parked []*alarmRun // schlummern, während ein anderer klingelt oder früher dran ist
+	tdone  map[string]bool
+	theld  map[string]bool // Timer, die auf das Ende eines klingelnden Weckers warten (nur fürs Protokoll)
 
 	// Zustand über einen Neustart (alarm_state.go)
 	stateFile    string
@@ -49,7 +52,7 @@ type scheduler struct {
 }
 
 func newScheduler(a *app) *scheduler {
-	return &scheduler{app: a, vol: &volClaim{app: a}, fired: map[string]string{}, tdone: map[string]bool{}, theld: map[string]bool{},
+	return &scheduler{app: a, vol: &volClaim{app: a, file: filepath.Join(filepath.Dir(a.st.path), "alarm-volume.json")}, fired: map[string]string{}, tdone: map[string]bool{}, theld: map[string]bool{},
 		stateFile: filepath.Join(filepath.Dir(a.st.path), "alarm-state.json"),
 		tickFile:  filepath.Join(runDir, "afterparty", "alarm.tick")}
 }
@@ -117,6 +120,17 @@ func (s *scheduler) Run() {
 	}
 }
 
+// snoozeOver: das Schlummern von r ist vorbei. Viel zu spät (Stromausfall, die Uhr kam erst jetzt) klingelt
+// er nicht mehr; wartete er nur auf einen anderen Wecker, schon.
+func (s *scheduler) snoozeOver(r *alarmRun, now time.Time) {
+	if late := now.Sub(r.SnoozedTo); r.lateMax > 0 && late > r.lateMax {
+		logf("Alarm %q: snooze ended %s ago: not rung, too late", r.Name, late.Round(time.Minute))
+		s.endRun()
+		return
+	}
+	s.ring(r.Alarm, true)
+}
+
 func (s *scheduler) tick() {
 	now := s.Now()
 	s.noteTick(s.app.clock())
@@ -137,7 +151,7 @@ func (s *scheduler) tick() {
 			logf("Alarm %q: stopped automatically", run.Name)
 			s.StopAlarm()
 		} else if !cur.Ringing && !cur.SnoozedTo.IsZero() && now.After(cur.SnoozedTo) {
-			s.ring(run.Alarm, true)
+			s.snoozeOver(run, now)
 		}
 	}
 	today := now.Format("2006-01-02")
@@ -203,13 +217,22 @@ func (s *scheduler) tickTimers(set Settings) {
 	}
 }
 
+// takeOver: r ist der aktuelle; ein anderer, der schlummert, wartet und klingelt danach.
+func (s *scheduler) takeOver(r *alarmRun, resume bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unparkLocked(r.ID)
+	if old := s.run; !resume && old != nil && !old.Ringing && old.ID != r.ID {
+		s.parked = append(s.parked, old)
+	}
+	s.run = r
+}
+
 func (s *scheduler) ring(a Alarm, resume bool) {
 	logf("Alarm %q ringing", a.Name)
 	r := &alarmRun{Alarm: a, Started: s.app.clock(), Ringing: true}
 	s.turn.Lock()
-	s.mu.Lock()
-	s.run = r
-	s.mu.Unlock()
+	s.takeOver(r, resume)
 	switch {
 	case a.Volume <= 0: // unverändert: nicht die, auf die gerade ein anderer ausblendet
 		s.vol.restore()
@@ -311,7 +334,7 @@ func (s *scheduler) endRun() *alarmRun {
 	s.turn.Lock()
 	s.mu.Lock()
 	r := s.run
-	s.run = nil
+	s.run = s.nextParkedLocked()
 	owns := r != nil && r.Ringing // schlummernd hat er sie schon zurückgegeben
 	s.mu.Unlock()
 	gen := 0
@@ -333,7 +356,7 @@ func (s *scheduler) endRun() *alarmRun {
 // quiet: Ton und Licht des Weckers r aus; nicht, wenn inzwischen der nächste klingelt.
 func (s *scheduler) quiet(r *alarmRun) {
 	s.mu.Lock()
-	next := s.run != nil && s.run != r
+	next := s.run != nil && s.run != r && s.run.Ringing
 	s.mu.Unlock()
 	if next {
 		return
@@ -357,6 +380,7 @@ func (s *scheduler) StopAlarm() bool {
 	if r == nil {
 		return s.stopAlarmNow()
 	}
+	s.saveAlarms() // ein Neustart jetzt: er gilt als gestoppt
 	go func() {
 		s.vol.fade(gen, r.FadeOut)
 		s.mu.Lock()
@@ -413,6 +437,8 @@ func (s *scheduler) Snooze() bool {
 	r.fading = false
 	r.fallback = false
 	r.SnoozedTo = s.Now().Add(time.Duration(mins) * time.Minute)
+	s.parked = append(s.parked, r)
+	s.run = s.nextParkedLocked() // der nächste, der wieder klingelt
 	s.mu.Unlock()
 	gen := s.vol.stop()
 	s.turn.Unlock()
@@ -428,6 +454,34 @@ type alarmState struct {
 	Name    string    `json:"name"`
 	State   string    `json:"state"` // ringing | snoozed | idle
 	SnoozeT time.Time `json:"snoozeUntil,omitempty"`
+}
+
+// nextParkedLocked nimmt den schlummernden Wecker heraus, der als nächster klingelt (nil: keiner). mu gehalten.
+func (s *scheduler) nextParkedLocked() *alarmRun {
+	best := -1
+	for i, p := range s.parked {
+		if best < 0 || p.SnoozedTo.Before(s.parked[best].SnoozedTo) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return nil
+	}
+	p := s.parked[best]
+	s.parked = slices.Delete(s.parked, best, best+1)
+	return p
+}
+
+func (s *scheduler) unparkLocked(id string) {
+	s.parked = slices.DeleteFunc(s.parked, func(p *alarmRun) bool { return p.ID == id })
+}
+
+// dropParked: ein schlummernder Wecker wurde ausgeschaltet.
+func (s *scheduler) dropParked(id string) {
+	s.mu.Lock()
+	s.unparkLocked(id)
+	s.mu.Unlock()
+	s.saveAlarms()
 }
 
 // runningAlarm: Kennung des Weckers, der klingelt oder schlummert ("": keiner)
@@ -589,7 +643,7 @@ func (s *scheduler) sleepNow() {
 	if s.State().State == "ringing" {
 		s.app.src.StopAll()
 	} else {
-		gen := s.vol.take()
+		gen := s.vol.takeSleep()
 		s.vol.fade(gen, 30)
 		s.app.src.StopAll()
 		time.Sleep(time.Second)

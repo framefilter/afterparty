@@ -102,7 +102,7 @@ Put the PC back on your network and find the speaker's address in your router.
 
 The installer asks for the speaker's address, your SSH key and whether you use it with Home Assistant or on its own
 (`--ha` or `--solo` in scripts), and shows what it will do first. It sets up SSH and
-the autostart, copies the programs, closes adb, restarts the speaker and checks the result. On its own the speaker has a web
+the autostart, copies the programs, closes adb, restarts the speaker, checks the result and turns SSH off again. On its own the speaker has a web
 page; if you choose no password for it, the installer makes one up and shows it once. Scripted installs:
 [docs/INVOKE.md](docs/INVOKE.md#4-install-builds-the-software-if-needed).
 
@@ -121,9 +121,11 @@ A speaker installed for Home Assistant keeps its own web page off. The switch *W
 Home Assistant no longer shows or replaces it. Without Home Assistant, *Erase all settings* brings the page back.
 
 Spotify Connect, AirPlay, DLNA, Google Cast, Sendspin, Tidal Connect and Snapcast each have a switch in Home Assistant, as
-far as they are installed. The switch *SSH* closes SSH and ends open sessions; `install.sh` needs it on.
-It also comes back on if you disconnect Home Assistant or the speaker's
-own program keeps failing. *Erase all settings* turns it back on too, but also removes your SSH keys.
+far as they are installed.
+
+**SSH** (a command line on the speaker) is off once the installer has finished. You need it only to update with `install.sh`
+and for `uninstall.sh`: turn it on with the switch *SSH* in Home Assistant, or on the web page under *System > Access &
+logs* (asks for the web password). It never turns on by itself. Updates from the web page and from Home Assistant work without it.
 
 The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 
@@ -168,15 +170,27 @@ network name and the Wi-Fi. It keeps the installed software with its update roll
 the mic button for 5 seconds. Then:
 
 1. Put it on your Wi-Fi as in step 3 of the install (`scripts/wifi-setup.sh`).
-2. Open `http://<speaker-ip>/` (or `http://invoke.local/`): the page asks for a new web password, then the setup
-   card starts.
+2. Open `http://<speaker-ip>/` (or `http://invoke.local/`): the page asks for a new web password. Press a button on the
+   speaker when it says so; then the setup card starts.
 3. In Home Assistant, delete the old device, then add it again as in [Connect to Home Assistant](#connect-to-home-assistant)
    (it has a new key).
 
 If something could not be erased, or the Wi-Fi stayed, the speaker keeps running on its network and the web interface
 says so after you sign in; try again from there.
 
+## If an update went wrong
+
+The speaker goes back to the previous version by itself if the new one keeps failing in its first 10 minutes. By hand:
+*System > Backup & update* on the web page, or press the **reset button** (the pinhole) five times within 10 seconds. The
+button works even when Afterparty's own program is dead, and keeps all settings. It needs a previous version on the speaker, so
+it does nothing after the first install until the first update. (The button way has not been tried on a speaker yet.)
+
+> **Warning:** wait at least 3 minutes after plugging the speaker in, and press only while it is on your Wi-Fi. Before
+> Afterparty has started, a short press runs Harman's own reset, which deletes Afterparty.
+
 ## Uninstall
+
+SSH must be on (see [Connect to Home Assistant](#connect-to-home-assistant)).
 
 ```sh
 ./uninstall.sh --ip <speaker-ip> --key ~/.ssh/id_ed25519.pub

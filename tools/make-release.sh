@@ -39,6 +39,11 @@ if [ "$TARGET" = invoke ]; then
     ':!tools/patches/sendspin-cpp*' ':!tools/patches/sendspin-cli-*' 2>/dev/null || echo 0)
   [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${go_time:-0}" ] \
     && { echo "$b is older than its patches or build script: run tools/build-sendspin.sh" >&2; exit 1; }
+  # gmediarender: ohne den Patch dämpfte es zusätzlich zur Lautstärke des Geräts
+  b=build/gmrender/gmediarender
+  gm_time=$(git log -1 --format=%ct -- tools/build-gmrender.sh 'tools/patches/gmrender-*' 2>/dev/null || echo 0)
+  [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${gm_time:-0}" ] \
+    && { echo "$b is older than its patch or build script: run tools/build-gmrender.sh" >&2; exit 1; }
 fi
 scripts/assemble.sh "$stage/data" --target "$TARGET"
 name=$TARGET

@@ -125,6 +125,22 @@ func writeBackup(w io.Writer) error {
 	return gz.Close()
 }
 
+// restoreFile schreibt eine Datei der Sicherung (atomar). Abgeschaltetes SSH (sshOff) schaltet eine ältere nicht wieder ein.
+func restoreFile(name string, data []byte, sshOff bool) error {
+	dst := filepath.Join(dataDir, filepath.FromSlash(name))
+	os.MkdirAll(filepath.Dir(dst), 0o700)
+	tmp := dst + ".restore"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if name == "config" && sshOff {
+		if err := (&shellConfig{path: tmp}).Set(map[string]string{"SSH": "off"}); err != nil {
+			return err
+		}
+	}
+	return os.Rename(tmp, dst)
+}
+
 // restoreBackup spielt eine Sicherung zurück (nur bekannte Dateien) und startet die Dienste neu.
 func restoreBackup(r io.Reader) (int, error) {
 	gz, err := gzip.NewReader(r)
@@ -176,14 +192,9 @@ func restoreBackup(r io.Reader) (int, error) {
 	if err := checkDataReserve(int64(total)); err != nil {
 		return 0, err
 	}
+	sshOff := (&shellConfig{path: filepath.Join(dataDir, "config")}).Get("SSH", "") == "off"
 	for _, f := range files {
-		dst := filepath.Join(dataDir, filepath.FromSlash(f.name))
-		os.MkdirAll(filepath.Dir(dst), 0o700)
-		tmp := dst + ".restore"
-		if err := os.WriteFile(tmp, f.data, 0o600); err != nil {
-			return 0, err
-		}
-		if err := os.Rename(tmp, dst); err != nil {
+		if err := restoreFile(f.name, f.data, sshOff); err != nil {
 			return 0, err
 		}
 	}

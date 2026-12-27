@@ -58,6 +58,7 @@ func esphomeSetup(t *testing.T, mic string) (*testApp, *esphomeSvc) {
 	ta.esphome = s
 	s.Apply()
 	t.Cleanup(s.stop)
+	t.Cleanup(ta.bg.Wait) // vor allem anderen: schreibt sonst in die Dateien des nächsten Tests
 	if s.Addr() == "" {
 		t.Fatal("ESPHome-API läuft nicht")
 	}

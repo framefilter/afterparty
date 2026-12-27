@@ -385,10 +385,12 @@ func TestSendspinVolumeNoJumpAtStart(t *testing.T) {
 	f.server(100, false)
 	want("vor dem Anfang", 15)
 	f.server(45, false)
-	want("mäßig vor dem Anfang", 45)
+	want("von 15 auf 45 vor dem Anfang", 15)
+	f.server(35, false)
+	want("mäßig vor dem Anfang", 35)
 	ta.src.Update("sendspin", "playing", nil)
 	f.server(90, false)
-	want("gerade begonnen", 45)
+	want("gerade begonnen", 35)
 	ta.at("2026-12-20 20:00:10")
 	f.server(90, false)
 	want("spielt", 90)
@@ -441,8 +443,28 @@ func TestGuardStaysAfterSwitchingOff(t *testing.T) {
 	ta.cfg.Set(map[string]string{"SERVICE_UPNP": "off"})
 	for at, want := range map[string]bool{"2026-12-20 20:01:30": true, "2026-12-20 20:10:01": false} {
 		ta.at(at)
-		if got := ta.src.tooLoudAtStart(15, 100, false); got != want {
+		if got := ta.src.tooLoudAtStart("sendspin", 15, 100, false); got != want {
 			t.Errorf("%s: abgelehnt %v, erwartet %v", at, got, want)
 		}
+	}
+}
+
+// Music Assistant senkt für eine Durchsage und stellt zurück, solange nichts spielt: der alte Pegel gilt wieder.
+func TestSendspinVolumeBackToOwnLevel(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	ta.vol.SetVolume(60)
+	f := &fakeSendspin{st: ssStatus{ssLevel{60, false}, "local", true, nil, false}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+	b.tick()
+	for _, c := range [][2]int{{20, 20}, {60, 60}, {10, 10}, {100, 10}} {
+		f.server(c[0], false)
+		b.tick()
+		b.tick()
+		if ta.vol.level() != c[1] {
+			t.Fatalf("Server %d: Gerät %d, erwartet %d", c[0], ta.vol.level(), c[1])
+		}
+	}
+	if ta.src.tooLoudAtStart("sendspin", 5, 45, false) != true {
+		t.Fatal("von 5 auf 45 beim Beginn")
 	}
 }

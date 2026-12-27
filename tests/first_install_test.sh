@@ -205,9 +205,28 @@ check "kommt nicht wieder: Grenze genannt, klares Ende, keine Prüfung an der al
 # --ha: kein Web-Passwort, Seite aus. Ein Update mit --solo ändert nur diese Werte in der config auf dem Lautsprecher
 quick(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known "$ROOT/install.sh" --non-interactive --no-reboot \
   --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" "$@" > "$T/out" 2>&1; }
-# SSH="off" in der eigenen Datei: sonst sperrte sich die Erstinstallation selbst aus, ohne einen Weg zurück
+# SSH bleibt während der Installation an; mit Problemen am Ende auch danach (hier immer: die Nachbildung hat keine Dienste)
 newdev; printf 'DEVICE_NAME="Testraum"\nSSH="off"\n' > "$T/config.ssh"; quick --ha --config "$T/config.ssh"
-check "Datei mit SSH=off: bleibt an, und der Installer sagt es" 'grep -qx "SSH=\"on\"" "$L/config" && ! grep -q "SSH=\"off\"" "$L/config" && grep -q "SSH stays on" "$T/out"'
+check "Datei mit SSH=off: während der Installation an, mit Problemen am Ende auch danach" 'grep -qx "SSH=\"on\"" "$L/config" && ! grep -q "SSH=\"off\"" "$L/config" && ! grep -q "SSH goes off" "$T/out"'
+# Alles in Ordnung (Prüfung nachgebildet): als Letztes SSH aus, außer die eigene Datei sagt "on"
+mkdir -p "$T/okroot"; for f in install.sh build.sh scripts device targets docs; do cp -a "$ROOT/$f" "$T/okroot/"; done; printf '#!/bin/sh\nexit 0\n' > "$T/okroot/scripts/verify-install.sh"
+okquick(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known "$T/okroot/install.sh" --non-interactive --no-reboot \
+  --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" "$@" > "$T/out" 2>&1; }
+newdev; okquick --ha; rc=$?
+check "Erstinstallation in Ordnung: SSH als Letztes aus, und es steht da" '[ $rc = 0 ] && [ "$(grep "^SSH=" "$L/config")" = "SSH=\"off\"" ] && [ "$(stat -c %a "$L/config")" = 600 ] && grep -q "^WEB_UI=" "$L/config" && grep -q "SSH goes off" "$T/out" && ! grep -q "Log in: ssh" "$T/out"'
+check "feste Zeile mit der Adresse, auch mit --ha" 'grep -qx "Speaker address: 192.168.1.50" "$T/out"'
+check "nach der Erstinstallation keine Rückfall-Kopie, die alles löschte" '[ ! -e "$L/.prev" ] && [ ! -e "$L/first-install" ]'
+AFTERPARTY_DIR=$L AFTERPARTY_RUN=$T/dev/run PATH="$T/bin:$PATH" sh "$L/apply-update.sh" rollback "reset button" >/dev/null 2>&1
+check "Rückfall danach (Reset-Taste, Weboberfläche): löscht nichts" '[ -x "$L/bin/afterpartyd" ] && [ -s "$L/VERSION" ] && [ -x "$L/hook.sh" ] && [ -x "$L/dropbearmulti" ]'
+# Erstinstallation abgebrochen, dann noch einmal (läuft als Update): SSH am Ende trotzdem aus
+sed -i 's/^SSH=.*/SSH="on"/' "$L/config"; touch "$L/first-install"; okquick; rc=$?
+check "fortgesetzte Erstinstallation: SSH am Ende aus" '[ $rc = 0 ] && [ "$(grep "^SSH=" "$L/config")" = "SSH=\"off\"" ] && [ ! -e "$L/first-install" ]'
+printf 'DEVICE_NAME="Testraum"\nSSH="on"\n' > "$T/config.ssh"; touch "$L/first-install"; okquick --ha --config "$T/config.ssh"
+check "fortgesetzt mit eigener Datei SSH=on: bleibt an" '[ "$(grep "^SSH=" "$L/config")" = "SSH=\"on\"" ] && [ ! -e "$L/first-install" ]'
+sed -i 's/^SSH=.*/SSH="on"/' "$L/config"; okquick
+check "gewöhnliches Update: SSH bleibt, wie es war" '[ "$(grep "^SSH=" "$L/config")" = "SSH=\"on\"" ]'
+newdev; printf 'DEVICE_NAME="Testraum"\nSSH="on"\n' > "$T/config.ssh"; okquick --ha --config "$T/config.ssh"
+check "eigene Datei mit SSH=on: bleibt an" '[ "$(grep "^SSH=" "$L/config")" = "SSH=\"on\"" ] && ! grep -q "SSH goes off" "$T/out" && grep -q "Log in: ssh" "$T/out"'
 newdev; quick --ha; rc=$?
 check "--ha: Seite aus, kein Web-Passwort gesetzt oder gezeigt" '[ $rc = 4 ] && grep -qx "WEB_UI=\"off\"" "$L/config" && ! grep -q set-password "$T/calls" && ! grep -q "Web interface password" "$T/out"'
 check "--ha: die Prüfung hält die Seite nicht für einen Fehler" 'grep -q "web page switched off" "$T/out" && ! grep -q "port 80/tcp" "$T/out"'

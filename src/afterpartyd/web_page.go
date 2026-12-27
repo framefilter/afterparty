@@ -24,6 +24,7 @@ type webPage struct {
 
 	mu      sync.Mutex
 	stop    func()    // nil: aus
+	reann   func()    // Ankündigung im Netz erneuern
 	pressBy time.Time // bis dahin schaltet ein Tastendruck die Seite zum ersten Mal ein
 }
 
@@ -43,6 +44,15 @@ func (p *webPage) Start() error {
 		return nil
 	}
 	return p.open()
+}
+
+// Reannounce: neuer Name des Lautsprechers.
+func (p *webPage) Reannounce() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stop != nil && p.reann != nil {
+		p.reann()
+	}
 }
 
 func (p *webPage) On() bool {
@@ -183,6 +193,10 @@ func (p *webPage) open() error {
 		return err
 	}
 	unannounce := p.announce(announcePort(p.a.cfg, p.addr, https != nil), https != nil)
+	p.reann = func() {
+		unannounce()
+		unannounce = p.announce(announcePort(p.a.cfg, p.addr, https != nil), https != nil)
+	}
 	p.stop = func() { unannounce(); stop() }
 	return nil
 }

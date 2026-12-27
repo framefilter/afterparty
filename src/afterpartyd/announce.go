@@ -172,10 +172,17 @@ func (an *announcer) run(r announceReq, gen uint64) string {
 		name = map[bool]string{true: r.URL, false: r.Tone}[r.URL != ""]
 	}
 	logf("Announcement: %s", oneLine(name, 80))
-	duck := a.st.Snapshot().Sources.DuckDB
+	set := a.st.Snapshot().Sources
+	duck, level := set.DuckDB, r.Volume
+	if level == 0 {
+		level = set.AnnounceVol
+	}
+	if set.Max > 0 {
+		level = min(level, set.Max)
+	}
 	if a.mix != nil {
 		a.mix.Duck(duck)
-		a.mix.SetAnnounceLevel(r.Volume)
+		a.mix.SetAnnounceLevel(level)
 		time.Sleep(150 * time.Millisecond) // Absenkung wirkt, bevor die Durchsage beginnt
 	}
 	a.src.Update("announce", "playing", map[string]string{"title": name})

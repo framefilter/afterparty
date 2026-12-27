@@ -206,7 +206,7 @@ func ownWhy(r string) string {
 		"ports.afterpartyd": "ports opened for Home Assistant", "firewall-from.confirmed": "firewall sources",
 		"hook.log": "log", "hook.log.1": "log", "updates": "update files put here by hand", "tidal": "Tidal state",
 		"quiet-boot": "state", "watchdog-unstable": "state",
-		"alarm-state.json": "alarm state", eraseResultName: "result of the last erase",
+		"alarm-state.json": "alarm state", "alarm-volume.json": "volume before an alarm", eraseResultName: "result of the last erase",
 	}
 	if w, ok := known[strings.TrimSuffix(r, "/")]; ok {
 		return w

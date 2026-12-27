@@ -164,6 +164,7 @@ type deviceSettings struct {
 	StartSound       string `json:"startSound,omitempty"`    // chime | original | off | own (startsound.go); leer: keiner
 	StartSoundOwn    bool   `json:"startSoundOwn,omitempty"` // eigener Startklang hochgeladen
 	WebPassword      string `json:"webPassword,omitempty"`
+	CurrentPassword  string `json:"currentPassword,omitempty"` // zum Ändern des Passworts
 }
 
 func (w *webServer) device() deviceSettings {
@@ -193,7 +194,7 @@ func (w *webServer) settings() map[string]any {
 		"settings": set, "device": w.device(), "actions": actionNames,
 		"sourceNames": sourceNames, "version": currentVersion(), "podcasts": podcastPresets, "copySections": copySections,
 		"services": serviceDefs(), "groups": serviceGroups(w.app.cfg), "buttonNames": hw.ButtonNames,
-		"https": readHTTPSSettings(w.app.cfg), "dnsProviders": dnsProviders,
+		"https": readHTTPSSettings(w.app.cfg), "dnsProviders": dnsProviders, "ssh": w.app.sshOn(),
 	}
 }
 

@@ -60,3 +60,73 @@ func TestESPHomeFormerMQTTEntities(t *testing.T) {
 	c.Send(&esphomeapi.ButtonCommandRequest{Key: keys["bell"]})
 	waitChime(t, ta)
 }
+
+type unknownVol struct{ *fakeVol }
+
+func (unknownVol) Get() (int, bool, bool) { return 0, false, false }
+
+func TestMediaVolumeUnknownIsNotZero(t *testing.T) {
+	ta := newTestApp(t, "2026-10-01 20:00:00")
+	s := newESPHome(ta.app)
+	ta.app.vol = unknownVol{ta.vol}
+	for _, m := range s.stateList() {
+		if _, ok := m.(*esphomeapi.MediaPlayerStateResponse); ok {
+			t.Fatal("0 % gemeldet, obwohl unbekannt")
+		}
+	}
+	ta.app.vol = ta.vol
+	if m, ok := s.mediaStateMsg().(*esphomeapi.MediaPlayerStateResponse); !ok || m.Volume != 0.3 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// Nach der Pause spielt etwas Neues und endet: nicht mehr "paused".
+func TestPausedEndsWithNextMusic(t *testing.T) {
+	ta, _ := sendspinApp(t, nil)
+	s := newESPHome(ta.app)
+	s.pause()
+	ta.src.Update("sendspin", "idle", nil)
+	if s.playState() != esphomeapi.MediaStatePaused {
+		t.Fatal("nicht paused")
+	}
+	ta.at("2026-10-01 22:00:20")
+	ta.pl.PlayTone("timer", "Tee", toneAlarm, true)
+	s.playState()
+	ta.pl.Stop()
+	if s.playState() != esphomeapi.MediaStatePaused {
+		t.Fatal("ein Timer hat die Pause beendet")
+	}
+	ta.src.Update("sendspin", "playing", nil)
+	if s.playState() != esphomeapi.MediaStatePlaying {
+		t.Fatal("spielt nicht")
+	}
+	ta.src.Update("sendspin", "idle", nil)
+	if s.playState() != esphomeapi.MediaStateIdle {
+		t.Fatal("bleibt auf paused")
+	}
+}
+
+func TestLastBootWaitsForClock(t *testing.T) {
+	ta := newTestApp(t, "1970-01-01 00:05:00")
+	s := newESPHome(ta.app)
+	ta.app.sysFn = func() sysStatus { return sysStatus{UptimeSecs: 60} }
+	if v, ok := s.lastBoot(); ok {
+		t.Fatal(v)
+	}
+	ta.at("2026-12-27 10:00:00")
+	if v, ok := s.lastBoot(); !ok || v[:4] != "2026" {
+		t.Fatal(v, ok)
+	}
+}
+
+func TestRenamed(t *testing.T) {
+	ta := newTestApp(t, "2026-10-01 20:00:00")
+	s := newESPHome(ta.app)
+	if s.renamed() {
+		t.Fatal("beim Start")
+	}
+	ta.cfg.Set(map[string]string{"DEVICE_NAME": "Neu"})
+	if !s.renamed() || s.renamed() {
+		t.Fatal("neuer Name nicht genau einmal bemerkt")
+	}
+}

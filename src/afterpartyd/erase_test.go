@@ -42,7 +42,7 @@ func newEraseFixture(t *testing.T) *eraseFixture {
 		"esphome.key", "web-tls.crt", "web-tls.key", "acme/certificates/x.crt", "initial-password", "wake-custom/hey.tflite",
 		"sounds/vendor.map", "sounds/tone-alarm.wav", "librespot-cache/credentials.json", "sendspin/.config/id",
 		"sendspin-cli/key", "hostname", "output.conf", "ports.local", "ports.afterpartyd", "firewall-from.confirmed",
-		"hook.log", "hook.log.1", "config.bak", "alarm-state.json", "tidal/state.json", "bin/sendspin-player.old",
+		"hook.log", "hook.log.1", "config.bak", "alarm-state.json", "alarm-volume.json", "tidal/state.json", "bin/sendspin-player.old",
 		"unbekannt", "updates/afterparty-9.tar.gz", "quiet-boot", "watchdog-unstable"} {
 		f.put(t, "afterparty/"+p, "geheim "+p, false)
 	}

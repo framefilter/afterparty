@@ -264,7 +264,7 @@ func TestSSHKeyChangeWakesHook(t *testing.T) {
 	woke := 0
 	ta.wakeHook = func() { woke++ }
 	mux := http.NewServeMux()
-	(&webServer{app: ta.app}).accessRoutes(mux)
+	(&webServer{app: ta.app, login: newLoginState(hashPassword("geheim1"))}).accessRoutes(mux)
 	send := func(path, body string) int {
 		rec, req := httptest.NewRecorder(), httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -272,10 +272,13 @@ func TestSSHKeyChangeWakesHook(t *testing.T) {
 		return rec.Code
 	}
 	k, _ := parseSSHKey(testKey1)
-	if c := send("/api/ssh-keys", `{"key":"`+testKey1+`"}`); c != 200 || woke != 1 {
+	if c := send("/api/ssh-keys", `{"key":"`+testKey1+`"}`); c != 400 || woke != 0 {
+		t.Fatalf("ohne Passwort: %d, geweckt %d", c, woke)
+	}
+	if c := send("/api/ssh-keys", `{"key":"`+testKey1+`","password":"geheim1"}`); c != 200 || woke != 1 {
 		t.Fatalf("hinzugefügt: %d, geweckt %d", c, woke)
 	}
-	send("/api/ssh-keys", `{"key":"`+testKey2+`"}`) // der letzte Schlüssel lässt sich vielleicht nicht entfernen
+	send("/api/ssh-keys", `{"key":"`+testKey2+`","password":"geheim1"}`) // der letzte Schlüssel lässt sich vielleicht nicht entfernen
 	if c := send("/api/ssh-keys/delete", `{"fingerprint":"`+k.Fingerprint+`"}`); c/100 != 2 || woke != 3 {
 		t.Fatalf("entfernt: %d, geweckt %d", c, woke)
 	}

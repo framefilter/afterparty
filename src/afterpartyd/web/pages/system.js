@@ -41,13 +41,15 @@ function viewSystem() {
   const sl = CFG.settings.syslog || {};
   const HS = CFG.https || {};
   return `<div class="grid">
-  <div class="card" data-tier="yellow">${head('SSH keys', 'SSH-Schlüssel', ['Public keys that may log in as root (ed25519, ECDSA or RSA). Active within 30 seconds. The last key stays, so access is never lost.', 'Öffentliche Schlüssel, die sich als root anmelden dürfen (ed25519, ECDSA oder RSA). Gilt binnen 30 Sekunden. Der letzte Schlüssel bleibt, damit der Zugang nie verloren geht.'])}
+  <div class="card" data-tier="yellow">${head('SSH', 'SSH', ['A command line on the speaker for experts and for updates with install.sh; not needed for anything else. Off stays off. Below: public keys that may log in as root (ed25519, ECDSA or RSA). Active within 30 seconds. The last key stays, so access is never lost.', 'Eine Kommandozeile auf dem Lautsprecher für Fachleute und für Updates mit install.sh, sonst für nichts nötig. Aus bleibt aus. Darunter: öffentliche Schlüssel, die sich als root anmelden dürfen (ed25519, ECDSA oder RSA). Gilt binnen 30 Sekunden. Der letzte Schlüssel bleibt, damit der Zugang nie verloren geht.'])}
+    ${sw('ssh-on', CFG.ssh, 'SSH on (port 22, keys only)', 'SSH an (Port 22, nur mit Schlüssel)')}
     <div class="list" id="ssh-list">${sshKeys ? sshKeys.map(k => `<div class="item"><div><div class="t">${esc(k.comment || k.type)}</div><div class="s">${esc(k.type)} · ${esc(k.fingerprint)}</div></div>
       <button class="btn btn-outline btn-sm" data-sshdel="${esc(k.fingerprint)}" ${sshKeys.length > 1 ? '' : 'disabled'} aria-label="${tt('Delete', 'Löschen')}">${ico('trash')}</button></div>`).join('') : `<p>${T('Loading …', 'Lädt …')}</p>`}</div>
     <div class="field"><label for="ssh-new">${T('Add public key (one line from .pub)', 'Öffentlichen Schlüssel hinzufügen (eine Zeile aus der .pub)')}</label><textarea class="input mono" id="ssh-new" rows="2" placeholder="ssh-ed25519 AAAA… name@rechner"></textarea></div>
     <div class="row"><button class="btn btn-accent btn-sm" id="ssh-add">${ico('plus')}${T('Add', 'Hinzufügen')}</button></div></div>
   <div class="card">${head('Web password', 'Web-Passwort', ['At least 6 characters. Stored only as a salted hash. Changing it signs out every browser.', 'Mindestens 6 Zeichen. Wird nur als gesalzener Hash gespeichert. Ein Wechsel meldet alle Browser ab.'])}
     ${hint('Changing it signs out every browser.', 'Ein Wechsel meldet alle Browser ab.')}
+    ${fld('pw-cur', 'Current password', 'Aktuelles Passwort', '', 'type="password" autocomplete="current-password"')}
     <div class="field"><label for="pw">${T('New password', 'Neues Passwort')}</label><input class="input" id="pw" type="password" autocomplete="new-password"></div>
     <div class="row"><button class="btn btn-accent btn-sm" id="pw-save">${ico('save')}${T('Change', 'Ändern')}</button><button class="btn btn-outline btn-sm" id="logout">${T('Sign out', 'Abmelden')}</button></div></div>
   <div class="card" data-tier="cyan" data-nodirty>${head('HTTPS', 'HTTPS', 'https')}
@@ -117,9 +119,18 @@ function bindSystem() {
   bindSw($('#view')); bindSeg($('#view'));
   if (!sshKeys) loadSystem();
   if (!logES) startLog();
-  $('#ssh-add').onclick = () => act(async () => { await api('/api/ssh-keys', 'POST', { key: $('#ssh-new').value }); $('#ssh-new').value = ''; await loadSystem(); }, tt('Key added, active within 30 s', 'Schlüssel eingetragen, gilt binnen 30 s'));
+  $('#ssh-add').onclick = async () => {
+    const password = await askPw(tt('Allow this key to sign in as root?', 'Diesen Schlüssel als root anmelden lassen?'), tt('Add', 'Hinzufügen')); if (!password) return;
+    act(async () => { await api('/api/ssh-keys', 'POST', { key: $('#ssh-new').value, password }); $('#ssh-new').value = ''; await loadSystem(); }, tt('Key added, active within 30 s', 'Schlüssel eingetragen, gilt binnen 30 s'));
+  };
+  $('#ssh-on').addEventListener('click', async () => {
+    const on = swVal('ssh-on'), password = on ? await askPw(tt('Switch SSH on?', 'SSH einschalten?'), tt('Switch on', 'Einschalten')) : '';
+    if (on && !password) { $('#ssh-on').setAttribute('aria-checked', 'false'); return; }
+    await act(async () => { await api('/api/ssh', 'POST', { on, password }); }, on ? tt('SSH is on in a few seconds', 'SSH ist in wenigen Sekunden an') : tt('SSH is off', 'SSH ist aus'));
+    await loadCfg(); const b = $('#ssh-on'); if (b) b.setAttribute('aria-checked', String(!!CFG.ssh));
+  });
   $$('[data-sshdel]').forEach(b => b.onclick = async () => { if (await ask(tt('Remove this SSH key? It can no longer log in.', 'Diesen SSH-Schlüssel entfernen? Er kann sich dann nicht mehr anmelden.'), tt('Remove key', 'Schlüssel entfernen'), true)) act(async () => { await api('/api/ssh-keys/delete', 'POST', { fingerprint: b.dataset.sshdel }); await loadSystem(); }); });
-  $('#pw-save').onclick = () => act(async () => { await api('/api/settings/device', 'PUT', { webPassword: $('#pw').value }); $('#pw').value = ''; }, tt('Password changed - sign in again', 'Passwort geändert - bitte neu anmelden'));
+  $('#pw-save').onclick = () => act(async () => { await api('/api/settings/device', 'PUT', { webPassword: $('#pw').value, currentPassword: $('#pw-cur').value }); $('#pw').value = ''; }, tt('Password changed - sign in again', 'Passwort geändert - bitte neu anmelden'));
   $('#hs-mode').addEventListener('change', () => { const m = segVal('hs-mode'); $('#hs-on').classList.toggle('hidden', !m); $('#hs-acme').classList.toggle('hidden', m !== 'acme'); });
   $('#hs-dns').onchange = () => {
     const p = $('#hs-dns').value, ids = DNSFields.fieldsOf(CFG.dnsProviders, p).map(f => f.id); $('#hs-dns-hint').innerHTML = dnsHint(p);

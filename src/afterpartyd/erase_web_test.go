@@ -145,6 +145,8 @@ func TestFirstPasswordAfterErase(t *testing.T) {
 	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"kurz"}`, nil); code != 400 {
 		t.Fatalf("zu kurz: %d", code)
 	}
+	w.app.first.allow("127.0.0.1", time.Now())
+	w.app.first.takesPress("mic", time.Now())
 	code, _, resp := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil)
 	if code != 200 || len(resp.Cookies()) == 0 {
 		t.Fatalf("erstes Passwort: %d", code)
@@ -231,6 +233,8 @@ func TestFirstPasswordNeedsTheSpeakersName(t *testing.T) {
 	w.app.cfg.Set(map[string]string{"DHCP_HOSTNAME": "invoke"})
 	os.WriteFile(passwordOpenFile(w.app.cfg), nil, 0o600)
 	w.login.setHash("")
+	w.app.first.allow("127.0.0.1", time.Now())
+	w.app.first.takesPress("mic", time.Now())
 	for _, c := range []struct {
 		host string
 		want int
@@ -279,5 +283,96 @@ func TestEraseResultShownUntilNoted(t *testing.T) {
 	writePrivate(filepath.Join(dataDir, eraseResultName), []byte("done\n\n"))
 	if r := status(); r.Kind != "" {
 		t.Fatalf("vollständig gelöscht wird nicht gemeldet: %+v", r)
+	}
+}
+
+// Eine offene Sitzung allein reicht nicht, um SSH einzuschalten, eine Sicherung einzuspielen oder das Passwort zu ändern.
+func TestAccessChangesNeedThePassword(t *testing.T) {
+	w, srv, full, _ := eraseWebServer(t)
+	cfg := w.app.cfg
+	cfg.Set(map[string]string{"SSH": "off"})
+	c := sessionFor(t, srv)
+	in := func(r *http.Request) { r.AddCookie(c) }
+	if code, _, _ := postJSON(t, srv, "/api/ssh", `{"on":true,"password":"geheim1"}`, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+full) }); code != 403 || w.app.sshOn() {
+		t.Fatalf("SSH mit API-Schlüssel: %d", code)
+	}
+	for _, x := range []struct {
+		body string
+		code int
+		on   bool
+	}{{`{"on":true}`, 400, false}, {`{"on":true,"password":"falsch"}`, 400, false}, {`{"on":true,"password":"geheim1"}`, 200, true}, {`{"on":false}`, 200, false}} {
+		if code, b, _ := postJSON(t, srv, "/api/ssh", x.body, in); code != x.code || w.app.sshOn() != x.on {
+			t.Fatalf("%s: %d %s, an %v", x.body, code, b, w.app.sshOn())
+		}
+	}
+	if code, b, _ := postJSON(t, srv, "/api/restore", "x", in); code != 400 || !strings.Contains(b, "wrong password") {
+		t.Fatalf("Sicherung ohne Passwort: %d %s", code, b)
+	}
+	if code, b, _ := postJSON(t, srv, "/api/restore", "x", func(r *http.Request) { in(r); r.Header.Set(confirmHeader, "geheim%31") }); code != 400 || strings.Contains(b, "wrong password") {
+		t.Fatalf("Sicherung mit Passwort: %d %s", code, b)
+	}
+	put := func(body string) error {
+		return w.putSettings("device", httptest.NewRequest("PUT", "/api/settings/device", strings.NewReader(body)))
+	}
+	if put(`{"webPassword":"neues1"}`) == nil || put(`{"webPassword":"neues1","currentPassword":"falsch"}`) == nil {
+		t.Fatal("Passwort ohne das alte geändert")
+	}
+	if err := put(`{"webPassword":"neues1","currentPassword":"geheim1"}`); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(initialPasswordFile(cfg), []byte("x"), 0o600) // auch das erzeugte braucht Bestätigung: es kann lange gelten
+	if put(`{"webPassword":"neues2"}`) == nil || put(`{"webPassword":"neues2","currentPassword":"neues1"}`) != nil {
+		t.Fatal("erzeugtes Passwort: ohne Bestätigung geändert oder mit abgelehnt")
+	}
+}
+
+// Das erste Passwort braucht einen Tastendruck am Lautsprecher.
+func TestFirstPasswordNeedsAPress(t *testing.T) {
+	w, srv, _, _ := eraseWebServer(t)
+	os.WriteFile(passwordOpenFile(w.app.cfg), nil, 0o600)
+	w.login.setHash("")
+	// erst eine Taste am Lautsprecher: Reset und Drehrad zählen nicht, ein anderes Gerät kommt nicht dazwischen
+	set := func() int { c, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu123"}`, nil); return c }
+	w.app.first.takesPress("mic", time.Now()) // niemand wartet: gilt nicht für später
+	if c := set(); c != 428 {
+		t.Fatalf("ohne Tastendruck: %d", c)
+	}
+	w.app.onButton("reset", "short")
+	w.app.onButton("volumeup", "short")
+	if c := set(); c != 428 {
+		t.Fatalf("Reset oder Drehrad zählte: %d", c)
+	}
+	if w.app.first.waiting(time.Now().Add(2 * firstPressWait)) {
+		t.Fatal("wartet ewig")
+	}
+	// ein zweites Gerät dazwischen: der Druck gilt keinem von beiden
+	if err := w.app.first.allow("192.0.2.9", time.Now()); err != errTwoDevices {
+		t.Fatalf("zweites Gerät: %v", err)
+	}
+	if w.app.first.takesPress("mic", time.Now()) || set() == 200 || w.app.first.allow("192.0.2.9", time.Now()) == nil {
+		t.Fatal("der Druck galt trotz zweier Geräte")
+	}
+	// wer dauernd fragt, bekommt den Platz auch nach Ablauf der Minute nicht
+	for at := time.Duration(0); at < 5*firstPressWait; at += firstPressWait / 4 {
+		if err := w.app.first.allow([]string{"127.0.0.1", "192.0.2.9"}[int(at/(firstPressWait/4))%2], time.Now().Add(at)); err != errTwoDevices {
+			t.Fatalf("nach %s: %v", at, err)
+		}
+	}
+	w.app.first.done()
+	set()
+	w.app.onButton("mic", "short")
+	if c := set(); c != 200 {
+		t.Fatalf("nach dem Tastendruck: %d", c)
+	}
+}
+
+// Falsches Passwort zu einer großen Sicherung: die Antwort kommt an, statt dass die Verbindung reißt.
+func TestRestoreWrongPasswordLargeBackup(t *testing.T) {
+	_, srv, _, _ := eraseWebServer(t)
+	c := sessionFor(t, srv)
+	for range 4 {
+		if code, b, _ := postJSON(t, srv, "/api/restore", strings.Repeat("x", 5<<20), func(r *http.Request) { r.AddCookie(c) }); code != 400 || !strings.Contains(b, "wrong password") {
+			t.Fatalf("%d %s", code, b)
+		}
 	}
 }

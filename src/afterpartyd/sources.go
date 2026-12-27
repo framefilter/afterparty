@@ -59,6 +59,8 @@ type SourceSettings struct {
 	Max    int                    `json:"max"`    // höchste Lautstärke für alle Quellen, 0 = keine Grenze
 	Limits map[string]SourceLimit `json:"limits"`
 	DuckDB int                    `json:"duckDB"` // Absenkung der Quellen während einer Durchsage
+	// AnnounceVol: Lautstärke der Durchsagen in % des Reglerbereichs, 0 = wie das Gerät
+	AnnounceVol int `json:"announceVol,omitempty"`
 }
 
 // Quellen, die von außen nicht anhaltbar sind und nur über ihren PCM-Zugriff erkannt werden.
@@ -74,13 +76,17 @@ type sourceHub struct {
 	spotifyVol  int             // letzte Lautstärke der Spotify-App in % (-1: unbekannt)
 	held        map[string]bool // stumm, weil angehalten (Pause, Schlummertimer): kommt nicht von selbst wieder
 	paused      bool            // Sendspin wirklich angehalten: nach dem Ende des Stroms nicht mehr stumm
-	otherSeen   time.Time       // zuletzt war DLNA, AirPlay oder Cast an
-	owner       map[string]int  // PID des Dienstes, seit die Quelle spielt
+	airplayVol  int             // letzte Lautstärke des AirPlay-Handys in % (-1: unbekannt)
+	airplayMute bool
+	unsure      map[string]time.Time // nach einem Neustart: spielt es noch? (confirm)
+	saved       []byte               // zuletzt geschriebener Zustand (sources_state.go)
+	otherSeen   time.Time            // zuletzt war DLNA, AirPlay oder Cast an
+	owner       map[string]int       // PID des Dienstes, seit die Quelle spielt
 	procRoot    string
 }
 
 func newSourceHub(a *app) *sourceHub {
-	h := &sourceHub{a: a, s: map[string]*sourceInfo{}, held: map[string]bool{}, owner: map[string]int{}, spotifyVol: -1, procRoot: "/proc"}
+	h := &sourceHub{a: a, s: map[string]*sourceInfo{}, held: map[string]bool{}, owner: map[string]int{}, spotifyVol: -1, airplayVol: -1, unsure: map[string]time.Time{}, procRoot: "/proc"}
 	a.Listen(func(kind string, _ map[string]any) {
 		if kind == "settings" { // eine neue Grenze gilt sofort, nicht erst beim nächsten Dreh am Rad
 			go h.EnforceMax()
@@ -128,6 +134,19 @@ func (h *sourceHub) Active() string {
 	return best
 }
 
+// moved: Folgen eines Wechsels von prev nach state.
+func (h *sourceHub) moved(name, prev, state string) {
+	switch {
+	case prev == state:
+	case state == "playing":
+		h.onStart(name)
+	case prev == "playing":
+		h.onStop(name, state)
+	case state == "idle":
+		h.onGone(name)
+	}
+}
+
 // Update setzt Zustand und (falls angegeben) Titel einer Quelle.
 func (h *sourceHub) Update(name, state string, meta map[string]string) {
 	if state == "" {
@@ -168,11 +187,7 @@ func (h *sourceHub) Update(name, state string, meta map[string]string) {
 		s.Since = h.a.clock()
 	}
 	h.mu.Unlock()
-	if prev != "playing" && state == "playing" {
-		h.onStart(name)
-	} else if prev == "playing" && state != "playing" {
-		h.onStop(name)
-	}
+	h.moved(name, prev, state)
 	if changed {
 		h.a.emit("source", map[string]any{"name": name, "state": state})
 	}
@@ -220,11 +235,13 @@ func (h *sourceHub) yield(o string) {
 	}
 }
 
-func (h *sourceHub) onStop(name string) {
+func (h *sourceHub) onStop(name, state string) {
 	h.mu.Lock()
+	// das Ende, das unsere eigene Pause gemacht hat (Handy und Cast bleiben dabei verbunden: "paused")
+	ours := (name == "bluetooth" || name == "cast") && state == "paused"
 	quiet := name == "sendspin" && h.paused
 	// auch angehalten und dann am Telefon beendet; nicht das Ende, das unsere eigene Pause gemacht hat
-	if name == h.claimer || h.claimer == "" && h.held[name] && !quiet {
+	if name == h.claimer || h.claimer == "" && h.held[name] && !quiet && !ours {
 		h.releaseAt = h.a.clock().Add(5 * time.Second)
 	}
 	h.paused = h.paused && !quiet
@@ -232,6 +249,16 @@ func (h *sourceHub) onStop(name string) {
 	if quiet && h.a.mix != nil { // der nächste Anfang wird erst nach bis zu 2 s bemerkt: er soll zu hören sein
 		h.hold(name, false)
 		h.a.mix.SetMuted(name, false)
+	}
+}
+
+// onGone: eine von uns angehaltene Quelle ist weg (Handy getrennt): was hinter ihr stumm lief, ist wieder zu hören.
+func (h *sourceHub) onGone(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.claimer == "" && h.held[name] {
+		h.held[name] = false
+		h.releaseAt = h.a.clock().Add(5 * time.Second)
 	}
 }
 
@@ -325,8 +352,10 @@ func (h *sourceHub) Hold() []string {
 	for _, n := range held {
 		switch n {
 		case "bluetooth":
+			h.hold(n, true)
 			h.a.bus.Publish("bt-control", map[string]string{"action": "pause"})
 		case "cast":
+			h.hold(n, true)
 			h.a.bus.Publish("claim", map[string]string{"source": "pause"})
 		default:
 			if h.a.mix != nil {
@@ -359,6 +388,7 @@ func (h *sourceHub) Release(held []string) {
 	for _, n := range held {
 		switch n {
 		case "bluetooth":
+			h.hold(n, false)
 			h.a.bus.Publish("bt-control", map[string]string{"action": "play"})
 		case "cast":
 		default:
@@ -392,18 +422,19 @@ func (h *sourceHub) maxVolume(name string) int {
 
 // tooLoudAtStart: Music Assistant führt Sendspin, AirPlay und DLNA eines Lautsprechers als einen Player. Beginnt es über
 // Sendspin, schickt es dorthin zuerst den Pegel, den es von einem der anderen kennt (bei DLNA meist 100). Solange Sendspin
-// nicht zu hören ist, gilt darum kein großer Sprung über die Hälfte.
+// nicht zu hören ist, gilt darum kein großer Sprung über 25 %.
+// Umgekehrt genauso (name: über welches es beginnt).
 // young: der Player selbst sagt, dass der Strom neu ist (Stopp und neuer Anfang in unter 2 s sieht der Hub nicht).
 // Ohne die anderen gibt es keinen fremden Pegel: dann ist es der Regler des Besitzers, und er gilt.
-func (h *sourceHub) tooLoudAtStart(dev, v int, young bool) bool {
-	if v <= 50 || v <= dev+20 || !h.otherProtocols() {
+func (h *sourceHub) tooLoudAtStart(name string, dev, v int, young bool) bool {
+	if v <= 25 || v <= dev+20 || !h.otherProtocols() {
 		return false
 	}
 	h.mu.Lock()
-	s := h.s["sendspin"]
+	s := h.s[name]
 	heard := s != nil && s.State == "playing" && h.a.clock().Sub(s.Since) >= 3*time.Second
 	h.mu.Unlock()
-	return !heard || young || h.quiet("sendspin")
+	return !heard || young || h.quiet(name)
 }
 
 // otherProtocols: ist ein weiterer Dienst an, über den Music Assistant diesen Lautsprecher kennt (ohne Angabe: ja), oder
@@ -505,6 +536,9 @@ func (h *sourceHub) airplayEvent(args []string) {
 		h.Update("airplay", "playing", map[string]string{})
 	case "idle":
 		h.Update("airplay", "idle", nil)
+		h.mu.Lock()
+		h.airplayVol = -1 // die nächste Sitzung beginnt mit der gespeicherten Lautstärke des Handys: nur der Bezug
+		h.mu.Unlock()
 	case "volume":
 		if len(args) < 2 {
 			return
@@ -513,7 +547,26 @@ func (h *sourceHub) airplayEvent(args []string) {
 		if err != nil {
 			return
 		}
-		h.a.vol.SetVolume(airplayPercent(db))
+		h.airplaySlider(db)
+	}
+}
+
+// airplaySlider: der Regler des Handys kennt den Pegel des Geräts nicht und wird ihm auch nicht nachgeführt; er gilt wie
+// der von Spotify schrittweise (followSlider). -144 dB ist Stumm, kein Pegel.
+func (h *sourceHub) airplaySlider(db float64) {
+	h.mu.Lock()
+	was, muted := h.airplayVol, h.airplayMute
+	h.airplayMute = db <= -144
+	if !h.airplayMute {
+		h.airplayVol = airplayPercent(db)
+	}
+	v, mute := h.airplayVol, h.airplayMute
+	h.mu.Unlock()
+	if mute != muted {
+		logErr("AirPlay: mute", h.a.vol.SetMute(mute))
+	}
+	if dev, _, known := h.a.vol.Get(); known && !mute && was >= 0 && was != v {
+		h.a.vol.SetVolume(followSlider(dev, was, v))
 	}
 }
 
@@ -608,8 +661,12 @@ func (h *sourceHub) Run() {
 				h.Update(g, want, nil)
 			}
 		}
+		if !strings.HasPrefix(h.a.st.Snapshot().Output.ID, "bt:") { // über Bluetooth ist kein Gerät in /dev/snd offen
+			h.confirm(open)
+		}
 		h.dropDead()
 		h.tick()
+		h.persist()
 	}
 }
 
@@ -646,6 +703,7 @@ func (v *SourceSettings) check() error {
 	}
 	v.Max = clamp(v.Max, 0, 100)
 	v.DuckDB = clamp(v.DuckDB, 0, 40)
+	v.AnnounceVol = clamp(v.AnnounceVol, 0, 100)
 	lim := map[string]SourceLimit{}
 	for n, l := range v.Limits {
 		l.Max, l.Start, l.TrimDB = clamp(l.Max, 0, 100), clamp(l.Start, 0, 100), clamp(l.TrimDB, 0, 20)

@@ -189,6 +189,7 @@
    "sl-save",
    "sn-scan",
    "ssh-add",
+   "ssh-on",
    "ssh-new",
    "t-min",
    "t-name",
@@ -437,6 +438,7 @@
    "sl-save",
    "sn-scan",
    "ssh-add",
+   "ssh-on",
    "ssh-new",
    "t-min",
    "t-name",
@@ -715,8 +717,8 @@
    "Prometheus-Metriken unter /metrics (Temperatur, WLAN, CPU, Dienste, Neustarts, Tonaussetzer, Lautstärke …), mit einem Schlüssel „lesen“:"
   ],
   [
-   "Public keys that may log in as root (ed25519, ECDSA or RSA). Active within 30 seconds. The last key stays, so access is never lost.",
-   "Öffentliche Schlüssel, die sich als root anmelden dürfen (ed25519, ECDSA oder RSA). Gilt binnen 30 Sekunden. Der letzte Schlüssel bleibt, damit der Zugang nie verloren geht."
+   "A command line on the speaker for experts and for updates with install.sh; not needed for anything else. Off stays off. Below: public keys that may log in as root (ed25519, ECDSA or RSA). Active within 30 seconds. The last key stays, so access is never lost.",
+   "Eine Kommandozeile auf dem Lautsprecher für Fachleute und für Updates mit install.sh, sonst für nichts nötig. Aus bleibt aus. Darunter: öffentliche Schlüssel, die sich als root anmelden dürfen (ed25519, ECDSA oder RSA). Gilt binnen 30 Sekunden. Der letzte Schlüssel bleibt, damit der Zugang nie verloren geht."
   ],
   [
    "Q is the width of a filter: higher = narrower. Room modes need about 3 to 6.",

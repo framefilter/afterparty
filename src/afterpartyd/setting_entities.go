@@ -53,6 +53,8 @@ var numberSettings = []numberSetting{
 	}, func(s *Settings, v int) { s.Sources.Max = v % 100 }},
 	{"announcement_ducking", "Lower music during announcements", "mdi:volume-minus", "dB", 0, 40,
 		func(s *Settings) int { return s.Sources.DuckDB }, func(s *Settings, v int) { s.Sources.DuckDB = v }},
+	{"announcement_volume", "Announcement volume (0 = same as music)", "mdi:bullhorn-variant-outline", "%", 0, 100,
+		func(s *Settings) int { return s.Sources.AnnounceVol }, func(s *Settings, v int) { s.Sources.AnnounceVol = v }},
 }
 
 // sourcePolicies: Auswahl "When a second source starts" -> Settings.Sources.Policy
@@ -196,8 +198,11 @@ func (s *esphomeSvc) alarmSwitch(st *Settings, m *esphomeapi.SwitchCommandReques
 			}
 		}
 	})
-	if !m.State && s.a.sch.runningAlarm() == id {
-		s.a.sch.StopAlarm()
+	if !m.State {
+		s.a.sch.dropParked(id)
+		if s.a.sch.runningAlarm() == id {
+			s.a.sch.StopAlarm()
+		}
 	}
 	return true
 }

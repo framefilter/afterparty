@@ -329,6 +329,7 @@ dialog.ask{border:1px solid var(--line-2);border-radius:var(--r-m);background:va
 dialog.ask::backdrop{background:var(--scrim)}
 dialog.ask[open]{animation:toast-in 160ms ease-out}
 dialog.ask p{margin:0 0 var(--s5);line-height:1.55;white-space:pre-line}
+dialog.ask .input{margin-bottom:var(--s5)}
 dialog.ask .row{justify-content:flex-end}
 
 /* ---------------------------------------------------------------- home */

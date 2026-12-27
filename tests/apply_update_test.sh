@@ -119,4 +119,11 @@ echo v2 > $T/s/VERSION; echo neu > $T/s/bin/a
 AFTERPARTY_NO_PREV=1 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
 check "ohne Rücknahme-Kopie: ersetzt, keine Sicherung, alte entfernt" '[ "$(cat $T/d/bin/a)" = neu ] && [ ! -e $T/d/.prev ]'
 check "ohne Rücknahme-Kopie: vermerkt" 'grep -q "without a rollback copy" $T/d/hook.log'
+
+# Erstinstallation mitten im Ersetzen abgebrochen (VERSION schon da, Programme nicht), dann ohne Neustart noch einmal:
+# keine Rückfall-Kopie, die alles löschte
+rm -rf $T/d $T/s; mkdir -p $T/d $T/s/bin
+echo v1 > $T/d/VERSION; echo x > $T/d/update-applying; : > $T/d/hook.log; echo v1 > $T/s/VERSION; echo neu > $T/s/bin/a
+sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1
+check "nach abgebrochenem Ersetzen: keine Kopie, die nur löscht" '[ "$(cat $T/d/bin/a)" = neu ] && [ ! -e $T/d/.prev ]'
 exit $fail

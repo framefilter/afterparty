@@ -66,12 +66,15 @@ type app struct {
 	started time.Time
 	version string
 
-	clock  func() time.Time
-	sysFn  func() sysStatus
-	svcFn  func() []serviceInfo
-	clkFn  func() clockStatus
-	wifiFn func() wifiStatus
-	btFn   func() btState
+	clock   func() time.Time
+	sysFn   func() sysStatus
+	bg      sync.WaitGroup // im Hintergrund angewandte Einstellungen (later)
+	first   firstPress     // Tastendruck vor dem ersten Web-Passwort (confirm.go)
+	snapVol *snapVolume    // Lautstärke von Snapcast (remote_volume.go)
+	svcFn   func() []serviceInfo
+	clkFn   func() clockStatus
+	wifiFn  func() wifiStatus
+	btFn    func() btState
 	// austauschbar für Tests (nil: signalHook bzw. Ton über die Durchsage)
 	wakeHook func()
 	playCue  func(path string)
@@ -207,6 +210,12 @@ func (a *app) RadioIndex() int { a.mu.Lock(); defer a.mu.Unlock(); return a.last
 
 // ---- Tasten ----
 
+// later: im Hintergrund anwenden; Tests warten am Ende darauf
+func (a *app) later(f func()) {
+	a.bg.Add(1)
+	go func() { defer a.bg.Done(); f() }()
+}
+
 // onButton: Tastendruck des Geräts (Treiber im Zielgerät).
 func (a *app) onButton(name, val string) {
 	if a.holdButton(name) {
@@ -215,7 +224,7 @@ func (a *app) onButton(name, val string) {
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}
-	if a.setupTakes(name) || a.page.takesPress(name) {
+	if a.setupTakes(name) || a.page.takesPress(name) || a.first.takesPress(name, time.Now()) {
 		return
 	}
 	set := a.st.Snapshot()

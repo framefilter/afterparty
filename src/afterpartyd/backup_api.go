@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 )
 
@@ -15,7 +16,12 @@ func (w *webServer) backupRoutes(mux *http.ServeMux) {
 		sendTarGz(rw, fileName("afterparty-diagnose", a.cfg.Get("DEVICE_NAME", hw.DefaultName)), w.writeDiag)
 	})
 	post("/api/restore", func(r *http.Request) error {
-		n, err := restoreBackup(http.MaxBytesReader(nil, r.Body, 60<<20))
+		body := http.MaxBytesReader(nil, r.Body, 60<<20)
+		if err := w.confirmByHeader(r); err != nil {
+			io.Copy(io.Discard, body) // sonst reißt die Verbindung, bevor der Browser die Antwort liest
+			return err
+		}
+		n, err := restoreBackup(body)
 		if err != nil {
 			return err
 		}

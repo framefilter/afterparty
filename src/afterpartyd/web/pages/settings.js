@@ -405,8 +405,8 @@ function bindMaint() {
   bindSw($('#view')); bindSeg($('#view')); bindErase();
     $('#b-file').onchange = async () => {
       const f = $('#b-file').files[0]; if (!f) return;
-      if (!await ask(tt('Restore this backup? Settings, pairings and keys are replaced and all services restart.', 'Diese Sicherung zurückspielen? Einstellungen, Kopplungen und Schlüssel werden ersetzt, alle Dienste starten neu.'), tt('Restore backup', 'Sicherung zurückspielen'), true)) { $('#b-file').value = ''; return; }
-      try { await api('/api/restore', 'POST', f, 0, 'application/gzip'); toast(tt('Restored, services restart', 'Wiederhergestellt, Dienste starten neu'), 'ok'); }
+      const pw = await askPw(tt('Restore this backup? Settings, pairings and keys are replaced and all services restart.', 'Diese Sicherung zurückspielen? Einstellungen, Kopplungen und Schlüssel werden ersetzt, alle Dienste starten neu.'), tt('Restore backup', 'Sicherung zurückspielen'), true); if (!pw) { $('#b-file').value = ''; return; }
+      try { await api('/api/restore', 'POST', f, 0, 'application/gzip', { 'X-Confirm-Password': encodeURIComponent(pw) }); toast(tt('Restored, services restart', 'Wiederhergestellt, Dienste starten neu'), 'ok'); }
       catch (e) { toast(friendly(e.message), 'error'); }
     };
     const uc = $('#u-check');

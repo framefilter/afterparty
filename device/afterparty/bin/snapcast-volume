@@ -1,0 +1,3 @@
+#!/bin/sh
+# snapclient (--mixer script) ruft es bei jeder Änderung: --volume <0..1> --mute <true|false>
+exec "${AFTERPARTY_DIR:-/data/afterparty}/bin/afterpartyd" -source-event snapcast "$@"

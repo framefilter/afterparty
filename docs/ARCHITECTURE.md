@@ -150,7 +150,7 @@ Invoke: the vendor stack (Bluedroid) forgot pairings and was unreliable. It is r
 2. `bluetooth-2`: **`btagent`** (`src/btagent`): BlueZ agent `NoInputNoOutput`, accepts every pairing and service
    authorization, marks paired devices *Trusted*, keeps the adapter powered. By default (`BLUETOOTH_PAIRING="button"`)
    the adapter is neither discoverable nor pairable; a short press on the Bluetooth button (afterpartyd forwards it as
-   bus event `button`) or the web interface / Home Assistant (`bt-pairing`) opens a 2-minute pairing window, a second
+   bus event `button`) or the web interface / Home Assistant (`bt-pairing`) opens a 5-minute pairing window, a second
    press or a successful new pairing closes it, the light ring answers (`POST /ring` `bt_open`/`bt_closed`, which the
    Invoke target maps to stock animations). Trusted, already paired devices reconnect
    at any time. `always` keeps the old behaviour.
@@ -262,9 +262,11 @@ in 8 steps of 60 ms, linear in dB. Softvol has 256 steps over −51…0 dB, and 
 `device/afterparty/apply-update.sh apply <stage>` puts a staged update in place: files that are replaced or removed (`.remove`)
 are first copied to `/data/afterparty/.prev` (new files are listed there), `podium.conf` and the CA bundle are overwritten in
 place (they are bind-mounted), then `update-pending` is written. The hook watches the services for 10 minutes: when one
-fails three times in a row, `apply-update.sh rollback` restores `.prev`, deletes the new files and restarts everything;
+fails three times in a row (for afterpartyd every crash in these 10 minutes counts, not only the quick ones), `apply-update.sh rollback` restores `.prev`, deletes the new files and restarts everything;
 `update-rolledback` tells the web interface why. `.prev` stays after the 10 minutes for a rollback by hand, until the next
-update replaces it.
+update replaces it. Five short presses of the reset button within 10 seconds (`bin/reset-press`, started by the stub over the
+vendor's reset) run the same rollback without afterpartyd or the hook (once the hook has put the stub in place after power-on). A first
+install leaves no `.prev`: it would only list every file for deletion.
 
 The hook can only watch once it runs, so two checks cover a new version that never gets that far. After the restart
 `apply-update.sh` waits up to 4 minutes for a fresh heartbeat from the hook and a running afterpartyd, and rolls back
@@ -295,7 +297,7 @@ Outputs go to `build/` (not in git).
 
 - Web: strict CSP (scripts only from own files), origin check for cookie requests, API keys for programs (never for
   access management), `X-Frame-Options: DENY`.
-- SSH: public-key only. adb (root shell without login on 5555) is stopped by the hook and filtered.
+- SSH: public-key only, off after the first install (`SSH`), switched in Home Assistant or on the web page. Switching it on, adding a key, restoring a backup and changing the web password ask for the web password again (`confirm.go`). adb (root shell without login on 5555) is stopped by the hook and filtered.
 - The firewall allows only the service ports; the vendor's WAMP router (9998/9999) is internal only.
 - The vendor cloud endpoints for OTA are blocked in `/etc/hosts` (StockRoot); Cortana/OTA/crash upload are not started.
 - With HTTPS on, the HTTP port also serves HTTPS (`tls_sniff.go`): the first byte of each connection decides (0x16,
@@ -312,7 +314,7 @@ Outputs go to `build/` (not in git).
   delegation of `_acme-challenge` (`ACME_DNS_ALIAS`, certmagic `OverrideDomain`). Sessions are stored only as
   SHA-256 of the cookie value; expired sessions and old failed logins are cleared every 10 minutes.
 - Updates from the web interface need a valid Ed25519 signature (`UPDATE_PUBKEY`); without a key the feature is off.
-- Bluetooth pairing needs no PIN, but is only possible during the 2-minute window after a press on the speaker's
+- Bluetooth pairing needs no PIN, but is only possible during the 5-minute window after a press on the speaker's
   Bluetooth button (default). `BLUETOOTH_PAIRING="always"` makes it permanently open to anyone in range.
 - mDNS announcements come from avahi (Tidal), librespot (libmdns), shairport-sync, castrecv and afterpartyd (`_afterparty._tcp`, `_esphomelib._tcp`).
   The vendor's host name is "podium" on every speaker, so none of ours use it: afterpartyd and castrecv name their own, and

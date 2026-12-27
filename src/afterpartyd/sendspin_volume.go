@@ -37,10 +37,13 @@ type ssStatus struct {
 
 type ssVolume struct {
 	a     *app
+	src   string // Quelle ("": sendspin); DLNA und Snapcast: remote_volume.go
+	label string
 	query func() (ssStatus, error)
 	send  func(cmd string) error
 	now   func() time.Time
 
+	refuse          bool // der Wert der Gegenseite ist kein Regler, sondern ein Server ohne Gedächtnis: nicht lauter werden
 	started         bool
 	prevDev, prevSS ssLevel
 	prevSrc         string
@@ -49,6 +52,8 @@ type ssVolume struct {
 	devVol          int // letzter Pegel des Geräts, nicht stumm (stumm meldet es 0)
 	devVolKnown     bool
 	zeroSince       time.Time // seit wann das Gerät eine nicht stumme 0 meldet
+	before          int       // Pegel, bevor der Server ihn senkte (Durchsage, Stumm über die Lautstärke)
+	beforeUntil     time.Time
 }
 
 // ssWait: so lange darf das Gerät brauchen, bis es einen Wert vom Server meldet (audio-ui über WAMP).
@@ -117,6 +122,21 @@ func (b *ssVolume) Run() {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+func (b *ssVolume) source() string {
+	if b.src == "" {
+		return "sendspin"
+	}
+	return b.src
+}
+
+func (b *ssVolume) logf(format string, args ...any) {
+	label := b.label
+	if label == "" {
+		label = "Sendspin"
+	}
+	logf(label+" volume: "+format, args...)
 }
 
 // tick: ein Abgleich. Neuer Wert vom Server -> Gerät; geändertes Gerät (oder ein Wert, den nicht der Server gesetzt
@@ -190,8 +210,9 @@ func (b *ssVolume) device(st ssStatus) (ssLevel, bool) {
 
 func (b *ssVolume) apply(st ssStatus, dev ssLevel) {
 	to := st.ssLevel
-	if b.a.src.tooLoudAtStart(dev.vol, to.vol, st.young) {
-		logf("Sendspin volume: %d %% refused while nothing plays, the speaker stays at %d %%", to.vol, dev.vol)
+	back := to.vol <= b.before && b.now().Before(b.beforeUntil) // zurück auf den Pegel, von dem der Server selbst kam
+	if !back && (b.refuse && to.vol > dev.vol || b.a.src.tooLoudAtStart(b.source(), dev.vol, to.vol, st.young)) {
+		b.logf("%d %% refused (not from a slider), the speaker stays at %d %%", to.vol, dev.vol)
 		b.want = nil
 		b.report(dev, to)
 		return
@@ -199,19 +220,25 @@ func (b *ssVolume) apply(st ssStatus, dev ssLevel) {
 	if to.muted { // Music Assistant schickt zum Stumm eine 0 mit: kein Pegel, das Gerät behielte sie nach dem Aufheben
 		to.vol = dev.vol
 	}
-	if max := b.a.src.maxVolume("sendspin"); to.vol > max { // gar nicht erst laut werden
+	if max := b.a.src.maxVolume(b.source()); to.vol > max { // gar nicht erst laut werden
 		to.vol = max
+	}
+	if to.vol < dev.vol {
+		if !b.now().Before(b.beforeUntil) || dev.vol > b.before {
+			b.before = dev.vol
+		}
+		b.beforeUntil = b.now().Add(10 * time.Minute)
 	}
 	w := to
 	b.want, b.wantUntil = &w, b.now().Add(ssWait)
 	if to.vol != dev.vol {
 		if err := b.a.vol.SetVolume(to.vol); err != nil {
-			logf("Sendspin volume: setting the speaker to %d failed: %v", to.vol, err)
+			b.logf("setting the speaker to %d failed: %v", to.vol, err)
 		}
 	}
 	if to.muted != dev.muted {
 		if err := b.a.vol.SetMute(to.muted); err != nil {
-			logf("Sendspin volume: muting the speaker failed: %v", err)
+			b.logf("muting the speaker failed: %v", err)
 		}
 	}
 }
@@ -219,12 +246,12 @@ func (b *ssVolume) apply(st ssStatus, dev ssLevel) {
 func (b *ssVolume) report(dev, ss ssLevel) {
 	if dev.vol != ss.vol {
 		if err := b.send("player-vol " + strconv.Itoa(dev.vol)); err != nil {
-			logf("Sendspin volume: reporting %d failed: %v", dev.vol, err)
+			b.logf("reporting %d failed: %v", dev.vol, err)
 		}
 	}
 	if dev.muted != ss.muted {
 		if err := b.send("player-mute " + map[bool]string{true: "on", false: "off"}[dev.muted]); err != nil {
-			logf("Sendspin volume: reporting mute failed: %v", err)
+			b.logf("reporting mute failed: %v", err)
 		}
 	}
 }

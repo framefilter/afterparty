@@ -1,0 +1,53 @@
+diff --git a/src/output_gstreamer.c b/src/output_gstreamer.c
+index e144d5f..f988777 100644
+--- a/src/output_gstreamer.c
++++ b/src/output_gstreamer.c
+@@ -452,27 +452,25 @@ static int output_gstreamer_get_position(gint64 *track_duration,
+ 	return rc;
+ }
+ 
++// Volume and mute belong to the speaker, not to this stream: they are only
++// kept here. Afterparty reads and sets them over UPnP.
++static float external_volume_ = 1.0;
++static int external_mute_ = 0;
++
+ static int output_gstreamer_get_volume(float *v) {
+-	double volume;
+-	g_object_get(player_, "volume", &volume, NULL);
+-	Log_info("gstreamer", "Query volume fraction: %f", volume);
+-	*v = volume;
++	*v = external_volume_;
+ 	return 0;
+ }
+ static int output_gstreamer_set_volume(float value) {
+-	Log_info("gstreamer", "Set volume fraction to %f", value);
+-	g_object_set(player_, "volume", (double) value, NULL);
++	external_volume_ = value;
+ 	return 0;
+ }
+ static int output_gstreamer_get_mute(int *m) {
+-	gboolean val;
+-	g_object_get(player_, "mute", &val, NULL);
+-	*m = val;
++	*m = external_mute_;
+ 	return 0;
+ }
+ static int output_gstreamer_set_mute(int m) {
+-	Log_info("gstreamer", "Set mute to %s", m ? "on" : "off");
+-	g_object_set(player_, "mute", (gboolean) m, NULL);
++	external_mute_ = m;
+ 	return 0;
+ }
+ 
+diff --git a/src/upnp_control.c b/src/upnp_control.c
+index 9ab30df..064fcfe 100644
+--- a/src/upnp_control.c
++++ b/src/upnp_control.c
+@@ -633,7 +633,6 @@ static int set_volume(struct action_event *event) {
+ 
+ 	change_volume(volume, db_volume);
+ 	output_set_volume(fraction);
+-	set_mute_toggle(volume_level == 0);
+ 	service_unlock();
+ 
+ 	return 0;

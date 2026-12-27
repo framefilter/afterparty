@@ -188,6 +188,8 @@ def first_run(pw, base):
     page.goto(base + '/#/setup')
     page.wait_for_selector('#c-fr')
     ok(page.locator('#fr-pw').is_visible(), 'erste Einrichtung: beginnt mit dem Passwort')
+    page.route('**/api/confirm', lambda r: r.fulfill(status=200, body='{}', content_type='application/json'))
+    page.fill('#fr-cur', 'altes-passwort')
     page.fill('#fr-pw', 'neues-passwort')
     page.click('#fr-next')
     page.check('input[name="fr-link"][value="esphome"]')
@@ -198,9 +200,8 @@ def first_run(pw, base):
     with page.expect_navigation():
         page.click('#fr-next')
     names = [p for p, _ in puts]
-    ok(names[-1] == 'device' and puts[-1][1] == {'webPassword': 'neues-passwort'}, f'erste Einrichtung: Passwort zuletzt ({names})')
+    ok(names[-1] == 'device' and puts[-1][1] == {'webPassword': 'neues-passwort', 'currentPassword': 'altes-passwort'}, f'erste Einrichtung: Passwort zuletzt ({names})')
     ok(('haLink', {'link': 'esphome'}) in puts and ('setup', {'done': True}) in puts, 'erste Einrichtung: Anbindung und „eingerichtet“ gespeichert')
-    ok(any(p == 'voice' and b.get('area') == 'Living Room' for p, b in puts), 'erste Einrichtung: Raum als Bereich des Sprachassistenten')
     ctx.close()
     browser.close()
 

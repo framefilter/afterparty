@@ -127,6 +127,11 @@ func setupBus() {
 			media.control("pause")
 		}
 	})
+	lf.OnConnect(func() { // afterpartyd neu gestartet: poll meldet den Zustand noch einmal
+		media.mu.Lock()
+		media.last = nil
+		media.mu.Unlock()
+	})
 	go lf.Run()
 }
 
