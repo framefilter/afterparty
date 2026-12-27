@@ -42,8 +42,8 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md); research notes (German): [RESEARCH-
 - **You can brick the speaker.** Flashing the NAND over USB is at your own risk. Take the backup in part 1 first and keep it
   in two places; the `factory_setting` partition (certificates, MAC, calibration) exists only in your speaker and in that
   backup. Never run `l2nand 83` without `-m`.
-- This project **does not contain Harman or Marvell firmware**; `scripts/fetch.sh` downloads it from the public releases of
-  coggy9/HKHacking. Do not share your NAND backup (it contains your device keys).
+- This project **does not contain Harman or Marvell firmware**; the rooted image and the flashing tool come from the public
+  releases of coggy9/HKHacking. Do not share your NAND backup (it contains your device keys).
 - **Tidal Connect** runs the
   proprietary `tidal_connect_application` of iFi audio with iFi's device certificate (from
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). That is not licensed for this speaker, and Tidal may block it any time. It is opt-in: `./build.sh --no-tidal` and
@@ -107,71 +107,25 @@ software part (4) is automated by `build.sh` and `install.sh`.
 
 ## 0. Preparation (PC)
 
-Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
-(GitHub CLI, only for `scripts/fetch.sh`; alternatively download the three files by hand, see below). `docker` must
-work for your user without `sudo` (check with `docker ps`).
+Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `python3`. `docker` must work for your user without `sudo` (check with `docker ps`).
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty   # private for now: needs access
-./scripts/fetch.sh                      # downloads the vendor flashing tool, the rooted image "StockRoot" and the OTA
-                                        # from github.com/coggy9/HKHacking releases into firmware/ (not in git)
-sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
 ```
 
-Without `gh`: download `Harman.Kardon.INVOKE.Flashing.zip` (release *HarmanFlash*), `83_IMAGE` (release *StockRoot*)
-and `Harman.Kardon.INVOKE.Driver.OTA2.zip` (release *FinalOTA*) into `firmware/`, then
-`unzip firmware/Harman.Kardon.INVOKE.Flashing.zip -d firmware/extracted/flashing`. The StockRoot image must have
-the SHA-256 `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7`.
+## 1 and 2. Back up the NAND and flash the rooted image
 
-### Flashing mode (used in parts 1 and 2)
+Both are done with a separate install tool, not with this repository; it is not published yet. What it has to do, in
+this order:
 
-This starts the Marvell boot ROM's USB mode (USB id `1286:8174`). Start the script of part 1 or 2 first and leave it
-running; in another terminal, watch what the PC sees: `sudo dmesg -w | grep idVendor=1286`. Then:
+1. **Back up the whole NAND** (mandatory). Keep the backup **safe and in two places**. It contains your device keys
+   (`factory_setting`) and any Wi-Fi credentials in `app`; never publish it. Restoring a damaged `factory_setting` is
+   only possible from this backup.
+2. **Flash StockRoot** with `l2nand -m 83`, never without `-m`. The image must have the SHA-256
+   `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7`.
+3. **Compare** `factory_setting`, the B partitions and the bad-block table with the backup.
 
-1. Unplug the power, connect the **service USB** port to the PC.
-2. Hold the **reset pinhole** (paper clip), plug the power in, keep holding.
-3. Press the **mic-off button exactly 4 times**, right after plugging in and at a steady pace. The vendor's instructions
-   say "within 5 seconds"; the exact timing is not known, so just try again if it does not work.
-4. Look at the first new line on the PC. **`bcdDevice= 0.02`: flashing mode.** **`bcdDevice= 0.01`: an ordinary start**,
-   go back to step 1. (After a `0.02`, a later `0.01` is a normal next stage.)
-5. Release reset when the console/U-Boot appears in the script output.
-
-Do not go by the light ring: it did not turn yellow on attempts that worked. A speaker that connects and drops again
-after about 5 seconds is an ordinary start, too: the boot ROM shows up briefly every time the power comes on. It can take
-several attempts. If the script runs under `sudo`, run `tools/uboot-send.sh` with `sudo` too. The vendor's instructions
-add: if the console shows "device disconnected" for more than 10 seconds, unplug the power, wait 10 seconds and plug it
-in again without touching the USB cable (not tried here).
-
-## 1. Back up the NAND (mandatory)
-
-```sh
-tools/usb-ramboot.sh backup         # start, then trigger flashing mode; boots a RAM-only kernel + ramdisk,
-                                    # all partitions read-only, nothing mounted, NAND untouched
-scripts/nand-backup.sh              # (second terminal) reads every partition twice over adb, compares checksums,
-                                    # then the whole chip raw incl. OOB -> backup/<time>/
-python3 scripts/verify-backup.py backup/<time>
-```
-
-Keep `backup/<time>/` **safe and in two places**. It contains your device keys (`factory_setting`) and any Wi-Fi
-credentials in `app`; never publish it. Restoring a damaged `factory_setting` is only possible from this backup.
-
-## 2. Flash the rooted image
-
-```sh
-tools/usb-flash.sh                  # start; then trigger flashing mode. Loads U-Boot into RAM, console in recon/
-tools/uboot-send.sh "l2nand -m 83"  # flashes firmware/83_IMAGE (StockRoot 11.1842). -m = erase only the blocks
-                                    # that are written. (uboot-send.sh refuses l2nand without -m)
-```
-
-Wait for `Congratulations! u2nand succeed!` in the log. Optional but recommended check that `factory_setting`,
-the B partitions and the bad-block table are still identical to your backup:
-
-```sh
-tools/uboot-send.sh ramdisk         # boots the read-only ramdisk again, no reboot in between
-scripts/verify-after-flash.sh backup/<time>
-```
-
-Power-cycle the speaker. The StockRoot image is the vendor's 11.1842 plus: root login, adbd on (port 5555, no
+Then power-cycle the speaker. The StockRoot image is the vendor's 11.1842 plus: root login, adbd on (port 5555, no
 authentication), OTA servers blocked in `/etc/hosts`.
 
 ## 3. Put the speaker into your Wi-Fi

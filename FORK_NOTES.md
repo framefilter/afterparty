@@ -73,7 +73,7 @@ AirPlay config and build-script checks, structure check.
 4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check (TODO.md, Q1).
 5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
    web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).
-6. **Sendspin volume**: decided (owner, December 2026): one volume. Music Assistant's volume and mute are the speaker's own,
+6. **Sendspin volume**: one volume. Music Assistant's volume and mute are the speaker's own,
    the same value as the knob and Home Assistant; section "Sendspin volume is the speaker's volume". `SENDSPIN_VOLUME="own"`
    brings back upstream's separate software volume in the player.
 7. **Voice entities**: settled by removing the integration and Wyoming (section "Regional cleanup and ESPHome only");
@@ -180,7 +180,7 @@ skipped whatever was missing.
 
 ## Version pins
 
-Decided by the owner (December 2026): the Go toolchain, GitHub Actions (by commit SHA) and the base images (by
+Since December 2026 the Go toolchain, GitHub Actions (by commit SHA) and the base images (by
 digest) are pinned, each in one place: `tools/pins`, together with the package snapshot date of the CI image.
 `sh tools/pins.sh apply` writes them into every `src/*/go.mod`, every workflow in `.github/workflows` and every
 Dockerfile in `tools/docker`; `tests/workflows_test.sh` runs `sh tools/pins.sh check`, which fails on any place that
@@ -452,7 +452,7 @@ had only `hey_jarvis`), `TestESPHomeExternalWakeWord`.
   above cutoff × window, window starting from zeros, a 1 s pause after start and after a hit that only runs while the
   probability is below the cutoff. The third round compared the mean against cutoff/256, which was slightly stricter
   and missed borderline words.
-- **Wake word models follow the newest version (owner's decision).** `tools/build-wake-models.sh` (run by `build.sh`
+- **Wake word models follow the newest version.** `tools/build-wake-models.sh` (run by `build.sh`
   on every build) fetches the current `models/v2` files over HTTPS from the official collection, without a pinned
   version or checksum, prints the commit and the checksums, writes them to `share/wake/SOURCE` on the device, and
   fails the build if a download fails or a model does not load and run (`cmd/wakeword-check`).
@@ -1789,13 +1789,13 @@ that take network input) could rename those away and put its own in their place.
   refuses without it. bluez-alsa is built without fdk-aac (`BLUEALSA_AAC=1` for a build of one's own). Tests:
   `tests/third_party_test.sh`, `tests/bluez_build_aac_test.sh`.
 
-- **Published history.** The published `main` is the original project's history up to `v1.0.4` (77e4cdb), unchanged,
+- **Published history.** The published `main` is the original project's history up to `v1.0.4` (here 5cd3dc0), without the flashing tools,
   followed by Afterparty's changes as a series of readable commits, one topic each, that end in exactly the tree of
   the working branch. The series was rebuilt from content, not copied: each commit takes the final form of the lines
   of its topic (assigned by `git blame` of the working history), so no intermediate text of the working history is
   published; only the end of the series is built and tested as a whole. Author and committer are the identity in
   `tools/leak-check.allow`, times are `+0000`, every message ends with the `Co-Authored-By` line, and `tools/leak-check.sh
-  --history v1.0.4..main` finds nothing with and without the private patterns. The README's "Where this comes from"
+  --history 5cd3dc0..main` finds nothing with and without the private patterns. The README's "Where this comes from"
   shows how to verify the base and read every change. From here the history only grows: new work is plain commits
   on top (RELEASE.md, "Publishing to the repository"). The earlier squash onto `v1.0.4` is gone;
   `tools/build-publish-branch.sh --onto <published commit> --from <branch> --branch <name> --message <text>` remains
@@ -1943,7 +1943,7 @@ the note on its project page keep pointing at the original; `tests/fork_identity
 it. CI lost the original's status reports to its own Gitea. The README's install section walks a factory-fresh
 Invoke to Home Assistant over ESPHome, switching from Leuchtfeuer and updating; the same test checks that every file
 and option it names exists, and that it says the first install on a factory-fresh Invoke has not been run yet (B14).
-`scripts/fetch.sh` now creates `firmware/`, which a fresh clone does not have.
+The flashing tools have since moved to the install tool, a project of its own.
 
 ## Docs that described the original's process (release 8)
 
@@ -2115,9 +2115,9 @@ factory reset: the speaker stays on Afterparty.
   Done only when nothing old is left. Old values and nothing new: another try, at most three, then "wifi-kept" with
   the names. Old and new mixed (say a new network but an old entry in the list): "wifi-kept" with the names and no
   further try, because a try would erase the new network too. Unreadable: "wifi-kept, could not confirm".
-- **Physical-presence checks are out of scope (owner's decision): network attacks come first, taking over a
-  speaker in hand does not.** So there is no confirming press, no proof that a press came from the speaker, and no
-  button press before the first password. Known and accepted: button events arrive over Harman's WAMP router
+- **Physical-presence checks were out of scope: network attacks come first, taking over a
+  speaker in hand does not.** So there is no confirming press for the erase and no proof that a press came from the speaker.
+  Changed later: the first password now needs a press ("Safe for the owner, and still recoverable"). Known and accepted: button events arrive over Harman's WAMP router
   (bonefish on 9998/9999, bound to all addresses), which the firewall drops from the network, but on the speaker any
   program can publish there, also one without root rights (the Invoke's 3.8.13 kernel has no iptables owner match and
   no input devices), so a program on the speaker could fake `reset-long` and erase the settings.
@@ -2354,7 +2354,7 @@ setup over Bluetooth, and a real speaker.
 - **The volume from before an alarm or sleep fade** is in `alarm-volume.json` until it has been put back. A restart during the
   fade puts it back; the alarm counts as stopped, and the sleep timer is finished. While an alarm rings on, its end does it.
 - **Snoozed alarms** wait next to each other (`scheduler.parked`); the next one due is the one shown and stopped.
-- **`SSH="off"` stays off even then** (owner's decision: the owner's safety before our access). It used to open again when
+- **`SSH="off"` stays off even then** (the owner's safety comes before our access). It used to open again when
   afterpartyd kept failing. A speaker whose afterpartyd is broken and whose SSH is off goes back to
   the previous version with five presses of the reset button, otherwise it is recovered over USB.
   Restoring a backup from a time with SSH on keeps it off. Going back to a version older than the switch cannot: it does not

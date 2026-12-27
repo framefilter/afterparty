@@ -9,7 +9,7 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 # Dank an das Original im README (Abschnitt "Where this comes from"), freundlich, ohne Kritik
 check "README: Abschnitt über die Herkunft mit Link" 'grep -q "^## Where this comes from$" "$ROOT/README.md" && grep -q "started from \[Leuchtfeuer\](https://github.com/shrippen/leuchtfeuer) by shrippen" "$ROOT/README.md" && grep -q "If you want the original, use Leuchtfeuer" "$ROOT/README.md"'
 # Nachprüfbar: das README zeigt, wie man die Basis (v1.0.4 des Originals) prüft und jede Änderung liest
-check "README: Basis und Änderungen nachprüfbar" 'for f in README.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git merge-base --is-ancestor v1.0.4 main" "git log --reverse v1.0.4..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
+check "README: Basis und Änderungen nachprüfbar" 'for f in README.md; do for c in "git remote add upstream https://github.com/shrippen/leuchtfeuer" "git fetch upstream --tags" "git log --reverse 5cd3dc0..main" "git diff v1.0.4 main --stat"; do grep -qF "$c" "$ROOT/$f" || exit 1; done; done'
 # keine Darstellung als Behebung fremder Fehler: Änderungen heißen, was dieser Fork tut
 check "keine Formulierung über Fehler des Originals" '! grep -n -i -E "(upstream|original|leuchtfeuer)(.s)? (bugs?|flaws?|mistakes?|faults?|vulnerabilit)|fix(ed|es)? (the |their |its )?(upstream|original)|security review" "$ROOT/README.md" "$ROOT/FORK_NOTES.md" "$ROOT/docs/index.html"'
 check "Projektseite ohne Besucherzähler" '! grep -q -i -e "umami" -e "data-website-id" -e "googletagmanager" -e "plausible" "$ROOT/docs/index.html"'
@@ -108,6 +108,4 @@ for readme, head in (("README.md", "## Install"),):
                     assert opt in src, (readme, s + " kennt " + opt + " nicht")
 P2'
 check "README: Erstinstallation ab Werk als ungetestet genannt" 'grep -q "The first install on a factory-fresh Invoke has not been run yet" "$ROOT/README.md"'
-# erster Schritt aus einem frischen Klon: firmware/ ist nicht im Git, scripts/fetch.sh legt es an
-check "scripts/fetch.sh in einem frischen Klon" 'T=$(mktemp -d) && mkdir -p "$T/r/scripts" "$T/bin" && cp "$ROOT/scripts/fetch.sh" "$T/r/scripts/" && printf "#!/bin/sh\nwhile [ \$# -gt 0 ]; do [ \"\$1\" = -O ] && : > \"\$2\"; shift; done\n" > "$T/bin/gh" && printf "#!/bin/sh\nexit 0\n" > "$T/bin/unzip" && chmod +x "$T/bin/gh" "$T/bin/unzip" && PATH="$T/bin:$PATH" bash "$T/r/scripts/fetch.sh" > /dev/null 2>&1 && [ -f "$T/r/firmware/83_IMAGE" ]; r=$?; rm -rf "$T"; [ $r = 0 ]'
 exit $fail

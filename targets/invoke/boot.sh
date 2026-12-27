@@ -2,7 +2,7 @@
 # Autostart-Haken: dnsmasq (/etc/dnsmasq.conf -> /data/dnsmasq.conf) ruft dieses Skript als
 # dhcp-script auf; wegen "leasefile-ro" beim Start mit "init". dnsmasq erwartet auf stdout
 # eine Lease-Liste -> nichts ausgeben, sofort zurückkehren, eigentliche Arbeit in hook.sh.
-# Mit dem eigenen Systemabbild (tools/build-image.py) ruft es zuerst run-dnscacher.sh mit "init early" auf, noch vor dem
+# Mit dem eigenen Systemabbild (Installationswerkzeug, eigenes Projekt) ruft es zuerst run-dnscacher.sh mit "init early" auf, noch vor dem
 # WLAN; der Aufruf von dnsmasq findet dann den Hook schon laufen.
 [ "$1" = init ] || exit 0
 # Zuerst die Startkette schützen (hook.sh: data_guard): die Hersteller-Firmware setzt /data bei jedem Start auf 0777,

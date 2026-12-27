@@ -35,8 +35,8 @@ releases there.
 
 ## Publishing to the repository
 
-The published `main` starts with the original project's history up to its tag `v1.0.4` (commit 77e4cdb), unchanged,
-followed by Afterparty's changes as readable commits (README, "Where this comes from"). That history is only ever
+The published `main` starts with the original project's history up to its tag `v1.0.4` (here commit 5cd3dc0; rewritten
+once, before the first release, to take out the flashing tools), followed by Afterparty's changes as readable commits (README, "Where this comes from"). That history is only ever
 extended: no squash, no force push, no rewritten commits.
 
 1. **Work** on a branch from the published `main` (remote `origin`: this repository's address from the README;

@@ -43,8 +43,8 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 ## What you need
 
 - A Harman Kardon Invoke, a USB cable for its service port, and a paper clip for the reset pinhole.
-- A Linux PC with `adb`, `docker`, `go` (1.26 or newer), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`
-  and `ssh`. `gh` (GitHub CLI) downloads the firmware files.
+- A Linux PC with `adb`, `docker`, `go` (1.26 or newer), `curl`, `git`, `file`, `python3`
+  and `ssh`.
 - A WPA2 Wi-Fi you trust (2.4 or 5 GHz), such as a guest or IoT network that Home Assistant can reach. Harman's 2018 system
   stays underneath and gets no security fixes ([details](docs/INVOKE.md#the-devices-old-system-software-important)).
 - Home Assistant with its ESPHome integration (built in) and, for voice, an assistant set up under *Settings > Voice
@@ -56,7 +56,7 @@ speaker's flash first: flashing can brick the speaker, and the backup is the onl
 
 ## Install
 
-Read [docs/INVOKE.md](docs/INVOKE.md) once before you start: it explains each step, including flashing mode.
+Read [docs/INVOKE.md](docs/INVOKE.md) once before you start: it explains each step.
 The first install on a factory-fresh Invoke has not been run yet: steps 2 to 4 are reviewed but untried on a new
 speaker.
 
@@ -70,19 +70,9 @@ git clone https://github.com/framefilter/afterparty.git && cd afterparty
 `--no-tidal` leaves out Tidal Connect, which is not licensed for this speaker. If you were given a signed package,
 skip the build and use `./install.sh --package FILE` in step 4 (its `.sig` next to it).
 
-**2. Back up and flash the speaker (once).**
-
-```sh
-./scripts/fetch.sh                  # vendor flashing tool and StockRoot, into firmware/
-sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
-tools/usb-ramboot.sh backup         # then put the speaker into flashing mode
-scripts/nand-backup.sh              # in a second terminal; writes backup/<time>/
-python3 scripts/verify-backup.py backup/<time>
-tools/usb-flash.sh                  # flashing mode again
-tools/uboot-send.sh "l2nand -m 83"  # never run l2nand without -m
-```
-
-Keep `backup/<time>/` in two places and never share it. Then power-cycle the speaker.
+**2. Back up and flash the speaker (once).** This is done with a separate install tool, not with this repository. It takes
+the full backup, then flashes StockRoot. It is not published yet; the link will be here. Keep the backup in two places
+and never share it.
 
 **3. Put the speaker on your Wi-Fi.** It now opens an unencrypted access point `HK Invoke_XXXXXX`. Connect the PC to
 it and run:
@@ -232,16 +222,16 @@ differently and why: [FORK_NOTES.md](FORK_NOTES.md). Please report problems with
 
 ### How to verify
 
-This repository's history starts with the original project's history, unchanged up to its tag `v1.0.4` (commit
-`77e4cdb`), with its original commit IDs and authors. Every change Afterparty made comes after that tag, one commit
-per change. To check the base and read every change:
+This repository's history starts with the original project's commits up to its tag `v1.0.4`, with their authors and
+dates. The tools for flashing the speaker were taken out of all of them (that is the job of a separate install tool), as
+were links to coding sessions in 8 commit messages, so the commit IDs differ from the original's. `5cd3dc0` here stands for
+the original's `v1.0.4`. Every change Afterparty made comes after it. To check the base and read every change:
 
 ```sh
 git remote add upstream https://github.com/shrippen/leuchtfeuer
 git fetch upstream --tags
-git rev-parse v1.0.4^{commit}          # 77e4cdb..., the original's release tag
-git merge-base --is-ancestor v1.0.4 main && echo "main is built on v1.0.4"
-git log --reverse v1.0.4..main          # every change since, oldest first; add -p for the diffs
+git diff v1.0.4 5cd3dc0 --stat          # only the flashing tools are missing
+git log --reverse 5cd3dc0..main         # every change since, oldest first; add -p for the diffs
 git diff v1.0.4 main --stat             # all differences from v1.0.4, file by file
 ```
 

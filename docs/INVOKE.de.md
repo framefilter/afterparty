@@ -45,8 +45,8 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch); Forschungsnotizen: 
 - **Du kannst den Lautsprecher unbrauchbar machen.** Flashen des NAND über USB geschieht auf eigene Gefahr. Mach zuerst
   die Sicherung aus Teil 1 und bewahre sie an zwei Orten auf: Die Partition `factory_setting` (Zertifikate, MAC,
   Kalibrierung) gibt es nur im Lautsprecher und in dieser Sicherung. Niemals `l2nand 83` ohne `-m`.
-- Dieses Projekt **enthält keine Harman- oder Marvell-Firmware**; `scripts/fetch.sh` lädt sie aus den öffentlichen
-  Releases von coggy9/HKHacking. Die NAND-Sicherung nicht weitergeben (enthält die Geräteschlüssel).
+- Dieses Projekt **enthält keine Harman- oder Marvell-Firmware**; das gerootete Abbild und das Flashwerkzeug stammen aus den
+  öffentlichen Releases von coggy9/HKHacking. Die NAND-Sicherung nicht weitergeben (enthält die Geräteschlüssel).
 - **Tidal Connect** nutzt das proprietäre
   `tidal_connect_application` von iFi audio mit iFis Gerätezertifikat (aus
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). Das ist für diesen Lautsprecher nicht lizenziert, Tidal kann es jederzeit sperren. Es ist freiwillig: `./build.sh --no-tidal` und
@@ -113,73 +113,26 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 
 ## 0. Vorbereitung (PC)
 
-Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `unzip`, `python3`, `socat`, `telnet`, `gh`
-(GitHub-CLI, nur für `scripts/fetch.sh`; alternativ die drei Dateien von Hand laden, siehe unten). `docker` muss für
-deinen Benutzer ohne `sudo` gehen (prüfen mit `docker ps`).
+Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `python3`. `docker` muss für deinen Benutzer ohne `sudo` gehen (prüfen mit `docker ps`).
 
 ```sh
 git clone https://github.com/framefilter/afterparty.git && cd afterparty   # vorerst privat: braucht Zugang
-./scripts/fetch.sh                      # lädt Hersteller-Flashwerkzeug, das geroottete Abbild „StockRoot“ und das OTA aus den
-                                        # Releases von github.com/coggy9/HKHacking nach firmware/ (nicht im Git)
-sudo cp tools/99-invoke-marvell.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
 ```
 
-Ohne `gh`: `Harman.Kardon.INVOKE.Flashing.zip` (Release *HarmanFlash*), `83_IMAGE` (Release *StockRoot*) und
-`Harman.Kardon.INVOKE.Driver.OTA2.zip` (Release *FinalOTA*) nach `firmware/` legen, dann
-`unzip firmware/Harman.Kardon.INVOKE.Flashing.zip -d firmware/extracted/flashing`. Das StockRoot-Abbild muss die
-SHA-256 `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7` haben.
+## 1 und 2. NAND sichern und gerootetes Abbild flashen
 
-### Flashing-Modus (für Teil 1 und 2)
+Beides erledigt ein eigenes Installationswerkzeug, nicht dieses Repository; es ist noch nicht veröffentlicht. Was es tun
+muss, in dieser Reihenfolge:
 
-So startet der USB-Modus des Marvell-Boot-ROMs (USB-ID `1286:8174`). Zuerst das Skript aus Teil 1 oder 2 starten und
-laufen lassen; in einem zweiten Terminal zeigt `sudo dmesg -w | grep idVendor=1286`, was der PC sieht. Dann:
+1. **Den ganzen NAND sichern** (Pflicht). Die Sicherung **sicher und an zwei Orten** aufbewahren. Sie enthält die
+   Geräteschlüssel (`factory_setting`) und eventuelle WLAN-Zugangsdaten in `app`; nie veröffentlichen. Eine beschädigte
+   `factory_setting` lässt sich nur aus dieser Sicherung wiederherstellen.
+2. **StockRoot flashen** mit `l2nand -m 83`, niemals ohne `-m`. Das Abbild muss die SHA-256
+   `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7` haben.
+3. `factory_setting`, die B-Partitionen und die Bad-Block-Tabelle mit der Sicherung **vergleichen**.
 
-1. Strom abziehen, den **Service-USB-Port** mit dem PC verbinden.
-2. Das **Reset-Loch** (Büroklammer) gedrückt halten, Strom anstecken, weiter halten.
-3. Gleich nach dem Anstecken **genau 4× die Mic-aus-Taste** drücken, in ruhigem Takt. Die Anleitung des Herstellers sagt
-   „innerhalb von 5 Sekunden“; der genaue Zeitpunkt ist nicht bekannt, also bei Misserfolg einfach noch einmal.
-4. Auf die erste neue Zeile am PC achten. **`bcdDevice= 0.02`: Flashing-Modus.** **`bcdDevice= 0.01`: ein normaler Start**,
-   zurück zu Schritt 1. (Nach einem `0.02` ist ein späteres `0.01` die normale nächste Stufe.)
-5. Reset loslassen, sobald Konsole/U-Boot in der Skriptausgabe erscheint.
-
-Nicht nach dem Leuchtring gehen: Bei gelungenen Anläufen wurde er nicht gelb. Auch ein Lautsprecher, der sich verbindet und
-nach etwa 5 Sekunden wieder verschwindet, ist normal gestartet: Das Boot-ROM meldet sich bei jedem Einschalten kurz. Es
-kann mehrere Anläufe brauchen. Läuft das Skript mit `sudo`, dann auch `tools/uboot-send.sh` mit `sudo` starten. Die
-Anleitung des Herstellers sagt außerdem: Zeigt die Konsole länger als 10 Sekunden „device disconnected“, Strom abziehen,
-10 Sekunden warten und wieder anstecken, ohne das USB-Kabel anzufassen (hier nicht ausprobiert).
-
-## 1. NAND sichern (Pflicht)
-
-```sh
-tools/usb-ramboot.sh backup         # starten, dann den Flashing-Modus auslösen; bootet Kernel + Ramdisk nur im RAM,
-                                    # alle Partitionen read-only, nichts eingehängt, NAND unberührt
-scripts/nand-backup.sh              # (zweites Terminal) liest jede Partition zweimal per adb, vergleicht Prüfsummen,
-                                    # danach den ganzen Chip roh inkl. OOB -> backup/<zeit>/
-python3 scripts/verify-backup.py backup/<zeit>
-```
-
-`backup/<zeit>/` **sicher und an zwei Orten** aufbewahren. Es enthält die Geräteschlüssel (`factory_setting`) und
-eventuelle WLAN-Zugangsdaten in `app`; nie veröffentlichen. Eine beschädigte `factory_setting` lässt sich nur aus
-dieser Sicherung wiederherstellen.
-
-## 2. Gerootetes Abbild flashen
-
-```sh
-tools/usb-flash.sh                  # starten; dann Flashing-Modus auslösen. Lädt U-Boot in den RAM, Konsole in recon/
-tools/uboot-send.sh "l2nand -m 83"  # flasht firmware/83_IMAGE (StockRoot 11.1842). -m = nur die beschriebenen Blöcke
-                                    # löschen. (uboot-send.sh verweigert l2nand ohne -m)
-```
-
-Im Log auf `Congratulations! u2nand succeed!` warten. Empfohlene Prüfung, dass `factory_setting`, die B-Partitionen
-und die Bad-Block-Tabelle noch mit der Sicherung übereinstimmen:
-
-```sh
-tools/uboot-send.sh ramdisk         # bootet wieder die read-only-Ramdisk, ohne Neustart dazwischen
-scripts/verify-after-flash.sh backup/<zeit>
-```
-
-Lautsprecher aus- und einstecken. StockRoot ist die Hersteller-Version 11.1842 plus Root-Login, adbd an (Port 5555,
-ohne Anmeldung) und gesperrte OTA-Server in `/etc/hosts`.
+Danach den Lautsprecher aus- und einstecken. StockRoot ist die Hersteller-Version 11.1842 plus Root-Login, adbd an
+(Port 5555, ohne Anmeldung) und gesperrte OTA-Server in `/etc/hosts`.
 
 ## 3. Lautsprecher ins WLAN bringen
 

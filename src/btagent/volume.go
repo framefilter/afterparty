@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -300,7 +301,11 @@ func volumeLoop() {
 	tick := time.NewTicker(time.Second)
 	for {
 		select {
-		case sg := <-sigs:
+		case sg, ok := <-sigs:
+			if !ok { // D-Bus beendet (Neustart der Dienste): der Hook startet btagent neu, das verbindet sich wieder
+				log.Printf("D-Bus closed, stopping")
+				os.Exit(1)
+			}
 			if sg.Name == sigPCMAdded || sg.Name == sigPCMRemove {
 				onManager(sg)
 				continue

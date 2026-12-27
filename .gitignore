@@ -1,4 +1,4 @@
-# Große Binär-Assets nicht ins Git (per scripts/fetch.sh holen)
+# Große Binär-Assets nicht ins Git
 firmware/*.zip
 firmware/83_IMAGE
 firmware/extracted/

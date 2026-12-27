@@ -35,7 +35,6 @@ coord src/afterpartyd/briefing_test.go 3a936a5c86da
 # Zeile aus sendspin-cli (Upstream) im Kontext unseres Patches
 ip tools/patches/sendspin-cli-goodbye-restart.patch 343141787b26
 # Hersteller-Pfad auf dem Invoke
-home tools/mkramdisk.py c0853100fd88
 # erfundene Tokens in Tests (Pairing-Token-Filter, HA-Token-Speicher)
 token src/afterpartyd/ha_tokenset_test.go bfe7ffe00b04
 token src/afterpartyd/log_redact_test.go a346e7b1ccdb
@@ -120,6 +119,7 @@ name docs/README.de.md 4ad16837ef3b
 name docs/README.de.md b8b6432e61be
 name docs/README.de.md 9ca1ea8c30f2
 name docs/README.de.md 09dd1ced5dd7
+name tests/fork_identity_test.sh 6390180466c2
 name tests/fork_identity_test.sh 7135501c8121
 name tests/fork_identity_test.sh 920c7732582b
 name tests/fork_identity_test.sh 24809e5c2200

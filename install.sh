@@ -211,10 +211,10 @@ CFGSRC=""; OLDCFG=""; [ "$MODE" = first ] || OLDCFG=$(sshd 'cat /data/afterparty
 # ====================================================================== settings
 if [ "$MODE" = first ] && [ "$INTERACTIVE" = 1 ]; then
   say "Before you start: your NAND backup" "Vorher: deine NAND-Sicherung"
-  info "The backup from docs/INVOKE.md part 1 (backup/<time>/ in this folder) is the only copy of your speaker's
+  info "The backup from docs/INVOKE.md part 1 is the only copy of your speaker's
 factory_setting partition (certificates, MAC, calibration). If this computer's disk fails, it is gone. Copy the
 backup folder to a second place now (USB stick, NAS, cloud drive)." \
-"Die Sicherung aus docs/INVOKE.de.md Teil 1 (backup/<zeit>/ in diesem Ordner) ist die einzige Kopie der Partition
+"Die Sicherung aus docs/INVOKE.de.md Teil 1 ist die einzige Kopie der Partition
 factory_setting deines Lautsprechers (Zertifikate, MAC, Kalibrierung). Geht die Platte dieses Rechners kaputt, ist sie
 weg. Kopiere den Ordner backup jetzt an einen zweiten Ort (USB-Stick, NAS, Cloud-Speicher)."
   ls -d backup/*/ 2>/dev/null | sed 's/^/    /' || true

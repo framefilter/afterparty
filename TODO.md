@@ -6,7 +6,7 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 ## Next
 
-In this order, before anything else (owner).
+In this order, before anything else.
 
 - [ ] **I15** See on a speaker that Tidal Connect still plays (it uses the same default device as Sendspin). Sendspin music starts
   about a second after the command now, seen on a speaker.
@@ -78,8 +78,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 
 ## Later
 
-- [ ] **L3** Room correction filters: edit them from Home Assistant. Not now (owner).
-- [ ] **L4** Volume limits per source: set them from Home Assistant. Not now (owner).
+- [ ] **L3** Room correction filters: edit them from Home Assistant. Not now.
+- [ ] **L4** Volume limits per source: set them from Home Assistant. Not now.
 - [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, and check again just before
   applying. Automatic installs stay off until then.
 - [ ] **B7** Remove the vendor's OTA and first-setup logs from `/data` once.

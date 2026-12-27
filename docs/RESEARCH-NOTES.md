@@ -14,6 +14,9 @@
 
 
 
+> Die hier genannten Flash-Werkzeuge (`usb-*`, `uboot-send`, `nand-backup`, `build-image` …) liegen nicht mehr in diesem
+> Repository, sondern im eigenen Projekt des Installationswerkzeugs.
+
 ## Hardware
 
 - Harman Kardon Invoke (Codename „Podium“, Build-Produkt „barracuda“), Rechenplatine
