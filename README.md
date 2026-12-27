@@ -31,9 +31,9 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
   and a spoken morning briefing with weather, calendar and news.
 - **Has a web interface** at `http://<speaker-ip>/`: now playing, web radio with station search, sound and room
   correction, alarms, Home Assistant setup, backup. English or German, optionally HTTPS.
-- **Installs signed updates.** New releases show up in Home Assistant and in the web interface, and install at night by
-  themselves if you switch that on. Test versions follow the beta channel. The speaker looks for them once a day; `UPDATE_CHECK="off"` in its config stops that. It takes only packages signed with Afterparty's key, and goes back to the previous version on its own if a
-  service keeps failing after an update.
+- **Updates itself from Home Assistant.** New versions show up in Home Assistant and in the web interface, and install at
+  night by themselves if you switch that on. The speaker takes only packages signed with Afterparty's key, and goes back
+  to the previous version on its own if a service keeps failing after an update.
 - **Locks the speaker down.** Harman's cloud services go off. SSH takes keys only, the open root shell (adb) is
   closed, and a firewall lets in only the ports in use.
 
@@ -41,58 +41,24 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
 ## What you need
 
-- A Harman Kardon Invoke that already runs StockRoot (see below).
-- A Linux PC with `adb`, `docker`, `go` (1.26 or newer), `curl`, `git`, `file`, `python3`
-  and `ssh`.
+- A Harman Kardon Invoke.
+- For the install: a Linux PC and the [Afterparty flasher](https://github.com/framefilter/afterparty-flasher), which lists
+  the rest. Flashing can brick the speaker.
 - A WPA2 Wi-Fi you trust (2.4 or 5 GHz), such as a guest or IoT network that Home Assistant can reach. Harman's 2018 system
   stays underneath and gets no security fixes ([details](docs/INVOKE.md#the-devices-old-system-software-important)).
 - Home Assistant with its ESPHome integration (built in) and, for voice, an assistant set up under *Settings > Voice
   assistants*.
 
-The Invoke must already run "StockRoot", a rooted copy of its original firmware from
-[coggy9/HKHacking](https://github.com/coggy9/HKHacking). Flashing it is not part of this project. It can brick the
-speaker, so have a full backup: it is the only copy of the speaker's own keys and calibration.
-
 ## Install
 
-Read [docs/INVOKE.md](docs/INVOKE.md) once before you start: it explains each step.
-The first install on a factory-fresh Invoke has not been run yet: steps 2 to 4 are reviewed but untried on a new
-speaker.
+Use the [Afterparty flasher](https://github.com/framefilter/afterparty-flasher). It leads you through all of it: backup,
+flash, Wi-Fi and Afterparty itself. There is nothing to build.
 
-**1. Get the code and build it** (Docker and Go, 20 to 60 minutes the first time).
+There are only test versions so far, on the [releases page](https://github.com/framefilter/afterparty/releases).
 
-```sh
-git clone https://github.com/framefilter/afterparty.git && cd afterparty
-./build.sh --no-tidal
-```
+Already running Afterparty? See [Updates](#updates).
 
-`--no-tidal` leaves out Tidal Connect, which is not licensed for this speaker. If you were given a signed package,
-skip the build and use `./install.sh --package FILE` in step 4 (its `.sig` next to it).
-
-**2. Have a flashed speaker.** Flashing is not part of this project. The speaker must already run StockRoot, and you
-should have a full backup of it in two places; never share that backup.
-
-**3. Put the speaker on your Wi-Fi.** It now opens an unencrypted access point `HK Invoke_XXXXXX`. Connect the PC to
-it and run:
-
-```sh
-scripts/wifi-setup.sh "<your SSID>" --pass-file FILE    # passphrase from the first line of FILE
-```
-
-Put the PC back on your network and find the speaker's address in your router.
-`adb connect <speaker-ip>:5555 && adb shell id` must print `uid=0(root)`.
-
-**4. Install Afterparty.**
-
-```sh
-./install.sh
-```
-
-The installer asks for the speaker's address, your SSH key and whether you use it with Home Assistant or on its own
-(`--ha` or `--solo` in scripts), and shows what it will do first. It sets up SSH and
-the autostart, copies the programs, closes adb, restarts the speaker, checks the result and turns SSH off again. On its own the speaker has a web
-page; if you choose no password for it, the installer makes one up and shows it once. Scripted installs:
-[docs/INVOKE.md](docs/INVOKE.md#4-install-builds-the-software-if-needed).
+To build Afterparty yourself: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Connect to Home Assistant
 
@@ -119,14 +85,13 @@ The ESPHome option that lets the device run Home Assistant actions can stay off;
 
 ## Updates
 
-There are no published releases yet, so update from your clone:
+Home Assistant shows a new version on the speaker's device page: click **Install**. The sound stops for a moment, and the
+speaker keeps its settings. The web page offers it too, under *System > Backup & update*.
 
-```sh
-git pull && ./build.sh --no-tidal && ./install.sh --ip <speaker-ip> --key ~/.ssh/id_ed25519.pub
-```
-
-Only changed files are sent, and the speaker keeps its settings. A signed package can go to one or more speakers with
-`scripts/rollout.sh --package <package> --key ~/.ssh/id_ed25519.pub <speaker-ip>`.
+The speaker looks for new versions once a day on this project's releases page (`UPDATE_CHECK="off"` in its config stops
+that). A test version looks for test versions, a finished version for finished ones; *Update channel* in Home Assistant
+changes that. A speaker with a test version from before v1.0.4-149 does not look by itself yet and needs one update by hand
+([docs/BUILDING.md](docs/BUILDING.md#update-over-ssh)); v1.0.4-149 needs *Update channel* set to *beta* once.
 
 ### Switching from Leuchtfeuer
 
@@ -157,7 +122,8 @@ network name and the Wi-Fi. It keeps the installed software with its update roll
 (calibration, MAC address). The speaker restarts and opens its setup network `HK Invoke_XXXXXX`; if it doesn't, hold
 the mic button for 5 seconds. Then:
 
-1. Put it on your Wi-Fi as in step 3 of the install (`scripts/wifi-setup.sh`).
+1. Put it on your Wi-Fi: connect a PC to that network and run `scripts/wifi-setup.sh` from a copy of this repository
+   ([how](docs/BUILDING.md#wi-fi)).
 2. Open `http://<speaker-ip>/` (or `http://invoke.local/`): the page asks for a new web password. Press a button on the
    speaker when it says so; then the setup card starts.
 3. In Home Assistant, delete the old device, then add it again as in [Connect to Home Assistant](#connect-to-home-assistant)
@@ -203,7 +169,7 @@ factory firmware.
   that may not be passed on, so signed packages don't contain it.
 - **The reset button is Harman's until Afterparty has started.** For the first moments after power-on, and possibly for
   as long as the speaker has no Wi-Fi, a short press still runs Harman's own reset, which deletes Afterparty.
-- **Not yet run on a speaker:** the first install on a factory-fresh Invoke, Erase all settings, the switch from
+- **Not yet run on a speaker:** Erase all settings, the switch from
   the original project and the uninstall script. They are reviewed and tested without the hardware.
 
 ## Where this comes from

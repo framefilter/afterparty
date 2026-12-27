@@ -74,18 +74,21 @@ for line in out.splitlines():
 assert not bad, "\n".join(bad)
 P2'
 check "Links auf dieses Projekt zeigen auf den Fork" 'grep -q "api.github.com/repos/framefilter/afterparty/releases" "$ROOT/install.sh" && grep -q "api.github.com/repos/framefilter/afterparty/releases/latest" "$ROOT/src/afterpartyd/update.go"'
-# Installation im README: Klonen vom Fork, jede genannte Datei gibt es, jede Option kennt das
-# Skript, das sie bekommt; der ungetestete Weg (Erstinstallation auf einem Invoke ab Werk) steht offen da.
+# Installation im README (Weg über das Installationswerkzeug) und Bauanleitung: jede genannte Datei gibt es, jede Option kennt das
+# Skript, das sie bekommt; was noch nicht auf einem Lautsprecher lief, steht offen da.
 check "README: Installation nennt nur, was es gibt" 'python3 - "$ROOT" <<"P2"
 import os, re, sys
 root = sys.argv[1]
 paths = re.compile(r"(?<![\w/.-])(?:\./)?((?:scripts|tools|docs|device|targets)/[\w.-]+(?:/[\w.-]+)*|install\.sh|build\.sh|uninstall\.sh|[\w-]+/setup\.sh)")
-for readme, head in (("README.md", "## Install"),):
+for readme, head, must in (("README.md", "## Install", "https://github.com/framefilter/afterparty-flasher"),
+                           ("docs/BUILDING.md", "## Build", "git clone https://github.com/framefilter/afterparty.git && cd afterparty"),
+                           ("docs/BUILDING.md", "## Wi-Fi", ""), ("docs/BUILDING.md", "## Install", "./install.sh"),
+                           ("docs/BUILDING.md", "## Update over SSH", "scripts/rollout.sh")):
     text = open(os.path.join(root, readme), encoding="utf-8").read()
-    m = re.search(r"^" + re.escape(head) + r"\n(.*?)(?=^## )", text, re.S | re.M)
+    m = re.search(r"^" + re.escape(head) + r"\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     assert m, (readme, "kein Abschnitt " + head)
     sec = m.group(1)
-    assert "git clone https://github.com/framefilter/afterparty.git && cd afterparty" in sec, (readme, "Klonen")
+    assert must in sec, (readme, head, must)
     assert "shrippen/leuchtfeuer.git" not in sec, (readme, "klont das Original")
     for link in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", sec):
         if not re.match(r"(?i)https?:", link):
@@ -107,5 +110,5 @@ for readme, head in (("README.md", "## Install"),):
                 for opt in re.findall(r"(?<![\w-])--[a-z][a-z-]*", cmd.split(scripts[0], 1)[1]):
                     assert opt in src, (readme, s + " kennt " + opt + " nicht")
 P2'
-check "README: Erstinstallation ab Werk als ungetestet genannt" 'grep -q "The first install on a factory-fresh Invoke has not been run yet" "$ROOT/README.md"'
+check "README: says what has not been run on a speaker, and that there are only test versions" 'grep -q "Not yet run on a speaker:" "$ROOT/README.md" && grep -q "only test versions so far" "$ROOT/README.md"'
 exit $fail
