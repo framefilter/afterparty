@@ -2246,7 +2246,9 @@ The protocol part comes from a test program that worked on a speaker with Home A
 service has since set up a speaker without a Wi-Fi twice, the second time after "Erase all settings", up to the voice wizard.
 Known: after "Erase all settings" the Bluetooth card comes back in Home Assistant only once it has forgotten the speaker
 (or restarted), because it ignores an advertisement that never changes. A try to show the state "provisioned" after
-joining was taken back: with that build a speaker in setup mode was not on the air at all, cause not found.
+joining was taken back because a speaker in setup mode seemed to be off the air with it. That is unproven: the scans ran next
+to another scanner on the same computer, and such a second scan later missed a speaker that was there (0 of 2; 5 of 5
+alone). Whether that build worked is not known.
 
 ## Without a Wi-Fi, Sendspin used up both cores
 
