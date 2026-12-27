@@ -31,6 +31,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 
 #### Fixed
 - Alarms: after an alarm that fades out and has no volume of its own, the speaker stayed at volume 0, so the next alarm could be silent. Snoozing, a second alarm and the sleep timer no longer leave a wrong volume either. Switching off a snoozed alarm in Home Assistant ends it.
+- Stopping or snoozing an alarm with a button on the speaker brings the volume from before back; it stayed at the alarm's volume.
 - A new highest volume lowers the current volume at once, not only at the next change.
 - Sendspin (built-in search for Music Assistant): music no longer loses its first seconds, a volume set in Music Assistant is kept after a restart, and setting up a new speaker no longer leaves a second, dead player in Music Assistant.
 - The speaker could get a new address from the router after a restart. Its request to register the speaker's name looked like a second device to some routers; now it no longer does.
@@ -73,6 +74,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 
 #### Behoben
 - Wecker: Nach einem Wecker mit Ausblenden und ohne eigene Lautstärke blieb der Lautsprecher auf Lautstärke 0, der nächste Wecker konnte also stumm sein. Auch Schlummern, ein zweiter Wecker und der Schlummertimer hinterlassen keine falsche Lautstärke mehr. Wer einen schlummernden Wecker in Home Assistant ausschaltet, beendet ihn damit.
+- Wer einen Wecker mit einer Taste am Lautsprecher stoppt oder schlummern lässt, bekommt die Lautstärke von vorher zurück; bisher blieb die des Weckers.
 - Eine neue höchste Lautstärke senkt die jetzige sofort, nicht erst bei der nächsten Änderung.
 - Sendspin (mit eigener Suche nach Music Assistant): Musik verliert die ersten Sekunden nicht mehr, eine in Music Assistant eingestellte Lautstärke bleibt nach einem Neustart, und das Einrichten eines neuen Lautsprechers hinterlässt keinen zweiten, toten Player in Music Assistant.
 - Der Lautsprecher konnte nach einem Neustart vom Router eine neue Adresse bekommen. Die Anfrage, die seinen Namen anmeldet, sah für manche Router wie ein zweites Gerät aus; das ist behoben.

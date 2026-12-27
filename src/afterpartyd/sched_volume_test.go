@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -172,4 +174,61 @@ func TestEndSnoozedKeepsSleepFade(t *testing.T) {
 	if !ta.sch.vol.set(gen, 10) {
 		t.Error("Ausblenden abgebrochen")
 	}
+}
+
+// deafVol: wie audio-ui, dessen Antwort erst kommt, wenn der Empfänger der Ereignisse frei ist
+type deafVol struct {
+	*fakeVol
+	free chan struct{}
+}
+
+func (v *deafVol) SetVolume(n int) error {
+	select {
+	case <-v.free:
+		return v.fakeVol.SetVolume(n)
+	case <-time.After(2 * time.Second):
+		return errors.New("no answer")
+	}
+}
+
+// Stopp und Schlummern mit einer Taste am Lautsprecher stellen die Lautstärke zurück.
+func TestButtonRestoresVolume(t *testing.T) {
+	for action, state := range map[string]string{"alarm_stop": "idle", "alarm_snooze": "snoozed"} {
+		ta := alarmApp(t)
+		ta.st.Update(func(st *Settings) { st.Buttons = map[string]map[string]string{"play": {"short": action}} })
+		ta.sch.ring(Alarm{ID: "a1", Source: "tone", Volume: 60}, false)
+		dev := &deafVol{ta.vol, make(chan struct{})}
+		ta.app.vol = dev
+		buttonQueue(ta.app)([]any{"play", "short"})
+		close(dev.free) // der Empfänger ist wieder frei
+		for range 300 {
+			if ta.vol.level() == 35 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		wantVol(t, ta, action, 35, state)
+	}
+}
+
+// Gleich nach dem Start ist die Lautstärke noch unbekannt: Ausblenden darf dann nicht bei 0 enden.
+func TestFadeWithVolumeUnknownAtStart(t *testing.T) {
+	ta := alarmApp(t)
+	dev := &lateVol{fakeVol: ta.vol}
+	ta.app.vol = dev
+	ta.sch.ring(Alarm{ID: "a1", Source: "tone", Volume: 60, FadeOut: 1}, true)
+	dev.known.Store(true)
+	ta.sch.StopAlarm()
+	time.Sleep(1300 * time.Millisecond)
+	wantVol(t, ta, "nach dem Ausblenden", 60, "idle")
+}
+
+type lateVol struct {
+	*fakeVol
+	known atomic.Bool
+}
+
+func (v *lateVol) Get() (int, bool, bool) {
+	n, m, _ := v.fakeVol.Get()
+	return n, m, v.known.Load()
 }

@@ -90,6 +90,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH). Matters to developers only.
 - [ ] **B19** A restart during an alarm's fade-out or the sleep timer's fade leaves the volume low, and the stopped alarm rings
   again: keep the volume from before and the fade in `alarm-state.json`. Rare; older than the rework in `sched_volume.go`.
+- [ ] **B20** A snoozed alarm is forgotten when another alarm rings before its snooze is over: the scheduler keeps only one
+  running alarm.
 - [ ] **C11** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them (code half).
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");
   "My Word" would read better. Home Assistant matches the detected phrase to pick the assistant, so label and reported

@@ -95,7 +95,11 @@ func TestDevicePingsQuietHomeAssistant(t *testing.T) {
 				t.Fatalf("nur %d Pings des Geräts in 1,2 s", pings)
 			}
 			c.write(&PingRequest{})
-			if typ, _ := c.read(t); typ != (PingResponse{}).ID() {
+			typ, _ := c.read(t)
+			for typ == (PingRequest{}).ID() { // ein Ping des Geräts kann der Antwort zuvorkommen
+				typ, _ = c.read(t)
+			}
+			if typ != (PingResponse{}).ID() {
 				t.Fatalf("Verbindung nach den Pings nicht mehr gesund: Typ %d", typ)
 			}
 		})

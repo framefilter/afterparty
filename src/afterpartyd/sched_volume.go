@@ -24,7 +24,8 @@ const volSettle = 2 * time.Second
 func (c *volClaim) take() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.held && time.Since(c.back) > volSettle {
+	fresh := !c.held && time.Since(c.back) > volSettle
+	if fresh || c.base < 0 { // unbekannt (gleich nach dem Start): noch einmal versuchen
 		v, _, known := c.app.vol.Get()
 		if c.base = v; !known {
 			c.base = -1

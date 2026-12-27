@@ -120,7 +120,24 @@ func invokeHub() *hub {
 
 func startInvoke(a *app) {
 	h := invokeHub()
-	h.Subscribe(invokeWAMP.InputEvent, func(args []any) {
+	h.Subscribe(invokeWAMP.InputEvent, buttonQueue(a))
+	if a.mix != nil {
+		h.Subscribe(invokeWAMP.VolumeChanged, func([]any) { a.mix.Kick() })
+		h.Subscribe(invokeWAMP.MuteChanged, func([]any) { a.mix.Kick() })
+	}
+	go h.Run()
+}
+
+// buttonQueue: Tastendrücke der Reihe nach, aber nicht im Empfänger der Ereignisse: der liest auch die Antworten, auf die
+// eine Aktion wartet (Lautstärke setzen fragt erst nach der jetzigen); sie bekäme keine und gäbe nach Sekunden auf.
+func buttonQueue(a *app) func(args []any) {
+	q := make(chan [2]string, 32)
+	go func() {
+		for b := range q {
+			a.onButton(b[0], b[1])
+		}
+	}()
+	return func(args []any) {
 		if len(args) < 1 {
 			return
 		}
@@ -129,13 +146,12 @@ func startInvoke(a *app) {
 		if len(args) > 1 {
 			val = fmt.Sprint(args[1])
 		}
-		a.onButton(name, val)
-	})
-	if a.mix != nil {
-		h.Subscribe(invokeWAMP.VolumeChanged, func([]any) { a.mix.Kick() })
-		h.Subscribe(invokeWAMP.MuteChanged, func([]any) { a.mix.Kick() })
+		select {
+		case q <- [2]string{name, val}:
+		default:
+			logf("Button %s/%s dropped: earlier presses are still being handled", name, val)
+		}
 	}
-	go h.Run()
 }
 
 // ---- Lautstärke über audio-ui ----
