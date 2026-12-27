@@ -408,3 +408,41 @@ func TestSendspinVolumeNoJumpAtStart(t *testing.T) {
 		}
 	}
 }
+
+// Nur Sendspin ist an: jeder Wert kommt vom Regler des Besitzers und gilt auch, solange nichts spielt.
+func TestSendspinVolumeSliderWhileIdle(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	off := map[string]string{"SERVICE_UPNP": "off", "SERVICE_AIRPLAY": "off", "SERVICE_CAST": "off"}
+	for _, on := range []string{"", "SERVICE_UPNP", "SERVICE_AIRPLAY", "SERVICE_CAST"} {
+		ta.cfg.Set(off)
+		want := 96
+		if on != "" {
+			ta.cfg.Set(map[string]string{on: "on"})
+			want = 32
+		}
+		ta.vol.SetVolume(32)
+		f := &fakeSendspin{st: ssStatus{ssLevel{32, false}, "local", true, nil, false}}
+		b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+		b.tick()
+		f.server(96, false)
+		b.tick()
+		b.tick()
+		if st, _ := f.query(); ta.vol.level() != want || st.vol != want {
+			t.Errorf("an: %q: Gerät %d, Server %d, erwartet %d", on, ta.vol.level(), st.vol, want)
+		}
+	}
+}
+
+// Gerade ausgeschaltet: Music Assistant kennt DLNA noch und kann dessen 100 schicken.
+func TestGuardStaysAfterSwitchingOff(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	ta.cfg.Set(map[string]string{"SERVICE_UPNP": "on", "SERVICE_AIRPLAY": "off", "SERVICE_CAST": "off"})
+	ta.src.otherProtocols() // Run fragt alle 5 s
+	ta.cfg.Set(map[string]string{"SERVICE_UPNP": "off"})
+	for at, want := range map[string]bool{"2026-12-20 20:01:30": true, "2026-12-20 20:10:01": false} {
+		ta.at(at)
+		if got := ta.src.tooLoudAtStart(15, 100, false); got != want {
+			t.Errorf("%s: abgelehnt %v, erwartet %v", at, got, want)
+		}
+	}
+}

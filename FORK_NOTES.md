@@ -1212,7 +1212,9 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
 - **No jump when music starts:** Music Assistant (2.11) treats Sendspin, AirPlay and DLNA of one speaker as one player and, when it
   starts over Sendspin, first sends the level it knows from another of them, 100 for DLNA. While Sendspin is not heard, a level
   above 50 that is more than 20 above the speaker's is refused and the real one reported. On connect it sends nothing (read
-  in Music Assistant 2.11.2 and aiosendspin 14.0.2).
+  in Music Assistant 2.11.2 and aiosendspin 14.0.2). With DLNA, AirPlay and Cast all off there is no other level, so the guard
+  is off: it only got in the way of the owner's slider. It stays for 10 minutes after the last of them was switched off, because
+  Music Assistant notices only after up to 90 s that DLNA is gone.
 - **Mute from Music Assistant** can carry volume 0; only the mute is taken over, or the speaker would stay at 0 afterwards.
 
 - **Why:** with Cast on, Music Assistant controlled the speaker's player volume through Chromecast, i.e. the speaker's

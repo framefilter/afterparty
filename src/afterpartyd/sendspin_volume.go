@@ -97,6 +97,7 @@ func (b *ssVolume) Run() {
 	for i := 0; ; i++ {
 		if i%10 == 0 {
 			running = b.running()
+			b.a.src.otherProtocols() // merkt sich, wann zuletzt einer an war
 			if now := b.enabled(); now != on {
 				on = now
 				b.started, b.want = false, nil

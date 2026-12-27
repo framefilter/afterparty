@@ -74,6 +74,7 @@ type sourceHub struct {
 	spotifyVol  int             // letzte Lautstärke der Spotify-App in % (-1: unbekannt)
 	held        map[string]bool // stumm, weil angehalten (Pause, Schlummertimer): kommt nicht von selbst wieder
 	paused      bool            // Sendspin wirklich angehalten: nach dem Ende des Stroms nicht mehr stumm
+	otherSeen   time.Time       // zuletzt war DLNA, AirPlay oder Cast an
 	owner       map[string]int  // PID des Dienstes, seit die Quelle spielt
 	procRoot    string
 }
@@ -393,13 +394,31 @@ func (h *sourceHub) maxVolume(name string) int {
 // Sendspin, schickt es dorthin zuerst den Pegel, den es von einem der anderen kennt (bei DLNA meist 100). Solange Sendspin
 // nicht zu hören ist, gilt darum kein großer Sprung über die Hälfte.
 // young: der Player selbst sagt, dass der Strom neu ist (Stopp und neuer Anfang in unter 2 s sieht der Hub nicht).
+// Ohne die anderen gibt es keinen fremden Pegel: dann ist es der Regler des Besitzers, und er gilt.
 func (h *sourceHub) tooLoudAtStart(dev, v int, young bool) bool {
+	if v <= 50 || v <= dev+20 || !h.otherProtocols() {
+		return false
+	}
 	h.mu.Lock()
 	s := h.s["sendspin"]
 	heard := s != nil && s.State == "playing" && h.a.clock().Sub(s.Since) >= 3*time.Second
 	h.mu.Unlock()
-	heard = heard && !young && (h.a.mix == nil || !h.a.mix.Muted("sendspin"))
-	return !heard && v > 50 && v > dev+20
+	return !heard || young || h.quiet("sendspin")
+}
+
+// otherProtocols: ist ein weiterer Dienst an, über den Music Assistant diesen Lautsprecher kennt (ohne Angabe: ja), oder
+// war es in den letzten 10 Minuten? Music Assistant merkt erst nach bis zu 90 s, dass DLNA weg ist.
+func (h *sourceHub) otherProtocols() bool {
+	on := slices.ContainsFunc([]string{"upnp", "airplay", "cast"}, func(g string) bool {
+		return groupEnabled(h.a.cfg, serviceDef{Group: g, Default: "on"})
+	})
+	now := h.a.clock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if on {
+		h.otherSeen = now
+	}
+	return on || !h.otherSeen.IsZero() && now.Sub(h.otherSeen) < 10*time.Minute
 }
 
 // EnforceMax senkt die Lautstärke auf die Grenze der spielenden Quelle bzw. die Gesamtgrenze.

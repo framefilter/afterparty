@@ -10,8 +10,8 @@ In this order, before anything else (owner).
 
 - [ ] **I15** See on a speaker that Tidal Connect still plays (it uses the same default device as Sendspin). Sendspin music starts
   about a second after the command now, seen on a speaker.
-- [ ] **I18** See on a speaker that Music Assistant and the speaker share one volume: slider, knob, Home Assistant, mute, and
-  after a restart. FORK_NOTES.md, "Sendspin volume is the speaker's volume".
+- [ ] **I18** One volume with Music Assistant: slider, knob and pause seen on a speaker. Still to see: titles in Home Assistant,
+  mute, and after a restart. FORK_NOTES.md, "Sendspin volume is the speaker's volume".
 
 ## Before the first release
 
