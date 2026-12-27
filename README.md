@@ -83,6 +83,26 @@ logs* (asks for the web password). It never turns on by itself. Updates from the
 
 The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 
+### Wi-Fi setup over Bluetooth (experimental)
+
+A speaker without a Wi-Fi also offers itself to Home Assistant over Bluetooth: Home Assistant asks for your Wi-Fi name and
+password and passes them on. **This is experimental.** It worked on a speaker with an earlier version, was broken in a later
+one, and has not been tried again since the fix. The safe way is the flasher, which puts the speaker on the Wi-Fi itself.
+
+If it fails or hangs, the installed software is not affected. In this order:
+
+1. Look in your router's device list. The speaker may be on your Wi-Fi even if Home Assistant showed an error. Then add it as
+   above.
+2. Close the window in Home Assistant, wait a minute and try once more. If the speaker is not offered again, restart Home
+   Assistant.
+3. Leave Bluetooth out of it: connect a PC to the speaker's own network `HK Invoke_XXXXXX` and run `scripts/wifi-setup.sh`
+   ([how](docs/BUILDING.md#wi-fi)).
+4. No such network? Unplug the speaker, plug it back in and wait 3 minutes. If it still isn't there, hold the mic button for
+   5 seconds.
+
+> **Warning:** don't press the reset button (the pinhole) to fix this. Without a Wi-Fi, a short press can run Harman's own
+> reset, which deletes Afterparty. If that happened, install again with the flasher.
+
 ## Updates
 
 Home Assistant shows a new version on the speaker's device page: click **Install**. The sound stops for a moment, and the
@@ -169,6 +189,7 @@ factory firmware.
   that may not be passed on, so signed packages don't contain it.
 - **The reset button is Harman's until Afterparty has started.** For the first moments after power-on, and possibly for
   as long as the speaker has no Wi-Fi, a short press still runs Harman's own reset, which deletes Afterparty.
+- **Wi-Fi setup over Bluetooth is experimental** ([what to do if it fails](#wi-fi-setup-over-bluetooth-experimental)).
 - **Not yet run on a speaker:** Erase all settings, the switch from
   the original project and the uninstall script. They are reviewed and tested without the hardware.
 
