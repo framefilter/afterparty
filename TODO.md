@@ -17,8 +17,6 @@ In this order, before anything else.
 
 - [ ] **B14** First install over adb on a fresh Invoke, start to finish without a workaround. It ran through once, but the
   speaker's address changed on the way and the final check looked at the old one; repeat with the fixes.
-- [ ] **D5** Replace the two screenshots on the project page (`docs/overview.webp`, `docs/settings.webp`): they still show the
-  original project. Take them from the new web page.
 - [ ] **T1** On a new speaker: Erase all settings by the reset button and from the web page (afterwards the setup
   network is back and Afterparty still installed), set it up again, everyday use, two speakers hearing one wake word.
 - [ ] **T2** On a new speaker: a good update installs, a badly signed one is refused, one that never starts is rolled
