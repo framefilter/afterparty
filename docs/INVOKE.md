@@ -110,7 +110,7 @@ software part (4) is automated by `build.sh` and `install.sh`.
 Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `python3`. `docker` must work for your user without `sudo` (check with `docker ps`).
 
 ```sh
-git clone https://github.com/framefilter/afterparty.git && cd afterparty   # private for now: needs access
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
 ```
 
 ## 1 and 2. Back up the NAND and flash the rooted image

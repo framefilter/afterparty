@@ -116,7 +116,7 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `python3`. `docker` muss für deinen Benutzer ohne `sudo` gehen (prüfen mit `docker ps`).
 
 ```sh
-git clone https://github.com/framefilter/afterparty.git && cd afterparty   # vorerst privat: braucht Zugang
+git clone https://github.com/framefilter/afterparty.git && cd afterparty
 ```
 
 ## 1 und 2. NAND sichern und gerootetes Abbild flashen

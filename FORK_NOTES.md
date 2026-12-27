@@ -1936,7 +1936,7 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 
 ## Project address
 
-The fork's address is `https://github.com/framefilter/afterparty` (private for now). Clone commands, issue
+The fork's address is `https://github.com/framefilter/afterparty`. Clone commands, issue
 links, the project page, the HACS address, the integration manifest, `install.sh --prebuilt` and the release check
 point there. The thanks in both READMEs, the original's history (`CHANGELOG.md`, the changes on the project page) and
 the note on its project page keep pointing at the original; `tests/fork_identity_test.sh` fails on any other link to
