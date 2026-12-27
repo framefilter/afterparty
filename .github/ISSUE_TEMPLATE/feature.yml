@@ -1,0 +1,19 @@
+name: Feature request
+description: Something you would like Afterparty to do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [feature list](https://github.com/framefilter/afterparty/blob/main/docs/FEATURES.md) and the [known limits](https://github.com/framefilter/afterparty#known-limits) first. This is a hobby project, so not every idea can be built.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do, and what is in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Only if you already have an idea.

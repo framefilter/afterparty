@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Flashing problem, or the speaker no longer starts after flashing
+    url: https://github.com/framefilter/afterparty-flasher/issues/new/choose
+    about: Installing and flashing is a separate project. Please report it there.
+  - name: Security problem
+    url: https://github.com/framefilter/afterparty/security/advisories/new
+    about: Report it privately here, not in a public issue.
+  - name: Troubleshooting
+    url: https://github.com/framefilter/afterparty/blob/main/docs/INVOKE.md#7-troubleshooting
+    about: Common problems and what to check.

@@ -1,0 +1,11 @@
+name: Question
+description: You need help with Afterparty, or aren't sure whether it's a bug.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: "What are you trying to do, and what have you tried? This is public: leave out passwords, tokens, Wi-Fi names, addresses and serial numbers."
+    validations:
+      required: true

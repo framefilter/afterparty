@@ -1,0 +1,52 @@
+name: Bug report
+description: Something on a speaker that runs Afterparty doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Problems with flashing, or a speaker that no longer starts after it, belong in the [flasher project](https://github.com/framefilter/afterparty-flasher/issues). Security problems: use the private link on the [previous page](https://github.com/framefilter/afterparty/issues/new/choose), not this form.
+
+        **Everything here is public.** Please don't attach the diagnostics package, a speaker backup, or any Harman or Tidal files. The diagnostics package can contain your location, calendar links and Wi-Fi name.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Does it happen every time?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Home Assistant or voice
+        - AirPlay
+        - Spotify
+        - Google Cast
+        - Sendspin or Music Assistant
+        - Bluetooth
+        - Web page
+        - Updates
+        - Wi-Fi
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Afterparty version
+      description: "On the speaker's web page under System > Backup & update, next to \"Installed\". Or in Home Assistant: the speaker's \"Firmware\" entity. If you can't get to either, write \"unknown\"."
+    validations:
+      required: true
+  - type: input
+    id: update-status
+    attributes:
+      label: Update status (only for update problems)
+      description: 'In Home Assistant: "Update status". On the web page: "Last result" under System > Backup & update.'
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (if you can)
+      description: "On the web page under System > Services, press \"Log\" next to the service and copy the lines from around the time it happened. The log is not cleaned for you: first remove passwords, tokens, Wi-Fi names, links, IP and MAC addresses, serial numbers and names of people or devices."
+      render: text
