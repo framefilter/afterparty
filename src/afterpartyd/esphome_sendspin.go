@@ -20,8 +20,9 @@ import (
 )
 
 var (
-	sendspinCLI  = filepath.Join(dataDir, "bin", "sendspin-cli")
-	sendspinSock = filepath.Join(runDir, "sendspin-cli", "control.sock")
+	sendspinCLI    = filepath.Join(dataDir, "bin", "sendspin-cli")
+	sendspinSock   = filepath.Join(runDir, "sendspin-cli", "control.sock")
+	sendspinGoSock = filepath.Join(runDir, "sendspin-player", "control.sock") // sendspin-go
 )
 
 // sendspinUIDFn: Benutzer von sendspin-cli (SENDSPIN_UID, services/sendspin.sh); 0 = root. main setzt es auf die config.
@@ -63,7 +64,10 @@ func sendspinCtlCmd(ctx context.Context, cmd string) *exec.Cmd {
 }
 
 // ctlOwner: Benutzer, dem Socket und Gegenüber gehören müssen (SENDSPIN_UID, sonst root bzw. der eigene)
-func ctlOwner() int {
+func ctlOwner(sock string) int {
+	if sock == sendspinGoSock { // läuft immer als root, auch mit SENDSPIN_UID
+		return os.Geteuid()
+	}
 	if u := sendspinUIDFn(); u > 0 {
 		return u
 	}
@@ -77,7 +81,7 @@ func ctlSockOK(sock string) error {
 		return err
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	if fi.Mode()&os.ModeSocket == 0 || !ok || int(st.Uid) != ctlOwner() {
+	if fi.Mode()&os.ModeSocket == 0 || !ok || int(st.Uid) != ctlOwner(sock) {
 		return errors.New("sendspin-cli control socket: not a socket of the expected user")
 	}
 	return nil

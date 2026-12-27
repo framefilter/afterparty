@@ -30,16 +30,24 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- Music Assistant (Sendspin) and the speaker share one volume: the slider there moves the speaker's volume, and turning the knob or changing it in Home Assistant shows there. Before, it showed 100 % and was a second volume on top. `SENDSPIN_VOLUME="own"` brings that back. If you had turned Music Assistant down, music is louder after the update: set the speaker's volume first.
+- Music Assistant (Sendspin): pause in Home Assistant really pauses the music; before, it only went silent and played on. The sleep timer does the same, so music no longer comes back after the next alarm. Title and artist show again.
+- Spotify: when the app's slider stood higher than the speaker, one step down could make the speaker very loud. It now follows the slider step by step.
+- A music service that is switched off or crashes while playing no longer counts as playing and no longer keeps other music silent.
+- Home Assistant: a running timer can be cancelled again (*Cancel timers*).
 - Alarms: after an alarm that fades out and has no volume of its own, the speaker stayed at volume 0, so the next alarm could be silent. Snoozing, a second alarm and the sleep timer no longer leave a wrong volume either. Switching off a snoozed alarm in Home Assistant ends it.
 - Stopping or snoozing an alarm with a button on the speaker brings the volume from before back; it stayed at the alarm's volume.
 - A new highest volume lowers the current volume at once, not only at the next change.
-- Sendspin (built-in search for Music Assistant): music no longer loses its first seconds, a volume set in Music Assistant is kept after a restart, and setting up a new speaker no longer leaves a second, dead player in Music Assistant.
+- Sendspin (built-in search for Music Assistant): music no longer loses its first seconds, and setting up a new speaker no longer leaves a second, dead player in Music Assistant.
 - The speaker could get a new address from the router after a restart. Its request to register the speaker's name looked like a second device to some routers; now it no longer does.
 - Installer: finds the speaker again when its address changes, shows how long it waits and for how long at most, shows a generated web password before the last restart, and says clearly at the end when the check found problems. The check no longer reports Sendspin or blocked ports as missing. The Wi-Fi script says when the setup network has moved and the step must be repeated.
 - First install: it stopped at "waiting for SSH" on a freshly flashed Invoke. The speaker now restarts once in the middle of the install, which starts SSH. The installer also no longer hangs at the final restart, and its check no longer reports Bluetooth as missing when it is only hidden until you press the Bluetooth button.
 - The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
 
 #### Note
+- **Google Cast is off unless it was switched on in the settings file;** switch it on under *System > Services* or in Home Assistant.
+- **Bluetooth uses the SBC codec only.** AAC is left out for license reasons; phones pick SBC by themselves.
+- **The check for new releases is off** unless the settings file says `UPDATE_CHECK="on"`.
 - **Public holidays:** the German holiday list is gone. Alarms that were set to skip public holidays now ring on holidays too; "Skip next" still works.
 - **Briefing:** the severe weather warnings and pollen items (German weather service) are removed and drop out of saved briefings by themselves. The German news presets are gone; a saved feed keeps playing and shows as "Other feed".
 - **MQTT and the Afterparty integration are gone; connect over ESPHome instead.** In Home Assistant, the speaker shows up by itself under *Settings > Devices & services*: click *Add*. Then remove the old integration and the MQTT device and check automations that used their entities. The Wyoming voice satellite went with them.
@@ -73,16 +81,24 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
+- Music Assistant (Sendspin) und der Lautsprecher haben eine gemeinsame Lautstärke: Der Regler dort stellt die des Lautsprechers, und was am Drehrad oder in Home Assistant geändert wird, erscheint dort. Bisher zeigte er 100 % und war eine zweite Lautstärke obendrauf. `SENDSPIN_VOLUME="own"` bringt das zurück. Wer Music Assistant leiser gestellt hatte, hört Musik nach dem Update lauter: vorher die Lautstärke des Lautsprechers einstellen.
+- Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
+- Spotify: Stand der Regler der App höher als der Lautsprecher, konnte ein Schritt nach unten ihn sehr laut machen. Er folgt dem Regler jetzt schrittweise.
+- Ein Musikdienst, der beim Spielen ausgeschaltet wird oder abstürzt, gilt nicht mehr als spielend und hält andere Musik nicht mehr stumm.
+- Home Assistant: Ein laufender Timer lässt sich wieder abbrechen (*Cancel timers*).
 - Wecker: Nach einem Wecker mit Ausblenden und ohne eigene Lautstärke blieb der Lautsprecher auf Lautstärke 0, der nächste Wecker konnte also stumm sein. Auch Schlummern, ein zweiter Wecker und der Schlummertimer hinterlassen keine falsche Lautstärke mehr. Wer einen schlummernden Wecker in Home Assistant ausschaltet, beendet ihn damit.
 - Wer einen Wecker mit einer Taste am Lautsprecher stoppt oder schlummern lässt, bekommt die Lautstärke von vorher zurück; bisher blieb die des Weckers.
 - Eine neue höchste Lautstärke senkt die jetzige sofort, nicht erst bei der nächsten Änderung.
-- Sendspin (mit eigener Suche nach Music Assistant): Musik verliert die ersten Sekunden nicht mehr, eine in Music Assistant eingestellte Lautstärke bleibt nach einem Neustart, und das Einrichten eines neuen Lautsprechers hinterlässt keinen zweiten, toten Player in Music Assistant.
+- Sendspin (mit eigener Suche nach Music Assistant): Musik verliert die ersten Sekunden nicht mehr, und das Einrichten eines neuen Lautsprechers hinterlässt keinen zweiten, toten Player in Music Assistant.
 - Der Lautsprecher konnte nach einem Neustart vom Router eine neue Adresse bekommen. Die Anfrage, die seinen Namen anmeldet, sah für manche Router wie ein zweites Gerät aus; das ist behoben.
 - Installer: Er findet den Lautsprecher wieder, wenn sich dessen Adresse ändert, zeigt, wie lange er wartet und wie lange höchstens, nennt ein erzeugtes Web-Passwort schon vor dem letzten Neustart und sagt am Ende deutlich, wenn die Prüfung Probleme gefunden hat. Die Prüfung meldet Sendspin und gesperrte Ports nicht mehr als fehlend. Das WLAN-Skript sagt, wenn das Einrichtungsnetz umgezogen ist und der Schritt wiederholt werden muss.
 - Erstinstallation: Auf einem frisch geflashten Invoke blieb sie bei „warte auf SSH“ stehen. Der Lautsprecher startet jetzt mitten in der Installation einmal neu und damit SSH. Der Installer hängt auch nicht mehr beim letzten Neustart, und seine Prüfung meldet Bluetooth nicht mehr als fehlend, wenn es nur bis zum Druck auf den Bluetooth-Knopf unsichtbar ist.
 - Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
 
 #### Hinweis
+- **Google Cast ist aus, wenn es in der Einstellungsdatei nicht eingeschaltet war;** einschalten unter *System > Dienste* oder in Home Assistant.
+- **Bluetooth nutzt nur noch den Codec SBC.** AAC fehlt aus Lizenzgründen; Telefone wählen SBC von selbst.
+- **Die Suche nach neuen Versionen ist aus,** außer die Einstellungsdatei sagt `UPDATE_CHECK="on"`.
 - **Feiertage:** Die deutsche Feiertagsliste ist entfernt. Wecker, die an Feiertagen aussetzen sollten, klingeln jetzt auch an Feiertagen; „Nächstes Mal aussetzen“ geht weiter.
 - **Briefing:** Die Bausteine Unwetterwarnungen und Pollenflug (Deutscher Wetterdienst) sind entfernt und fallen aus gespeicherten Briefings von selbst heraus. Die deutschen Nachrichten-Vorgaben sind weg; ein gespeicherter Feed spielt weiter und erscheint als „Anderer Feed“.
 - **MQTT und die Afterparty-Integration sind entfernt; stattdessen über ESPHome anbinden.** In Home Assistant erscheint der Lautsprecher von selbst unter *Einstellungen > Geräte & Dienste*: auf *Hinzufügen* klicken. Danach die alte Integration und das MQTT-Gerät entfernen und Automationen prüfen, die deren Entitäten nutzten. Der Wyoming-Sprachsatellit ist mit entfernt.

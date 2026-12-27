@@ -260,8 +260,9 @@ After the reboot the services come up within about 90 s.
 | Tidal | "HK Invoke" appears in the Tidal app's Tidal Connect list |
 | Snapcast | off by default. System > Services > Snapcast on, and `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; the speaker then joins your snapserver as a client (multiroom, in sync with the other rooms). The server should send 48000:16:2 (FLAC or PCM); set about 100 ms latency for this client in snapweb |
 
-The volume knob sets all sources; the volume slider in Spotify, AirPlay, Cast and Bluetooth moves the same volume (UPnP
-keeps its own software volume on top). Logs are in `/data/afterparty/log/` on the speaker
+The volume knob sets all sources; the volume slider in Music Assistant, Cast and Bluetooth is the same volume and follows
+the knob. Spotify and AirPlay move it too, but their sliders do not follow the knob. UPnP and Snapcast keep a volume of their own on
+top. Logs are in `/data/afterparty/log/` on the speaker
 (`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Web interface, alarms, Home Assistant
@@ -286,16 +287,16 @@ keeps its own software volume on top). Logs are in `/data/afterparty/log/` on th
   *skip next* (one time), *fade out when stopped*, and any stream or file address as sound (e.g. a file on your music
   server).
 - **Sleep timer:** Home, 15-90 minutes: the music fades out over 30 s and every source stops.
-- **Now playing:** title and artist of Spotify, AirPlay, Bluetooth, Cast and web radio; UPnP, Sendspin, Tidal and
+- **Now playing:** title and artist of Spotify, AirPlay, Bluetooth, Cast and web radio, and of Sendspin (Music Assistant); UPnP, Tidal and
   Snapcast show as playing while they use the speaker. Bluetooth can be paused and skipped from the web interface.
 - **Sources and volume** (Speaker > Sound): when a second source starts, the newest plays and the others pause (Bluetooth and
-  Cast really pause, web radio stops, the rest are muted until they start again, and come back 5 s after the newest one
+  Cast really pause, Music Assistant too when paused from Home Assistant, web radio stops, the rest are muted until they start again, and come back 5 s after the newest one
   ends). *All play together* restores the old behaviour. A highest volume overall and per source, and a start volume per
   source (e.g. Bluetooth always starts at 25 %).
 - **Sound** (Speaker > Sound): bass and treble (±12 dB), *loudness* (more bass and treble the quieter it plays) and *night mode*
   (evens out loud and quiet passages). Works for every source, changes apply at once.
-- **Announcements:** Home Assistant sends an audio address (text-to-speech, door bell) or `chime` / `bell` / `beep` to the
-  *Announcement* text entity; the music is lowered meanwhile (Speaker > Sound, *Sources and volume*: by how many dB).
+- **Announcements:** Home Assistant plays text-to-speech or an audio address on the speaker's media player as an
+  announcement; *Chime*, *Door bell* and *Beep* are buttons. The music is lowered meanwhile (Speaker > Sound, *Sources and volume*: by how many dB).
   Listen > Radio has test buttons, a button can be mapped to the chime.
 - **Services** (System > Services): switch Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal and Snapcast on or off. A
   switched-off service is not started and its ports stay closed. A service that keeps crashing is restarted with growing

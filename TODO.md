@@ -8,9 +8,10 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 In this order, before anything else (owner).
 
-- [ ] **I15** See on a speaker that Sendspin music now starts without a gap (*Audio output initialized* about a second after
-  *Stream starting* in the log), that Tidal Connect still plays (it uses the same default device), and that the volume
-  set in Music Assistant survives a restart of the player. Cause and measurements: FORK_NOTES.md, "Sendspin: ID, volume, start".
+- [ ] **I15** See on a speaker that Tidal Connect still plays (it uses the same default device as Sendspin). Sendspin music starts
+  about a second after the command now, seen on a speaker.
+- [ ] **I18** See on a speaker that Music Assistant and the speaker share one volume: slider, knob, Home Assistant, mute, and
+  after a restart. FORK_NOTES.md, "Sendspin volume is the speaker's volume".
 
 ## Before the first release
 
@@ -58,6 +59,18 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **I12** Two rare cases around the SSH switch: a new `target.sh` with an old `hook.sh` counts as SSH off (a power cut in the middle
   of a rollback), and SSH stays off if `services/afterpartyd.sh` itself is missing.
 - [ ] **I16** *Last boot* in Home Assistant says 1970 until the next restart if the speaker started without a network.
+- [ ] **I17** After a start, Home Assistant shows volume 0 % until the vendor's volume service answers (seen: 8 seconds, once two
+  minutes). It keeps asking now; `mediaStateMsg` still sends the unknown volume as 0; do not report it before it is known.
+- [ ] **I19** A restart of afterpartyd loses who plays and who is muted: Cast, Bluetooth, Spotify and AirPlay show as idle until
+  their next event, and a source muted by a pause or the sleep timer is heard again. castrecv and btagent should report again
+  after reconnecting (`OnConnect`); keep the muted list in `/run`.
+- [ ] **I20** An announcement from Home Assistant can no longer have its own volume (lost with MQTT and the integration;
+  `announceReq.Volume` still works). A number *Announcement volume* would bring it back.
+- [ ] **I21** AirPlay: the knob does not move the phone's slider, so the next touch can jump, and the phone's volume at the start
+  is taken as it is. Follow the slider in steps, as for Spotify (`followSlider`).
+- [ ] **I22** DLNA and Snapcast have a second volume of their own, as Sendspin had. Link it or say so in the docs.
+- [ ] **I23** A new speaker name reaches Home Assistant and the other speakers only after a reconnect or restart: announce again.
+- [ ] **I24** Home Assistant can stay on "paused" after a source it paused has played again and ended (`esphome_media.go`).
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the

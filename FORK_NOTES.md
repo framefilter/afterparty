@@ -73,9 +73,9 @@ AirPlay config and build-script checks, structure check.
 4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check (TODO.md, Q1).
 5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
    web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).
-6. **Sendspin volume**: decided, mapped as an option. `SENDSPIN_VOLUME="speaker"` makes Music Assistant's volume and
-   mute the speaker's own (one value for the knob, Home Assistant, Music Assistant and Sendspin; section "Sendspin
-   volume is the speaker's volume"). The default stays upstream's: a separate software volume in the player.
+6. **Sendspin volume**: decided (owner, December 2026): one volume. Music Assistant's volume and mute are the speaker's own,
+   the same value as the knob and Home Assistant; section "Sendspin volume is the speaker's volume". `SENDSPIN_VOLUME="own"`
+   brings back upstream's separate software volume in the player.
 7. **Voice entities**: settled by removing the integration and Wyoming (section "Regional cleanup and ESPHome only");
    the ESPHome device has the voice assistant entity Home Assistant provides itself.
 
@@ -1196,15 +1196,32 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   install showed that sendspin-cli wants the subcommand before `--control-socket`; the fakes had hidden it
   (`TestSendspinCtlArgs` failed before the fix).
 
-## Sendspin volume is the speaker's volume (option)
+## Sendspin volume is the speaker's volume
+
+- **Default since December 2026, with both players.** It was an option for sendspin-cli only. Speakers without a fixed
+  `SENDSPIN_SERVER` run sendspin-go, so Music Assistant showed 100 % whatever the speaker played at, and its slider was a second
+  volume on top. `tools/patches/sendspin-external-volume.patch` gives sendspin-go the same `--external-volume` and a control
+  socket with sendspin-cli's words (`status-kv`, `player-vol`, `player-mute`), in `/run/sendspin-player`, root only. An older
+  player ignores the settings (environment variables) and keeps its own volume. The remembered volume (I14) is now only the
+  first value after a start, until afterpartyd reports the real one.
+- **The same socket brings title and artist and takes `play` and `pause`.** Pause and stop from Home Assistant really pause Music
+  Assistant (its whole group, as there), and so does the sleep timer: muted only, it played on all night, and new music chosen in
+  the morning stayed silent (no new stream starts). With a player that cannot pause it is muted; muted by a pause or the sleep timer, a source comes back only when it starts anew, not when the source that took over ends.
+- **Spotify's slider is followed proportionally** (`followSlider`): the app never learns the speaker's level, and its value taken
+  as it is could jump from 20 to 94 on one step down. Upwards at most twice the slider's step.
+- **No jump when music starts:** Music Assistant (2.11) treats Sendspin, AirPlay and DLNA of one speaker as one player and, when it
+  starts over Sendspin, first sends the level it knows from another of them, 100 for DLNA. While Sendspin is not heard, a level
+  above 50 that is more than 20 above the speaker's is refused and the real one reported. On connect it sends nothing (read
+  in Music Assistant 2.11.2 and aiosendspin 14.0.2).
+- **Mute from Music Assistant** can carry volume 0; only the mute is taken over, or the speaker would stay at 0 afterwards.
 
 - **Why:** with Cast on, Music Assistant controlled the speaker's player volume through Chromecast, i.e. the speaker's
   own volume, and left sendspin-cli's software gain at its default of 100. With Cast off, Music Assistant's volume
   and mute control (`native`) fell to the Sendspin protocol: the same slider became sendspin-cli's software gain on
   top of the speaker's volume (37 % gain on a speaker set to 37: about 8.6 dB quieter), the knob was no longer seen
   by Music Assistant, and the gain was stored in sendspin-cli's state file. Found on the speaker, Cast turned back on.
-- **As built:** `SENDSPIN_VOLUME="speaker"` in the config (default: unset, upstream behaviour). `services/sendspin.sh`
-  then starts sendspin-cli with `--external-volume` (`tools/patches/sendspin-cli-external-volume.patch`): the sink
+- **As built:** first `SENDSPIN_VOLUME="speaker"` in the config, now the default. `services/sendspin.sh`
+  starts sendspin-cli with `--external-volume` (`tools/patches/sendspin-cli-external-volume.patch`): the sink
   plays at full gain, unmuted, for good; what the server sets is recorded as the player's level and shown in
   `status-kv` (`player_volume_source=server`), and `player-vol`/`player-mute` publish a level to the server without
   touching the gain. The level is remembered under its own keys (`external_volume`, `external_muted`); a gain below
@@ -1234,7 +1251,7 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   `ParseOptions.ExternalVolumeIsOffUnlessAsked`, `ParseOptions.ExternalVolumeContradictsFixedVolumeAndAMixer` (did
   not compile); afterpartyd `TestSendspinVolumeKnobToServer` (knob -> server), `TestSendspinVolumeServerToSpeaker`,
   `TestSendspinVolumeDeviceWinsAfterRestart`, `TestSendspinVolumeEnabled`, `TestSendspinCtlSocket`; the service check
-  "SENDSPIN_VOLUME=speaker: --external-volume". The option bitmask of sendspin-cli's parser was full (32 options),
+  "Vorgabe: Lautstärke des Geräts". The option bitmask of sendspin-cli's parser was full (32 options),
   so it is 64 bits wide now.
 
 ## No Sendspin pairing token in any log

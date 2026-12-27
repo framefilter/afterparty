@@ -32,6 +32,7 @@ var espButtons = []struct{ id, name, icon, action string }{
 	{"alarm_stop", "Alarm stop", "mdi:alarm-off", "alarm_stop"},
 	{"alarm_snooze", "Alarm snooze", "mdi:alarm-snooze", "alarm_snooze"},
 	{"timer_dismiss", "Timer dismiss", "mdi:timer-off-outline", "timer_dismiss"},
+	{"timers_cancel", "Cancel timers", "mdi:timer-cancel-outline", "timers_cancel"},
 	{"bell", "Door bell", "mdi:doorbell", ""},
 	{"beep", "Beep", "mdi:volume-high", ""},
 	{"restart", "Restart", "", ""},

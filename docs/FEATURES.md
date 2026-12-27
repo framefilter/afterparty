@@ -34,7 +34,7 @@ The sound can also go out to a Bluetooth speaker instead of the built-in one (Sp
   - the speaker's own buttons as events (short, double, triple and long press) for automations.
 - **Wake word** on the speaker with microWakeWord models: "Hey Jarvis", "Okay Nabu" or your own; up to two at once.
   Until the wake word, the sound stays on the speaker. The speaker can also listen only after a button press.
-- **ESPHome port:** only Home Assistant's address may connect (encrypted; port 6053).
+- **ESPHome port** 6053: encrypted, with the key Home Assistant sets when it adds the speaker.
 
 Setup: [README](../README.md#connect-to-home-assistant).
 

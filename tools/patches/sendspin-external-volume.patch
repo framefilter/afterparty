@@ -1,0 +1,606 @@
+diff --git a/control_socket.go b/control_socket.go
+new file mode 100644
+index 0000000..a2705ab
+--- /dev/null
++++ b/control_socket.go
+@@ -0,0 +1,111 @@
++package main
++
++import (
++	"bufio"
++	"fmt"
++	"io"
++	"log"
++	"net"
++	"os"
++	"strconv"
++	"strings"
++	"time"
++	"unicode"
++
++	"github.com/Sendspin/sendspin-go/pkg/sendspin"
++)
++
++// listenControl opens the control socket, for its owner only. A socket left
++// by an earlier run is replaced, anything else at the path is not touched.
++func listenControl(path string) (net.Listener, error) {
++	if fi, err := os.Lstat(path); err == nil {
++		if fi.Mode()&os.ModeSocket == 0 {
++			return nil, fmt.Errorf("%s exists and is not a socket", path)
++		}
++		if err := os.Remove(path); err != nil {
++			return nil, err
++		}
++	}
++	l, err := net.Listen("unix", path)
++	if err != nil {
++		return nil, err
++	}
++	if err := os.Chmod(path, 0600); err != nil {
++		l.Close()
++		return nil, err
++	}
++	return l, nil
++}
++
++// serveControl answers one command per connection, one at a time, with the
++// words of sendspin-cli's control socket: "ok" and the reply, or "error: ...".
++func serveControl(l net.Listener, p *sendspin.Player, external bool, playing func() *sendspin.Metadata) {
++	for {
++		c, err := l.Accept()
++		if err != nil {
++			return // closed
++		}
++		c.SetDeadline(time.Now().Add(2 * time.Second))
++		line, err := bufio.NewReader(io.LimitReader(c, 256)).ReadString('\n')
++		if err == nil {
++			io.WriteString(c, controlReply(p, external, playing, strings.Fields(line)))
++		}
++		c.Close()
++	}
++}
++
++func controlReply(p *sendspin.Player, external bool, playing func() *sendspin.Metadata, cmd []string) string {
++	var err error
++	switch {
++	case len(cmd) == 1 && cmd[0] == "status-kv":
++		s := p.Status()
++		out := fmt.Sprintf("ok\nplayer_volume=%d\nplayer_muted=%d\nplayer_volume_source=%s\nplayer_volume_external=%d\n",
++			s.Volume, bit(s.Muted), s.VolumeSource, bit(external))
++		if m := playing(); m != nil {
++			out += "title=" + oneLine(m.Title) + "\nartist=" + oneLine(m.Artist) + "\nalbum=" + oneLine(m.Album) + "\n"
++		}
++		return out
++	case len(cmd) == 1 && (cmd[0] == "play" || cmd[0] == "pause"):
++		if err := p.SendCommand(cmd[0]); err != nil {
++			return "error: " + oneLine(err.Error()) + "\n"
++		}
++		return "ok\n"
++	case !external:
++		return "error: only with --external-volume\n"
++	case len(cmd) == 2 && cmd[0] == "player-vol":
++		v, bad := strconv.Atoi(cmd[1])
++		if bad != nil || v < 0 || v > 100 {
++			return "error: volume is 0 to 100\n"
++		}
++		err = p.ReportVolume(v)
++	case len(cmd) == 2 && cmd[0] == "player-mute" && (cmd[1] == "on" || cmd[1] == "off"):
++		err = p.ReportMute(cmd[1] == "on")
++	default:
++		return "error: unknown command\n"
++	}
++	if err != nil {
++		log.Printf("control socket: %s not reported: %v", cmd[0], err)
++	}
++	return "ok\n"
++}
++
++func bit(b bool) int {
++	if b {
++		return 1
++	}
++	return 0
++}
++
++// oneLine keeps a text from the server on its own line of the reply.
++func oneLine(s string) string {
++	s = strings.Map(func(r rune) rune {
++		if unicode.IsControl(r) {
++			return ' '
++		}
++		return r
++	}, s)
++	if r := []rune(s); len(r) > 300 {
++		s = string(r[:300])
++	}
++	return s
++}
+diff --git a/control_socket_test.go b/control_socket_test.go
+new file mode 100644
+index 0000000..3101c94
+--- /dev/null
++++ b/control_socket_test.go
+@@ -0,0 +1,80 @@
++package main
++
++import (
++	"io"
++	"net"
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/Sendspin/sendspin-go/pkg/sendspin"
++)
++
++func ask(t *testing.T, path, line string) string {
++	t.Helper()
++	c, err := net.Dial("unix", path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	io.WriteString(c, line+"\n")
++	b, _ := io.ReadAll(c)
++	return string(b)
++}
++
++func startControl(t *testing.T, external bool) (string, *sendspin.Player) {
++	t.Helper()
++	p, err := sendspin.NewPlayer(sendspin.PlayerConfig{ServerAddr: "localhost:1", PlayerName: "t", Volume: 40, ExternalVolume: external})
++	if err != nil {
++		t.Fatal(err)
++	}
++	path := filepath.Join(t.TempDir(), "c.sock")
++	for range 2 { // the second start finds the first one's socket
++		l, err := listenControl(path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		l.(*net.UnixListener).SetUnlinkOnClose(false)
++		t.Cleanup(func() { l.Close() })
++		go serveControl(l, p, external, func() *sendspin.Metadata { return &sendspin.Metadata{Title: "One\nplayer_volume=1", Artist: "A"} })
++	}
++	return path, p
++}
++
++func TestControlSocket(t *testing.T) {
++	path, p := startControl(t, true)
++	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0600 {
++		t.Errorf("mode %v", fi.Mode())
++	}
++	if got := ask(t, path, "status-kv"); got != "ok\nplayer_volume=40\nplayer_muted=0\nplayer_volume_source=default\nplayer_volume_external=1\ntitle=One player_volume=1\nartist=A\nalbum=\n" {
++		t.Errorf("status: %q", got)
++	}
++	for _, c := range []string{"player-mute on", "player-vol 0"} {
++		if got := ask(t, path, c); got != "ok\n" {
++			t.Errorf("%s: %q", c, got)
++		}
++	}
++	if s := p.Status(); s.Volume != 0 || !s.Muted || s.VolumeSource != "local" {
++		t.Errorf("after the reports: %+v", s)
++	}
++	for _, c := range []string{"player-vol 101", "player-vol x", "player-vol", "player-mute maybe", "pause", "quit", ""} {
++		if got := ask(t, path, c); got == "ok\n" || got == "" {
++			t.Errorf("%q: %q", c, got)
++		}
++	}
++}
++
++func TestControlSocketNeedsExternalVolume(t *testing.T) {
++	path, p := startControl(t, false)
++	if got := ask(t, path, "player-vol 7"); got == "ok\n" || p.Status().Volume != 40 {
++		t.Errorf("%q, volume %d", got, p.Status().Volume)
++	}
++}
++
++func TestControlSocketKeepsAFile(t *testing.T) {
++	path := filepath.Join(t.TempDir(), "file")
++	os.WriteFile(path, []byte("x"), 0600)
++	if _, err := listenControl(path); err == nil {
++		t.Error("a file was replaced")
++	}
++}
+diff --git a/main.go b/main.go
+index 8f3f8ba..d57dc40 100644
+--- a/main.go
++++ b/main.go
+@@ -11,6 +11,7 @@ import (
+ 	"os"
+ 	"os/signal"
+ 	"runtime"
++	"sync/atomic"
+ 	"syscall"
+ 	"time"
+ 
+@@ -44,6 +45,8 @@ var (
+ 	maxSampleRate  = flag.Int("max-sample-rate", 0, "Cap the highest sample rate advertised to the server. 0 = auto-probe the audio device. Set explicitly when the auto-probe is wrong (e.g. Pi3 onboard headphones report 192k but can't actually drain it).")
+ 	noArtwork      = flag.Bool("no-artwork", false, "Do not offer the artwork role (a player without a screen)")
+ 	volumeFile     = flag.String("volume-file", "", "Remember the volume in this file across restarts (default: start at 100)")
++	externalVolume = flag.Bool("external-volume", false, "The device sets its own level: play at full level, only report volume and mute (follow them over --control-socket)")
++	controlSocket  = flag.String("control-socket", "", "Unix socket for local control: status-kv, player-vol N, player-mute on|off, play, pause")
+ 	maxBitDepth    = flag.Int("max-bit-depth", 0, "Cap the highest bit depth advertised to the server. 0 = auto-probe. Setting either --max-sample-rate or --max-bit-depth disables auto-probe entirely.")
+ )
+ 
+@@ -203,10 +206,12 @@ func main() {
+ 		volumes, startVolume, haveVolume = openVolumeStore(*volumeFile, 2*time.Second)
+ 	}
+ 
++	var nowPlaying atomic.Pointer[sendspin.Metadata]
+ 	config := sendspin.PlayerConfig{
+ 		ServerAddr:     serverAddress,
+ 		PlayerName:     playerName,
+ 		Volume:         100,
++		ExternalVolume: *externalVolume,
+ 		BufferMs:       *bufferMs,
+ 		StaticDelayMs:  *staticDelayMs,
+ 		PreferredCodec: *preferredCodec,
+@@ -243,6 +248,7 @@ func main() {
+ 			})
+ 		},
+ 		OnMetadata: func(meta sendspin.Metadata) {
++			nowPlaying.Store(&meta)
+ 			updateTUI(ui.StatusMsg{
+ 				Title:  meta.Title,
+ 				Artist: meta.Artist,
+@@ -282,6 +288,15 @@ func main() {
+ 		restoreVolume(player, startVolume)
+ 	}
+ 
++	if *controlSocket != "" {
++		if l, err := listenControl(*controlSocket); err != nil {
++			log.Printf("control socket: %v", err)
++		} else {
++			defer l.Close()
++			go serveControl(l, player, *externalVolume, nowPlaying.Load)
++		}
++	}
++
+ 	if err := player.Connect(); err != nil {
+ 		log.Fatalf("Connection failed: %v", err)
+ 	}
+diff --git a/pkg/sendspin/player.go b/pkg/sendspin/player.go
+index 4b4339c..346f742 100644
+--- a/pkg/sendspin/player.go
++++ b/pkg/sendspin/player.go
+@@ -45,6 +45,12 @@ type PlayerConfig struct {
+ 	// Volume is the initial volume (0-100)
+ 	Volume int
+ 
++	// ExternalVolume: the device sets its own level. Volume and mute are
++	// recorded and reported to the server, the output stays at full level;
++	// whoever controls the device follows Status and calls ReportVolume and
++	// ReportMute.
++	ExternalVolume bool
++
+ 	// BufferMs is the playback buffer size in milliseconds (default: 500)
+ 	BufferMs int
+ 
+@@ -134,14 +140,16 @@ type Metadata struct {
+ }
+ 
+ type PlayerState struct {
+-	State      string // "idle", "playing", "paused"
+-	Volume     int
+-	Muted      bool
+-	Codec      string
+-	SampleRate int
+-	Channels   int
+-	BitDepth   int
+-	Connected  bool
++	State  string // "idle", "playing", "paused"
++	Volume int
++	// VolumeSource: who set volume or mute last ("server", "local"; "default": nobody yet)
++	VolumeSource string
++	Muted        bool
++	Codec        string
++	SampleRate   int
++	Channels     int
++	BitDepth     int
++	Connected    bool
+ }
+ 
+ type PlayerStats struct {
+@@ -156,6 +164,7 @@ type PlayerStats struct {
+ // Player provides high-level audio playback from Sendspin servers.
+ // It composes a Receiver (connect/sync/decode/schedule) with an audio output backend.
+ type Player struct {
++	sendMu       stdsync.Mutex
+ 	config       PlayerConfig
+ 	receiver     *Receiver
+ 	output       output.Output
+@@ -193,10 +202,11 @@ func NewPlayer(config PlayerConfig) (*Player, error) {
+ 		ctx:    ctx,
+ 		cancel: cancel,
+ 		state: PlayerState{
+-			State:     "idle",
+-			Volume:    config.Volume,
+-			Muted:     false,
+-			Connected: false,
++			State:        "idle",
++			Volume:       config.Volume,
++			VolumeSource: "default",
++			Muted:        false,
++			Connected:    false,
+ 		},
+ 	}, nil
+ }
+@@ -210,12 +220,7 @@ func (p *Player) Connect() error {
+ 		return err
+ 	}
+ 
+-	p.stateMu.Lock()
+-	p.receiver = recv
+-	p.state.Connected = true
+-	p.stateMu.Unlock()
+-
+-	p.notifyStateChange()
++	p.connected(recv)
+ 
+ 	go p.consumeAudio(recv)
+ 
+@@ -226,6 +231,23 @@ func (p *Player) Connect() error {
+ 	return nil
+ }
+ 
++// connected makes recv the current connection. Volume or mute may have changed
++// since its first client/state; without another one the server would keep the
++// old level.
++func (p *Player) connected(recv *Receiver) {
++	p.stateMu.Lock()
++	p.receiver = recv
++	p.state.Connected = true
++	p.stateMu.Unlock()
++
++	if first := recv.config.InitialPlayerState; first == nil || first.Volume != p.Status().Volume || first.Muted != p.Status().Muted {
++		if err := p.sendState(); err != nil {
++			log.Printf("volume not reported: %v", err)
++		}
++	}
++	p.notifyStateChange()
++}
++
+ func (p *Player) buildReceiver(addr string) (*Receiver, error) {
+ 	p.ensureCapsResolved()
+ 	initial := p.playerState("synchronized")
+@@ -250,8 +272,10 @@ func (p *Player) buildReceiver(addr string) (*Receiver, error) {
+ 		OnCommand: func(cmd protocol.PlayerCommand) {
+ 			switch cmd.Command {
+ 			case "volume":
++				p.setVolumeSource("server")
+ 				p.SetVolume(cmd.Volume)
+ 			case "mute":
++				p.setVolumeSource("server")
+ 				p.Mute(cmd.Mute)
+ 			}
+ 		},
+@@ -327,12 +351,7 @@ func (p *Player) runReconnectLoop(initial *Receiver) {
+ 		}
+ 		current = next
+ 
+-		p.stateMu.Lock()
+-		p.receiver = current
+-		p.state.Connected = true
+-		p.stateMu.Unlock()
+-
+-		p.notifyStateChange()
++		p.connected(current)
+ 
+ 		go p.consumeAudio(current)
+ 	}
+@@ -410,8 +429,7 @@ func (p *Player) onStreamStart(format audio.Format) {
+ 	vol := p.state.Volume
+ 	mut := p.state.Muted
+ 	p.stateMu.Unlock()
+-	o.SetVolume(vol)
+-	o.SetMuted(mut)
++	p.setOutputLevel(o, vol, mut)
+ 
+ 	if err := o.Open(format.SampleRate, format.Channels, format.BitDepth); err != nil {
+ 		p.notifyError(fmt.Errorf("failed to initialize output: %w", err))
+@@ -428,8 +446,7 @@ func (p *Player) onStreamStart(format audio.Format) {
+ 	p.state.State = "playing"
+ 	p.stateMu.Unlock()
+ 
+-	o.SetVolume(vol)
+-	o.SetMuted(mut)
++	p.setOutputLevel(o, vol, mut)
+ 	p.notifyStateChange()
+ }
+ 
+@@ -549,7 +566,7 @@ func (p *Player) SetVolume(volume int) error {
+ 	// While muted the volume change is ignored for state and output alike;
+ 	// applying it to only one of them would leave the output gain diverging
+ 	// from the volume the server displays (silent audio after unmute).
+-	if o != nil && !muted {
++	if o != nil && !muted && !p.config.ExternalVolume {
+ 		o.SetVolume(volume)
+ 	}
+ 
+@@ -570,7 +587,7 @@ func (p *Player) Mute(muted bool) error {
+ 	connected := p.state.Connected
+ 	p.stateMu.Unlock()
+ 
+-	if o != nil {
++	if o != nil && !p.config.ExternalVolume {
+ 		o.SetMuted(muted)
+ 		if !muted {
+ 			// Resync the output gain with the stored volume on unmute:
+@@ -588,6 +605,45 @@ func (p *Player) Mute(muted bool) error {
+ 	return nil
+ }
+ 
++// setOutputLevel gives the output its level; full with ExternalVolume.
++func (p *Player) setOutputLevel(o output.Output, volume int, muted bool) {
++	if p.config.ExternalVolume {
++		volume, muted = 100, false
++	}
++	o.SetVolume(volume)
++	o.SetMuted(muted)
++}
++
++func (p *Player) setVolumeSource(src string) {
++	p.stateMu.Lock()
++	p.state.VolumeSource = src
++	p.stateMu.Unlock()
++}
++
++// ReportVolume tells the server the level the device plays at, muted or not
++// (ExternalVolume).
++func (p *Player) ReportVolume(volume int) error {
++	return p.report(func(s *PlayerState) { s.Volume = min(max(volume, 0), 100) })
++}
++
++// ReportMute tells the server whether the device is muted (ExternalVolume).
++func (p *Player) ReportMute(muted bool) error {
++	return p.report(func(s *PlayerState) { s.Muted = muted })
++}
++
++func (p *Player) report(change func(*PlayerState)) error {
++	p.stateMu.Lock()
++	change(&p.state)
++	p.state.VolumeSource = "local"
++	connected := p.state.Connected
++	p.stateMu.Unlock()
++	p.notifyStateChange()
++	if !connected {
++		return nil // the next connection starts with it
++	}
++	return p.sendState()
++}
++
+ func (p *Player) Status() PlayerState {
+ 	p.stateMu.Lock()
+ 	defer p.stateMu.Unlock()
+@@ -744,6 +800,8 @@ func (p *Player) ExitExternalSource() error {
+ }
+ 
+ func (p *Player) sendState() error {
++	p.sendMu.Lock() // the state sent last is the newest one
++	defer p.sendMu.Unlock()
+ 	p.stateMu.Lock()
+ 	r := p.receiver
+ 	p.stateMu.Unlock()
+diff --git a/pkg/sendspin/player_external_volume_test.go b/pkg/sendspin/player_external_volume_test.go
+new file mode 100644
+index 0000000..b6fea8a
+--- /dev/null
++++ b/pkg/sendspin/player_external_volume_test.go
+@@ -0,0 +1,117 @@
++package sendspin
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/gorilla/websocket"
++
++	"github.com/Sendspin/sendspin-go/pkg/audio"
++	"github.com/Sendspin/sendspin-go/pkg/protocol"
++)
++
++// ExternalVolume: levels are recorded, the output stays at full level.
++func TestPlayer_ExternalVolumeKeepsTheOutputFull(t *testing.T) {
++	out := &fakeVolumeOutput{}
++	p, err := NewPlayer(PlayerConfig{ServerAddr: "localhost:1", PlayerName: "t", Volume: 30, Output: out, ExternalVolume: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	check := func(when string, volume int, muted bool, src string) {
++		t.Helper()
++		if s := p.Status(); s.Volume != volume || s.Muted != muted || s.VolumeSource != src {
++			t.Errorf("%s: %d %v %s", when, s.Volume, s.Muted, s.VolumeSource)
++		}
++		if out.volume != 100 || out.muted {
++			t.Errorf("%s: output at %d, muted %v", when, out.volume, out.muted)
++		}
++	}
++	p.onStreamStart(audio.Format{Codec: "pcm", SampleRate: 48000, Channels: 2, BitDepth: 16})
++	check("start", 30, false, "default")
++	r, err := p.buildReceiver("localhost:1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	r.config.OnCommand(protocol.PlayerCommand{Command: "volume", Volume: 55})
++	check("server volume", 55, false, "server")
++	r.config.OnCommand(protocol.PlayerCommand{Command: "mute", Mute: true})
++	check("server mute", 55, true, "server")
++	p.ReportVolume(20)
++	check("knob while muted", 20, true, "local")
++	p.ReportMute(false)
++	check("unmuted on the device", 20, false, "local")
++	p.onStreamStart(audio.Format{Codec: "pcm", SampleRate: 48000, Channels: 2, BitDepth: 16})
++	check("next stream", 20, false, "local")
++}
++
++// A level that changes while the connection is still being made (after the
++// first client/state, before Connect returns) must reach the server.
++func TestPlayer_LevelChangedWhileConnectingIsReported(t *testing.T) {
++	first, seen := make(chan bool, 1), make(chan int, 10)
++	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		c, err := up.Upgrade(w, r, nil)
++		if err != nil {
++			return
++		}
++		defer c.Close()
++		states := 0
++		for {
++			_, b, err := c.ReadMessage()
++			if err != nil {
++				return
++			}
++			var m struct {
++				Type    string
++				Payload struct{ Player struct{ Volume int } }
++			}
++			json.Unmarshal(b, &m)
++			switch m.Type {
++			case "client/hello":
++				c.WriteJSON(map[string]any{"type": "server/hello", "payload": map[string]any{"server_id": "s", "name": "s",
++					"version": 1, "active_roles": []string{"player@v1"}, "connection_reason": "playback"}})
++			case "client/state":
++				if states++; states == 1 {
++					first <- true
++				} else {
++					seen <- m.Payload.Player.Volume
++				}
++			}
++		}
++	}))
++	defer srv.Close()
++	p, err := NewPlayer(PlayerConfig{ServerAddr: strings.TrimPrefix(srv.URL, "http://"), PlayerName: "t", ClientID: "x",
++		ExternalVolume: true, NoArtwork: true, Output: &fakeVolumeOutput{}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer p.Close()
++	done := make(chan error, 1)
++	go func() { done <- p.Connect() }()
++	select {
++	case <-first:
++	case err := <-done:
++		t.Fatalf("not connected: %v", err)
++	case <-time.After(5 * time.Second):
++		t.Fatal("no first state")
++	}
++	if p.Status().Connected {
++		t.Skip("connected too fast to test")
++	}
++	p.ReportVolume(20)
++	if err := <-done; err != nil {
++		t.Fatal(err)
++	}
++	select {
++	case v := <-seen:
++		if v != 20 {
++			t.Errorf("server saw %d", v)
++		}
++	case <-time.After(3 * time.Second):
++		t.Error("server never saw the new level")
++	}
++}

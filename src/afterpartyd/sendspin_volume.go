@@ -1,18 +1,19 @@
 package main
 
-// Eine Lautstärke überall (SENDSPIN_VOLUME="speaker"; services/sendspin.sh startet sendspin-cli dann mit
+// Eine Lautstärke überall (Vorgabe; services/sendspin.sh startet sendspin-cli und sendspin-go dann mit
 // --external-volume): was Music Assistant über Sendspin an Lautstärke und Stumm setzt, stellt afterpartyd am Gerät
 // ein, und jede Änderung am Gerät (Drehrad, Home Assistant, Sprache) meldet es sendspin-cli (player-vol, player-mute),
-// das sie dem Server meldet. sendspin-cli selbst spielt mit voller Verstärkung (keine doppelte Dämpfung). Abgleich
+// das sie dem Server meldet (sendspin-go versteht dieselben Befehle). Der Player selbst spielt mit voller Verstärkung (keine doppelte Dämpfung). Abgleich
 // alle 500 ms über den Steuer-Socket (status-kv); welche Seite sich geändert hat, entscheidet die Richtung.
-// Ohne die Einstellung bleibt es wie bei Upstream: die Lautstärke von Music Assistant ist eine eigene Verstärkung in
-// sendspin-cli, unabhängig von der des Geräts.
+// Mit SENDSPIN_VOLUME="own" ist es wie bei Upstream: die Lautstärke von Music Assistant ist eine eigene Verstärkung im
+// Player, unabhängig von der des Geräts.
 
 import (
 	"bufio"
 	"errors"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,6 +31,7 @@ type ssStatus struct {
 	ssLevel
 	src      string
 	external bool
+	meta     map[string]string // Titel, Interpret, Album; nil: der Player nennt keine
 }
 
 type ssVolume struct {
@@ -57,8 +59,16 @@ const ssZeroHold = 1500 * time.Millisecond
 
 func newSsVolume(a *app) *ssVolume {
 	return &ssVolume{a: a, now: time.Now,
-		query: func() (ssStatus, error) { return ssQuery(sendspinSock) },
-		send:  func(cmd string) error { return ssSend(sendspinSock, cmd) }}
+		query: func() (ssStatus, error) { return ssQuery(ssSock()) },
+		send:  func(cmd string) error { return ssSend(ssSock(), cmd) }}
+}
+
+// ssSock: Steuer-Socket des Players, der läuft (services/sendspin.sh räumt den des anderen weg).
+func ssSock() string {
+	if _, err := os.Lstat(sendspinGoSock); err == nil {
+		return sendspinGoSock
+	}
+	return sendspinSock
 }
 
 // sendspinCLIConfigured: spielt sendspin-cli (nicht sendspin-go)? Dieselbe Wahl wie services/sendspin.sh.
@@ -68,14 +78,24 @@ func sendspinCLIConfigured(c *shellConfig) bool {
 }
 
 func (b *ssVolume) enabled() bool {
-	return b.a.cfg.Get("SENDSPIN_VOLUME", "") == "speaker" && sendspinCLIConfigured(b.a.cfg)
+	return b.a.cfg.Get("SENDSPIN_VOLUME", "") != "own" && b.running()
 }
+
+func (b *ssVolume) running() bool {
+	return groupEnabled(b.a.cfg, serviceDef{Group: "sendspin", Default: "on"})
+}
+
+var errSendspinOff = errors.New("Sendspin is off")
+
+// sendspinControl: "play" oder "pause" an den Server (Music Assistant), über den Player, der läuft.
+var sendspinControl = func(cmd string) error { return ssSend(ssSock(), cmd) }
 
 // Run: Abgleich alle 500 ms, die Einstellung alle 5 s neu gelesen.
 func (b *ssVolume) Run() {
-	on := false
+	on, running := false, false
 	for i := 0; ; i++ {
 		if i%10 == 0 {
+			running = b.running()
 			if now := b.enabled(); now != on {
 				on = now
 				b.started, b.want = false, nil
@@ -83,8 +103,15 @@ func (b *ssVolume) Run() {
 					false: "separate from the speaker's volume"}[on])
 			}
 		}
+		st, err := ssStatus{}, errSendspinOff
+		if running {
+			st, err = b.query()
+		}
 		if on {
-			b.tick()
+			b.sync(st, err)
+		}
+		if err == nil {
+			b.a.src.sendspinMeta(st.meta)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -93,8 +120,9 @@ func (b *ssVolume) Run() {
 // tick: ein Abgleich. Neuer Wert vom Server -> Gerät; geändertes Gerät (oder ein Wert, den nicht der Server gesetzt
 // hat, etwa nach einem Neustart von sendspin-cli) -> Server. Während das Gerät einen Serverwert noch nicht meldet,
 // geht nichts zurück.
-func (b *ssVolume) tick() {
-	st, err := b.query()
+func (b *ssVolume) tick() { b.sync(b.query()) }
+
+func (b *ssVolume) sync(st ssStatus, err error) {
 	if err != nil || !st.external {
 		// sendspin-cli läuft nicht oder noch ohne --external-volume (Einstellung gesetzt, Dienst nicht neu
 		// gestartet): sein Pegel wäre eine Verstärkung, also nichts abgleichen; beim nächsten Mal von vorn
@@ -105,24 +133,28 @@ func (b *ssVolume) tick() {
 	if !ok {
 		return
 	}
-	defer func() { b.prevDev, b.prevSS, b.prevSrc, b.started = dev, st.ssLevel, st.src, true }()
-	if b.want != nil {
-		if dev != *b.want && b.now().Before(b.wantUntil) {
-			return
-		}
-		b.want = nil
-	}
-	if st.ssLevel == dev {
+	first, devChanged := !b.started, dev != b.prevDev
+	fromServer := !first && b.newFromServer(st)
+	b.prevDev, b.prevSS, b.prevSrc, b.started = dev, st.ssLevel, st.src, true
+	if fromServer && st.ssLevel != dev { // auch, während das Gerät den vorigen noch nicht meldet (Regler in Bewegung)
+		b.apply(st.ssLevel, dev)
 		return
 	}
-	ssChanged := !b.started || st.ssLevel != b.prevSS || st.src != b.prevSrc
-	devChanged := !b.started || dev != b.prevDev
-	switch {
-	case ssChanged && st.src == "server":
-		b.apply(st.ssLevel, dev)
-	case devChanged || st.src != "server":
-		b.report(dev, st.ssLevel)
+	settled := b.want != nil
+	if settled && dev != *b.want && b.now().Before(b.wantUntil) {
+		return
 	}
+	// Angekommen, oder das Gerät blieb anders (Grenze, Drehrad gleich danach): es hat das letzte Wort. Ebenso beim ersten
+	// Abgleich: ein alter Serverwert stellte sonst nach einem Neustart zurück, was am Drehrad eingestellt ist.
+	b.want = nil
+	if first || settled || devChanged || st.src != "server" {
+		b.report(dev, st.ssLevel) // schickt nur, was sich unterscheidet
+	}
+}
+
+// newFromServer: hat der Server seit dem letzten Abgleich etwas gesetzt?
+func (b *ssVolume) newFromServer(st ssStatus) bool {
+	return st.src == "server" && (st.ssLevel != b.prevSS || st.src != b.prevSrc)
 }
 
 // device: Pegel des Geräts. Stumm meldet das Gerät (audio-ui) Lautstärke 0: das ist kein Pegel. Dann gilt der letzte
@@ -155,6 +187,18 @@ func (b *ssVolume) device(st ssStatus) (ssLevel, bool) {
 }
 
 func (b *ssVolume) apply(to, dev ssLevel) {
+	if b.a.src.tooLoudAtStart(dev.vol, to.vol) {
+		logf("Sendspin volume: %d %% refused while nothing plays, the speaker stays at %d %%", to.vol, dev.vol)
+		b.want = nil
+		b.report(dev, to)
+		return
+	}
+	if to.muted { // Music Assistant schickt zum Stumm eine 0 mit: kein Pegel, das Gerät behielte sie nach dem Aufheben
+		to.vol = dev.vol
+	}
+	if max := b.a.src.maxVolume("sendspin"); to.vol > max { // gar nicht erst laut werden
+		to.vol = max
+	}
 	w := to
 	b.want, b.wantUntil = &w, b.now().Add(ssWait)
 	if to.vol != dev.vol {
@@ -193,7 +237,7 @@ func ssCall(sock, line string) ([]string, error) {
 	}
 	defer c.Close()
 	// das eigentliche Tor: wer sitzt am verbundenen Socket? (der Name ließe sich nach dem Prüfen tauschen)
-	if uid, err := peerUID(c.(*net.UnixConn)); err != nil || uid != ctlOwner() {
+	if uid, err := peerUID(c.(*net.UnixConn)); err != nil || uid != ctlOwner(sock) {
 		return nil, errors.New("sendspin-cli control socket: unexpected peer")
 	}
 	c.SetDeadline(time.Now().Add(2 * time.Second))
@@ -234,6 +278,11 @@ func ssQuery(sock string) (ssStatus, error) {
 			st.muted = v == "1"
 		case "player_volume_source":
 			st.src = v
+		case "title", "artist", "album":
+			if st.meta == nil {
+				st.meta = map[string]string{"title": "", "artist": "", "album": ""}
+			}
+			st.meta[k] = v
 		case "player_volume_external":
 			st.external = v == "1"
 		}

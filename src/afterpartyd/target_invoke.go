@@ -240,17 +240,24 @@ func (v *volumeCtl) Get() (int, bool, bool) {
 var volumeRetry = struct {
 	n    int
 	wait time.Duration
-}{20, 3 * time.Second}
+	slow time.Duration // danach
+}{20, 3 * time.Second, 15 * time.Second}
 
 // resync liest den Zustand nach jeder (Wieder-)Verbindung, bis audio-ui antwortet.
 func (v *volumeCtl) resync() {
-	for i := 0; i < volumeRetry.n; i++ {
-		if v.refresh() {
-			return
+	for i := 1; !v.refresh(); i++ {
+		if _, _, known := v.Get(); known && i >= volumeRetry.n {
+			return // inzwischen durch ein Ereignis bekannt
 		}
-		time.Sleep(volumeRetry.wait)
+		wait := volumeRetry.wait
+		if i == volumeRetry.n {
+			logf("Volume: no answer from the speaker's volume service after %d tries, still trying", i)
+		}
+		if i >= volumeRetry.n {
+			wait = volumeRetry.slow
+		}
+		time.Sleep(wait)
 	}
-	logf("Volume: no answer from the speaker's volume service after %d tries", volumeRetry.n)
 }
 
 // refresh liest den aktuellen Zustand (volumeGet liefert ihn als Schlüssel-Wert-Struktur); false: keine Antwort.

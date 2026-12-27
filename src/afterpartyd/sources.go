@@ -71,11 +71,15 @@ type sourceHub struct {
 	claimer     string
 	releaseAt   time.Time
 	spotifyConn time.Time
+	spotifyVol  int             // letzte Lautstärke der Spotify-App in % (-1: unbekannt)
+	held        map[string]bool // stumm, weil angehalten (Pause, Schlummertimer): kommt nicht von selbst wieder
+	paused      bool            // Sendspin wirklich angehalten: nach dem Ende des Stroms nicht mehr stumm
+	owner       map[string]int  // PID des Dienstes, seit die Quelle spielt
 	procRoot    string
 }
 
 func newSourceHub(a *app) *sourceHub {
-	h := &sourceHub{a: a, s: map[string]*sourceInfo{}, procRoot: "/proc"}
+	h := &sourceHub{a: a, s: map[string]*sourceInfo{}, held: map[string]bool{}, owner: map[string]int{}, spotifyVol: -1, procRoot: "/proc"}
 	a.Listen(func(kind string, _ map[string]any) {
 		if kind == "settings" { // eine neue Grenze gilt sofort, nicht erst beim nächsten Dreh am Rad
 			go h.EnforceMax()
@@ -174,6 +178,7 @@ func (h *sourceHub) Update(name, state string, meta map[string]string) {
 }
 
 func (h *sourceHub) onStart(name string) {
+	h.hold(name, false)
 	set := h.settings()
 	if l, ok := set.Limits[name]; ok && l.Start > 0 {
 		go h.a.vol.SetVolume(l.Start)
@@ -219,7 +224,37 @@ func (h *sourceHub) onStop(name string) {
 	if name == h.claimer {
 		h.releaseAt = h.a.clock().Add(5 * time.Second)
 	}
+	quiet := name == "sendspin" && h.paused
+	h.paused = h.paused && !quiet
 	h.mu.Unlock()
+	if quiet && h.a.mix != nil { // der nächste Anfang wird erst nach bis zu 2 s bemerkt: er soll zu hören sein
+		h.hold(name, false)
+		h.a.mix.SetMuted(name, false)
+	}
+}
+
+func (h *sourceHub) hold(name string, on bool) {
+	h.mu.Lock()
+	h.held[name] = on
+	h.mu.Unlock()
+}
+
+func (h *sourceHub) isHeld(name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.held[name]
+}
+
+// sendspinMeta: Titel vom Sendspin-Player, solange er spielt.
+func (h *sourceHub) sendspinMeta(meta map[string]string) {
+	h.mu.Lock()
+	s := h.s["sendspin"]
+	news := s != nil && s.State == "playing" && meta != nil &&
+		(s.Title != meta["title"] || s.Artist != meta["artist"] || s.Album != meta["album"])
+	h.mu.Unlock()
+	if news {
+		h.Update("sendspin", "playing", meta)
+	}
 }
 
 // tick: nach Ende der vorrangigen Quelle die stummgeschalteten Quellen wieder freigeben.
@@ -238,6 +273,9 @@ func (h *sourceHub) tick() {
 	h.mu.Unlock()
 	if rel && h.a.mix != nil {
 		for _, n := range h.a.mix.MutedList() {
+			if h.isHeld(n) {
+				continue
+			}
 			logf("Source %s released", n)
 			h.a.mix.SetMuted(n, false)
 		}
@@ -260,7 +298,11 @@ func (h *sourceHub) StopAll() {
 	h.mu.Unlock()
 	for _, n := range playing {
 		if n != "radio" && n != "bluetooth" && n != "cast" && slices.Contains(sourceNames, n) && h.a.mix != nil {
+			h.hold(n, true)
 			h.a.mix.SetMuted(n, true)
+		}
+		if n == "sendspin" { // sonst liefe Music Assistant stumm weiter und bliebe es am nächsten Morgen
+			h.sendspinPause()
 		}
 	}
 }
@@ -272,7 +314,7 @@ func (h *sourceHub) Hold() []string {
 	h.mu.Lock()
 	var held []string
 	for n, s := range h.s {
-		if s.State == "playing" && n != "radio" && slices.Contains(sourceNames, n) {
+		if s.State == "playing" && n != "radio" && slices.Contains(sourceNames, n) && !h.quiet(n) {
 			held = append(held, n)
 		}
 	}
@@ -287,11 +329,27 @@ func (h *sourceHub) Hold() []string {
 		default:
 			if h.a.mix != nil {
 				logf("Source %s muted (paused from Home Assistant)", n)
+				h.hold(n, true)
 				h.a.mix.SetMuted(n, true)
+			}
+			if n == "sendspin" {
+				h.sendspinPause()
 			}
 		}
 	}
 	return held
+}
+
+// quiet: schon stumm, weil eine andere Quelle spielt; Play darf sie dann nicht statt dieser fortsetzen.
+func (h *sourceHub) quiet(name string) bool { return h.a.mix != nil && h.a.mix.Muted(name) }
+
+// sendspinPause hält Music Assistant wirklich an (die ganze Gruppe, wie dort). Geht das nicht, bleibt es beim Stumm.
+func (h *sourceHub) sendspinPause() {
+	err := sendspinControl("pause")
+	logErr("Sendspin: pause", err)
+	h.mu.Lock()
+	h.paused = err == nil
+	h.mu.Unlock()
 }
 
 // Release setzt mit Hold angehaltene Quellen fort (Cast nur vom Handy aus).
@@ -302,21 +360,50 @@ func (h *sourceHub) Release(held []string) {
 			h.a.bus.Publish("bt-control", map[string]string{"action": "play"})
 		case "cast":
 		default:
+			h.mu.Lock()
+			h.held[n] = false
+			if h.claimer == "" { // nach ihrem Ende kommen die anderen wieder
+				h.claimer = n
+			}
+			h.mu.Unlock()
 			if h.a.mix != nil {
 				h.a.mix.SetMuted(n, false)
+			}
+			if n == "sendspin" {
+				logErr("Sendspin: play", sendspinControl("play"))
 			}
 		}
 	}
 }
 
+// maxVolume: höchste Lautstärke für die Quelle name (100: keine Grenze)
+func (h *sourceHub) maxVolume(name string) int {
+	set := h.settings()
+	max := 100
+	for _, m := range []int{set.Max, set.Limits[name].Max} {
+		if m > 0 && m < max {
+			max = m
+		}
+	}
+	return max
+}
+
+// tooLoudAtStart: Music Assistant führt Sendspin, AirPlay und DLNA eines Lautsprechers als einen Player. Beginnt es über
+// Sendspin, schickt es dorthin zuerst den Pegel, den es von einem der anderen kennt (bei DLNA meist 100). Solange Sendspin
+// nicht zu hören ist, gilt darum kein großer Sprung über die Hälfte.
+func (h *sourceHub) tooLoudAtStart(dev, v int) bool {
+	h.mu.Lock()
+	s := h.s["sendspin"]
+	heard := s != nil && s.State == "playing" && h.a.clock().Sub(s.Since) >= 3*time.Second
+	h.mu.Unlock()
+	heard = heard && (h.a.mix == nil || !h.a.mix.Muted("sendspin"))
+	return !heard && v > 50 && v > dev+20
+}
+
 // EnforceMax senkt die Lautstärke auf die Grenze der spielenden Quelle bzw. die Gesamtgrenze.
 func (h *sourceHub) EnforceMax() {
-	set := h.settings()
-	max := set.Max
-	if l, ok := set.Limits[h.Active()]; ok && l.Max > 0 && (max == 0 || l.Max < max) {
-		max = l.Max
-	}
-	if max <= 0 || max >= 100 {
+	max := h.maxVolume(h.Active())
+	if max >= 100 {
 		return
 	}
 	if v, _, known := h.a.vol.Get(); known && v > max {
@@ -357,12 +444,34 @@ func (h *sourceHub) spotifyEvent(env map[string]string) {
 	case "volume_changed":
 		v, err := strconv.Atoi(env["VOLUME"])
 		h.mu.Lock()
-		fresh := h.spotifyConn.IsZero() || h.a.clock().Sub(h.spotifyConn) < 3*time.Second
 		h.mu.Unlock()
-		if err == nil && !fresh { // die gespeicherte Lautstärke beim Verbinden übernimmt das Gerät nicht
-			h.a.vol.SetVolume((v*100 + 32767) / 65535)
+		if err != nil {
+			return
+		}
+		v = (v*100 + 32767) / 65535
+		h.mu.Lock()
+		was := h.spotifyVol
+		// beim Verbinden meldet die App ihre gespeicherte Lautstärke; nach einem Neustart ist der erste Wert nur der Bezug
+		fresh := was < 0 || h.a.clock().Sub(h.spotifyConn) < 3*time.Second
+		h.spotifyVol = v
+		h.mu.Unlock()
+		if dev, _, known := h.a.vol.Get(); !fresh && known {
+			h.a.vol.SetVolume(followSlider(dev, was, v))
 		}
 	}
+}
+
+// followSlider: neue Lautstärke des Geräts, wenn der Regler einer App von was auf v geht. Die App kennt die des Geräts
+// nicht: steht sie auf 100 und das Gerät auf 20, wäre ein Schritt nach unten sonst ein Sprung auf 94. Nach unten und nach
+// oben anteilig, nach oben höchstens doppelt so weit wie der Regler; ganz unten ist 0, und stehen beide gleich, bleiben sie es.
+func followSlider(dev, was, v int) int {
+	switch {
+	case v < was:
+		return dev * v / was
+	case v > was:
+		return dev + min(((100-dev)*(v-was)+(99-was)/2)/(100-was), 2*(v-was))
+	}
+	return dev
 }
 
 // airplayEvent verarbeitet shairport-sync-Ereignisse: "playing", "idle", "volume <dB>[,...]".
@@ -478,7 +587,34 @@ func (h *sourceHub) Run() {
 				h.Update(g, want, nil)
 			}
 		}
+		h.dropDead()
 		h.tick()
+	}
+}
+
+// Quellen, die Anfang und Ende selbst melden, und das Programm, das es tut.
+var eventSources = map[string]string{"spotify": "librespot", "airplay": "shairport", "cast": "castrecv"}
+
+// dropDead beendet Quellen, deren Dienst nicht mehr läuft oder neu gestartet ist: das Ende meldet dann niemand, und die
+// Quelle spielte sonst für immer und hielte andere stumm.
+func (h *sourceHub) dropDead() {
+	for n, svc := range eventSources {
+		pid := readPid(svc)
+		h.mu.Lock()
+		on := h.s[n] != nil && h.s[n].State != "idle"
+		was, seen := h.owner[n]
+		if on {
+			h.owner[n] = pid
+		} else {
+			delete(h.owner, n)
+		}
+		h.mu.Unlock()
+		if on && (!pidAlive(pid) || seen && was != pid) {
+			h.Update(n, "idle", nil)
+			h.mu.Lock()
+			delete(h.owner, n)
+			h.mu.Unlock()
+		}
 	}
 }
 

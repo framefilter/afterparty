@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -79,7 +80,7 @@ func TestSpotifyEvents(t *testing.T) {
 	}
 	ta.at("2026-10-01 20:00:05")
 	ta.src.spotifyEvent(map[string]string{"PLAYER_EVENT": "volume_changed", "VOLUME": "32768"})
-	if ta.vol.level() != 50 {
+	if ta.vol.level() != 15 {
 		t.Fatalf("Lautstärke %d", ta.vol.level())
 	}
 	ta.src.spotifyEvent(map[string]string{"PLAYER_EVENT": "playing"})
@@ -178,5 +179,160 @@ func TestServiceHeadersAndGroups(t *testing.T) {
 	}
 	if setGroup(cfg, "gibtsnicht", true) == nil {
 		t.Fatal("unbekannte Gruppe angenommen")
+	}
+}
+
+// Der Regler der Spotify-App steht anders als das Gerät: kein Sprung, ganz unten ist 0, und gleich bleibt gleich.
+func TestFollowSlider(t *testing.T) {
+	for _, c := range [][4]int{{20, 100, 94, 18}, {20, 100, 50, 10}, {20, 50, 0, 0}, {10, 50, 100, 100}, {20, 50, 55, 28},
+		{47, 47, 60, 60}, {47, 47, 30, 30}, {47, 99, 100, 49}, {20, 90, 95, 30}, {20, 94, 100, 32}, {33, 70, 70, 33}, {0, 0, 40, 40}} {
+		if got := followSlider(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("Gerät %d, App %d -> %d: %d, erwartet %d", c[0], c[1], c[2], got, c[3])
+		}
+	}
+	for dev := 0; dev <= 100; dev++ {
+		for was := 0; was <= 100; was++ {
+			for v := 0; v <= 100; v++ {
+				got := followSlider(dev, was, v)
+				if got < 0 || got > 100 || v < was && got > dev || v > was && got < dev || dev == was && got != v {
+					t.Fatalf("Gerät %d, App %d -> %d: %d", dev, was, v, got)
+				}
+			}
+		}
+	}
+}
+
+func sendspinApp(t *testing.T, control error) (*testApp, *[]string) {
+	ta := newTestApp(t, "2026-10-01 22:00:00")
+	old, sent := sendspinControl, &[]string{}
+	sendspinControl = func(c string) error { *sent = append(*sent, c); return control }
+	t.Cleanup(func() { sendspinControl = old })
+	ta.src.Update("sendspin", "playing", nil)
+	return ta, sent
+}
+
+// Schlummertimer: Sendspin bleibt stumm, auch wenn morgens ein Wecker klingelt und endet; erst ein neuer Anfang zählt.
+func TestSleepMuteStaysAfterAlarm(t *testing.T) {
+	ta, sent := sendspinApp(t, errors.New("cannot pause")) // ein Player, der nicht anhalten kann
+	if ta.src.StopAll(); len(*sent) != 1 {
+		t.Fatalf("Schlummertimer hält Music Assistant nicht an: %v", *sent)
+	}
+	ta.at("2026-10-02 07:00:00")
+	ta.src.Update("alarm", "playing", nil)
+	ta.src.Update("alarm", "idle", nil)
+	ta.at("2026-10-02 07:00:10")
+	ta.src.tick()
+	if !ta.mix.Muted("sendspin") {
+		t.Fatal("Musik von gestern Abend spielt nach dem Wecker")
+	}
+	ta.src.Update("sendspin", "idle", nil)
+	ta.src.Update("sendspin", "playing", nil)
+	if ta.mix.Muted("sendspin") {
+		t.Fatal("neu begonnen, aber stumm")
+	}
+}
+
+// Pause aus Home Assistant hält Music Assistant wirklich an; nach dem Ende des Stroms ist der nächste Anfang zu hören.
+func TestSendspinRealPause(t *testing.T) {
+	ta, sent := sendspinApp(t, nil)
+	held := ta.src.Hold()
+	if !ta.mix.Muted("sendspin") {
+		t.Fatal("spielt bis zum Ende des Stroms weiter")
+	}
+	ta.src.Update("sendspin", "idle", nil)
+	if ta.mix.Muted("sendspin") {
+		t.Fatal("nach dem Anhalten noch stumm: der nächste Anfang fehlte")
+	}
+	ta.src.Release(held)
+	if strings.Join(*sent, " ") != "pause play" {
+		t.Fatalf("%v", *sent)
+	}
+}
+
+// Kann der Player nicht anhalten (älter), bleibt es beim Stumm.
+func TestSendspinPauseFallsBackToMute(t *testing.T) {
+	ta, _ := sendspinApp(t, errors.New("unknown command"))
+	held := ta.src.Hold()
+	ta.src.Update("sendspin", "idle", nil)
+	if !ta.mix.Muted("sendspin") {
+		t.Fatal("nicht mehr stumm")
+	}
+	if ta.src.Release(held); ta.mix.Muted("sendspin") {
+		t.Fatal("nach Play stumm")
+	}
+}
+
+func TestSendspinMeta(t *testing.T) {
+	ta, _ := sendspinApp(t, nil)
+	ta.src.sendspinMeta(map[string]string{"title": "Song", "artist": "Band", "album": ""})
+	if l := ta.src.List(); l[0].Title != "Song" || l[0].Artist != "Band" {
+		t.Fatalf("%+v", l)
+	}
+	ta.src.Update("sendspin", "idle", nil)
+	ta.src.sendspinMeta(map[string]string{"title": "Song", "artist": "Band", "album": ""})
+	if l := ta.src.List(); len(l) != 0 && (l[0].State != "idle" || l[0].Title != "") {
+		t.Fatalf("nach dem Ende: %+v", l)
+	}
+}
+
+// Ein Dienst, der weg oder neu gestartet ist, spielt nicht mehr.
+func TestDeadServiceStopsPlaying(t *testing.T) {
+	ta := newTestApp(t, "2026-10-01 20:00:00")
+	old := runDir
+	runDir = t.TempDir()
+	t.Cleanup(func() { runDir = old })
+	pid := func(n int) {
+		os.WriteFile(filepath.Join(runDir, "afterparty-svc-librespot.pid"), []byte(strconv.Itoa(n)), 0o600)
+	}
+	active := func(want string, when string) {
+		t.Helper()
+		if got := ta.src.Active(); got != want {
+			t.Errorf("%s: %q", when, got)
+		}
+	}
+	pid(os.Getpid())
+	ta.src.Update("spotify", "playing", nil)
+	ta.src.dropDead()
+	ta.src.dropDead()
+	active("spotify", "läuft")
+	pid(os.Getppid())
+	ta.src.dropDead()
+	active("", "neu gestartet")
+	ta.src.Update("spotify", "playing", nil)
+	ta.src.dropDead()
+	active("spotify", "spielt wieder")
+	os.Remove(filepath.Join(runDir, "afterparty-svc-librespot.pid"))
+	ta.src.dropDead()
+	active("", "ausgeschaltet")
+}
+
+// Pause trifft nur, was zu hören ist: AirPlay spielt, Music Assistant läuft stumm im Hintergrund.
+func TestHoldLeavesMutedSourcesAlone(t *testing.T) {
+	ta, sent := sendspinApp(t, nil)
+	ta.src.Update("airplay", "playing", nil)
+	held := ta.src.Hold()
+	ta.src.Release(held)
+	if len(*sent) != 0 || ta.mix.Muted("airplay") || !ta.mix.Muted("sendspin") {
+		t.Fatalf("an Music Assistant: %v, stumm: %v", *sent, ta.mix.MutedList())
+	}
+	ta.src.Update("airplay", "idle", nil)
+	ta.at("2026-10-01 22:00:10")
+	if ta.src.tick(); ta.mix.Muted("sendspin") {
+		t.Fatal("AirPlay ist zu Ende, Music Assistant bleibt stumm")
+	}
+}
+
+// Nach einem Neustart ist der erste Wert der Spotify-App nur der Bezug.
+func TestSpotifyVolumeAfterRestart(t *testing.T) {
+	ta := newTestApp(t, "2026-10-01 20:00:00")
+	ta.vol.SetVolume(40)
+	for _, v := range []string{"22938", "26214"} { // 35, 40 %
+		ta.src.spotifyEvent(map[string]string{"PLAYER_EVENT": "volume_changed", "VOLUME": v})
+		if l := ta.vol.level(); l < 40 || l > 50 {
+			t.Fatalf("Lautstärke %d", l)
+		}
+	}
+	if ta.vol.level() == 40 {
+		t.Fatal("der zweite Schritt wirkt nicht")
 	}
 }

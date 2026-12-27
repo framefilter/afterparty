@@ -15,8 +15,8 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 setup(){
   rm -rf "$T/d" "$T/out"; mkdir -p "$T/d/bin" "$T/out"
   for p in sendspin-cli sendspin-player; do
-    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\necho "${SENDSPIN_PLAYER_VOLUME_FILE:-}" > "%s/volfile"\nfor a; do echo "$a"; done > "%s/args"\n' \
-      "$p" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
+    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\necho "${SENDSPIN_PLAYER_VOLUME_FILE:-}" > "%s/volfile"; echo "${SENDSPIN_PLAYER_EXTERNAL_VOLUME:-} ${SENDSPIN_PLAYER_CONTROL_SOCKET:-}" > "%s/ext"\nfor a; do echo "$a"; done > "%s/args"\n' \
+      "$p" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
   done
   # afterpartyd -run-as <uid> <programm>: Aufruf merken, Programm starten (Rechte abgeben kann der Test nicht)
   # -on-wifi <programm>: ohne WLAN ($T/nowifi) startet nichts
@@ -93,13 +93,13 @@ printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UID="0; rm -rf /"\n' > "$T/d/c
 run
 check "ungültige Nummer: als root wie bisher" '[ ! -e "$T/out/runas" ] && [ "$(ran)" = sendspin-cli ]'
 
-# SENDSPIN_VOLUME="speaker": Lautstärke des Geräts (afterpartyd gleicht ab), sendspin-cli mit voller Verstärkung;
-# ohne die Einstellung wie bisher eine eigene Verstärkung
-check "Vorgabe: eigene Verstärkung" '! arg --external-volume'
+# Vorgabe: die Lautstärke des Geräts (afterpartyd gleicht ab), der Player mit voller Verstärkung;
+# SENDSPIN_VOLUME="own": eine eigene Verstärkung im Player
+check "Vorgabe: Lautstärke des Geräts" 'arg --external-volume'
 setup
-printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_VOLUME="speaker"\n' > "$T/d/config"
+printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_VOLUME="own"\n' > "$T/d/config"
 run
-check "SENDSPIN_VOLUME=speaker: --external-volume" 'arg --external-volume'
+check "SENDSPIN_VOLUME=own: eigene Verstärkung" '! arg --external-volume'
 
 # Gastzugang (Server ohne Kopplung) abschaltbar: SENDSPIN_UNPAIRED="off" lässt nur gekoppelte Server spielen
 setup
@@ -129,6 +129,9 @@ WIFI_IFACE=nicht-da; run; unset WIFI_IFACE
 check "ohne lesbare Adresse: Start ohne Kennung" '[ "$(ran)" = sendspin-player ] && ! arg --client-id && ! arg ""'
 # Lautstärke über einen Neustart merken; als Umgebungsvariable, ältere Player übergehen sie
 check "sendspin-go: Lautstärke im eigenen Verzeichnis gemerkt" '[ "$(cat "$T/out/volfile")" = "$T/d/sendspin/volume" ]'
+check "sendspin-go: Lautstärke des Geräts, Steuer-Socket nur für root" '[ "$(cat "$T/out/ext")" = "true $T/r/sendspin-player/control.sock" ] && [ "$(stat -c %a "$T/r/sendspin-player")" = 700 ]'
+: > "$T/r/sendspin-player/control.sock"; echo 'SENDSPIN_VOLUME="own"' >> "$T/d/config"; run
+check "sendspin-go mit SENDSPIN_VOLUME=own: eigene Verstärkung, alter Socket weg" '[ "$(cat "$T/out/ext")" = " $T/r/sendspin-player/control.sock" ] && [ ! -e "$T/r/sendspin-player/control.sock" ]'
 # Standardgerät ohne eigene Wandlerstufe (plug): jede weitere macht das Öffnen etwa achtmal so langsam, Sendspin
 # verlor so die ersten Sekunden Musik
 check "Tonkette: Standardgerät reicht nur durch" 'sed -n "/^pcm.!default {/,/^}/p" "$ROOT/device/afterparty/asound-music.conf" | grep -qx "    type empty"'

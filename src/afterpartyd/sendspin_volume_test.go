@@ -35,7 +35,7 @@ func (f *fakeSendspin) send(cmd string) error {
 }
 func (f *fakeSendspin) server(vol int, muted bool) {
 	f.mu.Lock()
-	f.st = ssStatus{ssLevel{vol, muted}, "server", f.st.external}
+	f.st = ssStatus{ssLevel{vol, muted}, "server", f.st.external, nil}
 	f.mu.Unlock()
 }
 func (f *fakeSendspin) commands() []string {
@@ -72,7 +72,7 @@ func ssSetup(t *testing.T, dev audioCtl, st ssStatus) (*ssVolume, *fakeSendspin,
 // Drehrad am Gerät: die neue Lautstärke geht an den Server (über sendspin-cli), nicht an dessen Verstärkung.
 func TestSendspinVolumeKnobToServer(t *testing.T) {
 	dev := &fakeVol{vol: 37}
-	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true})
+	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true, nil})
 	b.tick()
 	if c := f.commands(); len(c) != 0 {
 		t.Fatalf("im Gleichstand gesendet: %v", c)
@@ -93,7 +93,7 @@ func TestSendspinVolumeKnobToServer(t *testing.T) {
 // meldet, geht der alte nicht zurück an den Server (sonst kämpften beide Seiten).
 func TestSendspinVolumeServerToSpeaker(t *testing.T) {
 	dev := &slowVol{fakeVol: fakeVol{vol: 37}}
-	b, f, now := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true})
+	b, f, now := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true, nil})
 	b.tick()
 	f.server(30, false)
 	b.tick()
@@ -120,28 +120,53 @@ func TestSendspinVolumeServerToSpeaker(t *testing.T) {
 // Nach einem Neustart von sendspin-cli (gemerkter oder voreingestellter Wert): das Gerät gibt den Wert vor.
 func TestSendspinVolumeDeviceWinsAfterRestart(t *testing.T) {
 	dev := &fakeVol{vol: 37}
-	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{100, false}, "restored", true})
+	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{100, false}, "restored", true, nil})
 	b.tick()
 	if c := f.commands(); len(c) != 1 || c[0] != "player-vol 37" || dev.level() != 37 {
 		t.Fatalf("Neustart: %v, Gerät %d", c, dev.level())
 	}
 }
 
-// Eingeschaltet nur mit SENDSPIN_VOLUME="speaker" und sendspin-cli als Player (wie services/sendspin.sh).
+// Vorgabe an, mit beiden Playern; aus mit SENDSPIN_VOLUME="own" oder ohne den Dienst (wie services/sendspin.sh).
 func TestSendspinVolumeEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		cfg map[string]string
+		on  bool
+	}{
+		{nil, true},
+		{map[string]string{"SENDSPIN_SERVER": "ma:8927"}, true},
+		{map[string]string{"SENDSPIN_SERVER": "ma:8927", "SENDSPIN_CLIENT": "go"}, true},
+		{map[string]string{"SENDSPIN_VOLUME": "own"}, false},
+		{map[string]string{"SERVICE_SENDSPIN": "off"}, false},
+	} {
+		ta := newTestApp(t, "2026-12-20 20:00:00")
+		ta.cfg.Set(tc.cfg)
+		if b := (&ssVolume{a: ta.app}); b.enabled() != tc.on {
+			t.Errorf("%v: %v", tc.cfg, !tc.on)
+		}
+	}
+}
+
+// Music Assistant schickt zum Stumm Lautstärke 0: nach dem Aufheben gilt der Pegel von vorher, nicht 0.
+func TestSendspinVolumeServerMuteKeepsLevel(t *testing.T) {
 	ta := newTestApp(t, "2026-12-20 20:00:00")
-	b := &ssVolume{a: ta.app}
-	ta.cfg.Set(map[string]string{"SENDSPIN_SERVER": "ma:8927"})
-	if b.enabled() {
-		t.Fatal("ohne SENDSPIN_VOLUME eingeschaltet")
+	ta.vol.SetVolume(47)
+	f := &fakeSendspin{st: ssStatus{ssLevel{47, false}, "local", true, nil}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+	b.tick()
+	f.server(0, true)
+	b.tick()
+	b.tick()
+	if v, m, _ := ta.vol.Get(); v != 47 || !m {
+		t.Fatalf("Gerät %d, stumm %v", v, m)
 	}
-	ta.cfg.Set(map[string]string{"SENDSPIN_VOLUME": "speaker"})
-	if !b.enabled() {
-		t.Fatal("mit SENDSPIN_VOLUME=speaker aus")
-	}
-	ta.cfg.Set(map[string]string{"SENDSPIN_CLIENT": "go"})
-	if b.enabled() {
-		t.Fatal("mit sendspin-go eingeschaltet")
+	f.mu.Lock()
+	f.st.muted, f.st.src = false, "server"
+	f.mu.Unlock()
+	b.tick()
+	b.tick()
+	if v, m, _ := ta.vol.Get(); v != 47 || m {
+		t.Fatalf("aufgehoben: Gerät %d, stumm %v", v, m)
 	}
 }
 
@@ -200,7 +225,7 @@ func (z *muteZeroVol) Get() (int, bool, bool) {
 // Gerät; nach dem Aufheben (am Gerät, vom Server, nach einem Neustart) gilt wieder der Pegel von vorher.
 func TestSendspinVolumeMuteIsNotZero(t *testing.T) {
 	dev := &muteZeroVol{fakeVol{vol: 37}}
-	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true})
+	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{37, false}, "local", true, nil})
 	b.tick()
 	dev.SetMute(true) // Home Assistant schaltet stumm
 	b.tick()
@@ -228,7 +253,7 @@ func TestSendspinVolumeMuteIsNotZero(t *testing.T) {
 	}
 	// stumm, afterpartyd und sendspin-cli neu gestartet (Pegel unbekannt): nur Stumm abgleichen
 	dev.SetMute(true)
-	b2, f2, _ := ssSetup(t, dev, ssStatus{ssLevel{37, true}, "restored", true})
+	b2, f2, _ := ssSetup(t, dev, ssStatus{ssLevel{37, true}, "restored", true, nil})
 	b2.tick()
 	dev.SetMute(false)
 	b2.tick()
@@ -241,7 +266,7 @@ func TestSendspinVolumeMuteIsNotZero(t *testing.T) {
 // Pegel ist eine Verstärkung. Dann nichts abgleichen, sonst dämpfte er zusätzlich zum Gerät.
 func TestSendspinVolumeOnlyWithAnExternalPlayer(t *testing.T) {
 	dev := &fakeVol{vol: 37}
-	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{100, false}, "restored", false})
+	b, f, _ := ssSetup(t, dev, ssStatus{ssLevel{100, false}, "restored", false, nil})
 	b.tick()
 	dev.SetVolume(45)
 	b.tick()
@@ -257,7 +282,7 @@ func TestSendspinVolumeOnlyWithAnExternalPlayer(t *testing.T) {
 // Assistant hob sonst mit Lautstärke 0 auf). Eine 0, die bleibt (Drehrad ganz zu), gilt nach kurzer Zeit.
 func TestSendspinVolumeZeroBeforeMuteIsNotALevel(t *testing.T) {
 	dev := &fakeVol{vol: 33}
-	b, f, now := ssSetup(t, dev, ssStatus{ssLevel{33, false}, "local", true})
+	b, f, now := ssSetup(t, dev, ssStatus{ssLevel{33, false}, "local", true, nil})
 	b.tick()
 	dev.SetVolume(0) // erstes Ereignis: Lautstärke 0
 	b.tick()
@@ -284,5 +309,96 @@ func TestSendspinVolumeZeroBeforeMuteIsNotALevel(t *testing.T) {
 	b.tick()
 	if c := f.commands(); len(c) != 3 || c[2] != "player-vol 0" {
 		t.Fatalf("echte 0: %v", c)
+	}
+}
+
+// Das Gerät bleibt bei einem anderen Pegel als dem vom Server (Grenze, Drehrad gleich danach): Der Server erfährt ihn.
+func TestSendspinVolumeDeviceHasTheLastWord(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	ta.vol.SetVolume(47)
+	now := time.Now()
+	f := &fakeSendspin{st: ssStatus{ssLevel{47, false}, "local", true, nil}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: func() time.Time { return now }}
+	b.tick()
+	f.server(60, false)
+	b.tick()
+	ta.vol.SetVolume(50) // die Grenze
+	b.tick()
+	if len(f.commands()) != 0 {
+		t.Fatalf("zu früh gemeldet: %v", f.commands())
+	}
+	now = now.Add(ssWait + time.Second)
+	b.tick()
+	if st, _ := f.query(); st.vol != 50 {
+		t.Fatalf("Server zeigt %d, Gerät 50", st.vol)
+	}
+}
+
+// Regler in Bewegung: der letzte Wert gilt, auch wenn das Gerät den vorigen noch nicht gemeldet hat.
+func TestSendspinVolumeSliderMoves(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	dev := &slowVol{}
+	dev.vol = 47
+	ta.app.vol = dev
+	f := &fakeSendspin{st: ssStatus{ssLevel{47, false}, "local", true, nil}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+	b.tick()
+	for _, v := range []int{40, 33, 25} {
+		f.server(v, false)
+		b.tick()
+	}
+	dev.land()
+	b.tick()
+	if v := dev.level(); v != 25 || len(f.commands()) != 0 {
+		t.Fatalf("Gerät %d, zurück gemeldet %v", v, f.commands())
+	}
+}
+
+// Neustart von afterpartyd: ein alter Wert des Servers stellt das Drehrad nicht zurück.
+func TestSendspinVolumeOldServerValueLoses(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	ta.vol.SetVolume(20)
+	f := &fakeSendspin{st: ssStatus{ssLevel{60, false}, "server", true, nil}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+	b.tick()
+	if st, _ := f.query(); ta.vol.level() != 20 || st.vol != 20 {
+		t.Fatalf("Gerät %d, Server %d", ta.vol.level(), st.vol)
+	}
+}
+
+// Music Assistant schickt beim Beginn den Pegel eines anderen Protokolls (DLNA: 100): der Lautsprecher bleibt leise und
+// meldet seinen. Spielt die Musik, gilt der Regler; über die Grenze geht es auch kurz nicht.
+func TestSendspinVolumeNoJumpAtStart(t *testing.T) {
+	ta := newTestApp(t, "2026-12-20 20:00:00")
+	ta.vol.SetVolume(15)
+	f := &fakeSendspin{st: ssStatus{ssLevel{15, false}, "local", true, nil}}
+	b := &ssVolume{a: ta.app, query: f.query, send: f.send, now: time.Now}
+	b.tick()
+	want := func(when string, v int) {
+		t.Helper()
+		b.tick()
+		b.tick()
+		if st, _ := f.query(); ta.vol.level() != v || st.vol != v {
+			t.Fatalf("%s: Gerät %d, Server %d, erwartet %d", when, ta.vol.level(), st.vol, v)
+		}
+	}
+	f.server(100, false)
+	want("vor dem Anfang", 15)
+	f.server(45, false)
+	want("mäßig vor dem Anfang", 45)
+	ta.src.Update("sendspin", "playing", nil)
+	f.server(90, false)
+	want("gerade begonnen", 45)
+	ta.at("2026-12-20 20:00:10")
+	f.server(90, false)
+	want("spielt", 90)
+	ta.st.Update(func(s *Settings) { s.Sources.Max = 95 })
+	ta.vol.sets = nil
+	f.server(100, false)
+	want("Grenze", 95)
+	for _, v := range ta.vol.sets {
+		if v > 95 {
+			t.Fatalf("kurz über der Grenze: %v", ta.vol.sets)
+		}
 	}
 }

@@ -271,7 +271,8 @@ Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 | Snapcast | anfangs aus. System > Dienste > Snapcast an, und `SNAPCAST_SERVER="host"` in `/data/afterparty/config`; der Lautsprecher meldet sich dann als Client bei deinem snapserver an (Multiroom, synchron mit den anderen Räumen). Der Server sollte 48000:16:2 senden (FLAC oder PCM); in snapweb für diesen Client etwa 100 ms Latenz einstellen |
 
 Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast und Bluetooth bewegt dieselbe Lautstärke
-(UPnP behält zusätzlich seine eigene Software-Lautstärke). Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
+(UPnP und Snapcast behalten zusätzlich eine eigene). In Music Assistant, Cast und Bluetooth folgt der Regler auch dem Drehrad, in
+Spotify und AirPlay nicht. Logs liegen unter `/data/afterparty/log/` auf dem Lautsprecher
 (`ssh root@<ip> 'tail -f /data/afterparty/log/*.log'`).
 
 ### Weboberfläche, Wecker, Home Assistant
@@ -298,7 +299,7 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   Mal aussetzen* (einmalig), *beim Stoppen ausblenden*, und jede Stream- oder Datei-Adresse als Ton (z. B. eine Datei auf
   dem Musikserver).
 - **Schlummertimer:** Start, 15-90 Minuten: die Musik wird über 30 s leiser und alle Quellen halten an.
-- **Läuft gerade:** Titel und Interpret von Spotify, AirPlay, Bluetooth, Cast und Webradio; UPnP, Sendspin, Tidal und
+- **Läuft gerade:** Titel und Interpret von Spotify, AirPlay, Bluetooth, Cast, Webradio und Sendspin (Music Assistant); UPnP, Tidal und
   Snapcast erscheinen als spielend, solange sie den Lautsprecher nutzen. Bluetooth lässt sich in der Weboberfläche anhalten
   und weiterschalten.
 - **Quellen und Lautstärke** (Lautsprecher > Klang): Beginnt eine zweite Quelle, spielt die neueste, die anderen pausieren
@@ -307,8 +308,8 @@ Das Drehrad regelt alle Quellen; der Lautstärkeregler in Spotify, AirPlay, Cast
   je Quelle, Startlautstärke je Quelle (z. B. Bluetooth beginnt immer mit 25 %).
 - **Klang** (Lautsprecher > Klang): Bass und Höhen (±12 dB), *Loudness* (mehr Bass und Höhen, je leiser er spielt) und
   *Nachtmodus* (gleicht laute und leise Stellen an). Gilt für alle Quellen, wirkt sofort.
-- **Durchsagen:** Home Assistant schickt eine Audio-Adresse (Sprachausgabe, Türklingel) oder `chime` / `bell` / `beep` an die
-  Text-Entität *Durchsage*; die Musik wird solange leiser (Lautsprecher > Klang, *Quellen und Lautstärke*: um wie viel dB).
+- **Durchsagen:** Home Assistant spielt Sprachausgabe oder eine Audio-Adresse als Ansage auf dem Mediaplayer des
+  Lautsprechers; *Chime*, *Door bell* und *Beep* sind Knöpfe. Die Musik wird solange leiser (Lautsprecher > Klang, *Quellen und Lautstärke*: um wie viel dB).
   Hören > Radio hat Probe-Knöpfe, eine Taste lässt sich auf den Gong legen.
 - **Dienste** (System > Dienste): Spotify, UPnP, Cast, AirPlay, Sendspin, Bluetooth, Tidal und Snapcast ein- oder ausschalten.
   Ein ausgeschalteter Dienst startet nicht, seine Ports bleiben zu. Ein Dienst, der immer wieder abstürzt, wird mit

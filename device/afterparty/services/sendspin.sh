@@ -26,6 +26,11 @@ fi
 # Wechsel des Players: sendspin-cli meldet sich mit einer anderen Kennung (aus dem eigenen Schlüssel). Music Assistant
 # 2.11 macht daraus einen zweiten Player, auch nach Warten; zusammenführen einmal von Hand (FORK_NOTES.md).
 SERVER=""
+# Eine Lautstärke (Vorgabe): die von Music Assistant ist die des Geräts, der Player spielt voll und afterpartyd gleicht
+# über den Steuer-Socket ab (sendspin_volume.go). SENDSPIN_VOLUME="own": eine eigene Verstärkung im Player wie bei Upstream
+R=${AFTERPARTY_RUN:-/run}
+GOCTL=$R/sendspin-player
+rm -f "$GOCTL/control.sock"
 if [ $client = go ]; then
   export HOME=$D/sendspin
   # keine Albumbilder anfordern (kein Bildschirm); ältere Player ohne diese Option übergehen die Variable
@@ -33,6 +38,11 @@ if [ $client = go ]; then
   mkdir -p "$HOME"; cd "$HOME" || exit 1
   # Lautstärke (eigene Verstärkung, von Music Assistant) über Neustarts merken; ältere Player übergehen auch das
   export SENDSPIN_PLAYER_VOLUME_FILE=$HOME/volume
+  # Umgebungsvariablen: ältere Player ohne diese Optionen übergehen sie. $R gehört root, ein Verweis dort wäre unserer
+  if mkdir -p "$GOCTL" && chmod 700 "$GOCTL"; then
+    export SENDSPIN_PLAYER_CONTROL_SOCKET=$GOCTL/control.sock # auch für Pause und Titel
+    [ "${SENDSPIN_VOLUME:-}" = own ] || export SENDSPIN_PLAYER_EXTERNAL_VOLUME=true
+  fi
   [ -n "$SENDSPIN_SERVER" ] && SERVER="--server $SENDSPIN_SERVER"
   # Kennung: immer die Adresse des WLANs. Selbst nimmt der Player die der ersten aktiven Schnittstelle, beim Einrichten
   # die des Einrichtungsnetzes (p2p0), nach dem Neustart wlan0: Music Assistant behielte einen toten zweiten Player
@@ -46,14 +56,11 @@ fi
 # Schlüssel und Kopplungen in $D/sendspin-cli. Gerät nach jedem Strom freigeben (Afterparty erkennt "spielt" am
 # offenen Gerät). --allow-unpaired: Music Assistant lässt den Player ohne Kopplung als Gast spielen (verschlüsselt,
 # nicht authentifiziert, wie sendspin-go); SENDSPIN_UNPAIRED="off": nur gekoppelte Server (Kopplung über Home
-# Assistant), Vorgabe an, damit Server ohne Home Assistant weiter spielen. SENDSPIN_VOLUME="speaker": Lautstärke und
-# Stumm von Music Assistant sind die des Geräts (--external-volume, afterpartyd gleicht über den Steuer-Socket ab,
-# sendspin_volume.go); Vorgabe: eine eigene Verstärkung in sendspin-cli wie bei Upstream. -f /proc/self/fd/2: ohne Protokolldatei schriebe sendspin-cli das
+# Assistant), Vorgabe an, damit Server ohne Home Assistant weiter spielen. -f /proc/self/fd/2: ohne Protokolldatei schriebe sendspin-cli das
 # Kopplungs-Token (ein Geheimnis) ins Protokoll; so nicht, mit Zeitstempeln und weiter durch den Filter von alsa-quiet.
 # Nicht /dev/stderr: das fehlt auf dem Invoke, sendspin-cli legte dort eine Datei an (tmpfs) statt zu protokollieren.
 # Der eigene Server-Port 8928 bleibt zu (mit -s nicht nötig). Steuer-Socket in einem Verzeichnis nur für root: über
 # ihn holt afterpartyd Kennung und Pairing-Token für Home Assistant (ESPHome-API, Music Assistant koppelt damit).
-R=${AFTERPARTY_RUN:-/run}
 CTL=$R/sendspin-cli
 export HOME=$D/sendspin-cli
 AS=""; BIN=sendspin-cli; ME=$(id -u)
@@ -109,7 +116,7 @@ fi
 mkdir -p "$HOME"; cd "$HOME" || exit 1
 [ -n "$SENDSPIN_SERVER" ] && SERVER="-s $SENDSPIN_SERVER"
 UNPAIRED=--allow-unpaired; [ "${SENDSPIN_UNPAIRED:-on}" = off ] && UNPAIRED=""
-VOLUME=""; [ "${SENDSPIN_VOLUME:-}" = speaker ] && VOLUME=--external-volume
+VOLUME=--external-volume; [ "${SENDSPIN_VOLUME:-}" = own ] && VOLUME=""
 # shellcheck disable=SC2086
 exec alsa-quiet -a $AS "$BIN" --name "$NAME" $SERVER --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
   -f /proc/self/fd/2 --audio-format flac:48000:24:2,pcm:48000:24:2
