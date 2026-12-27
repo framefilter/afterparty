@@ -201,7 +201,7 @@ func TestBackupRoundTrip(t *testing.T) {
 
 func TestDiagRedactsSecrets(t *testing.T) {
 	in := []byte("DEVICE_NAME=\"A\"\nWEB_PASSWORD_HASH=\"pbkdf2-sha256:1:aa:bb\"\nSYSLOG_PASS=\"x\"\nUPDATE_PUBKEY=\"k\"\n")
-	out := string(secretKeys.ReplaceAll(in, []byte("${1}\"(entfernt)\"")))
+	out := string(secretKeys.ReplaceAll(in, []byte("${1}\"(removed)\"")))
 	if strings.Contains(out, "pbkdf2") || strings.Contains(out, `"x"`) || !strings.Contains(out, `DEVICE_NAME="A"`) {
 		t.Fatal(out)
 	}

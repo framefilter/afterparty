@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -18,14 +17,13 @@ import (
 	"time"
 )
 
-// Sichern und Wiederherstellen der Einstellungen, und ein Diagnosepaket für Fehlerberichte.
+// Sichern und Wiederherstellen der Einstellungen.
 //
 // Sicherung (tar.gz): Shell-Konfiguration, Einstellungen von afterpartyd, SSH-Schlüssel (erlaubte Schlüssel und die
 // Host-Schlüssel, damit der Fingerabdruck gleich bleibt), Bluetooth-Kopplungen, Spotify-Anmeldung. Sie enthält damit
 // Geheimnisse (Passwort-Hash, Token von Home Assistant, Schlüssel): sicher aufbewahren.
 // Wiederherstellen schreibt nur diese Dateien zurück und startet danach die Dienste neu.
-// Diagnose (tar.gz): Status, Einstellungen ohne Geheimnisse, Protokolle (je die letzten 256 KiB), dmesg, Firewall,
-// Prozesse, freier Speicher. Zum Anhängen an ein Issue.
+// Diagnosepaket: diag.go.
 
 // Ohne sessions.json: eine Sicherung brächte sonst alte Anmeldungen zurück (ältere Sicherungen: übergangen).
 var backupFiles = []string{"config", "afterpartyd.json", "authorized_keys", "host_ed25519", "host_ecdsa", "tokens.json"}
@@ -249,42 +247,6 @@ func restartAllServices() {
 	if self > 0 {
 		go func() { time.Sleep(time.Second); syscall.Kill(self, syscall.SIGTERM) }()
 	}
-}
-
-var secretKeys = regexp.MustCompile(`(?m)^((?:WEB_PASSWORD_HASH|WEB_PASSWORD|UPDATE_PUBKEY|[A-Z_]*(?:PASS|SECRET|TOKEN|KEY)[A-Z_]*)=).*$`)
-
-// writeDiag schreibt das Diagnosepaket.
-func (w *webServer) writeDiag(out io.Writer) error {
-	gz := gzip.NewWriter(out)
-	tw := tar.NewWriter(gz)
-	st, _ := json.MarshalIndent(w.status(), "", "  ")
-	tarFile(tw, "status.json", st, 0o644)
-	set := w.app.st.Redacted()
-	sb, _ := json.MarshalIndent(set, "", "  ")
-	tarFile(tw, "afterpartyd.json", sb, 0o644)
-	if b, err := os.ReadFile(w.app.cfg.path); err == nil {
-		tarFile(tw, "config", secretKeys.ReplaceAll(b, []byte("${1}\"(entfernt)\"")), 0o644)
-	}
-	tarFile(tw, "VERSION", []byte(currentVersion()+"\n"), 0o644)
-	logs, _ := filepath.Glob(filepath.Join(logDir, "*.log*"))
-	logs = append(logs, hookLog)
-	for _, l := range logs {
-		if b, err := readTail(l, 256<<10); err == nil {
-			tarFile(tw, "log/"+filepath.Base(l), b, 0o644)
-		}
-	}
-	for name, cmd := range map[string][]string{
-		"dmesg.txt": {"dmesg"}, "iptables.txt": {"iptables", "-S"}, "ps.txt": {"ps"}, "df.txt": {"df"},
-		"amixer.txt": {"amixer", "-c", "0", "contents"}, "free.txt": {"free"},
-	} {
-		if b, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err == nil || len(b) > 0 {
-			tarFile(tw, "system/"+name, b, 0o644)
-		}
-	}
-	if err := tw.Close(); err != nil {
-		return err
-	}
-	return gz.Close()
 }
 
 func sendTarGz(rw http.ResponseWriter, name string, f func(io.Writer) error) {

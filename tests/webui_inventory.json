@@ -585,8 +585,8 @@
    "Für Home Assistant, Skripte, andere Lautsprecher und Prometheus: Kopfzeile „Authorization: Bearer &lt;Schlüssel&gt;“. „lesen“ darf nur lesen (Status, Metriken). Schlüssel können den Zugang nicht verwalten. Siehe docs/API.md."
   ],
   [
-   "For a bug report: status, settings without secrets and the logs.",
-   "Für einen Fehlerbericht: Status, Einstellungen ohne Geheimnisse und die Protokolle."
+   "For a bug report: status, settings and logs. Passwords, keys, your location, calendar links, the Wi-Fi name and what was said are taken out. Names of the speaker, alarms and stations, what is playing and addresses in your home network stay in.",
+   "Für einen Fehlerbericht: Status, Einstellungen und Protokolle. Passwörter, Schlüssel, Standort, Kalenderadressen, WLAN-Name und Gesprochenes sind entfernt. Namen von Lautsprecher, Weckern und Sendern, der laufende Titel und Adressen im Heimnetz bleiben drin."
   ],
   [
    "Found on the speaker (WAV). Which one is the start or the error sound: listen. They take effect when the vendor software plays them next; at the latest after a restart.",

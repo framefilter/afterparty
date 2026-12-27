@@ -256,7 +256,9 @@ Spotify und AirPlay nicht (der Lautsprecher folgt ihnen schrittweise). Snapcast 
   SSH-Schlüsseln (enthält Geheimnisse); zurückgespielt ist alles wieder da, z. B. nach einem Zurücksetzen, außer den
   Zugangsdaten für Let's Encrypt (verschlüsselt mit einem Geräteschlüssel, der auf dem Lautsprecher bleibt; nach einem
   Zurücksetzen oder auf einem anderen Gerät neu eintragen). Das
-  *Diagnosepaket* (Status, Einstellungen ohne Geheimnisse, Protokolle) ist für Fehlerberichte.
+  *Diagnosepaket* (Status, Einstellungen, Protokolle) ist für Fehlerberichte: Passwörter, Schlüssel,
+  Standort, Kalenderadressen, WLAN-Name und Gesprochenes sind entfernt; Namen (Lautsprecher, Wecker, Sender), der laufende Titel und
+  Adressen im Heimnetz bleiben drin.
 - **HTTPS:** System > Zugang & Protokolle (oder `WEB_TLS` in `/data/afterparty/config`) schaltet die Weboberfläche auf HTTPS; HTTP leitet
   dann um. Auch der HTTP-Port 80 spricht dann HTTPS (`https://<Lautsprecher>:80/`; einfaches HTTP dort leitet auf genau
   diese Adresse um), so geht die Oberfläche auch durch Netze, die nur Port 80 zum Lautsprecher durchlassen. *Eigenes Zertifikat* (`WEB_TLS="on"`) gilt sofort, der Browser warnt einmal. *Let's Encrypt* (`WEB_TLS="acme"`)

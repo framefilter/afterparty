@@ -239,8 +239,9 @@ server's control port (1705) for this; without it, its slider works like Spotify
   pauses (30 s ... 30 min) and marked as failing.
 - **Back up and restore** (System > Backup & update): one file with settings, pairings, Spotify login and SSH keys (contains secrets);
   restoring it brings everything back, e.g. after Erase all settings or a reinstall, except the access data for Let's Encrypt (stored
-  encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings without
-  secrets, logs) is meant for bug reports.
+  encrypted with a device key that stays on the speaker; enter it again after a reset or on another device). The *diagnostics package* (status, settings,
+  logs) is meant for bug reports: passwords, keys, your location, calendar links, the Wi-Fi name and what was said are taken out; names
+  (speaker, alarms, stations), what is playing and addresses in your home network stay in.
 - **HTTPS:** System > Access & logs (or `WEB_TLS` in `/data/afterparty/config`) switches the web interface to HTTPS; HTTP then
   redirects. The HTTP port 80 then speaks HTTPS as well (`https://<speaker>:80/`; plain HTTP there redirects to exactly
   that address), so the interface also works through networks that only let port 80 through to the speaker. *Own certificate* (`WEB_TLS="on"`) works at once, the browser warns once. *Let's Encrypt* (`WEB_TLS="acme"`)

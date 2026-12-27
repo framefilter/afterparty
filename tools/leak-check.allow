@@ -276,3 +276,9 @@ name tests/update_paths_test.sh 35aa27ff1ed9
 # Folder from before the rename: refused in packages (make-release.sh and its test)
 name tests/release_stale_test.sh 7a97f060f72b
 name tools/make-release.sh 7c1c47e31c16
+# Made-up values in the test of the diagnostics package
+coord src/afterpartyd/diag_test.go 40cee129acab
+mac src/afterpartyd/diag_test.go 336968c6583b
+mac src/afterpartyd/diag_test.go f2e0fd0f2d13
+ssid src/afterpartyd/diag_test.go f2e0fd0f2d13
+mac src/afterpartyd/diag_test.go cefb1a2e7031

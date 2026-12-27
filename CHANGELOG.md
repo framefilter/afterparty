@@ -28,6 +28,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Erase all settings:** hold the reset button for about 10 seconds (the light ring turns red and runs down; any button cancels), or use System > Backup & update, which asks for the web password. It erases every setting, login, pairing and key, and the Wi-Fi, and keeps the installed Afterparty; the speaker restarts in setup mode. Then put it on the Wi-Fi, choose a new web password and add it to Home Assistant again. Home Assistant cannot trigger it.
 
 #### Improved
+- **The diagnostics package for bug reports leaves out private details:** location, calendar links, the Wi-Fi name, hardware addresses, what was said and announcement texts. Logs are cleaned the same way.
 - Calendars from Outlook and Exchange in any Windows time zone are read at the right time; before, only nine European and North American zones were known.
 - The station search offers every country, with none preselected.
 - Updates: if the new version does not start at all after an update, the speaker now goes back to the previous version by itself. Before, it did so only when a service kept failing. The ten minutes in which it watches a new version now count only while the speaker is running.
