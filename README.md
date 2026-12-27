@@ -31,9 +31,8 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
   and a spoken morning briefing with weather, calendar and news.
 - **Has a web interface** at `http://<speaker-ip>/`: now playing, web radio with station search, sound and room
   correction, alarms, Home Assistant setup, backup. English or German, optionally HTTPS.
-- **Installs signed updates.** Upload a package in the web interface, or set `UPDATE_CHECK="on"` in the speaker's
-  config: it then offers new releases there and in Home Assistant, and installs them at night by itself if you switch
-  that on. It takes only packages signed with Afterparty's key, and goes back to the previous version on its own if a
+- **Installs signed updates.** New releases show up in Home Assistant and in the web interface, and install at night by
+  themselves if you switch that on. The speaker looks for them once a day; `UPDATE_CHECK="off"` in its config stops that. It takes only packages signed with Afterparty's key, and goes back to the previous version on its own if a
   service keeps failing after an update.
 - **Locks the speaker down.** Harman's cloud services go off. SSH takes keys only, the open root shell (adb) is
   closed, and a firewall lets in only the ports in use.

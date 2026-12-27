@@ -67,9 +67,9 @@ AirPlay config and build-script checks, structure check.
    section "Version pins"). Still open for the other rows of that section.
 2. **Release signing.** Decided: offline only. CI never signs (section "No signing in CI"); the
    public key is `docs/release-key.pub`.
-3. **Update source.** Decided: the release check is off by default (`UPDATE_CHECK="on"` switches it on) and looks
-   at the fork's releases (`framefilter/afterparty`), of which there are none yet. Updates come with `install.sh` or
-   `scripts/rollout.sh`.
+3. **Update source.** The search for new versions is on by default (`UPDATE_CHECK="off"` stops it) and looks at this
+   project's own releases: the signed `manifest.json` of the channel. Test versions go to the beta channel
+   (`tools/publish-beta.sh`), which is chosen in Home Assistant ("Update channel").
 4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check (TODO.md, Q1).
 5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
    web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).

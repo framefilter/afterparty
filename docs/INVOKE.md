@@ -276,8 +276,8 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   packages signed with that key are accepted. If the release page offers a newer version signed with another key (for
   example the original project's on a speaker that runs a fork with its own key), System > Backup & update says so and offers
   nothing to install. Over SSH, `afterpartyd -update-file <package>` (its `.sig` next to it) installs with the same
-  checks. The release check is off unless the config says `UPDATE_CHECK="on"` (until Afterparty has its own release
-  channel): no requests to the release page, and the page says how to update instead.
+  checks. The speaker looks for new releases once a day. With `UPDATE_CHECK="off"` in the config there are
+  no requests to the release page, and the page says how to update instead.
 - **Several speakers:** `scripts/rollout.sh --package <package> --key <pub> <ip> <ip> ...` updates them one after
   another over SSH (with `-update-file`), waits for each speaker to confirm the update and stops at the first one that
   refuses or rolls back. `--sign-key FILE` signs the package first. The signature covers version, device

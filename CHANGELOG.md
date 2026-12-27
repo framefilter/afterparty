@@ -61,7 +61,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 #### Note
 - **Google Cast is off unless it was switched on in the settings file;** switch it on under *System > Services* or in Home Assistant.
 - **Bluetooth uses the SBC codec only.** AAC is left out for license reasons; phones pick SBC by themselves.
-- **The check for new releases is off** unless the settings file says `UPDATE_CHECK="on"`.
+- **Updates show up in Home Assistant.** The speaker looks for a new version once a day on this project's release page; `UPDATE_CHECK="off"` in the settings file stops that.
 - **Public holidays:** the German holiday list is gone. Alarms that were set to skip public holidays now ring on holidays too; "Skip next" still works.
 - **Briefing:** the severe weather warnings and pollen items (German weather service) are removed and drop out of saved briefings by themselves. The German news presets are gone; a saved feed keeps playing and shows as "Other feed".
 - **MQTT and the Afterparty integration are gone; connect over ESPHome instead.** In Home Assistant, the speaker shows up by itself under *Settings > Devices & services*: click *Add*. Then remove the old integration and the MQTT device and check automations that used their entities. The Wyoming voice satellite went with them.
@@ -124,7 +124,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 #### Hinweis
 - **Google Cast ist aus, wenn es in der Einstellungsdatei nicht eingeschaltet war;** einschalten unter *System > Dienste* oder in Home Assistant.
 - **Bluetooth nutzt nur noch den Codec SBC.** AAC fehlt aus Lizenzgründen; Telefone wählen SBC von selbst.
-- **Die Suche nach neuen Versionen ist aus,** außer die Einstellungsdatei sagt `UPDATE_CHECK="on"`.
+- **Updates erscheinen in Home Assistant.** Der Lautsprecher sucht einmal am Tag auf der Release-Seite dieses Projekts nach einer neuen Version; `UPDATE_CHECK="off"` in der Einstellungsdatei schaltet das ab.
 - **Feiertage:** Die deutsche Feiertagsliste ist entfernt. Wecker, die an Feiertagen aussetzen sollten, klingeln jetzt auch an Feiertagen; „Nächstes Mal aussetzen“ geht weiter.
 - **Briefing:** Die Bausteine Unwetterwarnungen und Pollenflug (Deutscher Wetterdienst) sind entfernt und fallen aus gespeicherten Briefings von selbst heraus. Die deutschen Nachrichten-Vorgaben sind weg; ein gespeicherter Feed spielt weiter und erscheint als „Anderer Feed“.
 - **MQTT und die Afterparty-Integration sind entfernt; stattdessen über ESPHome anbinden.** In Home Assistant erscheint der Lautsprecher von selbst unter *Einstellungen > Geräte & Dienste*: auf *Hinzufügen* klicken. Danach die alte Integration und das MQTT-Gerät entfernen und Automationen prüfen, die deren Entitäten nutzten. Der Wyoming-Sprachsatellit ist mit entfernt.

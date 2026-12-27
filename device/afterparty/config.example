@@ -82,9 +82,8 @@ HOME_ASSISTANT=""
 # Updates aus der Weboberfläche: öffentlicher Ed25519-Schlüssel (Base64) des Release-Signierers. Leer = Updates nur mit
 # install.sh. Der Schlüssel der offiziellen Releases steht in docs/release-key.pub.
 UPDATE_PUBKEY=""
-# Release-Prüfung der Weboberfläche (Einstellungen > Update): nur "on" fragt die Release-Seite. Leer oder "off" (Vorgabe,
-# bis Afterparty einen eigenen Release-Kanal hat): Updates mit install.sh, scripts/rollout.sh oder einem hochgeladenen,
-# signierten Paket.
+# Search for new versions, once a day on the project's release page; Home Assistant and the web page then offer them.
+# "off": no request; updates with install.sh, scripts/rollout.sh or an uploaded, signed package.
 UPDATE_CHECK=""
 
 # Hardware-Watchdog: startet das Gerät neu, wenn es hängt (nur, wenn /dev/watchdog vorhanden ist; erst nach dem

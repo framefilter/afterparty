@@ -55,7 +55,7 @@ type updateInfo struct {
 	// KeyMismatch: eine neuere Version ist da, ihre Pakete sind aber nicht mit UPDATE_PUBKEY signiert (z. B. das
 	// Originalprojekt auf einem Gerät mit dem Schlüssel eines Forks); sie wird nicht angeboten.
 	KeyMismatch bool `json:"keyMismatch"`
-	// CheckOff: UPDATE_CHECK nicht "on", die Release-Seite wird nicht gefragt (Updates mit install.sh, rollout.sh oder
+	// CheckOff: UPDATE_CHECK="off", die Release-Seite wird nicht gefragt (Updates mit install.sh, rollout.sh oder
 	// hochgeladenem Paket)
 	CheckOff   bool   `json:"checkOff"`
 	KeySet     bool   `json:"keySet"`
@@ -268,6 +268,7 @@ func (a *app) checkUpdate() (updateInfo, error) {
 	if info.CheckOff {
 		return info, nil
 	}
+	info.Channel = a.channel() // also for the release API below: without it every change of a setting asked again (channelSeen)
 	if u, ok := manifestURL(updateURL(a), a.channel()); ok {
 		info, missing, err := a.checkManifest(info, u)
 		// Releases ohne Manifest (ältere): stable fällt auf die Release-API zurück
@@ -335,11 +336,11 @@ func (a *app) otherKey(url string) bool {
 	return err != nil
 }
 
-// updateCheckOff: die Release-Seite wird nur mit UPDATE_CHECK="on" gefragt. Leer (Vorgabe) ist aus, bis Afterparty
-// einen eigenen Release-Kanal hat (FORK_NOTES, "Before going public", B3); sonst fragte jede Installation das Original.
-func updateCheckOff(c *shellConfig) bool { return c.Get("UPDATE_CHECK", "") != "on" }
+// updateCheckOff: only UPDATE_CHECK="off" stops the search for new versions. Empty (the default) searches, so that Home
+// Assistant offers updates as for any ESPHome device.
+func updateCheckOff(c *shellConfig) bool { return strings.EqualFold(c.Get("UPDATE_CHECK", ""), "off") }
 
-// errCheckOff: Release-Prüfung abgeschaltet (UPDATE_CHECK nicht "on").
+// errCheckOff: Release-Prüfung abgeschaltet (UPDATE_CHECK="off").
 func errCheckOff() error {
 	return uiErrorf("the release check is off on this speaker (UPDATE_CHECK): update with install.sh or upload a signed package",
 		"die Release-Prüfung ist auf diesem Lautsprecher aus (UPDATE_CHECK): mit install.sh aktualisieren oder ein signiertes Paket hochladen")

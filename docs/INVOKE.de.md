@@ -295,9 +295,9 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   einem einfachen Update): nur damit signierte Pakete werden angenommen. Bietet die Release-Seite eine neuere Version an,
   die mit einem anderen Schlüssel signiert ist (etwa die des Originalprojekts auf einem Lautsprecher mit einem Fork und
   eigenem Schlüssel), sagt System > Sicherung & Update das und bietet nichts zum Installieren an. Per SSH installiert
-  `afterpartyd -update-file <paket>` (seine `.sig` daneben) mit denselben Prüfungen. Die Release-Prüfung ist aus, solange die config nicht
-  `UPDATE_CHECK="on"` sagt (bis Afterparty einen eigenen Release-Kanal hat): keine Anfragen an die Release-Seite, die
-  Seite sagt dann, wie man aktualisiert.
+  `afterpartyd -update-file <paket>` (seine `.sig` daneben) mit denselben Prüfungen. Der Lautsprecher
+  sucht einmal am Tag nach neuen Versionen. Mit `UPDATE_CHECK="off"` in der config fragt er die Release-Seite nicht, und die
+  Seite sagt, wie man aktualisiert.
 - **Mehrere Lautsprecher:** `scripts/rollout.sh --package <paket> --key <pub> <ip> <ip> ...` aktualisiert sie nacheinander
   per SSH (mit `-update-file`), wartet, bis jeder Lautsprecher das Update bestätigt, und hält beim ersten an, der es
   ablehnt oder zurücknimmt. `--sign-key DATEI` signiert das Paket vorher. Die Signatur deckt Version, Gerätepaket und
