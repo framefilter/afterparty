@@ -118,7 +118,7 @@ func TestHoldButtonsInTheApp(t *testing.T) {
 	t.Cleanup(func() { dataDir, eraseSpawn = oldDir, oldSpawn })
 	ta.hold = newEraseHold("reset-long", time.Now().Add(-time.Hour))
 	t.Cleanup(ta.hold.abort) // der echte Timer (5 s) löst sonst in einem späteren Test aus
-	ta.st.S.Buttons = map[string]map[string]string{"micmute": {"short": "mute_toggle"}}
+	ta.st.S.Buttons = map[string]map[string]string{"mic": {"short": "mute_toggle"}}
 	ta.onButton("reset-long", "0")
 	if _, on := ta.hold.left(time.Now()); !on {
 		t.Fatal("kein Countdown")

@@ -205,7 +205,7 @@ server's control port (1705) for this; without it, its slider works like Spotify
 
 - **Alarms/timers:** set the time zone first (Listen > Alarms & timers). An alarm can fade in over N seconds to a target volume, play
   beeps or a web radio station, snooze and stop itself after a limit. The timer beeps use the light ring's timer animation.
-  The mic button is mapped to *smart* (snooze an alarm / end a timer / mute) by default; see Speaker > Buttons, which also logs
+  The mic button is mapped to *smart* (snooze an alarm / end a timer / turn the microphone off or on, shown by one red light) by default; see Speaker > Buttons, which also logs
   the name and value of every button the speaker reports so you can map them.
 - **Wi-Fi guard:** Network > Wi-Fi & network. Every 20 s it reads the radio link (signal, failed transmissions, missed beacons) and checks
   by ARP that the router answers (routers may ignore ping, never ARP). After three poor measurements in a row (default: 20 %

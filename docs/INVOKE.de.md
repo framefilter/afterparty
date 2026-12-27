@@ -218,7 +218,7 @@ Spotify und AirPlay nicht (der Lautsprecher folgt ihnen schrittweise). Snapcast 
 - **Wecker/Timer:** zuerst die Zeitzone einstellen (Hören > Wecker & Timer). Ein Wecker kann über N Sekunden auf eine Ziellautstärke
   ansteigen, Signaltöne oder einen Webradio-Sender spielen, schlummern und sich nach einer Grenze selbst stoppen. Timer
   nutzen die Timer-Animation des Leuchtrings. Die Mikrofon-Taste ist standardmäßig auf *smart* gelegt (Wecker schlummern /
-  Timer beenden / Stumm); Lautsprecher > Tasten protokolliert Name und Wert jeder gemeldeten Taste, damit du sie belegen kannst.
+  Timer beenden / Mikrofon aus oder an, mit einem roten Licht); Lautsprecher > Tasten protokolliert Name und Wert jeder gemeldeten Taste, damit du sie belegen kannst.
 - **WLAN-Wächter:** Netzwerk > WLAN & Netzwerk. Er liest alle 20 s die Funkstrecke (Signal, gescheiterte Sendungen, verpasste Beacons)
   und prüft per ARP, ob der Router antwortet (Ping dürfen Router ignorieren, ARP nie). Nach drei schlechten Messungen in Folge
   (Standard: 20 % Sendefehler oder Verlust zum Router, 150 ms oder Signal unter -80 dBm) und frühestens 5 Minuten nach dem

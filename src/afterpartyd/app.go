@@ -227,6 +227,7 @@ func (a *app) onButton(name, val string) {
 	if a.page.takesPress(name) || a.first.takesPress(name, time.Now()) {
 		return
 	}
+	name, val = pressed(name, val)
 	set := a.st.Snapshot()
 	// Mehrfachdruck: Sind "double"/"triple" belegt, wartet ein kurzer Druck pressWindow auf weitere
 	if val == "short" && (set.Buttons[name]["double"] != "" || set.Buttons[name]["triple"] != "") {
@@ -234,6 +235,24 @@ func (a *app) onButton(name, val string) {
 		return
 	}
 	a.runButton(name, val, set)
+}
+
+// buttonAlias: what the speaker calls its buttons -> the names used here, in the settings and in Home Assistant.
+var buttonAlias = map[string]string{"micmute": "mic", "action": "play"}
+
+// pressed turns what the speaker reports ("micmute" with the value 0, "action-long") into our button and kind of press.
+func pressed(name, val string) (string, string) {
+	base, kind, _ := strings.Cut(name, "-")
+	if b, ok := buttonAlias[base]; ok {
+		name = b
+		if kind != "" {
+			val = kind
+		}
+	}
+	if val == "" || strings.Trim(val, "0123456789") == "" {
+		val = "short"
+	}
+	return name, val
 }
 
 // pressWindow: so lange nach einem kurzen Druck auf den nächsten warten (Doppel-/Dreifachdruck).
@@ -302,6 +321,17 @@ func (a *app) Buttons() []buttonEvent {
 	return append([]buttonEvent{}, a.buttons...)
 }
 
+// smart: what the mic button does by default.
+func (a *app) smart() error {
+	switch {
+	case a.sch.Snooze() || a.sch.DismissTimer():
+		return nil
+	case a.voice != nil && a.st.Snapshot().Voice.Enabled:
+		return a.voice.ToggleMute()
+	}
+	return a.vol.ToggleMute()
+}
+
 // Do führt eine benannte Aktion aus (Tasten, Weboberfläche, Home Assistant).
 func (a *app) Do(action string) error {
 	switch action {
@@ -340,11 +370,8 @@ func (a *app) Do(action string) error {
 		a.sch.StopAlarm()
 		a.sch.DismissTimer()
 		a.RadioStop()
-	case "smart": // klingelnder Wecker: schlummern; klingelnder Timer: beenden; sonst Stumm umschalten
-		if a.sch.Snooze() || a.sch.DismissTimer() {
-			return nil
-		}
-		return a.vol.ToggleMute()
+	case "smart": // klingelnder Wecker: schlummern; klingelnder Timer: beenden; sonst Mikrofon aus/an, ohne Sprachassistent der Ton
+		return a.smart()
 	case "bt_pairing":
 		return a.Pair(pairToggle)
 	case "sleep_toggle": // Schlummertimer 30 Minuten an / aus

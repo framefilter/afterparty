@@ -463,6 +463,20 @@ func (v *voiceSat) streaming() bool {
 // micColor: Mikrofon-LED, gedämpftes Cortana-Blau.
 var micColor = [3]byte{11, 32, 72}
 
+// micOffColor: the same LED, dim red, while the microphone is off.
+var micOffColor = [3]byte{72, 0, 0}
+
+// micLED: what the microphone LED shows right now.
+func (a *app) micLED() (c [3]byte, on bool) {
+	if a.voice == nil {
+		return c, false
+	}
+	if v := a.voice.settings(); v.Enabled && v.Muted {
+		return micOffColor, true
+	}
+	return micColor, a.voice.streaming()
+}
+
 // micRing setzt über jedes Bild des Rings die Mikrofon-LED (Start-LED, Viz.Rotate), solange das Mikrofon streamt:
 // im Modus wake also dauernd, solange Home Assistant verbunden und das Mikrofon an ist.
 type micRing struct {
@@ -471,18 +485,19 @@ type micRing struct {
 }
 
 func (m micRing) Write(f *ringFrame) error {
-	if m.a.voice == nil || !m.a.voice.streaming() {
+	c, on := m.a.micLED()
+	if !on {
 		return m.w.Write(f)
 	}
 	out := *f
 	i := (m.a.st.Viz().Rotate%vizLEDs + vizLEDs) % vizLEDs
-	out[i] = micColor
+	out[i] = c
 	return m.w.Write(&out)
 }
 
-// micScene: Mikrofon streamt, aber Visualizer oder statischer Ring zeigen nichts: dunkler Ring, micRing setzt die LED.
+// micScene: Mikrofon streamt oder ist aus, aber Visualizer oder statischer Ring zeigen nichts: dunkler Ring, micRing setzt die LED.
 func (a *app) micScene(now time.Time, fr *ringFrame) bool {
-	if a.voice == nil || !a.voice.streaming() {
+	if _, on := a.micLED(); !on {
 		return false
 	}
 	set := a.st.Viz()

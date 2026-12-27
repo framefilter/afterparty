@@ -92,7 +92,7 @@ func defaultSettings() Settings {
 			{Name: "Radio Paradise", URL: "http://stream.radioparadise.com/mp3-128"},
 		},
 		Buttons: map[string]map[string]string{
-			"mic": {"short": "mute_toggle"},
+			"mic": {"short": "smart"},
 		},
 		Wifi:     WifiSettings{Enabled: true, IntervalSec: 20, LossPct: 20, RttMs: 150, Prefer5GHz: false, PenaltyMins: 30},
 		Viz:      VizSettings{Mode: "off", Color: "rainbow", Brightness: 60, TimerRing: true},
@@ -105,8 +105,8 @@ func defaultSettings() Settings {
 	}
 }
 
-// settingsSchema: Stand der Einstellungsdatei. 2: nur noch ESPHome als Anbindung (ohne Feld: ältere Versionen).
-const settingsSchema = 2
+// settingsSchema: Stand der Einstellungsdatei. 3: button names (migrateButtons). 2: nur noch ESPHome als Anbindung (ohne Feld: ältere Versionen).
+const settingsSchema = 3
 
 // defaultTimezone: Zeitzone einer neuen Installation, bis der Installer (TIMEZONE) oder die Oberfläche eine setzt
 const defaultTimezone = "UTC"
@@ -248,6 +248,9 @@ func mergeDefaults(s Settings) Settings {
 	if s.Schema < 2 && s.HA.Link == "esphome" {
 		s.APIKeysPurge = true // migrateAPIKeys
 	}
+	if s.Schema < 3 {
+		migrateButtons(s.Buttons)
+	}
 	s.HA.Link = "esphome" // die einzige Anbindung; auch "legacy" und leer älterer Versionen
 	s.Schema = settingsSchema
 	return s
@@ -341,6 +344,20 @@ func checkRadio(list *[]Preset) error {
 		}
 	}
 	return nil
+}
+
+// migrateButtons: until schema 3 the mic button had a name the speaker never sends, so its default did nothing; and that
+// default would have muted the sound, not the microphone. Buttons set under the speaker's own names keep their action.
+func migrateButtons(b map[string]map[string]string) {
+	if m := b["mic"]; m["short"] == "mute_toggle" {
+		m["short"] = "smart"
+	}
+	for from, to := range buttonAlias {
+		if m, ok := b[from]; ok {
+			b[to] = m
+			delete(b, from)
+		}
+	}
 }
 
 // checkButtons lässt nur bekannte Aktionen zu.
