@@ -56,9 +56,12 @@ func manifestURL(base, ch string) (string, bool) {
 	return "", false
 }
 
+// channel: the one the owner chose. Without a choice a test version (vX.Y.Z-N-gHASH) follows the test versions, a finished
+// one the finished releases: so a speaker set up before the first release gets its updates and then moves on by itself.
 func (a *app) channel() string {
-	if c := a.st.Snapshot().Update.Channel; c == "beta" {
-		return c
+	switch c := a.st.Snapshot().Update.Channel; {
+	case c == "beta", c == "" && describeRe.MatchString(currentVersion()):
+		return "beta"
 	}
 	return "stable"
 }

@@ -92,6 +92,24 @@ func channelApp(t *testing.T, cs *channelServer, ch string) *testApp {
 	return ta
 }
 
+// Without a choice the running version decides; a choice always counts.
+func TestChannelDefault(t *testing.T) {
+	old := dataDir
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir = old })
+	ta := newTestApp(t, "2026-01-05 08:00:00")
+	for _, c := range []struct{ version, chosen, want string }{
+		{"v1.0.4-150-gabcdef0", "", "beta"}, {"v1.1.0", "", "stable"}, {"dev", "", "stable"},
+		{"v1.0.4-150-gabcdef0", "stable", "stable"}, {"v1.1.0", "beta", "beta"},
+	} {
+		os.WriteFile(filepath.Join(dataDir, "VERSION"), []byte(c.version+"\n"), 0o644)
+		ta.st.Update(func(s *Settings) { s.Update.Channel = c.chosen })
+		if got := ta.channel(); got != c.want || ta.updateStatus().Channel != c.want {
+			t.Errorf("%+v: %q, status %q", c, got, ta.updateStatus().Channel)
+		}
+	}
+}
+
 // Kanal-Manifest: signiert mit UPDATE_PUBKEY, für den verlangten Kanal; bietet Version, Text und Paket an.
 func TestChannelCheck(t *testing.T) {
 	cs := newChannelServer(t)

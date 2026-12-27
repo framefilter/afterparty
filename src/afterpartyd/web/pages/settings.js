@@ -14,7 +14,7 @@ const updHTML = () => {
 // Kanal und nächtliche Installation (update_auto.go); auch in Home Assistant schaltbar
 const updAutoHTML = () => {
   const s = (CFG.settings || {}).update || {};
-  return `<div class="field"><span class="field-label">${T('Channel', 'Kanal')}</span>${seg('u-ch', [['stable', 'Stable', 'Stabil'], ['beta', 'Beta (test builds)', 'Beta (Testfassungen)']], s.channel || 'stable')}</div>
+  return `<div class="field"><span class="field-label">${T('Channel', 'Kanal')}</span>${seg('u-ch', [['stable', 'Stable', 'Stabil'], ['beta', 'Beta (test builds)', 'Beta (Testfassungen)']], s.channel || (S.update || {}).channel || 'stable')}</div>
     <div class="wide">${sw('u-auto', s.auto, 'Install updates automatically at night (quietly; never while something plays; updates that restart the stock software wait for a manual install)', 'Updates nachts automatisch installieren (leise; nie, während etwas spielt; Updates, die die Hersteller-Software neu starten, warten auf die Installation von Hand)')}</div>
     <div class="field"><label class="field-label" for="u-win">${T('Night window (local time)', 'Nachtfenster (Ortszeit)')}</label><input id="u-win" class="input" value="${esc(s.autoWindow || '02:00-05:00')}" pattern="\\d{2}:\\d{2}-\\d{2}:\\d{2}"></div>
     <div class="row"><button class="btn btn-outline btn-sm" id="u-save">${T('Save', 'Speichern')}</button></div>`;
@@ -416,8 +416,9 @@ function bindMaint() {
       $('#u-inst').classList.toggle('hidden', !r.available);
     });
     if ($('#u-save')) saver('u-save', async () => {
-      const cur = (CFG.settings || {}).update || {};
-      await api('/api/settings/update', 'PUT', { ...cur, channel: segVal('u-ch'), auto: swVal('u-auto'), autoWindow: $('#u-win').value.trim() }); await loadCfg();
+      const cur = (CFG.settings || {}).update || {}, v = segVal('u-ch');
+      const ch = !cur.channel && v === ((S.update || {}).channel || 'stable') ? '' : v; // not chosen here: stays with the running version
+      await api('/api/settings/update', 'PUT', { ...cur, channel: ch, auto: swVal('u-auto'), autoWindow: $('#u-win').value.trim() }); await loadCfg();
     });
     const ui = $('#u-inst');
     if (ui) ui.onclick = async () => { if (await ask(tt('Install the update now? All services restart; a failing update is rolled back automatically.', 'Update jetzt installieren? Alle Dienste starten neu; ein fehlerhaftes Update wird von selbst zurückgenommen.'), tt('Install update', 'Update installieren'))) act(() => api('/api/update/install', 'POST', {}), tt('Update is being installed', 'Update wird installiert')); };

@@ -38,7 +38,7 @@ import (
 
 type UpdateSettings struct {
 	URL string `json:"url"` // Release-API (GitHub .../releases/latest) oder Spiegel-Verzeichnis (.../); leer = Standard
-	// Kanal-Manifeste (update_channel.go): stable (leer) oder beta; automatisch installieren nachts (update_auto.go)
+	// Kanal-Manifeste (update_channel.go): stable oder beta, leer = nach der laufenden Version (channel); automatisch installieren nachts (update_auto.go)
 	Channel    string `json:"channel"`
 	Auto       bool   `json:"auto"`
 	AutoWindow string `json:"autoWindow"` // "02:00-05:00" (leer); Ortszeit des Lautsprechers
@@ -268,7 +268,6 @@ func (a *app) checkUpdate() (updateInfo, error) {
 	if info.CheckOff {
 		return info, nil
 	}
-	info.Channel = a.channel() // also for the release API below: without it every change of a setting asked again (channelSeen)
 	if u, ok := manifestURL(updateURL(a), a.channel()); ok {
 		info, missing, err := a.checkManifest(info, u)
 		// Releases ohne Manifest (ältere): stable fällt auf die Release-API zurück
@@ -373,7 +372,7 @@ func (a *app) updateAvailable() (updateInfo, error) {
 
 func (a *app) updateStatus() updateInfo {
 	upd.mu.Lock()
-	info := updateInfo{Current: currentVersion(), Busy: upd.busy, Message: upd.msg, MessageEn: upd.en}
+	info := updateInfo{Current: currentVersion(), Channel: a.channel(), Busy: upd.busy, Message: upd.msg, MessageEn: upd.en}
 	upd.mu.Unlock()
 	info.KeySet = a.cfg.Get("UPDATE_PUBKEY", "") != ""
 	if a.updates != nil {

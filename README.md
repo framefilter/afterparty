@@ -32,7 +32,7 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
 - **Has a web interface** at `http://<speaker-ip>/`: now playing, web radio with station search, sound and room
   correction, alarms, Home Assistant setup, backup. English or German, optionally HTTPS.
 - **Installs signed updates.** New releases show up in Home Assistant and in the web interface, and install at night by
-  themselves if you switch that on. The speaker looks for them once a day; `UPDATE_CHECK="off"` in its config stops that. It takes only packages signed with Afterparty's key, and goes back to the previous version on its own if a
+  themselves if you switch that on. Test versions follow the beta channel. The speaker looks for them once a day; `UPDATE_CHECK="off"` in its config stops that. It takes only packages signed with Afterparty's key, and goes back to the previous version on its own if a
   service keeps failing after an update.
 - **Locks the speaker down.** Harman's cloud services go off. SSH takes keys only, the open root shell (adb) is
   closed, and a firewall lets in only the ports in use.

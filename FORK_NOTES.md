@@ -69,7 +69,8 @@ AirPlay config and build-script checks, structure check.
    public key is `docs/release-key.pub`.
 3. **Update source.** The search for new versions is on by default (`UPDATE_CHECK="off"` stops it) and looks at this
    project's own releases: the signed `manifest.json` of the channel. Test versions go to the beta channel
-   (`tools/publish-beta.sh`), which is chosen in Home Assistant ("Update channel").
+   (`tools/publish-beta.sh`). Without a choice in Home Assistant ("Update channel") a test version follows beta and a
+   finished one stable.
 4. **Cast**: keep it at all? It is the largest unauthenticated surface even with the URL check (TODO.md, Q1).
 5. **Tidal**: decided, it stays. The installer asks for it when building from source (default no); once installed, the
    web interface switches it on and off. Release packages never contain it (proprietary, no license to pass it on).
