@@ -221,7 +221,7 @@ func (h *sourceHub) yield(o string) {
 
 func (h *sourceHub) onStop(name string) {
 	h.mu.Lock()
-	if name == h.claimer {
+	if name == h.claimer || h.claimer == "" && h.held[name] { // auch angehalten und dann am Telefon beendet
 		h.releaseAt = h.a.clock().Add(5 * time.Second)
 	}
 	quiet := name == "sendspin" && h.paused
@@ -391,12 +391,13 @@ func (h *sourceHub) maxVolume(name string) int {
 // tooLoudAtStart: Music Assistant führt Sendspin, AirPlay und DLNA eines Lautsprechers als einen Player. Beginnt es über
 // Sendspin, schickt es dorthin zuerst den Pegel, den es von einem der anderen kennt (bei DLNA meist 100). Solange Sendspin
 // nicht zu hören ist, gilt darum kein großer Sprung über die Hälfte.
-func (h *sourceHub) tooLoudAtStart(dev, v int) bool {
+// young: der Player selbst sagt, dass der Strom neu ist (Stopp und neuer Anfang in unter 2 s sieht der Hub nicht).
+func (h *sourceHub) tooLoudAtStart(dev, v int, young bool) bool {
 	h.mu.Lock()
 	s := h.s["sendspin"]
 	heard := s != nil && s.State == "playing" && h.a.clock().Sub(s.Since) >= 3*time.Second
 	h.mu.Unlock()
-	heard = heard && (h.a.mix == nil || !h.a.mix.Muted("sendspin"))
+	heard = heard && !young && (h.a.mix == nil || !h.a.mix.Muted("sendspin"))
 	return !heard && v > 50 && v > dev+20
 }
 

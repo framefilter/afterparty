@@ -336,3 +336,15 @@ func TestSpotifyVolumeAfterRestart(t *testing.T) {
 		t.Fatal("der zweite Schritt wirkt nicht")
 	}
 }
+
+// Angehalten und dann am Telefon beendet: was dahinter stumm lief, kommt wieder.
+func TestEndOfHeldSourceReleasesOthers(t *testing.T) {
+	ta, _ := sendspinApp(t, nil)
+	ta.src.Update("airplay", "playing", nil)
+	ta.src.Hold()
+	ta.src.Update("airplay", "idle", nil)
+	ta.at("2026-10-01 22:00:10")
+	if ta.src.tick(); ta.mix.Muted("sendspin") {
+		t.Fatal("Music Assistant bleibt stumm")
+	}
+}

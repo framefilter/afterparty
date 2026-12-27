@@ -32,6 +32,7 @@ type ssStatus struct {
 	src      string
 	external bool
 	meta     map[string]string // Titel, Interpret, Album; nil: der Player nennt keine
+	young    bool              // der Player sagt: kein Strom, oder erst seit weniger als 3 s
 }
 
 type ssVolume struct {
@@ -137,7 +138,7 @@ func (b *ssVolume) sync(st ssStatus, err error) {
 	fromServer := !first && b.newFromServer(st)
 	b.prevDev, b.prevSS, b.prevSrc, b.started = dev, st.ssLevel, st.src, true
 	if fromServer && st.ssLevel != dev { // auch, während das Gerät den vorigen noch nicht meldet (Regler in Bewegung)
-		b.apply(st.ssLevel, dev)
+		b.apply(st, dev)
 		return
 	}
 	settled := b.want != nil
@@ -186,8 +187,9 @@ func (b *ssVolume) device(st ssStatus) (ssLevel, bool) {
 	return ssLevel{v, m}, true
 }
 
-func (b *ssVolume) apply(to, dev ssLevel) {
-	if b.a.src.tooLoudAtStart(dev.vol, to.vol) {
+func (b *ssVolume) apply(st ssStatus, dev ssLevel) {
+	to := st.ssLevel
+	if b.a.src.tooLoudAtStart(dev.vol, to.vol, st.young) {
 		logf("Sendspin volume: %d %% refused while nothing plays, the speaker stays at %d %%", to.vol, dev.vol)
 		b.want = nil
 		b.report(dev, to)
@@ -283,6 +285,9 @@ func ssQuery(sock string) (ssStatus, error) {
 				st.meta = map[string]string{"title": "", "artist": "", "album": ""}
 			}
 			st.meta[k] = v
+		case "playing_ms":
+			ms, err := strconv.Atoi(v)
+			st.young = err == nil && ms < 3000
 		case "player_volume_external":
 			st.external = v == "1"
 		}

@@ -31,7 +31,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 
 #### Fixed
 - Music Assistant (Sendspin) and the speaker share one volume: the slider there moves the speaker's volume, and turning the knob or changing it in Home Assistant shows there. Before, it showed 100 % and was a second volume on top. `SENDSPIN_VOLUME="own"` brings that back. If you had turned Music Assistant down, music is louder after the update: set the speaker's volume first.
-- Music Assistant (Sendspin): pause in Home Assistant really pauses the music; before, it only went silent and played on. The sleep timer does the same, so music no longer comes back after the next alarm. Title and artist show again.
+- Music Assistant (Sendspin): pause in Home Assistant really pauses the music; before, it only went silent and played on. The sleep timer does the same, for all rooms that play together, so music no longer comes back after the next alarm. Title and artist show again.
 - Spotify: when the app's slider stood higher than the speaker, one step down could make the speaker very loud. It now follows the slider step by step.
 - A music service that is switched off or crashes while playing no longer counts as playing and no longer keeps other music silent.
 - Home Assistant: a running timer can be cancelled again (*Cancel timers*).
@@ -82,7 +82,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 
 #### Behoben
 - Music Assistant (Sendspin) und der Lautsprecher haben eine gemeinsame Lautstärke: Der Regler dort stellt die des Lautsprechers, und was am Drehrad oder in Home Assistant geändert wird, erscheint dort. Bisher zeigte er 100 % und war eine zweite Lautstärke obendrauf. `SENDSPIN_VOLUME="own"` bringt das zurück. Wer Music Assistant leiser gestellt hatte, hört Musik nach dem Update lauter: vorher die Lautstärke des Lautsprechers einstellen.
-- Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
+- Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso, für alle Räume, die zusammen spielen; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
 - Spotify: Stand der Regler der App höher als der Lautsprecher, konnte ein Schritt nach unten ihn sehr laut machen. Er folgt dem Regler jetzt schrittweise.
 - Ein Musikdienst, der beim Spielen ausgeschaltet wird oder abstürzt, gilt nicht mehr als spielend und hält andere Musik nicht mehr stumm.
 - Home Assistant: Ein laufender Timer lässt sich wieder abbrechen (*Cancel timers*).

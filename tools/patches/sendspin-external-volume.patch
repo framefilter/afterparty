@@ -1,9 +1,9 @@
 diff --git a/control_socket.go b/control_socket.go
 new file mode 100644
-index 0000000..a2705ab
+index 0000000..27d33b3
 --- /dev/null
 +++ b/control_socket.go
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,116 @@
 +package main
 +
 +import (
@@ -67,6 +67,11 @@ index 0000000..a2705ab
 +		s := p.Status()
 +		out := fmt.Sprintf("ok\nplayer_volume=%d\nplayer_muted=%d\nplayer_volume_source=%s\nplayer_volume_external=%d\n",
 +			s.Volume, bit(s.Muted), s.VolumeSource, bit(external))
++		var ms int64
++		if !s.StreamSince.IsZero() {
++			ms = time.Since(s.StreamSince).Milliseconds()
++		}
++		out += fmt.Sprintf("playing_ms=%d\n", ms)
 +		if m := playing(); m != nil {
 +			out += "title=" + oneLine(m.Title) + "\nartist=" + oneLine(m.Artist) + "\nalbum=" + oneLine(m.Album) + "\n"
 +		}
@@ -117,7 +122,7 @@ index 0000000..a2705ab
 +}
 diff --git a/control_socket_test.go b/control_socket_test.go
 new file mode 100644
-index 0000000..3101c94
+index 0000000..5a684ca
 --- /dev/null
 +++ b/control_socket_test.go
 @@ -0,0 +1,80 @@
@@ -169,7 +174,7 @@ index 0000000..3101c94
 +	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0600 {
 +		t.Errorf("mode %v", fi.Mode())
 +	}
-+	if got := ask(t, path, "status-kv"); got != "ok\nplayer_volume=40\nplayer_muted=0\nplayer_volume_source=default\nplayer_volume_external=1\ntitle=One player_volume=1\nartist=A\nalbum=\n" {
++	if got := ask(t, path, "status-kv"); got != "ok\nplayer_volume=40\nplayer_muted=0\nplayer_volume_source=default\nplayer_volume_external=1\nplaying_ms=0\ntitle=One player_volume=1\nartist=A\nalbum=\n" {
 +		t.Errorf("status: %q", got)
 +	}
 +	for _, c := range []string{"player-mute on", "player-vol 0"} {
@@ -260,7 +265,7 @@ index 8f3f8ba..d57dc40 100644
  		log.Fatalf("Connection failed: %v", err)
  	}
 diff --git a/pkg/sendspin/player.go b/pkg/sendspin/player.go
-index 4b4339c..346f742 100644
+index 4b4339c..1e7a269 100644
 --- a/pkg/sendspin/player.go
 +++ b/pkg/sendspin/player.go
 @@ -45,6 +45,12 @@ type PlayerConfig struct {
@@ -276,7 +281,7 @@ index 4b4339c..346f742 100644
  	// BufferMs is the playback buffer size in milliseconds (default: 500)
  	BufferMs int
  
-@@ -134,14 +140,16 @@ type Metadata struct {
+@@ -134,14 +140,18 @@ type Metadata struct {
  }
  
  type PlayerState struct {
@@ -292,16 +297,18 @@ index 4b4339c..346f742 100644
 +	Volume int
 +	// VolumeSource: who set volume or mute last ("server", "local"; "default": nobody yet)
 +	VolumeSource string
-+	Muted        bool
-+	Codec        string
-+	SampleRate   int
-+	Channels     int
-+	BitDepth     int
-+	Connected    bool
++	// StreamSince: when the current stream started (zero: no stream)
++	StreamSince time.Time
++	Muted       bool
++	Codec       string
++	SampleRate  int
++	Channels    int
++	BitDepth    int
++	Connected   bool
  }
  
  type PlayerStats struct {
-@@ -156,6 +164,7 @@ type PlayerStats struct {
+@@ -156,6 +166,7 @@ type PlayerStats struct {
  // Player provides high-level audio playback from Sendspin servers.
  // It composes a Receiver (connect/sync/decode/schedule) with an audio output backend.
  type Player struct {
@@ -309,7 +316,7 @@ index 4b4339c..346f742 100644
  	config       PlayerConfig
  	receiver     *Receiver
  	output       output.Output
-@@ -193,10 +202,11 @@ func NewPlayer(config PlayerConfig) (*Player, error) {
+@@ -193,10 +204,11 @@ func NewPlayer(config PlayerConfig) (*Player, error) {
  		ctx:    ctx,
  		cancel: cancel,
  		state: PlayerState{
@@ -325,7 +332,7 @@ index 4b4339c..346f742 100644
  		},
  	}, nil
  }
-@@ -210,12 +220,7 @@ func (p *Player) Connect() error {
+@@ -210,12 +222,7 @@ func (p *Player) Connect() error {
  		return err
  	}
  
@@ -339,7 +346,7 @@ index 4b4339c..346f742 100644
  
  	go p.consumeAudio(recv)
  
-@@ -226,6 +231,23 @@ func (p *Player) Connect() error {
+@@ -226,6 +233,23 @@ func (p *Player) Connect() error {
  	return nil
  }
  
@@ -363,7 +370,7 @@ index 4b4339c..346f742 100644
  func (p *Player) buildReceiver(addr string) (*Receiver, error) {
  	p.ensureCapsResolved()
  	initial := p.playerState("synchronized")
-@@ -250,8 +272,10 @@ func (p *Player) buildReceiver(addr string) (*Receiver, error) {
+@@ -250,8 +274,10 @@ func (p *Player) buildReceiver(addr string) (*Receiver, error) {
  		OnCommand: func(cmd protocol.PlayerCommand) {
  			switch cmd.Command {
  			case "volume":
@@ -374,7 +381,7 @@ index 4b4339c..346f742 100644
  				p.Mute(cmd.Mute)
  			}
  		},
-@@ -327,12 +351,7 @@ func (p *Player) runReconnectLoop(initial *Receiver) {
+@@ -327,12 +353,7 @@ func (p *Player) runReconnectLoop(initial *Receiver) {
  		}
  		current = next
  
@@ -388,7 +395,15 @@ index 4b4339c..346f742 100644
  
  		go p.consumeAudio(current)
  	}
-@@ -410,8 +429,7 @@ func (p *Player) onStreamStart(format audio.Format) {
+@@ -395,6 +416,7 @@ func jitter(d time.Duration, frac float64) time.Duration {
+ 
+ func (p *Player) onStreamStart(format audio.Format) {
+ 	p.stateMu.Lock()
++	p.state.StreamSince = time.Now()
+ 	if p.output == nil {
+ 		p.output = output.NewMalgo(p.config.AudioDevice)
+ 	}
+@@ -410,8 +432,7 @@ func (p *Player) onStreamStart(format audio.Format) {
  	vol := p.state.Volume
  	mut := p.state.Muted
  	p.stateMu.Unlock()
@@ -398,7 +413,7 @@ index 4b4339c..346f742 100644
  
  	if err := o.Open(format.SampleRate, format.Channels, format.BitDepth); err != nil {
  		p.notifyError(fmt.Errorf("failed to initialize output: %w", err))
-@@ -428,8 +446,7 @@ func (p *Player) onStreamStart(format audio.Format) {
+@@ -428,13 +449,13 @@ func (p *Player) onStreamStart(format audio.Format) {
  	p.state.State = "playing"
  	p.stateMu.Unlock()
  
@@ -408,7 +423,13 @@ index 4b4339c..346f742 100644
  	p.notifyStateChange()
  }
  
-@@ -549,7 +566,7 @@ func (p *Player) SetVolume(volume int) error {
+ func (p *Player) onStreamEnd() {
+ 	p.stateMu.Lock()
++	p.state.StreamSince = time.Time{}
+ 	p.state.State = "idle"
+ 	p.stateMu.Unlock()
+ 	p.releaseOutput()
+@@ -549,7 +570,7 @@ func (p *Player) SetVolume(volume int) error {
  	// While muted the volume change is ignored for state and output alike;
  	// applying it to only one of them would leave the output gain diverging
  	// from the volume the server displays (silent audio after unmute).
@@ -417,7 +438,7 @@ index 4b4339c..346f742 100644
  		o.SetVolume(volume)
  	}
  
-@@ -570,7 +587,7 @@ func (p *Player) Mute(muted bool) error {
+@@ -570,7 +591,7 @@ func (p *Player) Mute(muted bool) error {
  	connected := p.state.Connected
  	p.stateMu.Unlock()
  
@@ -426,7 +447,7 @@ index 4b4339c..346f742 100644
  		o.SetMuted(muted)
  		if !muted {
  			// Resync the output gain with the stored volume on unmute:
-@@ -588,6 +605,45 @@ func (p *Player) Mute(muted bool) error {
+@@ -588,6 +609,45 @@ func (p *Player) Mute(muted bool) error {
  	return nil
  }
  
@@ -472,7 +493,7 @@ index 4b4339c..346f742 100644
  func (p *Player) Status() PlayerState {
  	p.stateMu.Lock()
  	defer p.stateMu.Unlock()
-@@ -744,6 +800,8 @@ func (p *Player) ExitExternalSource() error {
+@@ -744,6 +804,8 @@ func (p *Player) ExitExternalSource() error {
  }
  
  func (p *Player) sendState() error {
@@ -483,10 +504,10 @@ index 4b4339c..346f742 100644
  	p.stateMu.Unlock()
 diff --git a/pkg/sendspin/player_external_volume_test.go b/pkg/sendspin/player_external_volume_test.go
 new file mode 100644
-index 0000000..b6fea8a
+index 0000000..9faa05b
 --- /dev/null
 +++ b/pkg/sendspin/player_external_volume_test.go
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,137 @@
 +package sendspin
 +
 +import (
@@ -602,5 +623,25 @@ index 0000000..b6fea8a
 +		}
 +	case <-time.After(3 * time.Second):
 +		t.Error("server never saw the new level")
++	}
++}
++
++// A stop and a new start right away must not look like one long stream.
++func TestPlayer_StreamSinceRestarts(t *testing.T) {
++	p, err := NewPlayer(PlayerConfig{ServerAddr: "127.0.0.1:1", PlayerName: "t", Output: &fakeVolumeOutput{}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	f := audio.Format{Codec: "pcm", SampleRate: 48000, Channels: 2, BitDepth: 16}
++	p.onStreamStart(f)
++	first := p.Status().StreamSince
++	p.onStreamEnd()
++	if first.IsZero() || !p.Status().StreamSince.IsZero() {
++		t.Fatal("start or end not noted")
++	}
++	time.Sleep(2 * time.Millisecond)
++	p.onStreamStart(f)
++	if !p.Status().StreamSince.After(first) {
++		t.Fatal("the second stream has the time of the first")
 +	}
 +}
