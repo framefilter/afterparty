@@ -13,7 +13,9 @@
 # erst an Release 6 vorbei; einer, der noch bei 5 steht, braucht Release 6 von Hand (scripts/rollout.sh).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-BRIDGE=v1.0.4-223-ge86b7cd
+# First package published in this repository. Numbers before the history was rewritten (release 6 was 223) are higher and do
+# not compare; every package from here on knows the new header.
+BRIDGE=v1.0.4-139-gf296131
 CH="" BASE="" KEY="" NOTES="" RELURL="" TITLE="" AFTER="" OUT="" NEWCH=0
 while [ $# -gt 0 ]; do
   case "$1" in
