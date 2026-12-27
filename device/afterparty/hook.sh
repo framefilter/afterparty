@@ -98,9 +98,17 @@ fw_rules(){
   echo "-j DROP"
 }
 
+# ssh_on: SSH="off" schaltet es ab, außer während der Erstinstallation (install.sh braucht es dann selbst) und solange
+# afterpartyd nicht läuft: Schalter, Weboberfläche und Zurücksetzen stecken darin, ohne SSH käme niemand mehr hinein
+ssh_on(){
+  [ "$(cfg SSH)" = off ] && [ ! -e $D/adb-install ] || return 0
+  rdv m $R/afterparty-svc-afterpartyd.mode; [ "$m" != missing ] || return 0
+  rdv st $R/afterparty-svc-afterpartyd.state; [ "${st%% *}" -ge 3 ] 2>/dev/null
+}
+
 # fw_open: was die Kette erlaubt
 fw_open(){
-  echo "-p tcp --dport 22 -j RETURN"
+  if ssh_on; then echo "-p tcp --dport 22 -j RETURN"; fi
   echo "-p udp --dport 5353 -j RETURN"
   echo "-p udp --sport 67 --dport 68 -j RETURN"
   echo "-p icmp -j RETURN"

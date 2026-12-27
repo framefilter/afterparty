@@ -427,7 +427,7 @@ var eraseConfigDefaults = [][2]string{
 	{"SERVICE_SPOTIFY", "on"}, {"SERVICE_UPNP", "off"}, {"SERVICE_CAST", "off"}, {"SERVICE_AIRPLAY", "on"},
 	{"SERVICE_SENDSPIN", "on"}, {"SERVICE_BLUETOOTH", "on"}, {"SERVICE_TIDAL", "on"}, {"SERVICE_SNAPCAST", "off"},
 	{"AIRPLAY_PASSWORD", ""}, {"SNAPCAST_SERVER", ""}, {"NTP_SERVER", "pool.ntp.org"}, {"WEB_TLS", "off"}, {"WEB_UI", ""},
-	{"HOME_ASSISTANT", ""},
+	{"HOME_ASSISTANT", ""}, {"SSH", "on"},
 	{"UPDATE_CHECK", ""}, {"WATCHDOG", "off"}, {"HARDEN_SYSCTL", ""}, {"FIREWALL_FROM", ""}, {"DNSMASQ_USER", ""},
 	{"CAST_PLAYER_UID", ""}, {"MEDIA_UID", ""}, {"SENDSPIN_UID", ""},
 }

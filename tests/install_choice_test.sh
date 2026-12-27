@@ -116,6 +116,10 @@ auto --config "$T/config"
 check "Update mit neuer Datei: Wahl übernommen" '[ "$(val WEB_UI)" = "WEB_UI=\"off\"" ] && [ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"on\"" ]'
 auto --solo --config "$T/config"
 check "Update mit Flag: das Flag gilt" '[ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"off\"" ] && [ "$(val WEB_UI)" = "WEB_UI=\"on\"" ]'
+# letzte Zeile ohne Zeilenende: die Wahl darf nicht an ihr kleben bleiben
+rm -f "$T/remote"; printf 'DEVICE_NAME="Testraum"\nSSH="off"' > "$T/config"
+auto --solo --config "$T/config"
+check "Datei ohne Zeilenende: Wahl und SSH stehen da" '[ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"off\"" ] && [ "$(val SSH)" = "SSH=\"on\"" ] && [ "$(val DEVICE_NAME)" = "DEVICE_NAME=\"Testraum\"" ]'
 # Ohne eigene Programme (kein build/): das veröffentlichte Paket, ohne Go und Docker; gibt es keines, wird gebaut
 mkdir -p "$T/clone" "$T/rel" "$T/nogo"; rm -f "$T/remote"
 for f in "$ROOT"/*; do [ "${f##*/}" = build ] || ln -s "$f" "$T/clone/"; done

@@ -90,6 +90,26 @@ check "Firewall: unverändert -> kein Neuaufbau" '[ "$(grep -c -- "-A AFTERPARTY
 # B12: WEB_UI="off" - keine Weboberfläche, ihre Ports bleiben zu (auch HTTPS)
 printf 'WEB_UI="off"\nWEB_TLS="on"\n' > $T/d/config
 check "WEB_UI=off: Ports 80 und 443 nicht offen, SSH bleibt" '! echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" -e "-p tcp --dport 443 -j RETURN" && echo "$(fw_open)" | grep -q -- "--dport 22 "'
+# SSH="off" (Schalter in Home Assistant): Port 22 zu, sonst offen
+printf 'SSH="off"\n' > $T/d/config
+check "SSH=off: Port 22 nicht offen" '! echo "$(fw_open)" | grep -q -- "--dport 22 "'
+printf 'SSH="off"\n' > $T/d/config; touch $T/d/adb-install
+check "SSH=off gilt nicht während der Erstinstallation" 'echo "$(fw_open)" | grep -q -- "--dport 22 "'
+rm $T/d/adb-install
+# afterpartyd kommt nicht mehr hoch: Schalter, Weboberfläche und Zurücksetzen stecken alle darin, SSH ist der letzte Weg
+mv $T/r/afterparty-svc-afterpartyd.state $T/keep.state 2>/dev/null; mv $T/r/afterparty-svc-afterpartyd.mode $T/keep.mode 2>/dev/null
+echo "2 0 0 0" > $T/r/afterparty-svc-afterpartyd.state
+check "SSH=off, afterpartyd zweimal gescheitert: bleibt zu" '! ssh_on'
+echo "3 0 0 0" > $T/r/afterparty-svc-afterpartyd.state
+check "SSH=off, afterpartyd scheitert dauernd: SSH geht auf" 'ssh_on && echo "$(fw_open)" | grep -q -- "--dport 22 "'
+echo "0 0 99 0" > $T/r/afterparty-svc-afterpartyd.state
+check "SSH=off, afterpartyd läuft wieder: SSH zu" '! ssh_on'
+echo missing > $T/r/afterparty-svc-afterpartyd.mode
+check "SSH=off, afterpartyd fehlt: SSH geht auf" ssh_on
+rm $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.mode
+mv $T/keep.state $T/r/afterparty-svc-afterpartyd.state 2>/dev/null; mv $T/keep.mode $T/r/afterparty-svc-afterpartyd.mode 2>/dev/null
+printf 'SSH="on"\n' > $T/d/config
+check "SSH=on: Port 22 offen" 'echo "$(fw_open)" | grep -q -- "--dport 22 "'
 printf 'WEB_TLS="on"\n' > $T/d/config
 check "ohne WEB_UI: Ports 80 und 443 offen" 'echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" && echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 443 -j RETURN"'
 

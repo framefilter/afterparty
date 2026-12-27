@@ -205,6 +205,9 @@ check "kommt nicht wieder: Grenze genannt, klares Ende, keine Prüfung an der al
 # --ha: kein Web-Passwort, Seite aus. Ein Update mit --solo ändert nur diese Werte in der config auf dem Lautsprecher
 quick(){ PATH="$T/nosleep:$T/bin:$PATH" AFTERPARTY_LANG=en AFTERPARTY_KNOWN_HOSTS=$T/known "$ROOT/install.sh" --non-interactive --no-reboot \
   --ip 192.168.1.50 --key "$T/id.pub" --package "$P" --update-key "$T/upd.pub" "$@" > "$T/out" 2>&1; }
+# SSH="off" in der eigenen Datei: sonst sperrte sich die Erstinstallation selbst aus, ohne einen Weg zurück
+newdev; printf 'DEVICE_NAME="Testraum"\nSSH="off"\n' > "$T/config.ssh"; quick --ha --config "$T/config.ssh"
+check "Datei mit SSH=off: bleibt an, und der Installer sagt es" 'grep -qx "SSH=\"on\"" "$L/config" && ! grep -q "SSH=\"off\"" "$L/config" && grep -q "SSH stays on" "$T/out"'
 newdev; quick --ha; rc=$?
 check "--ha: Seite aus, kein Web-Passwort gesetzt oder gezeigt" '[ $rc = 4 ] && grep -qx "WEB_UI=\"off\"" "$L/config" && ! grep -q set-password "$T/calls" && ! grep -q "Web interface password" "$T/out"'
 check "--ha: die Prüfung hält die Seite nicht für einen Fehler" 'grep -q "web page switched off" "$T/out" && ! grep -q "port 80/tcp" "$T/out"'

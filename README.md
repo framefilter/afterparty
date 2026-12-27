@@ -120,6 +120,11 @@ A speaker installed for Home Assistant keeps its own web page off. The switch *W
 *Web page password* then shows its password, and *New web page password* makes a new one. Set your own on the page and
 Home Assistant no longer shows or replaces it. Without Home Assistant, *Erase all settings* brings the page back.
 
+Spotify Connect, AirPlay, DLNA, Google Cast, Sendspin, Tidal Connect and Snapcast each have a switch in Home Assistant, as
+far as they are installed. The switch *SSH* closes SSH and ends open sessions; `install.sh` needs it on.
+It also comes back on if you disconnect Home Assistant or the speaker's
+own program keeps failing. *Erase all settings* turns it back on too, but also removes your SSH keys.
+
 The ESPHome option that lets the device run Home Assistant actions can stay off; Afterparty doesn't need it.
 
 ## Updates

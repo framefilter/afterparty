@@ -111,11 +111,14 @@ func putHALink(w *webServer, r *http.Request) error {
 	if err := v.check(); err != nil {
 		return err
 	}
-	val := "on"
-	if v.Link == "none" {
-		val = "off"
+	kv := map[string]string{"HOME_ASSISTANT": "on"}
+	if v.Link == "none" { // der Schalter für SSH ist nur in Home Assistant: ohne ihn bliebe es für immer aus
+		kv = map[string]string{"HOME_ASSISTANT": "off", "SSH": "on"}
 	}
-	if err := w.app.cfg.Set(map[string]string{"HOME_ASSISTANT": val}); err != nil {
+	if v.Link == "none" && !w.app.sshOn() {
+		logf("SSH on: without Home Assistant there is no switch for it")
+	}
+	if err := w.app.cfg.Set(kv); err != nil {
 		return err
 	}
 	if err := w.app.st.Update(func(s *Settings) { s.HA.Link = "esphome" }); err != nil {

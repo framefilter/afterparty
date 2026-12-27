@@ -37,6 +37,10 @@ SERVICE_BLUETOOTH="on"
 SERVICE_TIDAL="on"
 SERVICE_SNAPCAST="off"
 
+# SSH (nur mit Schlüssel): "off" beendet es und schließt Port 22; in Home Assistant der Schalter "SSH". Wieder an geht es
+# dort oder mit "Alle Einstellungen löschen" am Lautsprecher. Updates mit install.sh brauchen SSH.
+SSH="on"
+
 # AirPlay-Passwort (optional): iPhone, iPad und Mac fragen danach; leer = jeder im LAN kann abspielen.
 AIRPLAY_PASSWORD=""
 

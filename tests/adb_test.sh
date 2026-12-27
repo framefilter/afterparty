@@ -11,6 +11,7 @@ fail=0
 check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
 log(){ :; }
 cfg(){ :; }
+eval "$(sed -n "/^rdv()/p; /^ssh_on()/,/^}/p" "$ROOT/device/afterparty/hook.sh")"   # der echte Schalter
 RL=$R/afterparty; own_dir(){ mkdir -p "$1"; }   # aus hook.sh
 start(){ echo "start $*" >> "$T/calls"; }
 stop(){ echo "stop $*" >> "$T/calls"; }
@@ -37,6 +38,28 @@ check "Werks-Schleife serviceport aus" 'grep -qx "stop serviceport" "$T/calls"'
 target_init
 check "SERVICEPORT=on: serviceport bleibt" '! grep -q serviceport "$T/calls"'
 cfg(){ :; }
+
+# SSH="off": jedes eigene dropbear samt offenen Sitzungen endet, nichts startet neu; "on" startet es wieder.
+# drop: ein Prozess, der wie auf dem Gerät als $D/dropbearmulti läuft
+drop(){ bash -c 'exec -a "$0" sleep 60' "$D/dropbearmulti" & NEW=$!
+  while ! grep -q "^$D/dropbearmulti" /proc/$NEW/cmdline 2>/dev/null; do command sleep 0.05; done; }
+alive(){ kill -0 "$1" 2>/dev/null && ! grep -q '^State:.Z' /proc/$1/status; }
+printf '#!/bin/sh\necho dropbear >> "$CALLS"\n' > "$D/dropbearmulti"; chmod 755 "$D/dropbearmulti"
+export CALLS=$T/calls; : > "$T/calls"; cfg(){ [ "$1" != SSH ] || echo "$SSHSW"; }
+command sleep 60 & OTHER=$!
+drop; L=$NEW; drop; SESSION=$NEW   # eine Sitzung, die nicht (mehr) am laufenden dropbear hängt
+echo $L > "$PIDF"; SSHSW=on; target_tick
+check "SSH an: laufendes dropbear bleibt" 'alive $L && alive $SESSION && ! grep -q "^dropbear" "$T/calls"'
+SSHSW=off; target_tick; command sleep 0.2
+check "SSH aus: dropbear beendet, PID-Datei weg" '! alive $L && [ ! -e "$PIDF" ]'
+check "SSH aus: auch die Sitzung eines früheren dropbear beendet" '! alive $SESSION'
+check "SSH aus: das des Herstellers angehalten" 'grep -qx "stop sshd" "$T/calls"'
+echo $OTHER > "$PIDF"; target_tick
+check "SSH aus: alte PID-Datei trifft keinen fremden Prozess" 'alive $OTHER && [ ! -e "$PIDF" ]'
+check "SSH aus: startet nicht neu, auch nicht das des Herstellers" '! grep -q "^dropbear\|start sshd" "$T/calls"'
+SSHSW=on; target_tick
+check "SSH wieder an: dropbear gestartet" 'grep -q "^dropbear" "$T/calls"'
+kill $OTHER 2>/dev/null
 
 rm "$D/disable-adb"; : > "$T/calls"
 target_init

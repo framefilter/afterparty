@@ -471,10 +471,6 @@ had only `hey_jarvis`), `TestESPHomeExternalWakeWord`.
   IPv4 firewall covers them; the periodic "DHCP name reported" is the lease renewal. Not fixed (cosmetic): UPnP
   controllers ask for gmrender's icons, which are not shipped.
 
-### Open decision
-
-- Default listening mode for new installs: `wake` (upstream behaviour) or `local`.
-
 ### Building with rootless podman
 
 The build scripts call `docker`. A small `docker` wrapper earlier in `PATH` maps it to rootless podman and refuses
@@ -2256,6 +2252,16 @@ In setup mode sendspin-player searched for its server without a pause and logged
 settings for each log line, only to see whether syslog is on. Measured on a speaker: afterpartyd about one core, the player and its
 log filter more than one. Now `sendspin.sh` starts through `afterpartyd -on-wifi`, which waits for an address like
 `-own-host` but keeps the host name (Music Assistant should not see a new player), and the log reader asks for the one setting.
+
+## Every feature we keep is an entity
+
+Set up with Home Assistant the web page is off, so what we keep must be reachable there. `service_switches.go`: one switch per
+installed service group (`SERVICE_*`, the same path as the web page) and `SSH`. `SSH="off"` ends our dropbear with its
+sessions and closes port 22; the vendor's sshd stays blocked. It cannot lock anyone out for good: Home Assistant or *Erase all
+settings* turns it on again, a missing config counts as on, disconnecting Home Assistant turns it on, it is on while
+`afterpartyd` keeps failing (switch, web page and erase all live in it), and `install.sh`
+always writes "on": with "off" in a settings file a first install would have cut its own connection with no way back.
+Still only on the web page, on purpose: lists, files and passwords. The rest is H1 in TODO.md.
 
 ## One card per speaker in Home Assistant
 

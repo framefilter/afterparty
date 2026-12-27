@@ -39,9 +39,14 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   Home Assistant, over Bluetooth. Done in the installer: only known host keys (all speakers share that address), a hint to rejoin after each restart, checks that
   fit a speaker without Wi-Fi, the right last screen. Open: run it on a speaker (update, then a first install over adb),
   then make it the way README and INVOKE describe.
-- [ ] **I8** Held back until a full setup has passed on a speaker: sendspin-player itself must pause between failed searches
-  (our `sendspin-discovery-stop.patch` loops without a pause when the network is gone, so it can still happen if the Wi-Fi
-  drops later); trim logs more often than every 5 minutes (a loop wrote 6.7 MB in 86 s); the Bluetooth card after an erase.
+- [ ] **I8** Trim logs more often than every 5 minutes (a loop once wrote 6.7 MB in 86 s); the Bluetooth card after an erase.
+  Test on a speaker: the Wi-Fi drops while Sendspin is connected (the player now pauses between failed searches).
+- [ ] **I9** `verify-install.sh` said setup over Bluetooth was not running right after a restart, although it came up. It
+  probably looks too early.
+- [ ] **I10** Installed with Home Assistant, only Sendspin should play at first; Spotify and AirPlay on request. A first
+  try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
+  on, and the last screen could name no app. Comes after the switches in Home Assistant.
+- [ ] **I11** Show that Spotify Connect works with the current librespot, or stop promising it (librespot issue 1737).
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
@@ -62,8 +67,16 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   wizard does this right after *Add* (checked with a simulated speaker), so nothing of ours is needed. Open: see it once on a
   real speaker.
 
+## Home Assistant entities
+
+- [ ] **H1** The settings we keep that are only on the web page: bass, treble, loudness, night mode, room correction
+  on/off; highest volume and how far music drops for announcements; newest source plays or all together; on/off per
+  alarm; remaining timer time on the ring; switching to a better access point.
+
 ## Later
 
+- [ ] **L3** Room correction filters: edit them from Home Assistant. Not now (owner).
+- [ ] **L4** Volume limits per source: set them from Home Assistant. Not now (owner).
 - [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, and check again just before
   applying. Automatic installs stay off until then.
 - [ ] **B7** Remove the vendor's OTA and first-setup logs from `/data` once.

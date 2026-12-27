@@ -52,6 +52,7 @@ func (s *esphomeSvc) entities() []espEntity {
 		out = append(out, espEntity{info: &esphomeapi.ListEntitiesSwitchResponse{ObjectID: "bluetooth",
 			Key: esphomeKey("bluetooth"), Name: "Bluetooth", Icon: "mdi:bluetooth"}, state: s.btState})
 	}
+	out = append(out, s.serviceEntities()...)
 	if s.a.page != nil {
 		out = append(out, s.webPageEntities()...)
 	}
@@ -272,6 +273,8 @@ func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 		}
 	case esphomeKey("bluetooth"):
 		logErr("ESPHome: Bluetooth", s.a.setServiceGroup("bluetooth", m.State))
+	default:
+		s.serviceCommand(m)
 	}
 }
 

@@ -89,7 +89,7 @@ while [ $# -gt 0 ]; do
 done
 run(){ if [ $DRY = 1 ]; then echo "[dry-run] $*"; else "$@"; fi; }
 # setcfg FILE KEY VALUE: set one value in a settings file, once
-setcfg(){ sed -i "/^$2=/d" "$1"; printf '%s="%s"\n' "$2" "$3" >> "$1"; }
+setcfg(){ [ -z "$(tail -c 1 "$1")" ] || echo >> "$1"; sed -i "/^$2=/d" "$1"; printf '%s="%s"\n' "$2" "$3" >> "$1"; }
 # value of KEY="value" from a settings text (never executes anything)
 cfgval(){ printf '%s\n' "$2" | sed -n "s/^$1=\"\(.*\)\"\$/\1/p" | head -1; }
 
@@ -174,9 +174,11 @@ if sshd true 2>/dev/null || { [ $SETUPNET = 1 ] && setup_unknown; }; then
 else
   MODE=first
   info "No SSH access with this key yet: this is a first installation. I will connect over adb (port 5555), set up
-SSH and the autostart hook, and then continue over SSH." \
+SSH and the autostart hook, and then continue over SSH. (Already installed? Then turn on the switch \"SSH\" in Home
+Assistant first.)" \
 "Noch kein SSH-Zugang mit diesem Schlüssel: Das ist eine Erstinstallation. Ich verbinde mich über adb (Port 5555),
-richte SSH und den Autostart-Haken ein und mache dann über SSH weiter."
+richte SSH und den Autostart-Haken ein und mache dann über SSH weiter. (Schon installiert? Dann zuerst in Home Assistant
+den Schalter \"SSH\" einschalten.)"
   command -v adb >/dev/null || die "adb is required for the first installation" "adb ist für die Erstinstallation nötig"
 fi
 
@@ -301,6 +303,9 @@ if [ -n "$CONFIG" ]; then
   [ "$CONFIG" = "$STAGE/config.chosen" ] || { CFGSRC=$CONFIG; cp "$CONFIG" "$STAGE/config.chosen"; CONFIG="$STAGE/config.chosen"; }
   use_values > "$STAGE/use"
   while read -r k v; do setcfg "$CONFIG" "$k" "$v"; done < "$STAGE/use"
+  # diese Installation läuft über SSH: "off" trennte sie mittendrin, bei der ersten ohne Weg zurück
+  [ "$(cfgval SSH "$(cat "$CONFIG")")" != off ] || info "SSH stays on for the installation. Switch it off in Home Assistant afterwards." "SSH bleibt für die Installation an. Danach in Home Assistant ausschalten."
+  setcfg "$CONFIG" SSH on
 elif [ -n "$USE" ]; then use_values > "$STAGE/use"; fi
 # what holds after the installation, for the questions and the last screen
 effective(){ local v=""; [ ! -f "$STAGE/use" ] || v=$(sed -n "s/^$1 //p" "$STAGE/use"); [ -n "$v" ] || v=$(cfgval "$1" "$( [ -n "$CONFIG" ] && cat "$CONFIG" || printf '%s\n' "$OLDCFG")"); echo "$v"; }

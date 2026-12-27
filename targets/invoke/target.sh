@@ -67,6 +67,16 @@ ssh_up(){
   return 1
 }
 
+# ssh_down (SSH="off"): jeden Prozess beenden, der als eigenes dropbear gestartet wurde (Dienst und offene Sitzungen, auch
+# die eines früheren Dienstes). Nicht nach der PID-Datei: Sie kann veraltet sein und einen fremden Prozess nennen.
+ssh_down(){
+  stop sshd
+  c=$(grep -l "^$D/dropbearmulti" /proc/[0-9]*/cmdline 2>/dev/null | cut -d/ -f3)
+  # shellcheck disable=SC2086
+  [ -z "$c" ] || { kill $c 2>/dev/null; log "SSH switched off"; }
+  rm -f $PIDF
+}
+
 # Programm des Original-sshd durch eine Sperre ersetzen (Bind-Mount, bis zum Neustart): der init-Dienst startet nichts mehr
 VENDOR_SSHD=${AFTERPARTY_VENDOR_SSHD:-/usr/sbin/dropbearmulti /usr/bin/dropbearmulti /system/usr/bin/dropbearmulti}
 vendor_sshd_off(){
@@ -380,7 +390,7 @@ target_tick(){
   adb_off
   vendor_sshd_off
   vendor_reset_off
-  ssh_up
+  if ssh_on; then ssh_up; else ssh_down; fi
   ipv6_off
   bt_radio
   dns_user
