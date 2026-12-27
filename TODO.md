@@ -78,12 +78,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   wizard does this right after *Add* (checked with a simulated speaker), so nothing of ours is needed. Open: see it once on a
   real speaker.
 
-## Home Assistant entities
-
-- [ ] **H1** The settings we keep that are only on the web page: bass, treble, loudness, night mode, room correction
-  on/off; highest volume and how far music drops for announcements; newest source plays or all together; on/off per
-  alarm; remaining timer time on the ring; switching to a better access point.
-
 ## Later
 
 - [ ] **L3** Room correction filters: edit them from Home Assistant. Not now (owner).
@@ -94,6 +88,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **B8** Low findings of the review still open: REL-11, -12, -13, -17, -18.
 - [ ] **B9** Media decoders and sendspin-cli without root by default on the Invoke (`install.sh`).
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH). Matters to developers only.
+- [ ] **B19** A restart during an alarm's fade-out or the sleep timer's fade leaves the volume low, and the stopped alarm rings
+  again: keep the volume from before and the fade in `alarm-state.json`. Rare; older than the rework in `sched_volume.go`.
 - [ ] **C11** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them (code half).
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");
   "My Word" would read better. Home Assistant matches the detected phrase to pick the assistant, so label and reported

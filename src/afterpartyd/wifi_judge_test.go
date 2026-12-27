@@ -268,6 +268,25 @@ func TestGuardDryRunOnlyLogs(t *testing.T) {
 	}
 }
 
+// Nicht wechseln (Schalter in Home Assistant): ein viel besserer Access Point bleibt ungenutzt, eine tote Verbindung wird
+// trotzdem neu aufgebaut.
+func TestGuardStayStillReconnects(t *testing.T) {
+	f := newFakeAir()
+	f.cur.RSSI = -84
+	f.scan = scanLine("aa:aa:aa:aa:aa:02", 5180, -55)
+	w, set := f.watch(), wifiDefaults
+	set.Stay = true
+	f.run(w, set, 40)
+	if f.acted("roam") != 0 {
+		t.Fatalf("gewechselt: %v", f.cmds)
+	}
+	f.reply, f.still = false, true
+	f.run(w, set, 40)
+	if f.acted("roam") != 0 || f.acted("reassociate") == 0 {
+		t.Fatalf("tote Verbindung: %v", f.cmds)
+	}
+}
+
 // Verbunden, aber nichts kommt mehr durch und kein anderer Access Point: neu verbinden, mit wachsender Wartezeit.
 func TestGuardReconnectsDeadLink(t *testing.T) {
 	f := newFakeAir()

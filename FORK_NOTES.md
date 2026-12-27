@@ -2273,7 +2273,22 @@ sessions and closes port 22; the vendor's sshd stays blocked. It cannot lock any
 settings* turns it on again, a missing config counts as on, disconnecting Home Assistant turns it on, it is on while
 `afterpartyd` keeps failing (switch, web page and erase all live in it), and `install.sh`
 always writes "on": with "off" in a settings file a first install would have cut its own connection with no way back.
-Still only on the web page, on purpose: lists, files and passwords. The rest is H1 in TODO.md.
+`setting_entities.go`: one table each for switches and numbers (sound, highest volume, ducking, timer on the ring, access point
+guard), a select for the source rule and one switch per alarm. No limit is stored as 0 and shown as 100 %. Room correction has
+a switch only when there are filters. An unchanged value is not saved again. Decisions from the review:
+- *Alarm names:* Home Assistant (2026.12) builds the unique ID from the entity's name, not from our object ID. Two alarms with
+  the same time and name therefore get the end of the alarm's own ID in the name; a position would let them swap.
+  Known: swapping the times of two alarms in one save swaps their switches too (the switch follows the time it names).
+- *Alarm off* also ends that alarm if it rings or is snoozed. Before, a snoozed alarm rang again.
+- *Volume of alarms* (`sched_volume.go`): ramp, fade-out, snooze, a second alarm and the sleep timer all change it at the same
+  time. One place keeps the volume from before, and only the one that started last may still change it. A volume set by hand
+  during a fade-out is replaced by the one from before.
+- *Highest volume* applies at once (`EnforceMax` on every "settings" event), also from the web page.
+- *Access point switch:* off sets `wifi.stay`. The guard goes on measuring (signal, packet loss) and reconnects a dead link; with
+  `enabled` off it did neither.
+- *Known:* a new, renamed or moved alarm changes the entity list, so Home Assistant reconnects once, as with radio stations; a
+  voice command running at that moment is lost.
+Still only on the web page, on purpose: lists, files and passwords; later, if at all: L3 and L4 in TODO.md.
 
 ## One card per speaker in Home Assistant
 

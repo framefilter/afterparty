@@ -75,7 +75,13 @@ type sourceHub struct {
 }
 
 func newSourceHub(a *app) *sourceHub {
-	return &sourceHub{a: a, s: map[string]*sourceInfo{}, procRoot: "/proc"}
+	h := &sourceHub{a: a, s: map[string]*sourceInfo{}, procRoot: "/proc"}
+	a.Listen(func(kind string, _ map[string]any) {
+		if kind == "settings" { // eine neue Grenze gilt sofort, nicht erst beim nächsten Dreh am Rad
+			go h.EnforceMax()
+		}
+	})
+	return h
 }
 
 func (h *sourceHub) settings() SourceSettings { return h.a.st.Snapshot().Sources }
@@ -253,7 +259,7 @@ func (h *sourceHub) StopAll() {
 	h.claimer, h.releaseAt = "", time.Time{}
 	h.mu.Unlock()
 	for _, n := range playing {
-		if n != "radio" && n != "bluetooth" && n != "cast" && h.a.mix != nil {
+		if n != "radio" && n != "bluetooth" && n != "cast" && slices.Contains(sourceNames, n) && h.a.mix != nil {
 			h.a.mix.SetMuted(n, true)
 		}
 	}

@@ -17,7 +17,7 @@ function viewNetwork() {
   return `<div class="grid">
   <div class="card" data-tier="cyan">${head('Wi-Fi guard', 'WLAN-Wächter', ['Measures the real quality to the router. If it stays poor, the speaker switches to another access point of the same network and avoids the poor one for a while.', 'Misst die tatsächliche Qualität zum Router. Bleibt sie schlecht, wechselt der Lautsprecher zu einem anderen Access Point desselben Netzes und meidet den schlechten eine Weile.'])}
     <div id="w-live">${wifiLiveHTML()}</div>
-    ${sw('w-en', c.enabled, 'Guard enabled', 'Wächter aktiv')}${sw('w-5', c.prefer5GHz, 'Prefer 5 GHz', '5 GHz bevorzugen')}${sw('w-dry', c.dryRun, 'Dry run (log only, do not switch)', 'Probelauf (nur protokollieren, nicht wechseln)')}
+    ${sw('w-en', c.enabled, 'Guard enabled', 'Wächter aktiv')}${sw('w-5', c.prefer5GHz, 'Prefer 5 GHz', '5 GHz bevorzugen')}${sw('w-dry', c.dryRun, 'Dry run (log only, do not switch)', 'Probelauf (nur protokollieren, nicht wechseln)')}${c.stay ? `<p class="hint" id="w-stay">${T('Switching is off in Home Assistant; the guard only measures and reconnects. Turn the guard off, save and turn it on again to change that here.', 'Das Wechseln ist in Home Assistant ausgeschaltet; der Wächter misst nur und verbindet neu. Hier änderst du das, indem du ihn aus- und nach dem Speichern wieder einschaltest.')}</p>` : ''}
     <div class="field"><span class="field-label">${T('How quickly it switches', 'Wie schnell er wechselt')}</span>${seg('w-lvl', WLEVELS.map(([k, en, de]) => [k, en, de]).concat(wLevel(c) === 'custom' ? [['custom', 'Own values', 'Eigene Werte']] : []), wLevel(c))}</div>
     <details class="fold"><summary>${T('Advanced', 'Erweitert')}</summary>
     <div class="alarm">${fld('w-int', 'Check every (seconds)', 'Prüfen alle (Sekunden)', c.intervalSec, 'type="number" min="10" max="600"')}${fld('w-loss', 'Poor from loss % (failed sends, router check)', 'Schlecht ab Verlust % (Sendefehler, Router-Prüfung)', c.lossPct, 'type="number" min="1" max="100"', 'loss')}
@@ -38,8 +38,9 @@ function bindNetwork() {
   $('#w-lvl').addEventListener('change', () => { const l = WLEVELS.find(x => x[0] === segVal('w-lvl')); if (l) Object.entries({ intervalSec: 'w-int', lossPct: 'w-loss', rttMs: 'w-rtt', penaltyMins: 'w-pen' }).forEach(([k, id]) => { $('#' + id).value = l[3][k]; }); });
   $('#d-ss-find').onclick = () => discoverInto('sendspin', $('#d-ss-found'), f => { $('#d-ss').value = f.host + ':' + f.port; markDirtyIds(['d-save']); });
   saver('w-save', async () => {
-    await api('/api/settings/wifi', 'PUT', { enabled: swVal('w-en'), prefer5GHz: swVal('w-5'), dryRun: swVal('w-dry'), intervalSec: +$('#w-int').value, lossPct: +$('#w-loss').value, rttMs: +$('#w-rtt').value, penaltyMins: +$('#w-pen').value });
+    await api('/api/settings/wifi', 'PUT', { enabled: swVal('w-en'), prefer5GHz: swVal('w-5'), dryRun: swVal('w-dry'), stay: !!CFG.settings.wifi.stay && swVal('w-en'), intervalSec: +$('#w-int').value, lossPct: +$('#w-loss').value, rttMs: +$('#w-rtt').value, penaltyMins: +$('#w-pen').value });
     await loadCfg();
+    if (!CFG.settings.wifi.stay) $('#w-stay')?.remove();
   });
   $('#w-scan').onclick = async () => {
     const box = $('#w-aps'); box.innerHTML = `<p>${T('Scanning ...', 'Suche läuft ...')}</p>`;

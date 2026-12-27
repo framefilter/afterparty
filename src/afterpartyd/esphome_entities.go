@@ -53,6 +53,7 @@ func (s *esphomeSvc) entities() []espEntity {
 			Key: esphomeKey("bluetooth"), Name: "Bluetooth", Icon: "mdi:bluetooth"}, state: s.btState})
 	}
 	out = append(out, s.serviceEntities()...)
+	out = append(out, s.settingEntities()...)
 	if s.a.page != nil {
 		out = append(out, s.webPageEntities()...)
 	}
@@ -220,7 +221,14 @@ func indexOf(list []string, x string) int {
 
 // ---- Befehle ----
 
+// command: erst die Einstellungen, dann alles Übrige.
 func (s *esphomeSvc) command(m esphomeapi.Message) {
+	if !s.settingCommand(m) {
+		s.deviceCommand(m)
+	}
+}
+
+func (s *esphomeSvc) deviceCommand(m esphomeapi.Message) {
 	if s.updateControl(m) {
 		return
 	}

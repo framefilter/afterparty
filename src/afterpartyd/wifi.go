@@ -252,6 +252,10 @@ func (w *wifiWatch) react(set WifiSettings, s wifiSample, v linkView, now time.T
 		return
 	}
 	w.lastScan = now
+	if set.Stay {
+		w.stay(s, v, set, now)
+		return
+	}
 	// schlecht trotz gutem Signal (Sendefehler, Router): ein ähnlich starker Access Point genügt; sonst klar stärker
 	margin, floor := wifiRoamMarginDB, -200
 	if v.Bad && !v.BySignal {
@@ -286,6 +290,9 @@ func (w *wifiWatch) stay(s wifiSample, v linkView, set WifiSettings, now time.Ti
 		return
 	}
 	dead := !v.RxMoving && s.Probe.Ran && s.Probe.Recv == 0
+	if !dead && set.Stay {
+		return // Wechseln ist abgeschaltet, nichts zu melden
+	}
 	if !dead {
 		w.notePair(fmt.Sprintf("poor connection at %s (%s), but no clearly better access point: staying", s.BSSID, v.WhyEn),
 			fmt.Sprintf("Verbindung schlecht an %s (%s), aber kein klar besserer Access Point: bleibe", s.BSSID, v.Why))

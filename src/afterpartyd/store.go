@@ -56,6 +56,7 @@ type WifiSettings struct {
 	Prefer5GHz  bool `json:"prefer5GHz"`  // 5-GHz-Kandidaten zuerst
 	PenaltyMins int  `json:"penaltyMins"` // so lange meidet er einen als schlecht erkannten Access Point
 	DryRun      bool `json:"dryRun"`      // nur protokollieren, nicht wechseln
+	Stay        bool `json:"stay"`        // nicht wechseln, aber weiter messen und bei toter Verbindung neu verbinden
 }
 
 type Settings struct {

@@ -16,8 +16,7 @@ type alarmRun struct {
 	Started   time.Time
 	Ringing   bool
 	SnoozedTo time.Time
-	prevVol   int
-	rampStop  chan struct{}
+	fading    bool      // StopAlarm blendet gerade aus
 	stream    bool      // spielt einen Stream (Sender oder Adresse)
 	streamAt  time.Time // Start des Streams
 	fallback  bool      // klingelt mit dem Ersatzton
@@ -29,6 +28,8 @@ const alarmStreamWait = 15 * time.Second
 
 type scheduler struct {
 	app   *app
+	vol   *volClaim
+	turn  sync.Mutex // Wechsel des Weckers und seiner Lautstärke in einem Schritt; vor mu und vol.mu
 	mu    sync.Mutex
 	fired map[string]string // Wecker-ID -> "Datum Uhrzeit" der letzten Auslösung
 	run   *alarmRun
@@ -48,7 +49,7 @@ type scheduler struct {
 }
 
 func newScheduler(a *app) *scheduler {
-	return &scheduler{app: a, fired: map[string]string{}, tdone: map[string]bool{}, theld: map[string]bool{},
+	return &scheduler{app: a, vol: &volClaim{app: a}, fired: map[string]string{}, tdone: map[string]bool{}, theld: map[string]bool{},
 		stateFile: filepath.Join(filepath.Dir(a.st.path), "alarm-state.json"),
 		tickFile:  filepath.Join(runDir, "afterparty", "alarm.tick")}
 }
@@ -124,14 +125,18 @@ func (s *scheduler) tick() {
 	hm := now.Format("15:04")
 	s.mu.Lock()
 	run := s.run
+	var cur alarmRun
+	if run != nil {
+		cur = *run
+	}
 	s.mu.Unlock()
 
 	if run != nil {
 		s.checkAlarmStream(run)
-		if run.Ringing && run.MaxMins > 0 && s.app.clock().Sub(run.Started) > time.Duration(run.MaxMins)*time.Minute {
+		if cur.Ringing && !cur.fading && cur.MaxMins > 0 && s.app.clock().Sub(cur.Started) > time.Duration(cur.MaxMins)*time.Minute {
 			logf("Alarm %q: stopped automatically", run.Name)
 			s.StopAlarm()
-		} else if !run.Ringing && !run.SnoozedTo.IsZero() && now.After(run.SnoozedTo) {
+		} else if !cur.Ringing && !cur.SnoozedTo.IsZero() && now.After(cur.SnoozedTo) {
 			s.ring(run.Alarm, true)
 		}
 	}
@@ -200,21 +205,20 @@ func (s *scheduler) tickTimers(set Settings) {
 
 func (s *scheduler) ring(a Alarm, resume bool) {
 	logf("Alarm %q ringing", a.Name)
-	vol, _, _ := s.app.vol.Get()
-	r := &alarmRun{Alarm: a, Started: s.app.clock(), Ringing: true, prevVol: vol, rampStop: make(chan struct{})}
+	r := &alarmRun{Alarm: a, Started: s.app.clock(), Ringing: true}
+	s.turn.Lock()
 	s.mu.Lock()
-	if s.run != nil && s.run.rampStop != nil {
-		close(s.run.rampStop)
-	}
 	s.run = r
 	s.mu.Unlock()
-	if a.Volume > 0 {
-		if a.RampSecs > 0 && !resume {
-			go s.ramp(r, a.Volume, a.RampSecs)
-		} else {
-			s.app.vol.SetVolume(a.Volume)
-		}
+	switch {
+	case a.Volume <= 0: // unverändert: nicht die, auf die gerade ein anderer ausblendet
+		s.vol.restore()
+	case a.RampSecs > 0 && !resume:
+		go s.vol.ramp(s.vol.take(), a.Volume, a.RampSecs)
+	default:
+		s.vol.set(s.vol.take(), a.Volume)
 	}
+	s.turn.Unlock()
 	s.app.vol.SetMute(false)
 	s.app.src.Update("alarm", "playing", map[string]string{"title": a.Name})
 	url := ""
@@ -303,133 +307,37 @@ func (s *scheduler) BriefingDone(played bool, thenURL string) {
 	}
 }
 
-// ramp erhöht die Lautstärke schrittweise bis zum Ziel.
-func (s *scheduler) ramp(r *alarmRun, target, secs int) {
-	start := 5
-	if target < start {
-		start = target
-	}
-	s.app.vol.SetVolume(start)
-	steps := target - start
-	if steps <= 0 {
-		return
-	}
-	iv := time.Duration(secs) * time.Second / time.Duration(steps)
-	if iv < 500*time.Millisecond {
-		iv = 500 * time.Millisecond
-	}
-	t := time.NewTicker(iv)
-	defer t.Stop()
-	for v := start + 1; v <= target; v++ {
-		select {
-		case <-r.rampStop:
-			return
-		case <-t.C:
-			s.app.vol.SetVolume(v)
-		}
-	}
-}
-
-func (s *scheduler) endRun(restore bool) *alarmRun {
+func (s *scheduler) endRun() *alarmRun {
+	s.turn.Lock()
 	s.mu.Lock()
 	r := s.run
 	s.run = nil
+	owns := r != nil && r.Ringing // schlummernd hat er sie schon zurückgegeben
 	s.mu.Unlock()
+	gen := 0
+	if owns {
+		gen = s.vol.stop()
+	}
+	s.turn.Unlock()
 	if r == nil {
 		return nil
 	}
-	defer s.app.src.Update("alarm", "idle", nil)
-	if s.app.brief != nil {
-		s.app.brief.Stop()
-	}
-	if r.rampStop != nil {
-		select {
-		case <-r.rampStop:
-		default:
-			close(r.rampStop)
-		}
-	}
-	if k, _, _, _ := s.app.pl.Info(); k == "alarm" || k == "briefing" {
-		s.app.pl.Stop()
-	}
-	s.app.led.Off()
-	if restore && r.Volume > 0 && r.prevVol > 0 {
-		s.app.vol.SetVolume(r.prevVol)
+	s.quiet(r)
+	if owns {
+		s.vol.restoreIf(gen)
 	}
 	s.saveAlarms()
 	return r
 }
 
-// StopAlarm beendet den Wecker; mit "Ausblenden" (FadeOut) wird er vorher über einige Sekunden leiser.
-func (s *scheduler) StopAlarm() bool {
+// quiet: Ton und Licht des Weckers r aus; nicht, wenn inzwischen der nächste klingelt.
+func (s *scheduler) quiet(r *alarmRun) {
 	s.mu.Lock()
-	r := s.run
+	next := s.run != nil && s.run != r
 	s.mu.Unlock()
-	if r != nil && r.Ringing && r.FadeOut > 0 {
-		if r.rampStop != nil {
-			select {
-			case <-r.rampStop:
-			default:
-				close(r.rampStop)
-			}
-			r.rampStop = nil
-		}
-		go func() {
-			s.fade(r.FadeOut)
-			s.mu.Lock()
-			same := s.run == r
-			s.mu.Unlock()
-			if same {
-				s.stopAlarmNow()
-			}
-		}()
-		return true
-	}
-	return s.stopAlarmNow()
-}
-
-// fade senkt die Lautstärke über secs Sekunden auf 0 (ohne sie zu speichern).
-func (s *scheduler) fade(secs int) {
-	v, _, _ := s.app.vol.Get()
-	if v <= 0 || secs <= 0 {
+	if next {
 		return
 	}
-	steps := v
-	if steps > 20 {
-		steps = 20
-	}
-	iv := time.Duration(secs) * time.Second / time.Duration(steps)
-	for i := 1; i <= steps; i++ {
-		time.Sleep(iv)
-		s.app.vol.SetVolume(v - v*i/steps)
-	}
-}
-
-func (s *scheduler) stopAlarmNow() bool {
-	r := s.endRun(true)
-	if r != nil {
-		s.app.emit("alarm", map[string]any{"name": r.Name, "state": "stopped"})
-	}
-	return r != nil
-}
-
-// Snooze stoppt den Ton und lässt den Wecker nach Snooze-Minuten erneut klingeln.
-func (s *scheduler) Snooze() bool {
-	s.mu.Lock()
-	r := s.run
-	s.mu.Unlock()
-	if r == nil || !r.Ringing {
-		return false
-	}
-	mins := r.Snooze
-	if mins <= 0 {
-		mins = 9
-	}
-	s.mu.Lock() // erst den Zustand, dann den Ton: sonst hielte die Prüfung das Ende für einen Abbruch
-	r.Ringing = false
-	r.fallback = false
-	r.SnoozedTo = s.Now().Add(time.Duration(mins) * time.Minute)
-	s.mu.Unlock()
 	if s.app.brief != nil {
 		s.app.brief.Stop()
 	}
@@ -438,6 +346,78 @@ func (s *scheduler) Snooze() bool {
 	}
 	s.app.led.Off()
 	s.app.src.Update("alarm", "idle", nil)
+}
+
+// StopAlarm beendet den Wecker; mit "Ausblenden" (FadeOut) wird er vorher über einige Sekunden leiser.
+func (s *scheduler) StopAlarm() bool {
+	r, gen, fading := s.beginFade()
+	if fading { // blendet schon aus
+		return true
+	}
+	if r == nil {
+		return s.stopAlarmNow()
+	}
+	go func() {
+		s.vol.fade(gen, r.FadeOut)
+		s.mu.Lock()
+		still := s.run == r && r.fading // nicht inzwischen beendet, schlummernd oder abgelöst
+		s.mu.Unlock()
+		if still {
+			s.stopAlarmNow()
+		}
+	}()
+	return true
+}
+
+// beginFade: Wecker, der jetzt ausblendet, und seine Marke für die Lautstärke (nil: keiner); already: er tut es schon.
+func (s *scheduler) beginFade() (r *alarmRun, gen int, already bool) {
+	s.turn.Lock()
+	defer s.turn.Unlock()
+	s.mu.Lock()
+	r = s.run
+	fade := r != nil && r.Ringing && r.FadeOut > 0
+	already = fade && r.fading
+	if fade {
+		r.fading = true
+	}
+	s.mu.Unlock()
+	if !fade || already {
+		return nil, 0, already
+	}
+	return r, s.vol.take(), false
+}
+
+func (s *scheduler) stopAlarmNow() bool {
+	r := s.endRun()
+	if r != nil {
+		s.app.emit("alarm", map[string]any{"name": r.Name, "state": "stopped"})
+	}
+	return r != nil
+}
+
+// Snooze stoppt den Ton und lässt den Wecker nach Snooze-Minuten erneut klingeln.
+func (s *scheduler) Snooze() bool {
+	s.turn.Lock()
+	s.mu.Lock() // erst den Zustand, dann den Ton: sonst hielte die Prüfung das Ende für einen Abbruch
+	r := s.run
+	if r == nil || !r.Ringing {
+		s.mu.Unlock()
+		s.turn.Unlock()
+		return false
+	}
+	mins := r.Snooze
+	if mins <= 0 {
+		mins = 9
+	}
+	r.Ringing = false
+	r.fading = false
+	r.fallback = false
+	r.SnoozedTo = s.Now().Add(time.Duration(mins) * time.Minute)
+	s.mu.Unlock()
+	gen := s.vol.stop()
+	s.turn.Unlock()
+	s.quiet(r)
+	s.vol.restoreIf(gen)
 	s.app.emit("alarm", map[string]any{"name": r.Name, "state": "snoozed"})
 	s.saveAlarms()
 	return true
@@ -448,6 +428,16 @@ type alarmState struct {
 	Name    string    `json:"name"`
 	State   string    `json:"state"` // ringing | snoozed | idle
 	SnoozeT time.Time `json:"snoozeUntil,omitempty"`
+}
+
+// runningAlarm: Kennung des Weckers, der klingelt oder schlummert ("": keiner)
+func (s *scheduler) runningAlarm() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.run == nil {
+		return ""
+	}
+	return s.run.ID
 }
 
 func (s *scheduler) State() alarmState {
@@ -592,15 +582,18 @@ func (s *scheduler) SleepRemaining() int {
 	return r
 }
 
-// sleepNow: 30 s ausblenden, alles anhalten, alte Lautstärke wiederherstellen (für das nächste Mal).
+// sleepNow: 30 s ausblenden, alles anhalten, alte Lautstärke wiederherstellen (für das nächste Mal). Klingelt ein Wecker
+// oder beginnt er währenddessen, gehört ihm die Lautstärke; angehalten wird nur das Übrige.
 func (s *scheduler) sleepNow() {
 	logf("Sleep timer expired: fading out and stopping")
-	v, _, _ := s.app.vol.Get()
-	s.fade(30)
-	s.app.src.StopAll()
-	time.Sleep(time.Second)
-	if v > 0 {
-		s.app.vol.SetVolume(v)
+	if s.State().State == "ringing" {
+		s.app.src.StopAll()
+	} else {
+		gen := s.vol.take()
+		s.vol.fade(gen, 30)
+		s.app.src.StopAll()
+		time.Sleep(time.Second)
+		s.vol.restoreIf(gen)
 	}
 	s.mu.Lock()
 	s.sleepEnd, s.sleepBusy = time.Time{}, false
@@ -703,13 +696,14 @@ func (s *scheduler) DismissTimer() bool {
 	return false
 }
 
-// checkAlarms vergibt fehlende Ids und hält Werte in Grenzen; ein ungültiges Aussetz-Datum entfällt.
+// checkAlarms vergibt fehlende und doppelte Ids neu und hält Werte in Grenzen; ein ungültiges Aussetz-Datum entfällt.
 func checkAlarms(list *[]Alarm) error {
-	v := *list
+	v, seen := *list, map[string]bool{}
 	for i := range v {
-		if v[i].ID == "" {
+		for v[i].ID == "" || seen[v[i].ID] {
 			v[i].ID = newID()
 		}
+		seen[v[i].ID] = true
 		if _, err := time.Parse("15:04", v[i].Time); err != nil {
 			return uiErrorf("alarm %d: time HH:MM required", "Wecker %d: Uhrzeit HH:MM nötig", i+1)
 		}

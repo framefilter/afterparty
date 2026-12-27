@@ -14,6 +14,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Installing without Docker and Go.** If nothing is built on your computer, the installer takes the published package and checks its signature with Python alone. Tidal Connect still needs a build.
 - **The web page can be switched on and off in Home Assistant** (*Web page*), without a restart. While it is on with a generated password, Home Assistant shows that password (*Web page password*); *New web page password* makes a new one and signs everyone out. The first time, press a button on the speaker to confirm.
 - **Switches in Home Assistant for the music services and for SSH.** Spotify Connect, AirPlay, DLNA, Google Cast, Sendspin, Tidal Connect and Snapcast, as far as installed. *SSH* off closes the port and ends open sessions.
+- **The sound settings and alarms are in Home Assistant too:** bass, treble, loudness, night mode, room correction (once measured), the highest volume, how far music drops for announcements, whether the newest source plays alone, the timer on the light ring, switching to a better access point, and a switch for each alarm.
 - **No more "Entity not found" while adding a speaker.** A speaker whose voice assistant was off showed up without it first; Home Assistant then asked for name and room on the wrong page and stopped with errors. It now opens its voice setup at once. Switching the voice assistant on or off no longer interrupts the connection.
 - **UPnP/DLNA is off on new installs.** With it, Home Assistant offered the same speaker twice. Speakers already in use keep their setting; the switch is under *System > Services*.
 - ESPHome: what is playing (title, artist), a number that starts a timer, the count of running timers, the alarm state, Wi-Fi packet loss, the time of the last boot, door bell and beep buttons, and the speaker's buttons as event entities (short, double, triple and long press) for automations.
@@ -29,6 +30,8 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- Alarms: after an alarm that fades out and has no volume of its own, the speaker stayed at volume 0, so the next alarm could be silent. Snoozing, a second alarm and the sleep timer no longer leave a wrong volume either. Switching off a snoozed alarm in Home Assistant ends it.
+- A new highest volume lowers the current volume at once, not only at the next change.
 - Sendspin (built-in search for Music Assistant): music no longer loses its first seconds, a volume set in Music Assistant is kept after a restart, and setting up a new speaker no longer leaves a second, dead player in Music Assistant.
 - The speaker could get a new address from the router after a restart. Its request to register the speaker's name looked like a second device to some routers; now it no longer does.
 - Installer: finds the speaker again when its address changes, shows how long it waits and for how long at most, shows a generated web password before the last restart, and says clearly at the end when the check found problems. The check no longer reports Sendspin or blocked ports as missing. The Wi-Fi script says when the setup network has moved and the step must be repeated.
@@ -59,6 +62,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Briefing: Wetter in °C oder °F (wer einen Ort in einem Land mit °F wählt, bekommt °F), und die gesprochene Uhrzeit in 12 oder 24 Stunden.
 - API-Schlüssel gelten jetzt in jedem Fall, auch während Home Assistant über ESPHome angebunden ist (Skripte, andere Lautsprecher, Prometheus).
 - **Alle Einstellungen löschen:** die Reset-Taste etwa 10 Sekunden halten (der Leuchtring wird rot und läuft ab; jede Taste bricht ab) oder unter System > Sicherung & Update, das nach dem Web-Passwort fragt. Gelöscht werden alle Einstellungen, Anmeldungen, Kopplungen und Schlüssel und das WLAN; die installierte Afterparty-Fassung bleibt. Der Lautsprecher startet im Einrichtungsmodus neu. Danach ins WLAN bringen, ein neues Web-Passwort wählen und erneut zu Home Assistant hinzufügen. Home Assistant kann es nicht auslösen.
+- **Klang und Wecker auch in Home Assistant:** Bass, Höhen, Loudness, Nachtmodus, Raumkorrektur (sobald gemessen), höchste Lautstärke, Absenkung bei Durchsagen, ob nur die neueste Quelle spielt, Timer auf dem Leuchtring, Wechsel zu einem besseren Access Point und ein Schalter je Wecker.
 
 #### Verbessert
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.
@@ -68,6 +72,8 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
+- Wecker: Nach einem Wecker mit Ausblenden und ohne eigene Lautstärke blieb der Lautsprecher auf Lautstärke 0, der nächste Wecker konnte also stumm sein. Auch Schlummern, ein zweiter Wecker und der Schlummertimer hinterlassen keine falsche Lautstärke mehr. Wer einen schlummernden Wecker in Home Assistant ausschaltet, beendet ihn damit.
+- Eine neue höchste Lautstärke senkt die jetzige sofort, nicht erst bei der nächsten Änderung.
 - Sendspin (mit eigener Suche nach Music Assistant): Musik verliert die ersten Sekunden nicht mehr, eine in Music Assistant eingestellte Lautstärke bleibt nach einem Neustart, und das Einrichten eines neuen Lautsprechers hinterlässt keinen zweiten, toten Player in Music Assistant.
 - Der Lautsprecher konnte nach einem Neustart vom Router eine neue Adresse bekommen. Die Anfrage, die seinen Namen anmeldet, sah für manche Router wie ein zweites Gerät aus; das ist behoben.
 - Installer: Er findet den Lautsprecher wieder, wenn sich dessen Adresse ändert, zeigt, wie lange er wartet und wie lange höchstens, nennt ein erzeugtes Web-Passwort schon vor dem letzten Neustart und sagt am Ende deutlich, wenn die Prüfung Probleme gefunden hat. Die Prüfung meldet Sendspin und gesperrte Ports nicht mehr als fehlend. Das WLAN-Skript sagt, wenn das Einrichtungsnetz umgezogen ist und der Schritt wiederholt werden muss.
