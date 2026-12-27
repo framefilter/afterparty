@@ -73,6 +73,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **I24** Home Assistant can stay on "paused" after a source it paused has played again and ended (`esphome_media.go`).
 - [ ] **I25** Shared volume, rare leftovers of the guard at the start (`tooLoudAtStart`): up to 50 % still passes (5 to 45 at night);
   a level the server lowered while idle cannot be raised back by it (60, 20, 60 ends at 20).
+- [ ] **I26** Bluetooth paused from Home Assistant and then disconnected: Music Assistant, muted behind it, stays silent until its
+  next stream starts (`Hold` does not put Bluetooth on the held list).
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the

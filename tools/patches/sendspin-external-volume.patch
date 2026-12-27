@@ -265,7 +265,7 @@ index 8f3f8ba..d57dc40 100644
  		log.Fatalf("Connection failed: %v", err)
  	}
 diff --git a/pkg/sendspin/player.go b/pkg/sendspin/player.go
-index 4b4339c..1e7a269 100644
+index 4b4339c..1d8d269 100644
 --- a/pkg/sendspin/player.go
 +++ b/pkg/sendspin/player.go
 @@ -45,6 +45,12 @@ type PlayerConfig struct {
@@ -429,7 +429,15 @@ index 4b4339c..1e7a269 100644
  	p.state.State = "idle"
  	p.stateMu.Unlock()
  	p.releaseOutput()
-@@ -549,7 +570,7 @@ func (p *Player) SetVolume(volume int) error {
+@@ -460,6 +481,7 @@ func (p *Player) onConnectionLost() {
+ 	p.stateMu.Lock()
+ 	p.state.Connected = false
+ 	p.state.State = "reconnecting"
++	p.state.StreamSince = time.Time{}
+ 	p.stateMu.Unlock()
+ 	p.releaseOutput()
+ 	p.notifyStateChange()
+@@ -549,7 +571,7 @@ func (p *Player) SetVolume(volume int) error {
  	// While muted the volume change is ignored for state and output alike;
  	// applying it to only one of them would leave the output gain diverging
  	// from the volume the server displays (silent audio after unmute).
@@ -438,7 +446,7 @@ index 4b4339c..1e7a269 100644
  		o.SetVolume(volume)
  	}
  
-@@ -570,7 +591,7 @@ func (p *Player) Mute(muted bool) error {
+@@ -570,7 +592,7 @@ func (p *Player) Mute(muted bool) error {
  	connected := p.state.Connected
  	p.stateMu.Unlock()
  
@@ -447,7 +455,7 @@ index 4b4339c..1e7a269 100644
  		o.SetMuted(muted)
  		if !muted {
  			// Resync the output gain with the stored volume on unmute:
-@@ -588,6 +609,45 @@ func (p *Player) Mute(muted bool) error {
+@@ -588,6 +610,45 @@ func (p *Player) Mute(muted bool) error {
  	return nil
  }
  
@@ -493,7 +501,7 @@ index 4b4339c..1e7a269 100644
  func (p *Player) Status() PlayerState {
  	p.stateMu.Lock()
  	defer p.stateMu.Unlock()
-@@ -744,6 +804,8 @@ func (p *Player) ExitExternalSource() error {
+@@ -744,6 +805,8 @@ func (p *Player) ExitExternalSource() error {
  }
  
  func (p *Player) sendState() error {

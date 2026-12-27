@@ -221,10 +221,11 @@ func (h *sourceHub) yield(o string) {
 
 func (h *sourceHub) onStop(name string) {
 	h.mu.Lock()
-	if name == h.claimer || h.claimer == "" && h.held[name] { // auch angehalten und dann am Telefon beendet
+	quiet := name == "sendspin" && h.paused
+	// auch angehalten und dann am Telefon beendet; nicht das Ende, das unsere eigene Pause gemacht hat
+	if name == h.claimer || h.claimer == "" && h.held[name] && !quiet {
 		h.releaseAt = h.a.clock().Add(5 * time.Second)
 	}
-	quiet := name == "sendspin" && h.paused
 	h.paused = h.paused && !quiet
 	h.mu.Unlock()
 	if quiet && h.a.mix != nil { // der nächste Anfang wird erst nach bis zu 2 s bemerkt: er soll zu hören sein

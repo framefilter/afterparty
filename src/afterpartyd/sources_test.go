@@ -348,3 +348,19 @@ func TestEndOfHeldSourceReleasesOthers(t *testing.T) {
 		t.Fatal("Music Assistant bleibt stumm")
 	}
 }
+
+// Pause hält Music Assistant an; Tidal, das dahinter stumm lief, darf dadurch nicht zu hören sein.
+func TestPauseDoesNotReleaseOthers(t *testing.T) {
+	ta := newTestApp(t, "2026-10-01 22:00:00")
+	old := sendspinControl
+	sendspinControl = func(string) error { return nil }
+	t.Cleanup(func() { sendspinControl = old })
+	ta.src.Update("tidal", "playing", nil)
+	ta.src.Update("sendspin", "playing", nil)
+	ta.src.Hold()
+	ta.src.Update("sendspin", "idle", nil)
+	ta.at("2026-10-01 22:00:10")
+	if ta.src.tick(); !ta.mix.Muted("tidal") {
+		t.Fatal("nach der Pause spielt Tidal")
+	}
+}
