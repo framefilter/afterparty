@@ -354,9 +354,12 @@ press 200 202 204 206 208; check "fünf Drücke in 10 s: Rückfall auf die vorig
 press 209; check "sechster Druck: kein zweiter Rückfall" '[ "$(wc -l < $T/calls)" = 1 ]'
 check "Sperre ruft reset-press" 'grep -q "/bin/reset-press " $T/r/afterparty/no-factory-reset'
 printf '#!/bin/sh\nold stub\n' > $T/r/afterparty/no-factory-reset
-echo "x $T/vreset/factory-reset x" > $T/mounts; : > $T/calls
+# so zeigt der Lautsprecher eine ersetzte Quelle: der Einhängepunkt trägt "\040(deleted)"
+printf 'tmpfs %s\\040(deleted) tmpfs rw 0 0\n' $T/vreset/factory-reset > $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
-check "alte Sperre nach einem Update erneuert und neu eingehängt" 'grep -q "button reset short" $T/r/afterparty/no-factory-reset && grep -qx "umount $T/vreset/factory-reset" $T/calls'
+check "alte Sperre nach einem Update erneuert und neu eingehängt" '[ "$(grep -cF "040(deleted)" $T/mounts)" = 1 ] && grep -q "button reset short" $T/r/afterparty/no-factory-reset && [ "$(head -n 2 $T/calls)" = "$(printf "umount %s\nmount --bind %s %s" $T/vreset/factory-reset $T/r/afterparty/no-factory-reset $T/vreset/factory-reset)" ]'
+: > $T/calls; VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off
+check "Sperre schon neu, aber noch die alte eingehängt (Update davor): neu eingehängt" 'grep -qx "umount $T/vreset/factory-reset" $T/calls'
 : > $T/mounts
 echo "x $T/vreset/factory-reset x" > $T/mounts; echo "x $T/vreset/S_309.wav x" >> $T/mounts; : > $T/calls
 VENDOR_RESET=$T/vreset/factory-reset VENDOR_RESET_SOUND=$T/vreset/S_309.wav vendor_reset_off

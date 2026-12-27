@@ -107,12 +107,13 @@ vendor_reset_off(){
     "$D/bin/reset-press </dev/null >/dev/null 2>&1 &")
   if [ ! -x $stub ] || [ "$(cat $stub)" != "$body" ]; then
     printf '%s\n' "$body" > $stub.tmp && chmod 755 $stub.tmp && mv -f $stub.tmp $stub || return 1
-    # eine eingehängte ältere Fassung (Update ohne Neustart) zeigt weiter die alte Datei: neu einhängen
-    bound "$VENDOR_RESET" && umount "$VENDOR_RESET"
   fi
-  if [ -f "$VENDOR_RESET" ] && ! bound "$VENDOR_RESET"; then
-    mount --bind $stub "$VENDOR_RESET" && log "Vendor reset $VENDOR_RESET replaced: a short press of the reset button goes to afterpartyd"
-  fi
+  # 2: eingehängt ist noch eine ältere Fassung (Update ohne Neustart)
+  bound "$VENDOR_RESET"
+  case $? in
+    2) rebind $stub "$VENDOR_RESET" ;;
+    1) [ ! -f "$VENDOR_RESET" ] || { mount --bind $stub "$VENDOR_RESET" && log "Vendor reset $VENDOR_RESET replaced: a short press of the reset button goes to afterpartyd"; } ;;
+  esac
   q=$RL/pinreset-quiet.wav
   [ -f "$VENDOR_RESET_SOUND" ] && ! bound "$VENDOR_RESET_SOUND" || return 0
   [ -s $q ] || { head -c 44 "$VENDOR_RESET_SOUND" > $q.tmp && head -c 4800 /dev/zero >> $q.tmp && mv -f $q.tmp $q; } || return 1
