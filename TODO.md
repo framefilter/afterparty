@@ -26,11 +26,6 @@ In this order, before anything else.
 - [ ] **B10** Release signing stays with the project's key file (decided; no hardware keys). Open: a second copy of it in a
   safe place, and written steps for replacing a lost one.
 - [ ] **B11** Reproducible packages: two builds of a version give the same file.
-- [ ] **D1** Flashing mode: find out when exactly to press mic-off four times (`docs/INVOKE.md` says how to tell whether
-  it worked, not the timing). Better still, only once: the vendor's ramdisk has a script that restarts the speaker into
-  USB mode without buttons (`reboot_usb.sh`); try it between backup and flash.
-- [ ] **D3** Describe the way into flashing mode without buttons from the running system. It worked from the backup ramdisk on
-  the first speaker and from the running system on the second (steps in docs/RESEARCH-NOTES.md).
 
 ## Installing and setup
 

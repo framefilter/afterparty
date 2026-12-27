@@ -31,8 +31,7 @@ beschreibbare Partition `/data` übersteht Neustarts, deshalb wird nach dem erst
 schreibgeschützten Systemabbild geändert:
 
 1. Ein **gerootetes Stock-Abbild** („StockRoot“ aus [coggy9/HKHacking](https://github.com/coggy9/HKHacking)) liefert den
-   ersten Zugang. Es wird mit dem Hersteller-Werkzeug über den Service-USB-Port geflasht, **ohne die gerätespezifische
-   Partition `factory_setting` zu löschen** (Teile 1-3 unten).
+   ersten Zugang. Es muss vor Afterparty auf dem Lautsprecher sein; das Flashen gehört nicht zu diesem Projekt.
 2. `dnsmasq` (läuft beim Start als root) dient über ein paar Zeilen in `/data/dnsmasq.conf` als **Autostart-Haken** und
    startet `/data/afterparty/hook.sh`, den Überwacher: SSH und Firewall einrichten, Harman-Dienste kürzen, die Dienste am
    Laufen halten.
@@ -42,11 +41,10 @@ Einzelheiten: [ARCHITECTURE.md](ARCHITECTURE.md) (englisch); Forschungsnotizen: 
 
 ## Risiken
 
-- **Du kannst den Lautsprecher unbrauchbar machen.** Flashen des NAND über USB geschieht auf eigene Gefahr. Mach zuerst
-  die Sicherung aus Teil 1 und bewahre sie an zwei Orten auf: Die Partition `factory_setting` (Zertifikate, MAC,
-  Kalibrierung) gibt es nur im Lautsprecher und in dieser Sicherung. Niemals `l2nand 83` ohne `-m`.
-- Dieses Projekt **enthält keine Harman- oder Marvell-Firmware**; das gerootete Abbild und das Flashwerkzeug stammen aus den
-  öffentlichen Releases von coggy9/HKHacking. Die NAND-Sicherung nicht weitergeben (enthält die Geräteschlüssel).
+- **Du kannst den Lautsprecher unbrauchbar machen.** Flashen des NAND über USB geschieht auf eigene Gefahr. Bewahre eine
+  vollständige Sicherung an zwei Orten auf: Die Partition `factory_setting` (Zertifikate, MAC,
+  Kalibrierung) gibt es nur im Lautsprecher und in dieser Sicherung.
+- Dieses Projekt **enthält keine Harman- oder Marvell-Firmware**. Die NAND-Sicherung nicht weitergeben (enthält die Geräteschlüssel).
 - **Tidal Connect** nutzt das proprietäre
   `tidal_connect_application` von iFi audio mit iFis Gerätezertifikat (aus
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). Das ist für diesen Lautsprecher nicht lizenziert, Tidal kann es jederzeit sperren. Es ist freiwillig: `./build.sh --no-tidal` und
@@ -97,8 +95,7 @@ sobald das WLAN steht, und kann nicht mehr starten.
 > über das [HarmanFlash-Release](https://github.com/coggy9/HKHacking/releases/tag/HarmanFlash) von HKHacking in die
 > Gemeinschaft, zuerst geteilt vom Reddit-Nutzer theace69 und später auf Harmans Support-Website veröffentlicht.
 
-Der vollständige Weg vom Werkszustand eines Invoke bis zu einem laufenden Afterparty. Die Hardware-Teile (1-3) wurden
-einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` und `install.sh` automatisiert.
+Vom geflashten Invoke bis zu einem laufenden Afterparty. Das Flashen wird hier nicht beschrieben; die Installation (Teil 4) ist mit `build.sh` und `install.sh` automatisiert.
 
 > **Teststand.** Der Update-Weg von `install.sh` (SSH, Übertragung per Prüfsummenvergleich, Neustart,
 > `verify-install.sh`) wurde gegen das fertige Gerät ausgeführt und hat den Zustand exakt reproduziert. Der Weg der
@@ -106,10 +103,6 @@ einmal an einem Gerät durchgeführt; der Software-Teil (4) ist mit `build.sh` u
 > an einem fabrikfrischen Gerät ausgeführt**; das gilt auch für `wifi-setup.sh` und `uninstall.sh` (die Formularfelder der
 > WLAN-Einrichtung stammen aus der Hersteller-Bibliothek). Probleme bitte als [Issue](https://github.com/framefilter/afterparty/issues) melden. **Alles einmal lesen, bevor
 > es losgeht.**
-
-> ⚠️ Teile 1-3 schreiben in den NAND-Flash des Lautsprechers. Ein Fehler kann ihn unbrauchbar machen. Teil 1
-> (Sicherung) ist Pflicht. Den U-Boot-Befehl `l2nand 83` **niemals ohne `-m`** ausführen: Er löscht den ganzen Flash
-> inklusive `factory_setting` (Zertifikate, MAC, Kalibrierung des Geräts), die in keinem Firmware-Abbild steht.
 
 ## 0. Vorbereitung (PC)
 
@@ -119,20 +112,11 @@ Linux-PC. Nötig: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `pyth
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
 ```
 
-## 1 und 2. NAND sichern und gerootetes Abbild flashen
+## 1 und 2. Ein geflashter Lautsprecher
 
-Beides erledigt ein eigenes Installationswerkzeug, nicht dieses Repository; es ist noch nicht veröffentlicht. Was es tun
-muss, in dieser Reihenfolge:
-
-1. **Den ganzen NAND sichern** (Pflicht). Die Sicherung **sicher und an zwei Orten** aufbewahren. Sie enthält die
-   Geräteschlüssel (`factory_setting`) und eventuelle WLAN-Zugangsdaten in `app`; nie veröffentlichen. Eine beschädigte
-   `factory_setting` lässt sich nur aus dieser Sicherung wiederherstellen.
-2. **StockRoot flashen** mit `l2nand -m 83`, niemals ohne `-m`. Das Abbild muss die SHA-256
-   `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7` haben.
-3. `factory_setting`, die B-Partitionen und die Bad-Block-Tabelle mit der Sicherung **vergleichen**.
-
-Danach den Lautsprecher aus- und einstecken. StockRoot ist die Hersteller-Version 11.1842 plus Root-Login, adbd an
-(Port 5555, ohne Anmeldung) und gesperrte OTA-Server in `/etc/hosts`.
+Das Flashen gehört nicht zu diesem Projekt. Bevor es weitergeht, muss auf dem Lautsprecher schon StockRoot laufen, und
+du solltest eine vollständige Sicherung davon **an zwei Orten** haben. Sie enthält die Geräteschlüssel
+(`factory_setting`); nie veröffentlichen.
 
 ## 3. Lautsprecher ins WLAN bringen
 
@@ -367,14 +351,12 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
 - **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (entfernt den Autostart-Haken, stellt
   `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/afterparty`).
-- **Werkszustand:** Die Hersteller-Firmware lässt sich mit dem Hersteller-Werkzeug erneut flashen (`l2nand -m 83` mit
-  dem Hersteller-Abbild); eine beschädigte `factory_setting` aus der Sicherung wiederherstellen.
 
 ## 7. Fehlersuche
 
 | Symptom | Prüfen |
 |---|---|
-| `adb shell id` zeigt nicht root | Kein StockRoot (Firmware 12.x hat adbd aus und Port 22 zu) – Teil 2 |
+| `adb shell id` zeigt nicht root | Kein StockRoot (Firmware 12.x hat adbd aus und Port 22 zu) |
 | `install.sh` langsam oder Zeitüberschreitung | WLAN-Verbindung (Ping-Verlust); Lautsprecher näher stellen, erneut starten – unveränderte Dateien werden übersprungen |
 | SSH verweigert | Nach einer Erstinstallation ist es aus: in Home Assistant (*SSH*) oder unter System > Zugang & Protokolle einschalten. Sonst: `--key` muss der öffentliche Schlüssel zum privaten Schlüssel/Agenten sein; zu viele Agent-Schlüssel erschöpfen die 10 Versuche von dropbear → `-o IdentitiesOnly=yes` |
 | Kein SSH, obwohl es eingeschaltet ist | adb bleibt nach der Installation endgültig aus, auch wenn das eigene dropbear ausfällt (der Hook versucht es in jedem Durchlauf neu). Die Weboberfläche geht weiter: Ein signiertes Update (System > Sicherung & Update) kann ein kaputtes dropbear ersetzen, System > Zugang & Protokolle verwaltet die SSH-Schlüssel. Sonst bleibt nur der Weg über das Flashen aus Teil 2 (`tools/usb-ramboot.sh backup` liest nur) |

@@ -42,7 +42,7 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
 ## What you need
 
-- A Harman Kardon Invoke, a USB cable for its service port, and a paper clip for the reset pinhole.
+- A Harman Kardon Invoke that already runs StockRoot (see below).
 - A Linux PC with `adb`, `docker`, `go` (1.26 or newer), `curl`, `git`, `file`, `python3`
   and `ssh`.
 - A WPA2 Wi-Fi you trust (2.4 or 5 GHz), such as a guest or IoT network that Home Assistant can reach. Harman's 2018 system
@@ -50,9 +50,9 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 - Home Assistant with its ESPHome integration (built in) and, for voice, an assistant set up under *Settings > Voice
   assistants*.
 
-The Invoke is flashed once with "StockRoot", a rooted copy of its original firmware from
-[coggy9/HKHacking](https://github.com/coggy9/HKHacking), over the service USB port. You take a full backup of the
-speaker's flash first: flashing can brick the speaker, and the backup is the only copy of its own keys and calibration.
+The Invoke must already run "StockRoot", a rooted copy of its original firmware from
+[coggy9/HKHacking](https://github.com/coggy9/HKHacking). Flashing it is not part of this project. It can brick the
+speaker, so have a full backup: it is the only copy of the speaker's own keys and calibration.
 
 ## Install
 
@@ -70,9 +70,8 @@ git clone https://github.com/framefilter/afterparty.git && cd afterparty
 `--no-tidal` leaves out Tidal Connect, which is not licensed for this speaker. If you were given a signed package,
 skip the build and use `./install.sh --package FILE` in step 4 (its `.sig` next to it).
 
-**2. Back up and flash the speaker (once).** This is done with a separate install tool, not with this repository. It takes
-the full backup, then flashes StockRoot. It is not published yet; the link will be here. Keep the backup in two places
-and never share it.
+**2. Have a flashed speaker.** Flashing is not part of this project. The speaker must already run StockRoot, and you
+should have a full backup of it in two places; never share that backup.
 
 **3. Put the speaker on your Wi-Fi.** It now opens an unencrypted access point `HK Invoke_XXXXXX`. Connect the PC to
 it and run:
@@ -188,8 +187,8 @@ SSH must be on (see [Connect to Home Assistant](#connect-to-home-assistant)).
 
 It removes the autostart and restarts the speaker; `--purge` also deletes `/data/afterparty` (programs, settings,
 pairings, logs). The speaker then runs plain StockRoot again, **with its open root shell (adb) on port 5555 and
-Harman's services back on**. This script has not been run on a speaker yet. To go back to the factory firmware, flash
-the vendor image with the vendor tool ([docs/INVOKE.md](docs/INVOKE.md#6-maintenance)).
+Harman's services back on**. This script has not been run on a speaker yet. It does not bring back the
+factory firmware.
 
 ## Known limits
 

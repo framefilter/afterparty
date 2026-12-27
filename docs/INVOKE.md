@@ -28,8 +28,7 @@ port once a second (`SERVICEPORT="on"` in the config keeps it). **Not a goal:** 
 partition survives reboots, so nothing in the read-only system image is changed after the initial flash:
 
 1. A **rooted stock image** ("StockRoot" from [coggy9/HKHacking](https://github.com/coggy9/HKHacking)) gives first access.
-   It is flashed over the service USB port with the vendor tool, **without erasing the device-specific `factory_setting`
-   partition** (parts 1-3 below).
+   It has to be on the speaker before Afterparty; flashing it is not part of this project.
 2. `dnsmasq` (which runs as root at boot) is used as an **autostart hook** by a few lines in `/data/dnsmasq.conf`; it starts
    `/data/afterparty/hook.sh`, the supervisor that sets up SSH and the firewall, trims the Harman service list and keeps
    the services running.
@@ -39,11 +38,9 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md); research notes (German): [RESEARCH-
 
 ## Risks
 
-- **You can brick the speaker.** Flashing the NAND over USB is at your own risk. Take the backup in part 1 first and keep it
-  in two places; the `factory_setting` partition (certificates, MAC, calibration) exists only in your speaker and in that
-  backup. Never run `l2nand 83` without `-m`.
-- This project **does not contain Harman or Marvell firmware**; the rooted image and the flashing tool come from the public
-  releases of coggy9/HKHacking. Do not share your NAND backup (it contains your device keys).
+- **You can brick the speaker.** Flashing the NAND over USB is at your own risk. Keep a full backup in two
+  places; the `factory_setting` partition (certificates, MAC, calibration) exists only in your speaker and in that backup.
+- This project **does not contain Harman or Marvell firmware**. Do not share your NAND backup (it contains your device keys).
 - **Tidal Connect** runs the
   proprietary `tidal_connect_application` of iFi audio with iFi's device certificate (from
   [TonyTromp/tidal-connect-docker](https://github.com/TonyTromp/tidal-connect-docker)). That is not licensed for this speaker, and Tidal may block it any time. It is opt-in: `./build.sh --no-tidal` and
@@ -92,18 +89,13 @@ the stock image runs with `-B`: root without a password) is stopped as soon as W
 > [HarmanFlash release](https://github.com/coggy9/HKHacking/releases/tag/HarmanFlash), first shared by Reddit user
 > theace69 and later posted on Harman's support website.
 
-Complete path from a factory Invoke to a running Afterparty. The hardware parts (1-3) were done once on one device; the
-software part (4) is automated by `build.sh` and `install.sh`.
+From a flashed Invoke to a running Afterparty. Flashing is not covered here; the install (part 4) is automated by `build.sh` and `install.sh`.
 
 > **Test status.** The update path of `install.sh` (SSH, checksum-based transfer, reboot, `verify-install.sh`) was run
 > against the finished device and reproduced the state exactly. The **first-install path over adb** (part 4, "fresh
 > StockRoot device") is implemented and reviewed but has **not yet been run on a factory-fresh device**; the same is
 > true for `wifi-setup.sh` and `uninstall.sh` (the form fields of the Wi-Fi setup are taken from the vendor library).
 > Report problems as [issues](https://github.com/framefilter/afterparty/issues). **Read everything once before you start.**
-
-> ⚠️ Parts 1-3 write to the speaker's NAND flash. A mistake can brick it. Part 1 (backup) is mandatory.
-> Never run the U-Boot command `l2nand 83` **without `-m`**: it erases the whole flash including
-> `factory_setting` (your device's certificates, MAC, calibration), which exists in no firmware image.
 
 ## 0. Preparation (PC)
 
@@ -113,20 +105,10 @@ Linux PC. Needed: `adb`, `docker`, `go` (≥ 1.26), `curl`, `git`, `file`, `pyth
 git clone https://github.com/framefilter/afterparty.git && cd afterparty
 ```
 
-## 1 and 2. Back up the NAND and flash the rooted image
+## 1 and 2. A flashed speaker
 
-Both are done with a separate install tool, not with this repository; it is not published yet. What it has to do, in
-this order:
-
-1. **Back up the whole NAND** (mandatory). Keep the backup **safe and in two places**. It contains your device keys
-   (`factory_setting`) and any Wi-Fi credentials in `app`; never publish it. Restoring a damaged `factory_setting` is
-   only possible from this backup.
-2. **Flash StockRoot** with `l2nand -m 83`, never without `-m`. The image must have the SHA-256
-   `f59d0a56f5d3d4cc90b146e2433ec32da36239e6c4373813d57fe92e19326cc7`.
-3. **Compare** `factory_setting`, the B partitions and the bad-block table with the backup.
-
-Then power-cycle the speaker. The StockRoot image is the vendor's 11.1842 plus: root login, adbd on (port 5555, no
-authentication), OTA servers blocked in `/etc/hosts`.
+Flashing is not part of this project. Before you go on, the speaker must already run StockRoot, and you should have a
+full backup of it **in two places**. The backup contains your device keys (`factory_setting`); never publish it.
 
 ## 3. Put the speaker into your Wi-Fi
 
@@ -331,14 +313,12 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
   [README](../README.md#erase-all-settings) first. How it works: [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
 - **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores
   `dnsmasq.conf`, reboots; `--purge` also deletes `/data/afterparty`).
-- **Factory state:** the vendor firmware can be flashed again with the vendor tool (`l2nand -m 83` with the vendor
-  image); restore `factory_setting` from your backup if it was damaged.
 
 ## 7. Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| `adb shell id` is not root | Not StockRoot (firmware 12.x has adbd off and port 22 closed) – part 2 |
+| `adb shell id` is not root | Not StockRoot (firmware 12.x has adbd off and port 22 closed) |
 | `install.sh` slow or timing out | Wi-Fi link (ping loss); move the speaker, re-run – unchanged files are skipped |
 | SSH refuses | It is off after a first install: turn it on in Home Assistant (*SSH*) or under System > Access & logs. Otherwise `--key` must be the public key matching your private key / agent; too many agent keys can exhaust dropbear's 10 tries → `-o IdentitiesOnly=yes` |
 | No SSH although it is switched on | adb stays off for good once installed, even if the own dropbear fails (the hook retries every pass). The web interface still works: a signed update (System > Backup & update) can replace a broken dropbear, and System > Access & logs manages the SSH keys. Otherwise only the flashing path of part 2 is left (`tools/usb-ramboot.sh backup` only reads) |
