@@ -4,6 +4,18 @@ The one list of open work on Afterparty. New items go here, nowhere else; backgr
 [FORK_NOTES.md](FORK_NOTES.md). The numbers (B5, C11, ...) are the ones used there and in commits. An item is deleted
 in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FORK_NOTES.md`.
 
+## Next
+
+In this order, before anything else (owner).
+
+- [ ] **I13** Every new speaker leaves a dead second player in Music Assistant. sendspin-player takes its ID from
+  the first network interface that is up, by name. During setup that is `p2p0` (setup network), after the first restart
+  `wlan0`. Always pass the address of `wlan0` (`--client-id`); speakers past their first restart keep their ID.
+- [ ] **I14** The Go Sendspin player forgets its volume and starts at 100 % after every start. That is only its own gain on top of the speaker's
+  volume, but a level set in Music Assistant is lost. Keep it, or use the speaker's volume as `sendspin-cli` can.
+- [ ] **I15** The Go Sendspin player took 4 to 7 s to open the sound output on three of three logged starts and dropped the
+  music until then ("output not initialized"). Find out why.
+
 ## Before the first release
 
 - [ ] **B14** First install over adb on a fresh Invoke, start to finish without a workaround. It ran through once, but the
@@ -47,6 +59,9 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
   on, and the last screen could name no app. Comes after the switches in Home Assistant.
 - [ ] **I11** Show that Spotify Connect works with the current librespot, or stop promising it (librespot issue 1737).
+- [ ] **I12** Two rare cases around the SSH switch: a new `target.sh` with an old `hook.sh` counts as SSH off (a power cut in the middle
+  of a rollback), and SSH stays off if `services/afterpartyd.sh` itself is missing.
+- [ ] **I16** *Last boot* in Home Assistant says 1970 until the next restart if the speaker started without a network.
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
