@@ -1,3 +1,5 @@
-# Home Assistant für tests/homeassistant/run.sh (Versionsvergleich der Update-Entität): Testpaket von Home Assistant
-# mit seinem Home Assistant
-pytest-homeassistant-custom-component==0.13.316
+# For tests/homeassistant/run.sh (order of the update entity's versions): the library Home Assistant compares with.
+# Not Home Assistant itself: the test needs nothing else from it, and its packages would only add known vulnerabilities.
+awesomeversion==25.8.0
+pytest==9.0.3
+pytest-timeout==2.4.0

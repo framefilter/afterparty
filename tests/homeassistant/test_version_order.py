@@ -12,11 +12,15 @@ from __future__ import annotations
 import itertools
 from pathlib import Path
 
+from awesomeversion import AwesomeVersion
 from awesomeversion.exceptions import AwesomeVersionCompareException
 
-from homeassistant.components.update import _version_is_newer
-
 DATA = Path(__file__).resolve().parents[2] / "src" / "afterpartyd" / "testdata" / "ha_versions.txt"
+
+
+def _version_is_newer(latest_version: str, installed_version: str) -> bool:
+    """Same as homeassistant/components/update/__init__.py; the comparison itself is the AwesomeVersion library."""
+    return AwesomeVersion(latest_version) > installed_version
 
 
 def _versions() -> list[tuple[str, str]]:
