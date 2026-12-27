@@ -176,6 +176,7 @@ func announcePort(cfg *shellConfig, listen string, tlsOn bool) int {
 func startVoice(a *app) {
 	sweepWakeCrashes() // vor dem ersten Laden eines eigenen Aktivierungsworts
 	a.voice = newVoice(a)
+	a.watchVendorMic()
 	a.esphome = newESPHome(a)
 	a.esphome.zc = a.peers.ESPHomeZeroconf
 	a.voice.Apply()

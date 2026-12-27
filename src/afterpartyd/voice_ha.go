@@ -127,6 +127,9 @@ func (v *voiceSat) dropVoiceTimer(id string) string {
 func (v *voiceSat) SetMuted(m bool) error {
 	err := v.a.st.Update(func(s *Settings) { s.Voice.Muted = m })
 	v.a.emit("settings", nil)
+	if st := v.Status().State; m && (st == "listening" || st == "thinking") {
+		v.endInteraction() // otherwise the request stayed open, and turning the microphone on again went on with it
+	}
 	v.wake()
 	return err
 }

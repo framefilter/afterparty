@@ -2411,3 +2411,16 @@ dial and reset); the password is made only then. Once there is a password, the s
   out. A first install that was interrupted and run again turns SSH off as well (marker `first-install`).
 - **Left as it is:** a new version that crashes only every 3.5 to 10 minutes is still confirmed. Going back after two crashes
   would also react to the restarts `install.sh` causes itself.
+
+## Mic button: one mute, the vendor's
+
+- Recorded on a speaker: one press sends one `com.harman.test.inputEvent ["micmute", "0"]`. `audio-ui` then flips the ALSA
+  switch `mic` on card 0, **off = muted**, and creates or removes `/data/audio-ui/mucmute` (sic), from which it restores the
+  mute after a restart. `afterparty_mic` passes through neither, so we kept recording while the speaker was muted.
+- `audio-ui` has no call to set that mute and no event for it. So after each press ours takes its state (`mic_follow.go`),
+  whatever else the press did. Only file and switch together turn the microphone on; unreadable means off.
+- Home Assistant and the web page change only ours. The next press then takes the vendor's state again, so it can take a
+  second press to get the one wanted; the light shows ours.
+- Ours is saved and survives a restart. Muted on the speaker when we start, or when the connection to `audio-ui` comes back,
+  turns ours off (at the start before the first recording); not muted never turns it on. Saving the voice settings or
+  restoring a backup can turn the microphone off, never on.

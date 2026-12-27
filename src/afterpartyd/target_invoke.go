@@ -100,6 +100,10 @@ func init() {
 		start:     startInvoke,
 		linkOK:    func(a *app) bool { return invokeHub().Connected() },
 		buttons:   true,
+		vendorMic: &vendorMicSpec{ // "mucmute" is the vendor's spelling
+			saved: func() (bool, error) { return fileExists("/data/audio-ui/mucmute") },
+			live:  func() (bool, error) { return switchMuted("0", "mic") },
+			again: func(f func()) { invokeHub().OnConnect(f) }},
 		ring: &ringSpec{
 			writer: func() ringWriter { return &ringI2C{} },
 			led:    func(a *app) ledAPI { return &ledHW{h: invokeHub()} },

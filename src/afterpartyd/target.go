@@ -45,6 +45,7 @@ type target struct {
 	start     func(a *app)          // Treiber starten (Ereignisse, Tasten); nil = nichts
 	linkOK    func(a *app) bool     // Verbindung zur Hersteller-Software steht
 	buttons   bool                  // meldet Tasten
+	vendorMic *vendorMicSpec        // the vendor software's own microphone mute (mic_follow.go); nil = none
 	ring      *ringSpec             // Leuchtring; nil = keiner
 }
 

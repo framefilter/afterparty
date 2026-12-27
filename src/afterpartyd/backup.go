@@ -126,7 +126,11 @@ func writeBackup(w io.Writer) error {
 }
 
 // restoreFile schreibt eine Datei der Sicherung (atomar). Abgeschaltetes SSH (sshOff) schaltet eine ältere nicht wieder ein.
-func restoreFile(name string, data []byte, sshOff bool) error {
+// Ebenso bleibt ein ausgeschaltetes Mikrofon aus (micOff).
+func restoreFile(name string, data []byte, sshOff, micOff bool) error {
+	if name == "afterpartyd.json" && micOff {
+		data = withMicOff(data)
+	}
 	dst := filepath.Join(dataDir, filepath.FromSlash(name))
 	os.MkdirAll(filepath.Dir(dst), 0o700)
 	tmp := dst + ".restore"
@@ -139,6 +143,31 @@ func restoreFile(name string, data []byte, sshOff bool) error {
 		}
 	}
 	return os.Rename(tmp, dst)
+}
+
+// withMicOff: saved settings with the microphone turned off; everything else, also what we do not know, stays.
+func withMicOff(data []byte) []byte {
+	var all, voice map[string]json.RawMessage
+	if json.Unmarshal(data, &all) != nil || all == nil {
+		return data
+	}
+	if json.Unmarshal(all["voice"], &voice) != nil || voice == nil {
+		voice = map[string]json.RawMessage{}
+	}
+	voice["muted"] = json.RawMessage("true")
+	all["voice"], _ = json.Marshal(voice)
+	out, err := json.MarshalIndent(all, "", " ")
+	if err != nil {
+		return data
+	}
+	return out
+}
+
+// savedMicOff: the microphone is off in the settings on the speaker.
+func savedMicOff() bool {
+	var s struct{ Voice struct{ Muted bool } }
+	b, _ := os.ReadFile(filepath.Join(dataDir, "afterpartyd.json"))
+	return json.Unmarshal(b, &s) == nil && s.Voice.Muted
 }
 
 // restoreBackup spielt eine Sicherung zurück (nur bekannte Dateien) und startet die Dienste neu.
@@ -193,8 +222,9 @@ func restoreBackup(r io.Reader) (int, error) {
 		return 0, err
 	}
 	sshOff := (&shellConfig{path: filepath.Join(dataDir, "config")}).Get("SSH", "") == "off"
+	micOff := savedMicOff()
 	for _, f := range files {
-		if err := restoreFile(f.name, f.data, sshOff); err != nil {
+		if err := restoreFile(f.name, f.data, sshOff, micOff); err != nil {
 			return 0, err
 		}
 	}

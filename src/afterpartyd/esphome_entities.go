@@ -264,11 +264,12 @@ func (s *esphomeSvc) deviceCommand(m esphomeapi.Message) {
 func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 	switch m.Key {
 	case esphomeKey("mute"):
+		if s.a.voice != nil {
+			logSave("mute", s.a.voice.SetMuted(m.State))
+			return
+		}
 		logSave("mute", s.a.st.Update(func(st *Settings) { st.Voice.Muted = m.State }))
 		s.a.emit("settings", nil)
-		if s.a.voice != nil {
-			s.a.voice.wake()
-		}
 	case esphomeKey("bluetooth_pairing"):
 		act := pairClose
 		if m.State {

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,33 +39,34 @@ type ledAPI interface {
 }
 
 type app struct {
-	cfg     *shellConfig
-	st      *store
-	bus     *localBus  // eigene Programme (btagent, castrecv), bus.go
-	out     *outputMgr // Ausgabe der Tonkette (output.go)
-	vol     audioCtl
-	pl      playerCtl
-	led     ledAPI
-	sch     *scheduler
-	wifi    *wifiWatch
-	viz     *visualizer // nil im Demo-Modus
-	src     *sourceHub
-	mix     *mixSync // nil im Demo-Modus
-	ann     *announcer
-	eq      *eqWriter
-	brief   *briefing // Morgen-Briefing (briefing.go)
-	rb      *radioBrowser
-	meas    *measurer   // Raum einmessen (measure.go)
-	sounds  *soundStore // Klänge austauschen (sounds.go)
-	voice   *voiceSat   // Sprachassistent (voice.go)
-	esphome *esphomeSvc // ESPHome-API für Home Assistant (esphome.go)
-	updates *updater    // Update-Prüfung nach Plan, nächtliche Installation (update_auto.go)
-	peers   *peerHub    // andere Afterparty (peers.go)
-	page    *webPage    // Weboberfläche (web_page.go)
-	haAdded func()      // in Home Assistant hinzugefügt (web_page.go: closeOpen)
-	logs    *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
-	started time.Time
-	version string
+	micPress atomic.Int64 // presses of the mic button (followMic)
+	cfg      *shellConfig
+	st       *store
+	bus      *localBus  // eigene Programme (btagent, castrecv), bus.go
+	out      *outputMgr // Ausgabe der Tonkette (output.go)
+	vol      audioCtl
+	pl       playerCtl
+	led      ledAPI
+	sch      *scheduler
+	wifi     *wifiWatch
+	viz      *visualizer // nil im Demo-Modus
+	src      *sourceHub
+	mix      *mixSync // nil im Demo-Modus
+	ann      *announcer
+	eq       *eqWriter
+	brief    *briefing // Morgen-Briefing (briefing.go)
+	rb       *radioBrowser
+	meas     *measurer   // Raum einmessen (measure.go)
+	sounds   *soundStore // Klänge austauschen (sounds.go)
+	voice    *voiceSat   // Sprachassistent (voice.go)
+	esphome  *esphomeSvc // ESPHome-API für Home Assistant (esphome.go)
+	updates  *updater    // Update-Prüfung nach Plan, nächtliche Installation (update_auto.go)
+	peers    *peerHub    // andere Afterparty (peers.go)
+	page     *webPage    // Weboberfläche (web_page.go)
+	haAdded  func()      // in Home Assistant hinzugefügt (web_page.go: closeOpen)
+	logs     *logHub     // Protokolle live, Syslog, Aussetzer (logs.go)
+	started  time.Time
+	version  string
 
 	clock   func() time.Time
 	sysFn   func() sysStatus
@@ -218,6 +220,7 @@ func (a *app) later(f func()) {
 
 // onButton: Tastendruck des Geräts (Treiber im Zielgerät).
 func (a *app) onButton(name, val string) {
+	a.followMic(name)
 	if a.holdButton(name) {
 		return
 	}
@@ -309,7 +312,7 @@ func (a *app) runButton(name, val string, set Settings) {
 	a.emit("button", map[string]any{"button": name, "value": val})
 	if action != "" && action != "none" {
 		logf("Button %s/%s -> %s", name, val, action)
-		if err := a.Do(action); err != nil {
+		if err := a.doButton(name, action); err != nil {
 			logf("Action %s: %v", action, err)
 		}
 	}
@@ -321,15 +324,30 @@ func (a *app) Buttons() []buttonEvent {
 	return append([]buttonEvent{}, a.buttons...)
 }
 
-// smart: what the mic button does by default.
-func (a *app) smart() error {
+// doButton: like Do, but the mic button itself never toggles the microphone where followMic sets it: it would count twice.
+func (a *app) doButton(name, action string) error {
+	if name == "mic" {
+		switch {
+		case action == "smart":
+			return a.smart(true)
+		case action == "voice_mute" && hw.vendorMic != nil:
+			return nil
+		}
+	}
+	return a.Do(action)
+}
+
+// smart: what the mic button does by default. byMic: that button was pressed, so followMic sets the microphone.
+func (a *app) smart(byMic bool) error {
 	switch {
 	case a.sch.Snooze() || a.sch.DismissTimer():
 		return nil
-	case a.voice != nil && a.st.Snapshot().Voice.Enabled:
-		return a.voice.ToggleMute()
+	case a.voice == nil || !a.st.Voice().Enabled:
+		return a.vol.ToggleMute()
+	case byMic && hw.vendorMic != nil:
+		return nil
 	}
-	return a.vol.ToggleMute()
+	return a.voice.ToggleMute()
 }
 
 // Do führt eine benannte Aktion aus (Tasten, Weboberfläche, Home Assistant).
@@ -371,7 +389,7 @@ func (a *app) Do(action string) error {
 		a.sch.DismissTimer()
 		a.RadioStop()
 	case "smart": // klingelnder Wecker: schlummern; klingelnder Timer: beenden; sonst Mikrofon aus/an, ohne Sprachassistent der Ton
-		return a.smart()
+		return a.smart(false)
 	case "bt_pairing":
 		return a.Pair(pairToggle)
 	case "sleep_toggle": // Schlummertimer 30 Minuten an / aus

@@ -156,8 +156,9 @@ func (v *visualizer) step(now time.Time) {
 		v.writeScene(&fr)
 		return
 	}
-	if v.held() {
-		v.stop(false)
+	if v.held() { // active stays: what we showed before is cleared afterwards (the red light after turning the mic on)
+		v.showing.Store(false)
+		v.fade, v.vals = 0, [vizLEDs]float64{}
 		return
 	}
 	for _, sc := range v.scenes {

@@ -2,7 +2,7 @@
 // Teil „buttons“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
 function actionLabel(a) {
-  const m = { sleep_toggle: ['Sleep timer 30 min on/off', 'Schlummertimer 30 Min. an/aus'], chime: ['Chime', 'Gong'], none: ['Nothing', 'Nichts'], smart: ['Smart: snooze alarm / end timer / mute', 'Smart: Wecker schlummern / Timer beenden / Stumm'], mute_toggle: ['Toggle mute', 'Stumm umschalten'], volume_up: ['Volume +5', 'Lauter +5'], volume_down: ['Volume −5', 'Leiser −5'], radio_toggle: ['Radio on/off', 'Radio an/aus'], radio_next: ['Next station', 'Nächster Sender'], alarm_stop: ['Stop alarm', 'Wecker stoppen'], alarm_snooze: ['Snooze alarm', 'Wecker schlummern'], timer_dismiss: ['End ringing timer', 'Klingelnden Timer beenden'], timers_cancel: ['Cancel all timers', 'Alle Timer abbrechen'], stop_all: ['Stop everything', 'Alles stoppen'], bt_pairing: ['Bluetooth pairing window', 'Bluetooth-Kopplungsfenster'],
+  const m = { sleep_toggle: ['Sleep timer 30 min on/off', 'Schlummertimer 30 Min. an/aus'], chime: ['Chime', 'Gong'], none: ['Nothing', 'Nichts'], smart: ['Smart: snooze alarm / end timer / microphone', 'Smart: Wecker schlummern / Timer beenden / Mikrofon'], mute_toggle: ['Toggle mute', 'Stumm umschalten'], volume_up: ['Volume +5', 'Lauter +5'], volume_down: ['Volume −5', 'Leiser −5'], radio_toggle: ['Radio on/off', 'Radio an/aus'], radio_next: ['Next station', 'Nächster Sender'], alarm_stop: ['Stop alarm', 'Wecker stoppen'], alarm_snooze: ['Snooze alarm', 'Wecker schlummern'], timer_dismiss: ['End ringing timer', 'Klingelnden Timer beenden'], timers_cancel: ['Cancel all timers', 'Alle Timer abbrechen'], stop_all: ['Stop everything', 'Alles stoppen'], bt_pairing: ['Bluetooth pairing window', 'Bluetooth-Kopplungsfenster'],
     radio_1: ['Favourite 1', 'Lieblingssender 1'], radio_2: ['Favourite 2', 'Lieblingssender 2'], radio_3: ['Favourite 3', 'Lieblingssender 3'], radio_4: ['Favourite 4', 'Lieblingssender 4'], radio_5: ['Favourite 5', 'Lieblingssender 5'],
     briefing: ['Play briefing', 'Briefing abspielen'], voice: ['Voice assistant: listen', 'Sprachassistent: zuhören'], voice_mute: ['Voice assistant: microphone on/off', 'Sprachassistent: Mikrofon an/aus'] }[a];
   return m ? tt(m[0], m[1]) : a;
@@ -10,7 +10,7 @@ function actionLabel(a) {
 function evListHTML() {
   return S.buttons.slice().reverse().map(e => `<div class="item"><div><div class="t mono">${esc(e.name)} <span class="muted">/ ${esc(e.value)}</span></div><div class="s">${new Date(e.time).toLocaleTimeString()} ${e.action ? '→ ' + esc(actionLabel(e.action)) : ''}</div></div></div>`).join('') || `<p>${T('No events yet. Press a button on the speaker.', 'Noch keine Ereignisse. Drücke eine Taste am Lautsprecher.')}</p>`;
 }
-const PRESSES = [['short', 'short press', 'kurz'], ['double', 'double press', 'doppelt'], ['triple', 'triple press', 'dreifach'], ['long', 'long press', 'lang'], ['0', 'value 0 (e.g. switch off)', 'Wert 0 (z. B. Schalter aus)'], ['1', 'value 1 (e.g. switch on)', 'Wert 1 (z. B. Schalter an)']];
+const PRESSES = [['short', 'short press', 'kurz'], ['double', 'double press', 'doppelt'], ['triple', 'triple press', 'dreifach'], ['long', 'long press', 'lang']];
 const pressLabel = p => { const x = PRESSES.find(([v]) => v === p); return x ? tt(x[1], x[2]) : p; };
 // Gespeicherte Belegungen stehen als Liste da (Taste · Druckart → Aktion); erst „Bearbeiten“ oder eine neue Belegung
 // zeigt die Eingabefelder. edit ist nur ein Merker der Ansicht und wird nicht gespeichert.

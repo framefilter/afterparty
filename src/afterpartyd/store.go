@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -240,7 +242,9 @@ func mergeDefaults(s Settings) Settings {
 	}
 	s.Briefing.Items = dropRemovedBriefItems(s.Briefing.Items)
 	if s.Voice.Mode == "" { // ohne Bereich (jede gespeicherte Fassung hat einen Modus)
+		off := s.Voice.Muted // the only thing a restored backup without the section says (withMicOff)
 		s.Voice = d.Voice
+		s.Voice.Muted = off
 	}
 	if s.Voice.Mode != "button" {
 		s.Voice.Mode = "local" // "wake" (Wort in Home Assistant) ging nur über Wyoming
@@ -249,7 +253,7 @@ func mergeDefaults(s Settings) Settings {
 		s.APIKeysPurge = true // migrateAPIKeys
 	}
 	if s.Schema < 3 {
-		migrateButtons(s.Buttons)
+		s.Buttons = migrateButtons(s.Buttons)
 	}
 	s.HA.Link = "esphome" // die einzige Anbindung; auch "legacy" und leer älterer Versionen
 	s.Schema = settingsSchema
@@ -347,17 +351,33 @@ func checkRadio(list *[]Preset) error {
 }
 
 // migrateButtons: until schema 3 the mic button had a name the speaker never sends, so its default did nothing; and that
-// default would have muted the sound, not the microphone. Buttons set under the speaker's own names keep their action.
-func migrateButtons(b map[string]map[string]string) {
+// default would have muted the sound, not the microphone.
+func migrateButtons(b map[string]map[string]string) map[string]map[string]string {
 	if m := b["mic"]; m["short"] == "mute_toggle" {
 		m["short"] = "smart"
 	}
-	for from, to := range buttonAlias {
-		if m, ok := b[from]; ok {
-			b[to] = m
-			delete(b, from)
+	return buttonNames(b, true)
+}
+
+// buttonNames: mappings under the speaker's own names and values ("micmute"/"0", as learned before schema 3 or copied from
+// such a speaker) under ours. Two for the same press: learned = the speaker's name wins (it was the one that worked).
+func buttonNames(b map[string]map[string]string, learned bool) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for _, ours := range []bool{learned, !learned} { // the later one wins
+		for _, name := range slices.Sorted(maps.Keys(b)) {
+			for _, press := range slices.Backward(slices.Sorted(maps.Keys(b[name]))) { // "0" over "1"
+				n, p := pressed(name, press)
+				if ours != (n == name && p == press) {
+					continue
+				}
+				if out[n] == nil {
+					out[n] = map[string]string{}
+				}
+				out[n][p] = b[name][press]
+			}
 		}
 	}
+	return out
 }
 
 // checkButtons lässt nur bekannte Aktionen zu.
@@ -373,6 +393,7 @@ func checkButtons(m *map[string]map[string]string) error {
 			}
 		}
 	}
+	*m = buttonNames(*m, false)
 	return nil
 }
 

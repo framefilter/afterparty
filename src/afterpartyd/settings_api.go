@@ -135,6 +135,8 @@ func putHALink(w *webServer, r *http.Request) error {
 
 var putVoiceSettings = section((*VoiceSettings).check, func(s *Settings, v VoiceSettings) {
 	v.HiddenWakeWords = s.Voice.HiddenWakeWords // eigener Weg (PUT /api/voice/wake-words/<name>/hidden)
+	// Can turn the microphone off, never on: a page opened before a press on the speaker still says "on". On: /api/voice/mute
+	v.Muted = v.Muted || s.Voice.Muted
 	s.Voice = v
 })
 

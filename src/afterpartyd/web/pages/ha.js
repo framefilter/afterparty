@@ -113,9 +113,12 @@ function bindHA() {
     } catch (e) { out.textContent = friendly(e.message); }
   };
   saver('ha-save', async () => { await api('/api/settings/homeAssistant', 'PUT', { url: $('#ha-url').value.trim(), token: $('#ha-tok').value.trim(), ttsEngine: $('#ha-tts').value.trim() }); $('#ha-tok').value = ''; await loadCfg(); haOpts = null; haOptsErr = ''; dirty = false; loadHAOptions(); });
+  let muted0 = swVal('vo-mute');
   saver('vo-save', async () => {
-    const wc = wakeChoice();
-    await api('/api/settings/voice', 'PUT', { ...(CFG.settings.voice || {}), enabled: swVal('vo-en'), muted: swVal('vo-mute'), mode: segVal('vo-mode'), wakeWords: wc.wakeWords, wakeOff: wc.wakeOff, mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), duckDB: +$('#vo-duck').value || 0 });
+    const wc = wakeChoice(), muted = swVal('vo-mute');
+    await api('/api/settings/voice', 'PUT', { ...(CFG.settings.voice || {}), enabled: swVal('vo-en'), muted: muted && !muted0, mode: segVal('vo-mode'), wakeWords: wc.wakeWords, wakeOff: wc.wakeOff, mic: $('#vo-mic').value || $('#vo-mic-x').value.trim(), duckDB: +$('#vo-duck').value || 0 });
+    if (!muted && muted0) await api('/api/voice/mute', 'POST', { muted }); // on: only when changed here
+    muted0 = muted;
     await loadCfg();
   });
   $('#vo-listen').onclick = () => act(() => api('/api/voice/listen', 'POST', {}));

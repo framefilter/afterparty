@@ -278,10 +278,7 @@ func (v *voiceSat) listen(w voiceLink, phrase string) error {
 
 // ToggleMute schaltet das Mikrofon aus/an (Aktion voice_mute).
 func (v *voiceSat) ToggleMute() error {
-	err := v.a.st.Update(func(s *Settings) { s.Voice.Muted = !s.Voice.Muted })
-	v.a.emit("settings", nil)
-	v.wake()
-	return err
+	return v.SetMuted(!v.settings().Muted)
 }
 
 // micWanted: soll das Mikrofon gerade laufen?
