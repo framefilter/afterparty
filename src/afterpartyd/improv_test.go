@@ -65,7 +65,7 @@ func TestImprovJoin(t *testing.T) {
 				t.Errorf("Formular %v", r.Form)
 			}
 			if n.Add(1) == 1 {
-				w.Write([]byte("reconnect")) // der Zugangspunkt wechselt erst den Kanal
+				w.Write([]byte("reconnect a & b=c")) // der Zugangspunkt wechselt erst den Kanal
 				return
 			}
 			w.Write([]byte("continue"))
@@ -81,6 +81,9 @@ func TestImprovJoin(t *testing.T) {
 		}
 		if err != nil {
 			said += err.Error()
+		}
+		if !strings.Contains(said, "reconnect") {
+			t.Fatalf("the page's answer is not in the log: %s", said)
 		}
 		if strings.Contains(said, "a & b") || strings.Contains(said, "p+") {
 			t.Fatal("Zugangsdaten im Protokoll")
@@ -127,6 +130,7 @@ type fakeRadio struct {
 	failOn   int // so viele Ankündigungen scheitern
 	conns    chan io.ReadWriteCloser
 	accepted int
+	names    map[string]int
 }
 
 func (r *fakeRadio) advertise() error {
@@ -135,6 +139,15 @@ func (r *fakeRadio) advertise() error {
 	if r.on++; r.on <= r.failOn {
 		return errors.New("status 0x0c")
 	}
+	return nil
+}
+func (r *fakeRadio) rename(n string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.names == nil {
+		r.names = map[string]int{}
+	}
+	r.names[n]++
 	return nil
 }
 func (r *fakeRadio) stop() { r.mu.Lock(); r.off++; r.mu.Unlock() }
@@ -184,9 +197,7 @@ func (c *packetConn) Close() error { c.once.Do(func() { close(c.closed) }); retu
 
 func improvRun(t *testing.T, r *fakeRadio, setup *atomic.Bool, joined func() bool, join func(string, string) error) (done chan error) {
 	t.Helper()
-	auth := &improvAuth{}
-	auth.press()
-	im := &improv{name: "Afterparty 000001", radio: r, auth: auth, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
+	im := &improv{name: "Afterparty 000001", radio: r, again: 20 * time.Millisecond, setup: setup.Load, join: join, joined: joined, tick: 5 * time.Millisecond,
 		pause: time.Millisecond, gone: 100 * time.Millisecond, linger: 30 * time.Millisecond, idle: time.Second, logf: t.Logf}
 	done = make(chan error, 1)
 	go func() { done <- im.run() }()
@@ -230,7 +241,7 @@ func TestImprovJoinsThenStops(t *testing.T) {
 	})
 	c := newPacketConn()
 	r.conns <- c
-	h := newGATT("", nil, nil, &improvAuth{}, t.Logf).hs
+	h := newGATT("", nil, nil, t.Logf).hs
 	c.in <- append(append([]byte{0x12}, le16(h["result"]+1)...), 1, 0)
 	c.in <- pdu(0x12, []uint16{h["cmd"]}, wifiCommand("n", "12345678")...)
 	for ok := false; !ok; {
@@ -261,6 +272,14 @@ func TestImprovKeepsOffering(t *testing.T) {
 	if !waitFor(func() bool { on, _, n := r.count(); return n == 5 && on >= 8 }) {
 		on, _, n := r.count()
 		t.Fatalf("%d Verbindungen, %d Ankündigungen", n, on)
+	}
+	// Home Assistant lists it again after a closed setup only if the name changes, again and again
+	if !waitFor(func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.names["Afterparty-000001"] > 1 && r.names["Afterparty 000001"] > 1
+	}) {
+		t.Fatalf("names %v", r.names)
 	}
 	setup.Store(false) // über das Einrichtungsnetz eingerichtet
 	improvEnd(t, done)

@@ -91,14 +91,14 @@ func wantNotes(t *testing.T, notes chan []byte, want [][]byte) {
 func TestImprovDiscoverAndProvision(t *testing.T) {
 	ssid, pass := strings.Repeat("n", 20), strings.Repeat("p", 30)
 	for _, fail := range []bool{false, true} {
-		notes, auth := make(chan []byte, 20), &improvAuth{}
+		notes := make(chan []byte, 20)
 		var got string
 		s := newGATT("Afterparty 000001", func(b []byte) error { notes <- b; return nil }, func(n, p string) error {
 			if got = n + " " + p; fail {
 				return errors.New("no network in time")
 			}
 			return nil
-		}, auth, t.Logf)
+		}, t.Logf)
 		wantAnswer(t, s.handle([]byte{2, 0xf7, 0}), 3, 23, 0)
 		c := improvChars(t, s)
 		for _, n := range []string{"1", "2", "4"} {
@@ -106,18 +106,8 @@ func TestImprovDiscoverAndProvision(t *testing.T) {
 			wantAnswer(t, s.handle(pdu(4, []uint16{h, h}))[4:], 2, 0x29)
 			wantAnswer(t, s.handle(pdu(0x12, []uint16{h}, 1, 0)), 0x13)
 		}
-		// Ohne Tastendruck: kein WLAN
-		wantAnswer(t, s.handle(pdu(0x0a, []uint16{c("1")})), 0x0b, improvAwaiting)
-		s.rpc(wifiCommand(ssid, pass))
-		wantNotes(t, notes, [][]byte{{byte(c("2")), 0}, {byte(c("2")), improvNotAuthorized}})
-		if got != "" || !s.refresh() {
-			t.Fatal("ohne Freigabe verbunden")
-		}
-		auth.press()
-		if s.refresh() {
-			t.Fatal("wartet noch nach dem Tastendruck")
-		}
-		wantNotes(t, notes, [][]byte{{byte(c("1")), improvAuthorized}})
+		// No button press: Home Assistant asks for one only in the state "authorization required"
+		wantAnswer(t, s.handle(pdu(0x0a, []uint16{c("1")})), 0x0b, improvAuthorized)
 		wantAnswer(t, s.handle(pdu(0x0a, []uint16{c("3")})), 1) // Befehle sind nicht lesbar
 		cmd := wifiCommand(ssid, pass)
 		if fail {
@@ -140,7 +130,7 @@ func TestImprovDiscoverAndProvision(t *testing.T) {
 }
 
 func TestImprovGarbage(t *testing.T) {
-	s := newGATT("x", func([]byte) error { return nil }, func(string, string) error { return nil }, &improvAuth{}, func(string, ...any) {})
+	s := newGATT("x", func([]byte) error { return nil }, func(string, string) error { return nil }, func(string, ...any) {})
 	for op := 0; op < 256; op++ {
 		for n := 0; n < 12; n++ {
 			for _, f := range []byte{0, 1, 0xff} {
@@ -154,7 +144,7 @@ func TestImprovGarbage(t *testing.T) {
 
 func TestImprovNothingAfterClose(t *testing.T) {
 	sent := 0
-	s := newGATT("x", func([]byte) error { sent++; return nil }, nil, &improvAuth{}, t.Logf)
+	s := newGATT("x", func([]byte) error { sent++; return nil }, nil, t.Logf)
 	s.write(s.hs["state"]+1, []byte{1, 0})
 	s.set("state", []byte{3})
 	s.close()

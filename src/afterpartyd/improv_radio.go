@@ -135,6 +135,12 @@ func (r *leRadio) advertise() error {
 	return err
 }
 
+func (r *leRadio) rename(name string) error {
+	r.name = name
+	_, err := r.cmd("scan response", hciScanRsp, improvScanRsp(name)...)
+	return err
+}
+
 func (r *leRadio) setUp(a [6]byte) error {
 	r.cmd("advertising off", hciAdvEnable, 0) // scheitert, wenn schon aus
 	if _, err := r.cmd("random address", hciRandomAddress, a[:]...); err != nil {

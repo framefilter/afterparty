@@ -43,8 +43,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   then make it the way README and INVOKE describe.
 - [ ] **I8** Trim logs more often than every 5 minutes (a loop once wrote 6.7 MB in 86 s); the Bluetooth card after an erase.
   Test on a speaker: the Wi-Fi drops while Sendspin is connected (the player now pauses between failed searches).
-- [ ] **I9** `verify-install.sh` said setup over Bluetooth was not running right after a restart, although it came up. It
-  probably looks too early.
 - [ ] **I10** Installed with Home Assistant, only Sendspin should play at first; Spotify and AirPlay on request. A first
   try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
   on, and the last screen could name no app. Comes after the switches in Home Assistant.
@@ -53,8 +51,8 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the
   Wi-Fi password crosses the air unencrypted for a moment. The service is written (FORK_NOTES.md, "Wi-Fi setup over
-  Bluetooth"); as with Home Assistant Voice, a press on the speaker allows it. Open, in this order:
-  - on a speaker without any Wi-Fi: do button presses arrive and does the ring show our light, does Bluetooth come up, does the vendor's setup page take the details, does a wrong
+  Bluetooth"); on the first new speaker an outdated bluetoothd in the package took the connection; fixed, not tried on a speaker yet. Open, in this order:
+  - on a speaker without any Wi-Fi: does the whole way work now, does the vendor's setup page want a touch, does a wrong
     password give a clear answer, and does Home Assistant go on to *Add* by itself; then a phone;
   - mention it in README and INVOKE once it has worked;
   - Afterparty written over USB in the same session as the image, which also removes the time with an open adb port.

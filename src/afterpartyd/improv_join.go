@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -20,7 +21,8 @@ type improvJoiner struct {
 	wait, poll time.Duration
 	logf       func(string, ...any)
 	mu         sync.Mutex
-	used       bool // das WLAN, wenn es eines gibt, kam über uns
+	used       bool   // das WLAN, wenn es eines gibt, kam über uns
+	said       string // the page's last answer in the log
 	ok         atomic.Bool
 }
 
@@ -45,6 +47,7 @@ func (j *improvJoiner) join(ssid, pass string) error {
 	}
 	j.used = true
 	// eigene Adresse des Lautsprechers, Harmans selbst signiertes Zertifikat
+	j.said = ""
 	c := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	form := url.Values{"SSID": {ssid}, "Security": {"WPA-PSK"}, "Passphrase": {pass}}.Encode()
 	end := time.Now().Add(j.wait)
@@ -70,6 +73,16 @@ func (j *improvJoiner) send(c *http.Client, form string) bool {
 	defer r.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 	ok := strings.Contains(string(b), "continue")
-	j.logf("Setup over Bluetooth: Wi-Fi details handed over (status %d, accepted %v)", r.StatusCode, ok)
+	// Only known words and the length: the answer itself could repeat the Wi-Fi name or password
+	said := fmt.Sprintf("%d bytes", len(b))
+	for _, w := range []string{"continue", "reconnect", "touch", "press", "button", "confirm", "error", "fail"} {
+		if strings.Contains(strings.ToLower(string(b)), w) {
+			said += " " + w
+		}
+	}
+	if said = fmt.Sprintf("status %d, accepted %v, answer: %s", r.StatusCode, ok, said); said != j.said {
+		j.said = said
+		j.logf("Setup over Bluetooth: Wi-Fi details handed over (%s)", said)
+	}
 	return ok
 }

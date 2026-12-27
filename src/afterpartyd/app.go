@@ -81,7 +81,7 @@ type app struct {
 
 	wakeChecked readyGate // Wörter der Plätze nach dem Start geprüft (wake_install.go)
 
-	setup setupShow // Einrichtung über Bluetooth läuft (improv_auth.go)
+	setup setupShow // Einrichtung über Bluetooth läuft (improv_show.go)
 
 	mu       sync.Mutex
 	buttons  []buttonEvent
@@ -224,7 +224,7 @@ func (a *app) onButton(name, val string) {
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}
-	if a.setupTakes(name) || a.page.takesPress(name) || a.first.takesPress(name, time.Now()) {
+	if a.page.takesPress(name) || a.first.takesPress(name, time.Now()) {
 		return
 	}
 	set := a.st.Snapshot()

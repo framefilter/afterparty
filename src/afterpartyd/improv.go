@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -14,9 +15,11 @@ import (
 // der Lautsprecher sein Einrichtungsnetz offen hat, also noch kein WLAN kennt: Ein eingerichteter nimmt so nie ein
 // fremdes WLAN an, auch nicht, wenn der Router gerade aus ist. Das Passwort geht wie beim Voice PE unverschlüsselt
 // durch die Luft, einmal und aus der Nähe; dasselbe gilt für das Einrichtungsnetz des Herstellers, das daneben bleibt.
-// Ein Tastendruck am Gerät gibt es frei (improv_auth.go). Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
+// Kein Tastendruck nötig: Home Assistant wartet darauf ohne Zeitgrenze und nur an einer Verbindung, die abreißen kann.
+// Der Dienst (services/blesetup.sh) wartet auf das Einrichtungsnetz und startet dann dieses Programm.
 
 type improvRadio interface {
+	rename(name string) error                           // shown name, while advertising
 	advertise() error                                   // ankündigen, auch wieder nach einer Verbindung
 	accept(d time.Duration) (io.ReadWriteCloser, error) // nil, nil: keine Verbindung in dieser Zeit
 	stop()                                              // Funk wie vorher
@@ -35,8 +38,9 @@ type improv struct {
 	idle   time.Duration // Verbindung ohne Anfrage
 	logf   func(string, ...any)
 
-	auth    *improvAuth
-	waiting atomic.Bool // jemand ist verbunden, und es fehlt der Tastendruck
+	again   time.Duration // change the shown name this often (see offerAgain)
+	renamed time.Time
+	other   bool
 
 	joining   atomic.Int32
 	lastSetup time.Time
@@ -65,12 +69,15 @@ func (m *improv) run() error {
 			m.logf("Setup over Bluetooth: ready, shown as %q", m.name)
 		}
 		for !m.over() {
+			m.offerAgain()
 			c, err := m.radio.accept(m.tick)
 			if err != nil {
 				return err
 			}
 			if c != nil {
+				m.logf("Setup over Bluetooth: connected")
 				m.serve(c)
+				m.logf("Setup over Bluetooth: disconnected")
 				break
 			}
 		}
@@ -79,6 +86,25 @@ func (m *improv) run() error {
 		}
 	}
 	return nil
+}
+
+// offerAgain switches between two spellings of the name. Home Assistant shows a device it has seen once only again when
+// something like its name changes: after a closed or failed setup the speaker would stay unlisted until it was off for a while.
+func (m *improv) offerAgain() {
+	if m.renamed.IsZero() {
+		m.renamed = time.Now()
+	}
+	if m.again == 0 || time.Since(m.renamed) < m.again {
+		return
+	}
+	name := m.name
+	if m.other = !m.other; m.other {
+		name = strings.Replace(name, " ", "-", 1)
+	}
+	m.renamed = time.Now()
+	if err := m.radio.rename(name); err != nil {
+		m.logf("Setup over Bluetooth: %v", err)
+	}
 }
 
 // over: fertig? Während eines Beitritts verschwindet das Einrichtungsnetz, das zählt nicht.
@@ -99,7 +125,7 @@ func (m *improv) over() bool {
 
 // serve beantwortet eine Verbindung, bis sie endet, nichts mehr kommt oder die Einrichtung vorbei ist.
 func (m *improv) serve(c io.ReadWriteCloser) {
-	g := newGATT(m.name, func(b []byte) error { _, err := c.Write(b); return err }, m.countedJoin, m.auth, m.logf)
+	g := newGATT(m.name, func(b []byte) error { _, err := c.Write(b); return err }, m.countedJoin, m.logf)
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())
 	done := make(chan struct{})
@@ -119,9 +145,7 @@ func (m *improv) serve(c io.ReadWriteCloser) {
 			}
 		}
 	}()
-	defer m.waiting.Store(false)
 	for open := true; open && !m.over(); {
-		m.waiting.Store(g.refresh())
 		select {
 		case <-done:
 			open = false
@@ -183,12 +207,10 @@ func runImprov(logf func(string, ...any)) error {
 		return err
 	}
 	j := newImprovJoiner("https://"+own+"/goform/HandleSACConfiguration", func() bool { return len(announceIPs()) > 0 }, logf)
-	auth := &improvAuth{}
-	m := &improv{name: name, auth: auth, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
+	m := &improv{name: name, again: 45 * time.Second, radio: r, setup: setup, join: j.join, joined: j.joined, tick: 500 * time.Millisecond,
 		pause: 3 * time.Second, gone: 30 * time.Second, linger: 5 * time.Second, idle: 5 * time.Minute, logf: logf}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go auth.listenButtons(ctx, busSock, 2*time.Second)
-	go showSetup(ctx, busSock, m.waiting.Load)
+	go showSetup(ctx, busSock)
 	return m.run()
 }

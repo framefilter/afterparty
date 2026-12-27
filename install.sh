@@ -762,9 +762,9 @@ fi
 if [ $RESULT = ok ]; then say "Done" "Fertig"; else say "Installed, with problems" "Installiert, mit Problemen"; fi
 if [ "$LINK_OFF" = 0 ] && [ $SETUPNET = 1 ]; then
   info "Home Assistant: open Settings > Devices & services. The speaker is found over Bluetooth: click Add, choose your
-Wi-Fi, enter the Wi-Fi password, and press a button on the speaker when asked. Home Assistant needs Bluetooth near it." \
+Wi-Fi and enter the Wi-Fi password. Home Assistant needs Bluetooth near it." \
 "Home Assistant: Einstellungen > Geräte & Dienste öffnen. Der Lautsprecher wird über Bluetooth gefunden: auf Hinzufügen
-klicken, WLAN und WLAN-Passwort eingeben und, wenn danach gefragt wird, eine Taste am Lautsprecher drücken. Home
+klicken, WLAN und WLAN-Passwort eingeben. Home
 Assistant braucht dafür Bluetooth in seiner Nähe."
 elif [ "$LINK_OFF" = 0 ]; then
   info "Home Assistant: open Settings > Devices & services. The speaker is listed there as discovered: click Add and

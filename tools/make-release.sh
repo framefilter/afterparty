@@ -46,6 +46,10 @@ if [ "$TARGET" = invoke ]; then
     && { echo "$b is older than its patch or build script: run tools/build-gmrender.sh" >&2; exit 1; }
 fi
 scripts/assemble.sh "$stage/data" --target "$TARGET"
+# A program built before the project was renamed looks for its settings in a folder that does not exist: bluetoothd then
+# ran without main.conf and took the Bluetooth setup's connection.
+old=$(grep -rlaF /data/leuchtfeuer/ "$stage/data/bin" "$stage/data/bluez" "$stage/data/lib" 2>/dev/null || true)
+[ -z "$old" ] || { echo "built with the old folder name, build again: ${old//$stage\/data\//}" >&2; exit 1; }
 name=$TARGET
 # Jedes Programm im Paket ist eigenes oder hat Lizenz und Quelle in tools/third-party.list
 python3 tools/third-party.py check-stage "$stage/data"

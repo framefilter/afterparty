@@ -273,3 +273,6 @@ name tests/rename_migrate_test.sh e096c40c4e22
 name tests/rename_migrate_test.sh e61ac970bddc
 name tests/rename_migrate_test.sh ecfe165881fe
 name tests/update_paths_test.sh 35aa27ff1ed9
+# Folder from before the rename: refused in packages (make-release.sh and its test)
+name tests/release_stale_test.sh 7a97f060f72b
+name tools/make-release.sh 7c1c47e31c16

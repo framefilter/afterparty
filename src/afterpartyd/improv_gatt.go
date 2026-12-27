@@ -35,7 +35,6 @@ type gattServer struct {
 	prepH uint16
 	cmd   []byte
 	join  func(ssid, pass string) error
-	auth  *improvAuth
 	done  bool // Verbindung zu: nichts mehr senden
 }
 
@@ -53,14 +52,12 @@ func improvUUID(n string) []byte { return uuid128("00467768-6228-2272-4663-27747
 
 // Zustände und Fehler von Improv
 const (
-	improvAwaiting        = 1 // wartet auf einen Tastendruck
 	improvAuthorized      = 2
 	improvProvisioning    = 3
 	improvProvisioned     = 4
 	improvBadCommand      = 1
 	improvUnknownCommand  = 2
 	improvUnableToConnect = 3
-	improvNotAuthorized   = 4
 )
 
 const (
@@ -70,8 +67,8 @@ const (
 	pNotify = 0x10
 )
 
-func newGATT(name string, out func([]byte) error, join func(ssid, pass string) error, auth *improvAuth, logf func(string, ...any)) *gattServer {
-	s := &gattServer{out: out, logf: logf, hs: map[string]uint16{}, join: join, auth: auth}
+func newGATT(name string, out func([]byte) error, join func(ssid, pass string) error, logf func(string, ...any)) *gattServer {
+	s := &gattServer{out: out, logf: logf, hs: map[string]uint16{}, join: join}
 	svc := func(uuid []byte) int {
 		s.a = append(s.a, gattAttr{typ: le16(0x2800), val: uuid, read: true})
 		return len(s.a) - 1
@@ -92,7 +89,7 @@ func newGATT(name string, out func([]byte) error, join func(ssid, pass string) e
 	i = svc(le16(0x1801))
 	s.a[i].end = uint16(len(s.a))
 	i = svc(improvUUID("0"))
-	char("state", improvUUID("1"), pRead|pNotify, []byte{auth.state()})
+	char("state", improvUUID("1"), pRead|pNotify, []byte{improvAuthorized})
 	char("error", improvUUID("2"), pRead|pNotify, []byte{0})
 	char("cmd", improvUUID("3"), pWrite|pWriteN, nil)
 	char("result", improvUUID("4"), pRead|pNotify, nil)
@@ -309,7 +306,7 @@ func (s *gattServer) write(h uint16, v []byte) byte {
 		}
 		x.val = bytes.Clone(v)
 		x.notify = v[0]&1 != 0
-		s.logf("notifications for handle %d: %v", x.of, x.notify)
+		s.logf("Setup over Bluetooth: notifications for handle %d: %v", x.of, x.notify)
 		return 0
 	}
 	// Befehl, oft in Stücken: Nummer, Länge, Daten, Prüfsumme
@@ -343,20 +340,6 @@ func (s *gattServer) set(key string, v []byte) {
 	}
 }
 
-// refresh meldet eine neue oder abgelaufene Freigabe. true: die Verbindung wartet auf einen Tastendruck.
-func (s *gattServer) refresh() bool {
-	s.mu.Lock()
-	cur, want := s.a[s.hs["state"]-1].val[0], s.auth.state()
-	s.mu.Unlock()
-	if cur > improvAuthorized { // Beitritt läuft oder gelungen
-		return false
-	}
-	if cur != want {
-		s.set("state", []byte{want})
-	}
-	return want == improvAwaiting
-}
-
 func (s *gattServer) close() {
 	s.mu.Lock()
 	s.done = true
@@ -383,14 +366,9 @@ func (s *gattServer) rpc(c []byte) {
 		s.set("error", []byte{improvBadCommand})
 		return
 	}
-	if !s.auth.ok() {
-		s.set("error", []byte{improvNotAuthorized})
-		return
-	}
 	s.set("state", []byte{improvProvisioning})
 	if err := s.join(ssid, pass); err != nil {
 		s.logf("Setup over Bluetooth: %v", err)
-		s.auth.press() // gleich noch einmal versuchen dürfen
 		s.set("error", []byte{improvUnableToConnect})
 		s.set("state", []byte{improvAuthorized})
 		return

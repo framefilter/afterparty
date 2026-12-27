@@ -60,7 +60,9 @@ echo "$hidden" > "$T/hci"; echo 'WEB_UI="off"' > "$T/config"; AT=192.168.43.1
 printf -- '-A AFTERPARTY -p tcp -m tcp --dport 22 -j RETURN\n-A AFTERPARTY -p tcp -m tcp --dport 8080 -j RETURN\n' > "$T/chain"
 echo '  99 root afterpartyd -ble-setup' > "$T/ps"; v
 check "ohne WLAN: Dienste und Ports noch nicht verlangt" '! grep -qE "MISSING.*(sendspin|8080)" "$T/out" && grep -q "on the Wi-Fi" "$T/out" && grep -q "OK.*setup over Bluetooth" "$T/out"'
-: > "$T/ps"; v
+(sleep 1; echo '  99 root afterpartyd -ble-setup' > "$T/ps") & : > "$T/ps"; BLE_PAUSE=1 v; wait
+check "no Wi-Fi: setup over Bluetooth that starts late is waited for" 'grep -q "OK.*setup over Bluetooth" "$T/out"'
+: > "$T/ps"; BLE_TRIES=1 BLE_PAUSE=0 v
 check "ohne WLAN: Einrichtung über Bluetooth fehlt, Fehler" 'grep -q "MISSING.*setup over Bluetooth" "$T/out"'
 AT=
 exit $fail

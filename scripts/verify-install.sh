@@ -37,6 +37,11 @@ while read -r p state; do
   else bad "process $p is not running" "Prozess $p läuft nicht"; fi
 done <<< "$svc"
 if [ $nowifi = 1 ]; then
+  # it starts up to a minute after everything else, once the setup network is up
+  for _ in $(seq "${BLE_TRIES:-18}"); do
+    echo "$ps" | grep -q -e '-ble-setup' && break
+    sleep "${BLE_PAUSE:-5}"; ps=$(S 'ps' 2>/dev/null)
+  done
   if echo "$ps" | grep -q -e '-ble-setup'; then ok "setup over Bluetooth is waiting" "Einrichtung über Bluetooth wartet"
   else bad "setup over Bluetooth is not running" "Einrichtung über Bluetooth läuft nicht"; fi
 elif S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f}"'; then
