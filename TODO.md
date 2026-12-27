@@ -8,13 +8,9 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 In this order, before anything else (owner).
 
-- [ ] **I13** Every new speaker leaves a dead second player in Music Assistant. sendspin-player takes its ID from
-  the first network interface that is up, by name. During setup that is `p2p0` (setup network), after the first restart
-  `wlan0`. Always pass the address of `wlan0` (`--client-id`); speakers past their first restart keep their ID.
-- [ ] **I14** The Go Sendspin player forgets its volume and starts at 100 % after every start. That is only its own gain on top of the speaker's
-  volume, but a level set in Music Assistant is lost. Keep it, or use the speaker's volume as `sendspin-cli` can.
-- [ ] **I15** The Go Sendspin player took 4 to 7 s to open the sound output on three of three logged starts and dropped the
-  music until then ("output not initialized"). Find out why.
+- [ ] **I15** See on a speaker that Sendspin music now starts without a gap (*Audio output initialized* about a second after
+  *Stream starting* in the log), that Tidal Connect still plays (it uses the same default device), and that the volume
+  set in Music Assistant survives a restart of the player. Cause and measurements: FORK_NOTES.md, "Sendspin: ID, volume, start".
 
 ## Before the first release
 

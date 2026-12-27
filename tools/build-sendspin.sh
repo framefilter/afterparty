@@ -59,6 +59,8 @@ PC
   # Wiederverbinden die echte Lautstärke statt 100; Bildrolle abschaltbar (der Lautsprecher hat keine Anzeige)
   git apply /patches/sendspin-spec-state.patch
   git apply /patches/sendspin-search-pause.patch
+  # Lautstärke über einen Neustart merken (SENDSPIN_PLAYER_VOLUME_FILE), statt immer mit 100 % zu beginnen
+  git apply /patches/sendspin-volume-file.patch
   export CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7 CC=arm-linux-gnueabihf-gcc PKG_CONFIG_LIBDIR=/tmp/pc
   go build -trimpath -tags nolibopusfile -ldflags "-s -w" -o /out/sendspin-player .
   arm-linux-gnueabihf-readelf -d /out/sendspin-player | grep NEEDED > /out/needed.txt

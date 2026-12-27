@@ -33,6 +33,12 @@ if [ "$TARGET" = invoke ]; then
     'tools/patches/sendspin-cpp-*' 'tools/patches/sendspin-cli-*' 2>/dev/null || echo 0)
   [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${cpp_time:-0}" ] \
     && { echo "$b is older than its versions or patches: run tools/build-sendspin-cpp.sh" >&2; exit 1; }
+  # sendspin-player (Go) ebenso; seine Patches heißen sendspin-*, ohne cpp und cli
+  b=build/sendspin/sendspin-player
+  go_time=$(git log -1 --format=%ct -- tools/build-sendspin.sh 'tools/patches/sendspin-*' \
+    ':!tools/patches/sendspin-cpp*' ':!tools/patches/sendspin-cli-*' 2>/dev/null || echo 0)
+  [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${go_time:-0}" ] \
+    && { echo "$b is older than its patches or build script: run tools/build-sendspin.sh" >&2; exit 1; }
 fi
 scripts/assemble.sh "$stage/data" --target "$TARGET"
 name=$TARGET

@@ -31,8 +31,17 @@ if [ $client = go ]; then
   # keine Albumbilder anfordern (kein Bildschirm); ältere Player ohne diese Option übergehen die Variable
   export SENDSPIN_PLAYER_NO_ARTWORK=true
   mkdir -p "$HOME"; cd "$HOME" || exit 1
+  # Lautstärke (eigene Verstärkung, von Music Assistant) über Neustarts merken; ältere Player übergehen auch das
+  export SENDSPIN_PLAYER_VOLUME_FILE=$HOME/volume
   [ -n "$SENDSPIN_SERVER" ] && SERVER="--server $SENDSPIN_SERVER"
-  exec alsa-quiet -a sendspin-player --daemon --name "$NAME" $SERVER --max-sample-rate 48000 --max-bit-depth 24
+  # Kennung: immer die Adresse des WLANs. Selbst nimmt der Player die der ersten aktiven Schnittstelle, beim Einrichten
+  # die des Einrichtungsnetzes (p2p0), nach dem Neustart wlan0: Music Assistant behielte einen toten zweiten Player
+  # Eine schon gespeicherte Kennung bleibt: eine andere machte wieder einen zweiten Player
+  MAC=""
+  grep -q '^client_id: *[^ ]' "$HOME/.config/sendspin/player.yaml" 2>/dev/null ||
+    MAC=$(cat "/sys/class/net/${WIFI_IFACE:-wlan0}/address" 2>/dev/null)
+  # shellcheck disable=SC2086
+  exec alsa-quiet -a sendspin-player --daemon --name "$NAME" ${MAC:+--client-id "$MAC"} $SERVER --max-sample-rate 48000 --max-bit-depth 24
 fi
 # Schlüssel und Kopplungen in $D/sendspin-cli. Gerät nach jedem Strom freigeben (Afterparty erkennt "spielt" am
 # offenen Gerät). --allow-unpaired: Music Assistant lässt den Player ohne Kopplung als Gast spielen (verschlüsselt,

@@ -1043,6 +1043,18 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   trial), logs with `-f /proc/self/fd/2` (UTC timestamps; without a log file it would print the pairing token, a secret,
   to stdout and so into `log/sendspin.log`; through stderr the dmix filter of `alsa-quiet` still applies), runs at
   log level info, `--no-control`, `--release-device`, `--allow-unpaired`. Test `tests/sendspin_service_test.sh`.
+- **Sendspin: ID, volume, start (sendspin-go):**
+  - *ID:* the player took the address of the first interface that is up, by name: `p2p0` during setup, `wlan0` after the
+    first restart, so Music Assistant kept a dead second player. The service now always passes the address of the
+    Wi-Fi interface (`--client-id`). Speakers past their first restart already use that one; an ID stored in `player.yaml` is left alone.
+  - *Volume:* `sendspin-volume-file.patch` keeps the volume in `$D/sendspin/volume` (written once the slider has
+    been still for 2 s, and at exit), and sets it before the output opens. Mute is not kept: a restart clears it. The option comes as an environment variable, older players ignore it.
+  - *Start:* opening the output took 4 to 7 s on the speaker. miniaudio (0.11, ALSA) asks for the full device info twice in
+    `ma_device_init`, for a name and for a log line: 5 formats x 14 rates each. Each `plug` stage multiplies the cost of
+    one such query by about 8, and `pcm.!default` was a `plug` on top of the source's `plug`. It is `empty` now, which passes
+    through. Measured with the player's miniaudio, ALSA 1.1.0 and our chain under qemu (null output, `route` in
+    place of `softvol`): 7.2 s before, 0.9 s after. The real opening is about 0.1 s of that; the rest would need a
+    patch to miniaudio.
 - **A switch gives a second player in Music Assistant, once (merge by hand):** the client ID of sendspin-cli
   comes from its key, so it differs from the old client's. Music Assistant 2.11 tags every Sendspin protocol with
   the client ID as UUID, and a UUID that differs within one protocol domain rules a match out. The old protocol

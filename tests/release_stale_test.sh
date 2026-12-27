@@ -20,6 +20,15 @@ check "alter Bau abgelehnt" '[ $rc = 1 ] && grep -q "build/afterpartyd/afterpart
 for m in afterpartyd castrecv btagent; do touch build/$m/$m; done
 bash tools/make-release.sh > out 2>&1
 check "frischer Bau geht weiter" '! grep -q "older than" out && grep -q ASSEMBLE out'
+# sendspin-player gegen seine Patches; die von sendspin-cpp und sendspin-cli zählen für ihn nicht
+mkdir -p build/sendspin tools/patches; echo bin > build/sendspin/sendspin-player; touch -d '2000-01-01' build/sendspin/sendspin-player
+echo p > tools/patches/sendspin-cli-x.patch; git add tools/patches && git commit -q -m cli
+bash tools/make-release.sh > out 2>&1
+check "sendspin-player: Patches von sendspin-cli zählen nicht" '! grep -q "older than" out && grep -q ASSEMBLE out'
+echo p > tools/patches/sendspin-x.patch; git add tools/patches && git commit -q -m go
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "alter sendspin-player abgelehnt" '[ $rc = 1 ] && grep -q "build/sendspin/sendspin-player is older than" out && ! grep -q ASSEMBLE out'
+touch build/sendspin/sendspin-player
 # Das Paket nennt nur root als Besitzer (auch als Nummer), egal wem die Dateien beim Bau gehören: sonst übernähme
 # ein Entpacken als root die Nummer des Bau-Rechners
 printf '#!/bin/sh\nmkdir -p "$1/bin" && echo x > "$1/bin/prog" && echo v1.0.0 > "$1/VERSION"\n' > scripts/assemble.sh

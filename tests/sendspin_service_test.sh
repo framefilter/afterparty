@@ -15,8 +15,8 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 setup(){
   rm -rf "$T/d" "$T/out"; mkdir -p "$T/d/bin" "$T/out"
   for p in sendspin-cli sendspin-player; do
-    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\nfor a; do echo "$a"; done > "%s/args"\n' \
-      "$p" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
+    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\necho "${SENDSPIN_PLAYER_VOLUME_FILE:-}" > "%s/volfile"\nfor a; do echo "$a"; done > "%s/args"\n' \
+      "$p" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
   done
   # afterpartyd -run-as <uid> <programm>: Aufruf merken, Programm starten (Rechte abgeben kann der Test nicht)
   # -on-wifi <programm>: ohne WLAN ($T/nowifi) startet nichts
@@ -118,6 +118,20 @@ rm -f "$T/out/sleep"; run
 check "SENDSPIN_CLIENT=go: zurück zu sendspin-go" '[ "$(ran)" = sendspin-player ] && [ "$(cat "$T/out/home")" = "$T/d/sendspin" ]'
 check "sendspin-go wie bisher (48 kHz/24 bit)" 'arg --daemon && arg --max-sample-rate && arg 48000 && arg --max-bit-depth'
 check "Wechsel zurück: sofort" '[ ! -e "$T/out/sleep" ]'
+# Kennung: immer die Adresse des WLANs. Selbst nähme sendspin-go die der ersten aktiven Schnittstelle, beim Einrichten die
+# des Einrichtungsnetzes (p2p0), nach dem Neustart eine andere: Music Assistant behielte einen toten zweiten Player
+WIFI_IFACE=lo; export WIFI_IFACE; run
+check "sendspin-go: Kennung ist die Adresse des WLANs" 'arg --client-id && arg "$(cat /sys/class/net/lo/address)"'
+mkdir -p "$T/d/sendspin/.config/sendspin"; echo 'client_id: 0b1f-alt' > "$T/d/sendspin/.config/sendspin/player.yaml"; run
+check "sendspin-go: gespeicherte Kennung bleibt" '[ "$(ran)" = sendspin-player ] && ! arg --client-id'
+rm -r "$T/d/sendspin/.config"
+WIFI_IFACE=nicht-da; run; unset WIFI_IFACE
+check "ohne lesbare Adresse: Start ohne Kennung" '[ "$(ran)" = sendspin-player ] && ! arg --client-id && ! arg ""'
+# Lautstärke über einen Neustart merken; als Umgebungsvariable, ältere Player übergehen sie
+check "sendspin-go: Lautstärke im eigenen Verzeichnis gemerkt" '[ "$(cat "$T/out/volfile")" = "$T/d/sendspin/volume" ]'
+# Standardgerät ohne eigene Wandlerstufe (plug): jede weitere macht das Öffnen etwa achtmal so langsam, Sendspin
+# verlor so die ersten Sekunden Musik
+check "Tonkette: Standardgerät reicht nur durch" 'sed -n "/^pcm.!default {/,/^}/p" "$ROOT/device/afterparty/asound-music.conf" | grep -qx "    type empty"'
 
 setup
 echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
