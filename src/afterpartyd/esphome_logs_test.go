@@ -84,6 +84,39 @@ func TestESPHomeLogsClean(t *testing.T) {
 	if m := nextLog(t, c); strings.Contains(m.Message, "dinner") {
 		t.Errorf("%q", m.Message)
 	}
+	say("afterpartyd", `2026/10/05 07:00:00 Timer "surprise for \"Mika\"" finished`)
+	if m := nextLog(t, c); m.Message != "afterpartyd: Timer "+removed+" finished" {
+		t.Errorf("%q", m.Message)
+	}
+}
+
+// A long line full of addresses, as someone in the network could cause it: cut, and what was sent stays clean.
+func TestESPHomeLogsLongLine(t *testing.T) {
+	_, c, say, ask := logSpeaker(t)
+	ask(4)
+	var b strings.Builder
+	for i := 0; i < 3000; i++ {
+		fmt.Fprintf(&b, "02:00:00:00:%02x:%02x ", i/256, i%256)
+	}
+	say("x", b.String())
+	if m := nextLog(t, c); len(m.Message) > espLogLine+3 || strings.Contains(m.Message, "02:00") {
+		t.Fatalf("%d bytes: %.80q", len(m.Message), m.Message)
+	}
+}
+
+func TestESPHomeLogLevel(t *testing.T) {
+	for line, want := range map[string]uint32{
+		"Watchdog: on, restarts the speaker 85 s after it stops being fed": espLogInfo,
+		"Update confirmed (10 minutes without failure)":                    espLogInfo,
+		"Service sendspin keeps dying (3 x): next attempt in 60 s":         espLogWarn,
+		"Service afterpartyd: no scheduler tick for 90 s - stopping it":    espLogWarn,
+		"Watchdog: 3 starts without stable uptime - off until it has run":  espLogWarn,
+		"[2026-10-05T07:00:00Z ERROR librespot] broken":                    espLogError,
+	} {
+		if got := espLogLevel(line); got != want {
+			t.Errorf("%q: level %d, want %d", line, got, want)
+		}
+	}
 }
 
 func TestESPHomeLogsLimit(t *testing.T) {

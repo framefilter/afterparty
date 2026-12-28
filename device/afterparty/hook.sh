@@ -632,12 +632,12 @@ watchdog_ctl(){
     rdv n $D/watchdog-unstable
     if [ "$(uptime_s)" -gt 1800 ] && [ "${n:-0}" != 0 ]; then echo 0 > $D/watchdog-unstable; n=0; fi
     # An update leaves the feeder alone (it guards the update too), so it still runs the old program. Once the update is
-    # confirmed: close it properly, the next pass (30 s) starts the new one. Not while the count of short starts is at
-    # its limit: it would stay off then.
-    if [ -e $R/afterparty-watchdog.renew ] && [ "${n:-0}" -lt 3 ] 2>/dev/null; then
-      rm -f $R/afterparty-watchdog.renew; kill "$p"; log "Watchdog: changing to the updated version"
-    fi
-    return 0
+    # confirmed: close it properly and start the new one below. Not while the count of short starts is at its limit: it
+    # would stay off then.
+    [ -e $R/afterparty-watchdog.renew ] && [ "${n:-0}" -lt 3 ] 2>/dev/null || return 0
+    rm -f $R/afterparty-watchdog.renew; kill "$p"; log "Watchdog: changing to the updated version"
+    sleep 1; ! kill -0 "$p" 2>/dev/null || sleep 1
+    ! kill -0 "$p" 2>/dev/null || return 0 # still busy: the next pass starts the new one
   fi
   rdv n $D/watchdog-unstable; n=${n:-0}
   case $n in ''|*[!0-9]*) n=0 ;; esac

@@ -1909,8 +1909,8 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
   the words; Home Assistant asks for "warning" unless its own log level for the integration is lower. At most 120 lines
   a minute, since each one lands in someone else's log.
 - **Watchdog:** the feeder survives an update on purpose (it guards the update), and then kept the old program until the
-  next restart. After "Update confirmed" the hook closes it properly and starts the new one in its next pass. For these
-  30 s there is no watchdog. With three short starts counted it waits, since the new one would not be started.
+  next restart. After "Update confirmed" the hook closes it properly and starts the new one a second or two later. With
+  three short starts counted it waits, since the new one would not be started.
 
 ## Music Assistant not found after a restart
 

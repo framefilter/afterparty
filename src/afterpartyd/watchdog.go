@@ -126,7 +126,7 @@ func runWatchdog(alive, dev string) {
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), wdiocSetTimeout, uintptr(unsafe.Pointer(&t))); e != 0 {
 		logf("Watchdog: cannot set timeout (%v), device default applies", e)
 	} else {
-		logf("Watchdog: timeout %d s", t)
+		logf("Watchdog: on, restarts the speaker %d s after it stops being fed", t)
 	}
 	feed := func() {
 		if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), wdiocKeepalive, 0); e != 0 {

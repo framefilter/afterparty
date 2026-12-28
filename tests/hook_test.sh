@@ -207,6 +207,8 @@ S
 chmod 755 $T/bin/setsid
 # hook.sh ist schon geladen: WDDEV direkt setzen, sonst greift ein echtes /dev/watchdog des Rechners
 export AFTERPARTY_WATCHDOG_DEV=$T/watchdog; WDDEV=$T/watchdog
+# a fixed running time: after 30 minutes the count of short starts is cleared, and this computer may be up longer
+_uf=$UPTIME_FILE; UPTIME_FILE=$T/up; echo "120.00 1.00" > $T/up
 : > $T/d/config
 watchdog_ctl
 check "Watchdog aus ohne WATCHDOG=on" '[ ! -e $T/r/afterparty-watchdog.pid ]'
@@ -224,13 +226,12 @@ watchdog_ctl; wd1=$(cat $T/r/afterparty-watchdog.pid); watchdog_ctl
 check "watchdog: a running one stays" 'kill -0 $wd1'
 : > $T/r/afterparty-watchdog.renew; echo 3 > $T/d/watchdog-unstable; watchdog_ctl; sleep 0.2
 check "watchdog: not renewed while it could not start again" 'kill -0 $wd1 && [ -e $T/r/afterparty-watchdog.renew ]'
-echo 1 > $T/d/watchdog-unstable; watchdog_ctl; sleep 0.2; watchdog_ctl; sleep 0.2
+echo 1 > $T/d/watchdog-unstable; watchdog_ctl; sleep 0.2
 check "watchdog: renewed after a confirmed update" '! kill -0 $wd1 2>/dev/null && kill -0 "$(cat $T/r/afterparty-watchdog.pid)" && [ ! -e $T/r/afterparty-watchdog.renew ] && [ "$(cat $T/d/watchdog-unstable)" = 1 ]'
 kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.pid $T/r/afterparty-watchdog.boot
-_uf=$UPTIME_FILE; UPTIME_FILE=$T/up; echo "120.00 1.00" > $T/up
 watchdog_ctl
 check "nach 3 unruhigen Starts bleibt er aus" '[ ! -e $T/r/afterparty-watchdog.pid ] && [ -e $T/r/afterparty-watchdog.blocked ]'
 echo "1900.00 1.00" > $T/up; watchdog_ctl; sleep 0.2
@@ -323,7 +324,7 @@ check "unlesbarer Beginn: zählt ab jetzt" '[ -e $T/d/update-pending ] && [ "$(c
 echo "1800000900 9999" > $T/r/afterparty/update.seen; update_watch
 check "Beginn in der Zukunft: zählt ab jetzt" '[ "$(cat $T/r/afterparty/update.seen)" = "1800000900 640" ]'
 echo "1241.00 1.00" > $T/up2; update_watch; UPTIME_FILE=/proc/uptime
-check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ]'
+check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ] && [ -e $T/r/afterparty-watchdog.renew ]'
 rm -f $T/bin/df; rm -rf $T/d/.prev
 
 # Alle Einstellungen löschen: ein unterbrochenes Löschen setzt der Start vor den Diensten fort, sonst nichts

@@ -30,7 +30,8 @@ var (
 	secretKeys = regexp.MustCompile(`(?m)^([\s#]*(?:export\s+)?(?:ACME_[A-Z_]*|UPDATE_PUBKEY|[A-Z_]*(?:PASS|SECRET|TOKEN|KEY)[A-Z_]*)=).*$`)
 	diagMAC    = regexp.MustCompile(`(?i)[0-9a-f]{2}(?:[:_-][0-9a-f]{2}){5}\b`)
 	diagSaid   = regexp.MustCompile(`(?m)(Announcement: ).*$`)
-	diagUser   = regexp.MustCompile(`(Authenticated as )\S.*`) // librespot: the Spotify user name
+	diagUser   = regexp.MustCompile(`(Authenticated as )\S.*`)                     // librespot: the Spotify user name
+	diagNamed  = regexp.MustCompile(`((?:Timer|Alarm|API key) )"(?:[^"\\]|\\.)*"`) // a timer is often named by voice
 	diagMail   = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[A-Za-z][\w.-]*`)
 	// btagent: names of paired phones and speakers, also of ones removed since
 	diagBT     = regexp.MustCompile(`(?m)((?:Paired with|Connected to) ).*( \(\(?[^()]*\)?\))$|(Output speaker ).*( disconnected)|((?:pairing with|connecting to) ).*?(: .*)$`)
@@ -83,6 +84,7 @@ func (c *diagCleaner) text(s string) string {
 		s = n.ReplaceAllString(n.ReplaceAllString(s, "${1}"+removed+"${2}"), "${1}"+removed+"${2}") // twice: neighbors share a space
 	}
 	s = diagSaid.ReplaceAllString(s, "${1}"+removed)
+	s = diagNamed.ReplaceAllString(s, "${1}"+removed)
 	s = diagUser.ReplaceAllString(s, "${1}"+removed)
 	s = diagSSID.ReplaceAllString(s, "${1}"+removed)
 	s = diagBT.ReplaceAllString(s, "${1}${3}${5}"+removed+"${2}${4}${6}")

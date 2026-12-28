@@ -19,12 +19,14 @@ const (
 
 	espLogLine   = 1000 // bytes of one line
 	espLogPerMin = 120  // more lines in one minute are left out
+	espLogRead   = 8000 // bytes of a line that are looked at; well above espLogLine, so a value cut in two is never sent
+	espLogMACs   = 100  // hardware addresses remembered from one minute to the next (others can write some into the log)
 )
 
 var (
 	logTime  = regexp.MustCompile(`^\d{4}[/-]\d\d[/-]\d\d[ T]\d\d:\d\d:\d\dZ? `) // Home Assistant adds its own
 	logBad   = regexp.MustCompile(`\b(?:ERROR|FEHLER|FATAL)\b|\bpanic\b`)
-	logWorry = regexp.MustCompile(`(?i)\b(?:warn(?:ing)?|errors?|failed|fails|failing|can ?not|could not|refused|timeout|timed out|hung|restoring the previous version|no sign of life)\b`)
+	logWorry = regexp.MustCompile(`(?i)\b(?:warn(?:ing)?|errors?|failed|fails|failing|can ?not|could not|refused|timeout|timed out|hung|keeps dying|no scheduler tick|without stable uptime|restoring the previous version|no sign of life)\b`)
 )
 
 func espLogLevel(line string) uint32 {
@@ -79,13 +81,20 @@ func (s *esphomeSvc) sendLogs(c *esphomeapi.Conn, level uint32, lines <-chan log
 			return
 		case l = <-lines:
 		}
+		if len(l.Text) > espLogRead {
+			l.Text = l.Text[:espLogRead]
+		}
 		text := logTime.ReplaceAllString(pairingTokenRE.ReplaceAllString(l.Text, "SP:"+removed), "")
 		lv := espLogLevel(text)
 		if lv > level {
 			continue
 		}
 		if time.Since(minute) > time.Minute { // names and links may have changed, too
-			clean, minute, sent = s.logCleaner(), time.Now(), 0
+			next := s.logCleaner()
+			if clean != nil && len(clean.macs) < espLogMACs {
+				next.macs = clean.macs // the same letter for the same address
+			}
+			clean, minute, sent = next, time.Now(), 0
 		}
 		if sent++; sent > espLogPerMin+1 {
 			continue

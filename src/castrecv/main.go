@@ -222,7 +222,7 @@ func (c *conn) handle(m *castMessage) {
 			reply(nsReceiver, receiverStatus(reqID))
 			broadcastReceiver()
 		default:
-			log.Printf("receiver: unknown %s", m.Payload)
+			log.Printf("receiver: unknown message %.40q (%d bytes)", typ, len(m.Payload))
 		}
 	case nsMedia:
 		switch typ {
@@ -254,13 +254,13 @@ func (c *conn) handle(m *castMessage) {
 			reply(nsMedia, mediaStatus(reqID))
 			broadcastReceiver()
 		case "SEEK":
-			log.Printf("SEEK ignored: %s", m.Payload)
+			log.Print("SEEK ignored")
 			reply(nsMedia, mediaStatus(reqID))
 		default:
-			log.Printf("media: unknown %s", m.Payload)
+			log.Printf("media: unknown message %.40q (%d bytes)", typ, len(m.Payload))
 		}
 	default:
-		log.Printf("namespace %s: %s", m.Namespace, m.Payload)
+		log.Printf("namespace %.80q: message %.40q (%d bytes)", m.Namespace, typ, len(m.Payload)) // not the content: it can hold keys and names
 	}
 }
 
