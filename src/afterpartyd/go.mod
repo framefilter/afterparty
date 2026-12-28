@@ -14,12 +14,12 @@ require (
 	github.com/libdns/acmedns v0.5.0
 	github.com/libdns/cloudflare v0.2.2
 	github.com/libdns/desec v1.1.1
-	github.com/libdns/gandi v1.1.0
+	github.com/libdns/gandi v1.2.1
 	github.com/libdns/libdns v1.1.1
 	github.com/libdns/namecheap v1.0.0
 	github.com/libdns/porkbun v1.1.0
-	github.com/mholt/acmez/v3 v3.1.7
-	github.com/miekg/dns v1.1.73
+	github.com/mholt/acmez/v3 v3.2.0
+	github.com/miekg/dns v1.1.74
 	go.uber.org/zap v1.28.0
 	relsign v0.0.0
 )
@@ -34,10 +34,10 @@ require (
 	github.com/zeebo/blake3 v0.2.4 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/net v0.59.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
 
 replace afterparty/wamp => ../wamp
