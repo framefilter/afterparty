@@ -393,6 +393,7 @@
   "vendor_sounds": {
    "power_on.wav": 2.4,
    "network_error.wav": 1.1,
+   "pairing_ended.wav": 0.5,
    "bt_connected.wav": 0.8,
    "setup_mode.wav": 1.6
   },

@@ -114,8 +114,8 @@ func TestStartSoundOwn(t *testing.T) {
 	if err := s.SetStartSound(startOwn); err != nil || mounts()[path] != own {
 		t.Fatalf("zurück zum eigenen: %v %v", err, mounts())
 	}
-	if err := s.ResetVendor(path); err != nil || s.StartSound() != startOriginal {
-		t.Fatalf("Klänge > Original: %v %q", err, s.StartSound())
+	if err := s.ResetVendor(path); err != nil || s.StartSound() != startChime || s.ownStart() || mounts()[path] == "" {
+		t.Fatalf("Sounds > Chime: %v %q", err, s.StartSound())
 	}
 }
 

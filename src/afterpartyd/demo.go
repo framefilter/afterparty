@@ -464,6 +464,7 @@ func runDemo(listen string) {
 		os.WriteFile(sys+"/"+n, pcmData{pcmFormat: pcmFormat{16000, 1, 16}, frames: [][]float64{frames}}.wav(), 0o644)
 	}
 	soundRoots = []string{sysRoot + "/usr/share"}
+	demoSoundRoles(sys)
 	a.sounds.mount = func(string, string) error { return nil }
 	a.sounds.umount = func(string) error { return nil }
 	a.sounds.mounted = func(string) bool { return true }
@@ -503,3 +504,11 @@ func (demoLink) detected(string)               {}
 func (demoLink) endRun()                       {}
 func (demoLink) close()                        {}
 func (demoLink) String() string                { return "demo" }
+
+// demoSoundRoles: which of the imitated stock sounds plays when
+func demoSoundRoles(sys string) {
+	soundRoles = func() map[string]string {
+		return map[string]string{sys + "/power_on.wav": "start", sys + "/setup_mode.wav": "bt_pairing",
+			sys + "/bt_connected.wav": "bt_connected", sys + "/pairing_ended.wav": "bt_cancelled"}
+	}
+}

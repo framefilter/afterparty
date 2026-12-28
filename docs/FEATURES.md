@@ -73,7 +73,8 @@ how Home Assistant connects, and the name and room.
   the [README](../README.md#erase-all-settings) first
 - An overview of **other Afterparty speakers** (copy settings, start updates)
 - **API keys**, **SSH keys**, **Prometheus metrics**, a **live log**, **syslog** forwarding
-- **Sounds:** replace Afterparty's tones with your own files
+- **Sounds:** one list of everything the speaker plays (start-up, Bluetooth, wake word, alarm, timer, chime, door bell,
+  beep); replace any of them with your own file. The sound after the wake word can be off, also in Home Assistant
 
 The web interface sends strict security headers and checks the origin of every request. Streams reconnect by
 themselves; an alarm whose station fails rings with the built-in tone. An optional hardware watchdog restarts a hung

@@ -44,6 +44,7 @@ type VoiceSettings struct {
 	WakeWords       []string `json:"wakeWords,omitempty"`
 	WakeOff         bool     `json:"wakeOff,omitempty"`
 	HiddenWakeWords []string `json:"hiddenWakeWords,omitempty"`
+	WakeSilent      bool     `json:"wakeSilent,omitempty"` // no tone after the wake word (switch "Wake sound")
 }
 
 func defaultVoice() VoiceSettings {

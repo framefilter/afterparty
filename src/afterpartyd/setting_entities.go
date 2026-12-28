@@ -26,6 +26,8 @@ var switchSettings = []switchSetting{
 		func(s *Settings, on bool) { s.Eq.Night = on }, nil},
 	{"room_correction", "Room correction", "mdi:home-sound-in-outline", func(s *Settings) bool { return s.Eq.RoomOn },
 		func(s *Settings, on bool) { s.Eq.RoomOn = on }, func(s *Settings) bool { return len(s.Eq.Room) > 0 }}, // ohne Filter wirkungslos
+	{"wake_sound", "Wake sound", "mdi:ear-hearing", func(s *Settings) bool { return !s.Voice.WakeSilent },
+		func(s *Settings, on bool) { s.Voice.WakeSilent = !on }, nil},
 	{"timer_ring", "Timer on light ring", "mdi:timer-sand", func(s *Settings) bool { return s.Viz.TimerRing },
 		func(s *Settings, on bool) { s.Viz.TimerRing = on }, func(*Settings) bool { return hw.has("ring") }},
 	{"wifi_roaming", "Switch to better access point", "mdi:wifi-sync",

@@ -200,7 +200,7 @@ speakers. `settings.homeAssistant.tokenSet` says whether a token is stored (neve
 | `briefing` | `{lang "en"\|"de" (default and fallback `en`), place, lat, lon, units ""\|"metric"\|"imperial" (weather in °C and km/h, or °F and mph; empty = metric), clock ""\|"12"\|"24" (spoken time; empty = by language: English 12, German 24 hours), items [{type, on, name, url, days, text}], then ""\|"radio:<n>", tts ""\|"ha"\|"url", ttsUrl}`. Item types: `greeting weather calendar podcast ha text`; items of the removed types `warnings` and `pollen` are dropped without an error. With an API key the `ha` templates and `tts`/`ttsUrl` must stay as they are (only a session changes them, since templates run with the Home Assistant admin token); the rest can change. |
 | `haLink` | `{link "esphome"}`: how Home Assistant connects. There is only `esphome`: Home Assistant's own ESPHome integration over the ESPHome native API (port 6053, Noise encryption only). A new speaker has no key; Home Assistant sets it when the speaker is added, and from then on only that key is accepted. `GET /api/esphome/key` → `{key, node, port}` returns it (session only; empty until then). `legacy` (the removed integration and Wyoming) is still accepted for one release and stored as `esphome`. |
 | `homeAssistant` | `{url, token, ttsEngine, link}` (`link` is always `esphome`). Used by the briefing for speech (`/api/tts_get_url`) and templates (`/api/template`, admin token). An empty `token` keeps the stored one only if `url` (including the scheme) stays the same; a new address without a token clears it. Recommended: the token of a separate Home Assistant user without admin rights (speech works; templates and the selection lists need admin). |
-| `voice` | `{enabled, mic "afterparty_mic" (or "plughw:X,Y"), mode "local"\|"button", wakeWords, wakeOff, hiddenWakeWords, wakeWord, area, duckDB, muted}`; `muted: true` turns the microphone off, `false` leaves it as it is (on: `POST /api/voice/mute`); `mode`: `local` detects the wake word on the speaker (`wakeWords`: up to 2 installed models from `GET /api/voice/wake-words`, default `hey_jarvis`; `wakeOff`: none, listen only after a button press; `wakeWord`: the single field of older versions, kept for a rollback) and sends sound only after it (`wake` of older versions, the wake word in Home Assistant, is loaded as `local`), `button` listens only after the action `voice` |
+| `voice` | `{enabled, mic "afterparty_mic" (or "plughw:X,Y"), mode "local"\|"button", wakeWords, wakeOff, hiddenWakeWords, wakeWord, wakeSilent, area, duckDB, muted}`; `muted: true` turns the microphone off, `false` leaves it as it is (on: `POST /api/voice/mute`); `mode`: `local` detects the wake word on the speaker (`wakeWords`: up to 2 installed models from `GET /api/voice/wake-words`, default `hey_jarvis`; `wakeOff`: none, listen only after a button press; `wakeWord`: the single field of older versions, kept for a rollback) and sends sound only after it (`wake` of older versions, the wake word in Home Assistant, is loaded as `local`), `button` listens only after the action `voice` |
 | `wifi` | Wi-Fi guard `{enabled, intervalSec, lossPct, rttMs, prefer5GHz, penaltyMins, dryRun}`; `lossPct` applies to failed transmissions and to the router check |
 | `syslog` | `{enabled, host, port 514, proto "udp"\|"tcp"}` (RFC 5424, facility local0) |
 | `holidays`, `mqtt` | removed; accepted and ignored for one release, so that older speakers can still copy their settings here |
@@ -230,11 +230,13 @@ Further helpers for the settings:
 ## Sounds
 
 - `GET /api/sounds` (`?rescan=1` searches again): returns `{tones, vendor}`.
-  - `tones`: Afterparty's own tones `alarm timer chime bell beep`, each `{id, replaced, seconds}`.
+  - `tones`: Afterparty's own tones `alarm timer chime bell beep wake` (`wake`: after the wake word), each `{id, replaced, seconds}`.
   - `vendor`: the WAV files of the vendor software found on the speaker (start, error …), each
-    `{path, name, format {rate, channels, bits}, seconds, replaced, mounted}`.
+    `{path, name, format {rate, channels, bits}, seconds, replaced, mounted, role}`.
+    `role`: when the speaker plays it (`start bt_pairing bt_connected bt_cancelled`); missing: not known to be played.
+- `POST /api/sounds/wake {on}`: sound after the wake word on or off (`voice.wakeSilent`).
 - `POST /api/sounds/upload?target=tone:<id>|vendor:<path>`: the body is the audio file (WAV, MP3, OGG, FLAC; at most
-  12 MB). It is converted to the format of the original and is at most 30 s for vendor sounds, 60 s for tones. Vendor
+  12 MB). It is converted to the format of the original and is at most 30 s for vendor sounds, 60 s for tones (2 s for `wake`). Vendor
   sounds are bind-mounted over the original at once and after every boot. Only paths from the list are accepted.
 - `POST /api/sounds/reset {target}`: back to the original.
 - `POST /api/sounds/play {target, original}`: play on the speaker (like an announcement).

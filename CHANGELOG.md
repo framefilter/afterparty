@@ -11,6 +11,8 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Home Assistant: the *Microphone* switch is now *Mute*, the other way around,** as on Home Assistant Voice. Automations that used `switch.…_microphone` need the new switch.
 - **Spotify finds the speaker in busy networks.** With many Spotify devices around, apps ask in several packets, and librespot ignored those, so the speaker could disappear from the list after a minute.
 - **The installer asks how you use the speaker:** with Home Assistant (`--ha`: its own web page stays off until you turn it on in Home Assistant) or on its own (`--solo`: web page on, not offered to Home Assistant, Music Assistant off until you switch it on). A scripted first install needs one of the two; updates keep the choice.
+- **Sounds: one short list with real names** (*Speaker > Sounds*): start-up, Bluetooth, wake word, alarm, timer, chime, door bell and beep, each replaceable with your own file. The many leftover files of the original software are folded away below.
+- **The sound after the wake word can be replaced or turned off,** the latter also in Home Assistant (*Wake sound*).
 - **The mute button works:** it turns the microphone off and on, and one red light on the ring shows that it is off. Before, only the speaker's own software reacted: the ring showed "muted" while the voice assistant kept listening. While an alarm or timer rings, a press also snoozes or ends that.
 - **Setup over Bluetooth (experimental) needs no button press,** and Home Assistant lists the speaker again after a closed or failed try.
 - **Installing without Docker and Go.** If nothing is built on your computer, the installer takes the published package and checks its signature with Python alone. Tidal Connect still needs a build.
@@ -39,6 +41,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- The web page opens in a second browser window or on a second device behind the same address. Before, the first window could hold so many connections that the second one stayed empty.
 - Music Assistant (Sendspin) and the speaker share one volume: the slider there moves the speaker's volume, and turning the knob or changing it in Home Assistant shows there. Before, it showed 100 % and was a second volume on top. `SENDSPIN_VOLUME="own"` brings that back. If you had turned Music Assistant down, music is louder after the update: set the speaker's volume first.
 - Music Assistant (Sendspin): pause in Home Assistant really pauses the music; before, it only went silent and played on. The sleep timer does the same, for all rooms that play together, so music no longer comes back after the next alarm. Title and artist show again.
 - Spotify: when the app's slider stood higher than the speaker, one step down could make the speaker very loud. It now follows the slider step by step.

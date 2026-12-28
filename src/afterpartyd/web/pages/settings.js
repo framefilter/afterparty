@@ -291,25 +291,37 @@ function bindRoom() {
 }
 
 // ---------------------------------------------------------------- Klänge
-let soundsData = null, soundsBusy = false;
-const TONES = { alarm: ['Alarm', 'Wecker'], timer: ['Timer', 'Timer'], chime: ['Chime (also briefing)', 'Gong (auch Briefing)'], bell: ['Door bell', 'Türklingel'], beep: ['Beep', 'Piep'] };
-function soundRowHTML(target, title, sub, replaced, canOriginal) {
+let soundsData = null, soundsBusy = false, soundsMore = false; // soundsMore: leftover files unfolded, also after a redraw
+// when the speaker plays a sound, in the order of the list; the first four are files of the stock software
+const SOUND_ROLES = { start: ['Start-up', 'Einschalten'], bt_pairing: ['Bluetooth pairing', 'Bluetooth-Kopplung'], bt_connected: ['Bluetooth connected', 'Bluetooth verbunden'], bt_cancelled: ['Bluetooth pairing cancelled', 'Bluetooth-Kopplung abgebrochen'] };
+const TONES = { wake: ['Wake word heard', 'Aktivierungswort gehört'], alarm: ['Alarm', 'Wecker'], timer: ['Timer', 'Timer'], chime: ['Chime (also briefing)', 'Gong (auch Briefing)'], bell: ['Door bell', 'Türklingel'], beep: ['Beep', 'Piep'] };
+function soundRowHTML(target, title, sub, replaced, back = ['Original', 'Original']) {
   const t = esc(target);
   return `<div class="item"><div><div class="t">${title}${replaced ? ` <span class="pill" data-state="applied">${T('own', 'eigener')}</span>` : ''}</div><div class="s">${sub}</div></div>
     <div class="row"><button class="btn btn-outline btn-sm" data-snplay="${t}" aria-label="${tt('Play on the speaker', 'Auf dem Lautsprecher abspielen')}" title="${tt('Play on the speaker', 'Auf dem Lautsprecher abspielen')}">${ico('play')}</button>
       <label class="btn btn-outline btn-sm" title="${tt('Replace with a file (WAV, MP3, OGG, FLAC)', 'Durch eine Datei ersetzen (WAV, MP3, OGG, FLAC)')}">${ico('up')}${T('Replace', 'Ersetzen')}<input type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" data-snup="${t}" hidden></label>
-      ${replaced && canOriginal ? `<button class="btn btn-outline btn-sm" data-snreset="${t}">${T('Original', 'Original')}</button>` : ''}</div></div>`;
+      ${replaced ? `<button class="btn btn-outline btn-sm" data-snreset="${t}">${T(...back)}</button>` : ''}</div></div>`;
 }
+const vendorSub = v => `${v.seconds} s${v.replaced && !v.mounted ? ' · ' + tt('not mounted yet', 'noch nicht eingehängt') : ''}`;
+const vendorFormat = v => `${esc(v.path)} · ${v.format.rate} Hz · ${v.format.channels === 1 ? tt('mono', 'mono') : tt('stereo', 'stereo')} · `;
 function soundsHTML() {
   const d = soundsData;
-  const help = !can('vendorSounds') ? ['Replace the tones of Afterparty (alarm, timer, chime …) with your own files. Uploads are converted to the format of the original; "Original" brings it back.', 'Die Töne von Afterparty (Wecker, Timer, Gong …) durch eigene Dateien ersetzen. Hochgeladenes wird ins Format des Originals gewandelt; „Original“ stellt es wieder her.'] : ['Replace the speaker\'s own sounds (start, error, pairing … of the vendor software) and the tones of Afterparty with your own files. Uploads are converted to the format of the original; "Original" brings it back.', 'Die Klänge des Lautsprechers (Start, Fehler, Kopplung … der Hersteller-Software) und die Töne von Afterparty durch eigene Dateien ersetzen. Hochgeladenes wird ins Format des Originals gewandelt; „Original“ stellt es wieder her.'];
+  const help = ['The sounds this speaker plays. Replace any of them with your own file (WAV, MP3, OGG or FLAC); it is converted as needed. The button next to it brings the built-in one back.', 'Die Klänge, die dieser Lautsprecher spielt. Jeden davon kannst du durch eine eigene Datei ersetzen (WAV, MP3, OGG oder FLAC); sie wird passend umgewandelt. Der Knopf daneben holt den eingebauten zurück.'];
+  if (!d) return `<div class="grid"><div class="card wide-card">${head('Sounds', 'Klänge', help)}<p>${T('Loading …', 'Lädt …')}</p></div></div>`;
+  const byRole = Object.fromEntries(d.vendor.filter(v => v.role).map(v => [v.role, v])), rest = d.vendor.filter(v => !v.role);
+  const wakeOn = !(CFG.settings.voice || {}).wakeSilent;
+  const byTone = Object.fromEntries(d.tones.map(x => [x.id, x]));
+  const rows = [
+    ...Object.keys(SOUND_ROLES).filter(r => byRole[r]).map(r => soundRowHTML('vendor:' + byRole[r].path, T(...SOUND_ROLES[r]), vendorSub(byRole[r]), byRole[r].replaced, r === 'start' ? ['Chime', 'Gong'] : undefined)),
+    ...Object.keys(TONES).filter(t => byTone[t]).map(t => soundRowHTML('tone:' + t, T(...TONES[t]), t === 'wake' && !wakeOn ? T('off', 'aus') : byTone[t].replaced ? `${byTone[t].seconds} s` : T('built in', 'eingebaut'), byTone[t].replaced)),
+  ];
   return `<div class="grid"><div class="card wide-card">${head('Sounds', 'Klänge', help)}
-    <h4>${T('Afterparty tones', 'Töne von Afterparty')}</h4>
-    <div class="list">${d ? d.tones.map(x => soundRowHTML('tone:' + x.id, T(...TONES[x.id]), x.replaced ? `${x.seconds} s` : T('built in', 'eingebaut'), x.replaced, true)).join('') : `<p>${T('Loading …', 'Lädt …')}</p>`}</div>
-    ${can('vendorSounds') ? `<h4>${T('Sounds of the speaker', 'Klänge des Lautsprechers')}${hp(['Found on the speaker (WAV). Which one is the start or the error sound: listen. They take effect when the vendor software plays them next; at the latest after a restart.', 'Auf dem Lautsprecher gefunden (WAV). Welcher der Start- oder Fehlerton ist: anhören. Sie gelten, sobald die Hersteller-Software sie das nächste Mal spielt, spätestens nach einem Neustart.'], tt('Sounds of the speaker', 'Klänge des Lautsprechers'))}</h4>
-
-    <div class="list" id="sn-vendor">${d ? (d.vendor.map(v => soundRowHTML('vendor:' + v.path, esc(v.name), `${esc(v.path)} · ${v.format.rate} Hz · ${v.format.channels === 1 ? tt('mono', 'mono') : tt('stereo', 'stereo')} · ${v.seconds} s${v.replaced && !v.mounted ? ' · ' + tt('not mounted yet', 'noch nicht eingehängt') : ''}`, v.replaced, true)).join('') || `<p class="small">${T('No WAV sounds found.', 'Keine WAV-Klänge gefunden.')}</p>`) : ''}</div>
-    <div class="row"><button class="btn btn-outline btn-sm" id="sn-scan">${ico('search')}${T('Search again', 'Neu suchen')}</button></div>` : ''}</div></div>`;
+    <div class="list" id="sn-list">${rows.join('')}</div>
+    <div class="row">${sw('sn-wake', wakeOn, 'Play a sound after the wake word', 'Klang nach dem Aktivierungswort')}${hp(['Your own sound for this can be at most 2 seconds long: the speaker is already listening while it plays.', 'Ein eigener Klang dafür darf höchstens 2 Sekunden lang sein: Der Lautsprecher hört schon zu, während er spielt.'], tt('Sound after the wake word', 'Klang nach dem Aktivierungswort'))}</div>
+    ${can('vendorSounds') ? `<details class="more" id="sn-more"${soundsMore ? ' open' : ''}><summary>${T('Other sound files on the speaker', 'Weitere Klangdateien auf dem Lautsprecher')}</summary>
+    <p class="small">${T('Left over from the original software. As far as we know the speaker never plays them.', 'Reste der ursprünglichen Software. Soweit bekannt spielt der Lautsprecher sie nie.')}</p>
+    <div class="list" id="sn-vendor">${rest.map(v => soundRowHTML('vendor:' + v.path, esc(v.name), vendorFormat(v) + vendorSub(v), v.replaced)).join('') || `<p class="small">${T('No WAV sounds found.', 'Keine WAV-Klänge gefunden.')}</p>`}</div>
+    <div class="row"><button class="btn btn-outline btn-sm" id="sn-scan">${ico('search')}${T('Search again', 'Neu suchen')}</button></div></details>` : ''}</div></div>`;
 }
 async function loadSounds(rescan) {
   try { soundsData = await api('/api/sounds' + (rescan ? '?rescan=1' : '')); } catch (e) { toast(e.message, 'error'); return; }
@@ -318,7 +330,7 @@ async function loadSounds(rescan) {
 function bindSounds() {
   if (!soundsData) loadSounds(false);
   $$('[data-snplay]').forEach(b => b.onclick = () => act(() => api('/api/sounds/play', 'POST', { target: b.dataset.snplay })));
-  $$('[data-snreset]').forEach(b => b.onclick = async () => (await ask(tt('Go back to the original sound? Your own sound for it is removed.', 'Zum Originalklang zurück? Dein eigener Klang dafür wird entfernt.'), tt('Use original', 'Original verwenden'), true)) && act(async () => { await api('/api/sounds/reset', 'POST', { target: b.dataset.snreset }); await loadSounds(false); }, tt('Original restored', 'Original wiederhergestellt')));
+  $$('[data-snreset]').forEach(b => b.onclick = async () => (await ask(tt('Go back to the built-in sound? Your own sound for it is removed.', 'Zum eingebauten Klang zurück? Dein eigener Klang dafür wird entfernt.'), tt('Use original', 'Original verwenden'), true)) && act(async () => { await api('/api/sounds/reset', 'POST', { target: b.dataset.snreset }); await loadSounds(false); }, tt('Original restored', 'Original wiederhergestellt')));
   $$('[data-snup]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; if (!f || soundsBusy) return;
     soundsBusy = true;
@@ -328,6 +340,9 @@ function bindSounds() {
     } catch (e) { toast(e.message, 'error'); }
     soundsBusy = false;
   });
+  if ($('#sn-wake')) bindSw($('#sn-wake').parentElement); // render(part) does not
+  if ($('#sn-wake')) $('#sn-wake').addEventListener('change', () => act(async () => { await api('/api/sounds/wake', 'POST', { on: swVal('sn-wake') }); await loadCfg(); render('sounds'); }));
+  if ($('#sn-more')) $('#sn-more').addEventListener('toggle', () => { soundsMore = $('#sn-more').open; });
   if ($('#sn-scan')) $('#sn-scan').onclick = () => act(() => loadSounds(true));
 }
 

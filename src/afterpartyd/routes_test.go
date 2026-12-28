@@ -39,6 +39,7 @@ var allRoutes = []routeCase{
 	{"/api/radio/search", "", 0, "", false},
 	{"/api/sounds", "", 0, "", false},
 	{"/api/sounds/upload", http.MethodGet, 405, "", false},
+	{"/api/sounds/wake", http.MethodGet, 405, "", false},
 	{"/api/sounds/reset", http.MethodGet, 405, "", false},
 	{"/api/sounds/play", http.MethodGet, 405, "", false},
 	{"/api/sounds/file", "", 0, "", false},

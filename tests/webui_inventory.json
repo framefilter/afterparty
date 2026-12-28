@@ -943,6 +943,8 @@
  },
  "modeOnly": {},
  "reworded": {
+  "Found on the speaker (WAV). Which one is the start or the error sound: listen. They take effect when the vendor software plays them next; at the latest after a restart.": "The sounds this speaker plays. Replace any of them with your own file (WAV, MP3, OGG or FLAC); it is converted as needed. The button next to it brings the built-in one back.",
+  "Replace the speaker's own sounds (start, error, pairing … of the vendor software) and the tones of Afterparty with your own files. Uploads are converted to the format of the original; \"Original\" brings it back.": "The sounds this speaker plays. Replace any of them with your own file (WAV, MP3, OGG or FLAC); it is converted as needed. The button next to it brings the built-in one back.",
   "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: System > Access, scope \"full\").": "Other Afterparty speakers in the network: state at a glance, copy settings, start updates. Each one is added with one of its API keys (there: Home Assistant > API keys, scope \"full\").",
   "Go through the first steps again (name, time zone, place, stations, Home Assistant).": "Go through the first steps again: password, connection, name and room.",
   "A short morning overview: greeting, weather, warnings, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).": "A short morning overview: greeting, weather, appointments, news. It plays from a button (action \"Play briefing\"), from here, from Home Assistant or as an alarm sound (Alarms > Sound > Briefing).",

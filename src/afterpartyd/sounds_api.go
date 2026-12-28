@@ -31,6 +31,15 @@ func (w *webServer) soundRoutes(mux *http.ServeMux) {
 		}
 		return uiErrorf("target tone:<name> or vendor:<path>", "Ziel tone:<Name> oder vendor:<Pfad>")
 	})
+	post("/api/sounds/wake", func(r *http.Request) error { // tone after the wake word on or off
+		var v struct{ On bool }
+		if err := decode(r, &v); err != nil {
+			return err
+		}
+		err := a.st.Update(func(s *Settings) { s.Voice.WakeSilent = !v.On })
+		a.emit("settings", nil)
+		return err
+	})
 	post("/api/sounds/reset", func(r *http.Request) error {
 		var v struct{ Target string }
 		if err := decode(r, &v); err != nil {

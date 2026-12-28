@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -260,15 +261,31 @@ func (v *voiceSat) wakeStops() bool {
 // toneWake: kurzer aufsteigender Klang nach dem Aktivierungswort.
 var toneWake = []note{{1047, 70}, {0, 15}, {1568, 110}, {0, 30}}
 
+// wakeSound: what plays after the wake word: nothing, the owner's own tone (replaceTone keeps it short) or the built-in one.
+func wakeSound(silent bool) []byte {
+	if silent {
+		return nil
+	}
+	if f := customTone(toneWake); f != "" {
+		b, err := os.ReadFile(f)
+		if d, perr := parseWAV(b); err == nil && perr == nil && d.pcmFormat == (pcmFormat{Rate: 48000, Channels: 2, Bits: 16}) && d.seconds() < 3 {
+			return b[44:] // as replaceTone writes it, after a plain header; anything else (put there by hand) is left alone
+		}
+	}
+	return toneBytes(toneWake)
+}
+
 func (v *voiceSat) chime() {
+	pcm := wakeSound(v.a.st.Voice().WakeSilent)
+	if pcm == nil {
+		return
+	}
 	cmd := v.aplay(48000, 2, 2)
 	in, err := cmd.StdinPipe()
 	if err != nil || cmd.Start() != nil {
 		return
 	}
-	for _, n := range toneWake {
-		in.Write(synth(n))
-	}
+	in.Write(pcm)
 	in.Close()
 	cmd.Wait()
 }

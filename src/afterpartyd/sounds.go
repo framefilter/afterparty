@@ -34,7 +34,27 @@ import (
 //
 // Hochladen: WAV direkt; MP3, OGG, FLAC u. a. dekodiert GStreamer des Geräts. Höchstens 30 s (Hersteller) bzw. 60 s.
 
-var toneIDs = []string{"alarm", "timer", "chime", "bell", "beep"}
+var toneIDs = []string{"alarm", "timer", "chime", "bell", "beep", "wake"}
+
+func toneSeqs() map[string][]note {
+	return map[string][]note{"alarm": toneAlarm, "timer": toneTimer, "chime": toneChime, "bell": toneBell, "beep": toneBeep, "wake": toneWake}
+}
+
+// toneMax: longest own tone in seconds. The speaker already listens while the wake sound plays, so that one is short.
+func toneMax(id string) float64 {
+	if id == "wake" {
+		return 2
+	}
+	return 60
+}
+
+// toneBytes: the built-in tone, 48 kHz, stereo, 16 bit
+func toneBytes(seq []note) (raw []byte) {
+	for _, n := range seq {
+		raw = append(raw, synth(n)...)
+	}
+	return raw
+}
 
 func soundDir() string { return filepath.Join(dataDir, "sounds") }
 
@@ -43,7 +63,7 @@ func toneID(seq []note) string {
 	if len(seq) == 0 {
 		return ""
 	}
-	for id, s := range map[string][]note{"alarm": toneAlarm, "timer": toneTimer, "chime": toneChime, "bell": toneBell, "beep": toneBeep} {
+	for id, s := range toneSeqs() {
 		if &s[0] == &seq[0] {
 			return id
 		}
@@ -326,6 +346,28 @@ type vendorSound struct {
 	Seconds  float64   `json:"seconds"`
 	Replaced bool      `json:"replaced"`
 	Mounted  bool      `json:"mounted"`
+	Role     string    `json:"role,omitempty"` // when the speaker plays it: start | bt_pairing | bt_connected | bt_cancelled; empty: never seen
+}
+
+// soundRoles: file -> when the speaker plays it. Of the stock software's many files only these are in use: its programs
+// name no others (checked on the Invoke), the rest belonged to Cortana.
+var soundRoles = func() map[string]string {
+	m := map[string]string{}
+	for role, f := range hw.Cues {
+		m[realFile(f)] = role
+	}
+	if hw.StartSound != nil {
+		m[realFile(hw.StartSound.Path)] = "start"
+	}
+	return m
+}
+
+// realFile: the search does not follow links (sounds/podium leads to sounds/cortana on the Invoke)
+func realFile(f string) string {
+	if r, err := filepath.EvalSymlinks(f); err == nil {
+		return r
+	}
+	return f
 }
 
 type soundStore struct {
@@ -448,10 +490,14 @@ func (s *soundStore) Scan(force bool) []vendorSound {
 }
 
 func (s *soundStore) withState(in []vendorSound) []vendorSound {
-	m := s.readMap()
+	m, roles := s.readMap(), soundRoles()
 	out := make([]vendorSound, len(in))
 	for i, v := range in {
+		v.Role = roles[v.Path]
 		_, v.Replaced = m[v.Path]
+		if v.Role == "start" { // the built-in chime and "off" are entries there too (startsound.go), but not the owner's file
+			v.Replaced = m[v.Path] == vendorFile(v.Path)
+		}
 		v.Mounted = v.Replaced && s.mounted(v.Path)
 		out[i] = v
 	}
@@ -517,8 +563,7 @@ func (s *soundStore) ReplaceVendor(path string, in []byte) error {
 // ResetVendor stellt das Original wieder her.
 func (s *soundStore) ResetVendor(path string) error {
 	m := s.readMap()
-	name, ok := m[path]
-	if !ok {
+	if _, ok := m[path]; !ok {
 		return nil
 	}
 	if s.mounted(path) {
@@ -527,9 +572,15 @@ func (s *soundStore) ResetVendor(path string) error {
 		}
 	}
 	delete(m, path)
-	os.Remove(filepath.Join(soundDir(), name))
+	os.Remove(filepath.Join(soundDir(), vendorFile(path)))
 	logf("Sound %s: back to the original", path)
-	return s.writeMap(m)
+	if err := s.writeMap(m); err != nil {
+		return err
+	}
+	if hw.StartSound != nil && path == hw.StartSound.Path {
+		return s.SetStartSound(startChime) // the default; the file underneath is the jailbreak's spoken warning
+	}
+	return nil
 }
 
 // ---- eigene Töne ----
@@ -571,8 +622,8 @@ func replaceTone(id string, in []byte) error {
 	if err != nil {
 		return err
 	}
-	if d.seconds() > 60 {
-		return uiErrorf("at most 60 seconds (the file has %.0f s)", "höchstens 60 Sekunden (die Datei hat %.0f s)", d.seconds())
+	if m := toneMax(id); d.seconds() > m+0.1 { // encoders add a little silence
+		return uiErrorf("at most %.0f seconds (the file has %.1f s)", "höchstens %.0f Sekunden (die Datei hat %.1f s)", m, d.seconds())
 	}
 	wav := d.convert(pcmFormat{Rate: 48000, Channels: 2, Bits: 16}).wav()
 	if err := checkDataReserve(int64(len(wav))); err != nil {
@@ -611,11 +662,7 @@ func (s *soundStore) soundSource(target string, original bool) (string, []byte, 
 				return id + ".wav", b, nil
 			}
 		}
-		seq := map[string][]note{"alarm": toneAlarm, "timer": toneTimer, "chime": toneChime, "bell": toneBell, "beep": toneBeep}[id]
-		var raw []byte
-		for _, n := range seq {
-			raw = append(raw, synth(n)...)
-		}
+		raw := toneBytes(toneSeqs()[id])
 		return id + ".wav", append(pcmData{pcmFormat: pcmFormat{Rate: 48000, Channels: 2, Bits: 16}}.wavHeader(len(raw)), raw...), nil
 	case strings.HasPrefix(target, "vendor:"):
 		p := strings.TrimPrefix(target, "vendor:")

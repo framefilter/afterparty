@@ -1901,6 +1901,18 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 - Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
   `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
 
+## Sounds: one list of what is played
+
+- The page listed every WAV file of the stock system by file name. Its programs name only three that sound in use
+  (`S_311` start-up, `S_307` and `S_308` Bluetooth; `S_309` for the reset button is silenced), and btagent's "cancelled"
+  uses `S_304`. No other program or script on the speaker names another one, apart from the vendor's bug-report tools.
+  So the list shows these four and Afterparty's six tones under real names (`role` in `/api/sounds`, from `hw.Cues` and
+  `hw.StartSound`); the rest is folded away, still replaceable.
+- **Tone after the wake word:** `tone-wake.wav`, at most 2 s, because the speaker listens while it plays. Off:
+  `Settings.Voice.WakeSilent`, switch "Wake sound" in Home Assistant.
+- **Found on the way:** at 8 connections per address a new one was refused even if the others were resting. One browser
+  window holds up to 6, so a second one stayed empty. Now the longest resting one of the same address makes room.
+
 ## Update: a step that hangs is stopped, watchdog on by default
 
 - **What happened:** an update stopped right after "applied", with hook and services already ended. The speaker stayed
