@@ -1,0 +1,92 @@
+diff -uN a/client.go b/client.go
+--- a/client.go
++++ b/client.go
+@@ -322,7 +322,7 @@
+ 		select {
+ 		case resp := <-msgCh:
+ 			var inp *ServiceEntry
+-			for _, answer := range append(resp.msg.Answer, resp.msg.Extra...) {
++			for _, answer := range addressesLast(append(resp.msg.Answer, resp.msg.Extra...)) {
+ 				// TODO(reddaly): Check that response corresponds to serviceAddr?
+ 				switch rr := answer.(type) {
+ 				case *dns.PTR:
+@@ -398,6 +398,23 @@
+ 	}
+ }
+ 
++// addressesLast moves the A and AAAA records behind all others. Their order in
++// an answer is free, but an address belongs to a host name that only the SRV
++// record ties to the service: read before it, the address was lost, and the
++// service was only found if the answer arrived a second time.
++func addressesLast(rrs []dns.RR) []dns.RR {
++	var other, addrs []dns.RR
++	for _, rr := range rrs {
++		switch rr.(type) {
++		case *dns.A, *dns.AAAA:
++			addrs = append(addrs, rr)
++		default:
++			other = append(other, rr)
++		}
++	}
++	return append(other, addrs...)
++}
++
+ // sendQuery is used to multicast a query out
+ func (c *client) sendQuery(q *dns.Msg) error {
+ 	buf, err := q.Pack()
+diff -uN a/record_order_test.go b/record_order_test.go
+--- a/record_order_test.go
++++ b/record_order_test.go
+@@ -0,0 +1,52 @@
++package mdns
++
++import (
++	"io"
++	"log"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/miekg/dns"
++)
++
++// One answer is enough to find a service, whatever the order of its records.
++func TestAddressBeforeSRV(t *testing.T) {
++	const service, instance, host = "_sendspin-server._tcp.local.", "id._sendspin-server._tcp.local.", "server.local."
++	hdr := func(name string, typ uint16) dns.RR_Header {
++		return dns.RR_Header{Name: name, Rrtype: typ, Class: dns.ClassINET, Ttl: 120}
++	}
++	txt := &dns.TXT{Hdr: hdr(instance, dns.TypeTXT), Txt: []string{"path=/sendspin"}}
++	a := &dns.A{Hdr: hdr(host, dns.TypeA), A: net.IPv4(192, 0, 2, 20)}
++	srv := &dns.SRV{Hdr: hdr(instance, dns.TypeSRV), Port: 8927, Target: host}
++	for name, extra := range map[string][]dns.RR{"address first": {txt, a, srv}, "address last": {srv, txt, a}, "all reversed": {a, srv, txt}} {
++		reply := new(dns.Msg)
++		reply.Response = true
++		reply.Answer = []dns.RR{&dns.PTR{Hdr: hdr(service, dns.TypePTR), Ptr: instance}}
++		reply.Extra = extra
++		c := &client{closedCh: make(chan struct{}), log: log.New(io.Discard, "", 0), use_ipv4: true}
++		c.ipv4UnicastConn, _ = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
++		c.ipv4MulticastConn, _ = net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
++		b, err := reply.Pack()
++		if err != nil {
++			t.Fatal(err)
++		}
++		// waits in the socket until the query reads it; the only answer
++		if _, err := c.ipv4MulticastConn.WriteToUDP(b, c.ipv4UnicastConn.LocalAddr().(*net.UDPAddr)); err != nil {
++			t.Fatal(err)
++		}
++		found := make(chan *ServiceEntry, 4)
++		old := ipv4Addr
++		ipv4Addr = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9} // nobody else is asked
++		err = c.query(&QueryParam{Service: "_sendspin-server._tcp", Timeout: 300 * time.Millisecond, Entries: found, Domain: "local"})
++		ipv4Addr = old
++		c.Close()
++		if err != nil || len(found) != 1 {
++			t.Errorf("%s: %d found, %v", name, len(found), err)
++			continue
++		}
++		if e := <-found; e.AddrV4.String() != "192.0.2.20" || e.Port != 8927 || e.Name != instance {
++			t.Errorf("%s: %+v", name, e)
++		}
++	}
++}

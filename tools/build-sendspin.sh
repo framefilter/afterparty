@@ -63,6 +63,12 @@ PC
   git apply /patches/sendspin-volume-file.patch
   # Lautstärke des Geräts statt einer eigenen Verstärkung (--external-volume) und Steuer-Socket für afterpartyd
   git apply /patches/sendspin-external-volume.patch
+  # mDNS library: an address listed before its SRV record was dropped, and the server only found if its answer came twice
+  go mod download github.com/hashicorp/mdns
+  cp -r "$(go list -m -f "{{.Dir}}" github.com/hashicorp/mdns)" /tmp/mdns && chmod -R u+w /tmp/mdns
+  (cd /tmp/mdns && git apply /patches/sendspin-mdns-record-order.patch)
+  go mod edit -replace github.com/hashicorp/mdns=/tmp/mdns
+  CGO_ENABLED=0 go test -run TestAddressBeforeSRV github.com/hashicorp/mdns
   export CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7 CC=arm-linux-gnueabihf-gcc PKG_CONFIG_LIBDIR=/tmp/pc
   go build -trimpath -tags nolibopusfile -ldflags "-s -w" -o /out/sendspin-player .
   arm-linux-gnueabihf-readelf -d /out/sendspin-player | grep NEEDED > /out/needed.txt

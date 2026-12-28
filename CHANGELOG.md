@@ -41,6 +41,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- Music Assistant (Sendspin): after a restart or an update a speaker could keep searching for the server and stay unavailable. It now finds it with the first answer.
 - The web page opens in a second browser window or on a second device behind the same address. Before, the first window could hold so many connections that the second one stayed empty.
 - Music Assistant (Sendspin) and the speaker share one volume: the slider there moves the speaker's volume, and turning the knob or changing it in Home Assistant shows there. Before, it showed 100 % and was a second volume on top. `SENDSPIN_VOLUME="own"` brings that back. If you had turned Music Assistant down, music is louder after the update: set the speaker's volume first.
 - Music Assistant (Sendspin): pause in Home Assistant really pauses the music; before, it only went silent and played on. The sleep timer does the same, for all rooms that play together, so music no longer comes back after the next alarm. Title and artist show again.

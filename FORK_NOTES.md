@@ -1901,6 +1901,23 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 - Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
   `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
 
+## Music Assistant not found after a restart
+
+- Without `SENDSPIN_SERVER` the player searches by mDNS (hashicorp/mdns 1.0.6; 1.0.7 is the same here). The server's
+  answer can list the A record before the SRV record. The library then filed the address under a host name it could not
+  place yet and lost it; only a second copy of the answer within the same 3 s search completed the entry.
+- With our firewall on (the default) only one copy arrives: the server answers once directly to the query's own port and
+  once by multicast, and the direct one matches no known connection (the query went to 224.0.0.251), so it is dropped.
+  Opening source port 5353 is no way out: anyone could then reach every UDP port by using it as source.
+- The order in the server's answer is fixed until the server restarts and random after that (python-zeroconf keeps the
+  records in a set). So it can work for weeks and then fail at every search, until another device's query brings a
+  second multicast answer in time. One speaker searched for 15 minutes after an update.
+- Shown in network namespaces with these firewall rules, a real python-zeroconf and the real library: address first
+  0 of 3 searches, with the patch 3 of 3; without the firewall all found.
+- Replaying a real answer: one copy "not found", two copies "found"; with
+  `tools/patches/sendspin-mdns-record-order.patch` one is enough. The patch's test runs in `tools/build-sendspin.sh`.
+  Not reported upstream yet.
+
 ## Sounds: one list of what is played
 
 - The page listed every WAV file of the stock system by file name. Its programs name only three that sound in use
