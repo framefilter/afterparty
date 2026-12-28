@@ -43,6 +43,7 @@ check "unterbrochen: Mischstand und Vermerk update-applying" '[ -e $T/d/update-a
 # Hook beim nächsten Start: Rückfall (restart_all ausgelassen)
 sed 's/rollback "${2:-}"; restart_all/rollback "${2:-}"/' "$AU" > $T/d/apply-update.sh
 export HOOK_LIB=1 PATH="$PATH"
+echo 999999999 > "$AFTERPARTY_RUN/afterparty-hook.alive"   # the rollback in the background then ends at once
 ( . "$ROOT/device/afterparty/hook.sh"; update_interrupted ) >/dev/null 2>&1
 i=0; while [ $i -lt 50 ] && [ -e $T/d/update-applying ]; do sleep 0.1; i=$((i + 1)); done
 check "nächster Start: vorheriger Stand zurück, Vermerk weg" '[ "$(cat $T/d/bin/a)" = alt ] && [ "$(cat $T/d/bin/b)" = alt ] && [ "$(cat $T/d/VERSION)" = v1 ] && [ ! -e $T/d/update-applying ] && grep -q interrupted $T/d/update-rolledback'

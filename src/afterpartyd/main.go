@@ -62,6 +62,7 @@ func main() {
 	setPass := flag.Bool("set-password", false, "Passwort der Weboberfläche aus der ersten Zeile von stdin setzen (gehasht) und beenden")
 	wdAlive := flag.String("watchdog", "", "Hardware-Watchdog füttern, solange diese Lebenszeichen-Datei frisch ist (vom Hook)")
 	wdDev := flag.String("watchdog-dev", "/dev/watchdog", "Watchdog-Gerät")
+	guardPid := flag.Int("update-guard", 0, "watch the restart of apply-update.sh (its pid): stop a step that hangs, then end with it")
 	updFile := flag.String("update-file", "", "Update aus dieser Paketdatei (Signatur daneben als .sig) wie über die Weboberfläche, dann beenden")
 	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
 	webTLS := flag.Bool("web-tls", false, "HTTPS-Art und -Port der Weboberfläche ausgeben, wie der Dienst sie liest (\"off 443\", \"on 443\"), und beenden")
@@ -71,6 +72,10 @@ func main() {
 		if err := printWebTLS(*cfgPath); err != nil {
 			os.Exit(1)
 		}
+		return
+	}
+	if *guardPid > 1 {
+		runUpdateGuard(*guardPid, guardTick, guardMax, guardLife)
 		return
 	}
 	if oneShot(*cfgPath, *setPass, *updFile, *noRollback, *wdAlive, *wdDev) {

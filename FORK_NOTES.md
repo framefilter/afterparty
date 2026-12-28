@@ -1901,6 +1901,29 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 - Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
   `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
 
+## Update: a step that hangs is stopped, watchdog on by default
+
+- **What happened:** an update stopped right after "applied", with hook and services already ended. The speaker stayed
+  silent until the hardware watchdog restarted it about 8 minutes later; the update then finished. Which step hung is
+  not known, the log had nothing. An earlier update hung on one `cat` (section above); reading small files in the shell
+  removed that one step, not the cause. The cause is still open. The fault counter did not show that the short stalls
+  of the hook (5 to 40 s) come from the same page-fault loop.
+- **Guard:** `apply-update.sh` starts `afterpartyd -update-guard <pid>` before it stops anything. It kills a process
+  below the script that has had no child for 60 s without a break, and names it in `hook.log`; the script carries on.
+  A separate program, because every pause in a shell loop starts a program that could hang too. The hook and the services
+  are not below the script. It covers the restart only: replacing the files runs before it, with everything still up.
+- **Hook that hangs while starting:** `boot.sh` has ended by then, so the guard does not see it. After an update the script
+  goes back to the previous version, as before. After that, after any rollback, and after an update without a rollback
+  copy, it waits for a sign of life too and starts everything once more (`confirm_back`).
+- **Watchdog for everyone:** the heartbeat may be 300 s old (was 150): one speaker had stalls just past 150 s that
+  ended by themselves, and a restart would have cut off the music. The brake after 3 short starts no longer stays for
+  good: after 30 minutes of running the watchdog is armed again, since three short starts can also be someone unplugging it.
+- **Left as it is:** if another program holds `/dev/watchdog`, the hook tries again on every pass and logs it (never
+  seen). A power cut in the second between replacing the files and the switch leaves the watchdog off.
+- **Watchdog default:** `WATCHDOG="on"` in the template. Settings files written before carry the old default `"off"`,
+  so the first update from a version without `watchdog_default_on` switches it on once; a later `"off"` stays.
+- Tests: `src/afterpartyd/update_guard_test.go`, `tests/update_guard_test.sh`.
+
 ## Update whose hook never starts
 
 - **Gap (B6):** only the hook's loop watched an update. A new version whose hook hangs or dies before its first pass

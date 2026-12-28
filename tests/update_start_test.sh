@@ -34,6 +34,8 @@ setup ":"; run apply $T/s
 check "kein Lebenszeichen: zurück, alter Hook gestartet" '[ "$(version)" = v1 ] && [ "$(tail -n 1 $CALLS)" = boot-v1 ]'
 check "kein Lebenszeichen: vermerkt, nachts nicht noch einmal" 'grep -q "hook did not start" $T/d/update-rolledback && [ "$(cat $T/d/update-heldback)" = v2 ] && [ ! -e $T/d/update-pending ] && [ ! -e $T/r/afterparty-update.lock ]'
 
+check "no sign of life after going back either: started once more, not more often" '[ "$(grep -c boot-v1 $CALLS)" = 2 ] && grep -q "once more" $T/d/hook.log'
+
 setup ":"; echo 1 > $T/r/afterparty-hook.alive; run apply $T/s
 check "nur das alte Lebenszeichen: zurück" '[ "$(version)" = v1 ]'
 
@@ -48,7 +50,7 @@ check "nowatch: kein Warten, kein Rückfall" '[ "$(version)" = v2 ]'
 
 setup ":"
 PATH=$T/bin:$PATH AFTERPARTY_NO_PREV=1 sh "$AU" apply $T/s >/dev/null 2>&1
-check "ohne Rücknahme-Kopie: Update bleibt" '[ "$(version)" = v2 ]'
+check "ohne Rücknahme-Kopie: Update bleibt, ein zweiter Start" '[ "$(version)" = v2 ] && [ "$(grep -c boot-v2 $CALLS)" = 2 ]'
 
 # ---- boot.sh: Starts ohne Lebenszeichen (von dnsmasq gerufen) ----
 B=$T/b; mkdir -p $T/proc/$$

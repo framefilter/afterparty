@@ -15,7 +15,7 @@ func TestHeartbeatFresh(t *testing.T) {
 	for _, c := range []struct {
 		hb   string
 		want bool
-	}{{"1000\n", true}, {"860", true}, {"849", false}, {"1200", false}, {"", false}, {"x", false}} {
+	}{{"1000\n", true}, {"710", true}, {"699", false}, {"1200", false}, {"", false}, {"x", false}} {
 		os.WriteFile(alive, []byte(c.hb), 0o644)
 		if got := heartbeatFresh(alive, up); got != c.want {
 			t.Errorf("Lebenszeichen %q: %v", c.hb, got)
@@ -39,28 +39,28 @@ func TestWatchdogDefersWhileBusy(t *testing.T) {
 	if feed, _ := w.decide(); !feed {
 		t.Fatal("Hook lebt: nicht gefüttert")
 	}
-	at("1200") // Lebenszeichen 200 s alt, nichts klingelt
+	at("1350") // Lebenszeichen 350 s alt, nichts klingelt
 	if feed, _ := w.decide(); feed {
 		t.Fatal("Hook hängt ohne Grund: weiter gefüttert")
 	}
-	os.WriteFile(busy, []byte("1195\n"), 0o644) // afterpartyd meldet: Wecker klingelt
+	os.WriteFile(busy, []byte("1345\n"), 0o644) // afterpartyd meldet: Wecker klingelt
 	if feed, why := w.decide(); !feed || why == "" {
 		t.Fatalf("während des Weckers neu gestartet (%v %q)", feed, why)
 	}
-	at(fmt.Sprint(1200 + wdMaxDefer + 10)) // obere Grenze überschritten, Meldung noch frisch
-	os.WriteFile(busy, []byte(fmt.Sprint(1200+wdMaxDefer+5)), 0o644)
+	at(fmt.Sprint(1350 + wdMaxDefer + 10)) // obere Grenze überschritten, Meldung noch frisch
+	os.WriteFile(busy, []byte(fmt.Sprint(1350+wdMaxDefer+5)), 0o644)
 	if feed, _ := w.decide(); feed {
 		t.Fatal("über die Grenze hinaus aufgeschoben")
 	}
 	// alte Meldung (afterpartyd hängt selbst): kein Aufschub
 	w = &wdState{alive: alive, busy: busy, uptime: up}
-	at("1300")
+	at("1350")
 	os.WriteFile(busy, []byte("1200\n"), 0o644)
 	if feed, _ := w.decide(); feed {
 		t.Fatal("veraltete Meldung schiebt den Neustart auf")
 	}
 	// Hook lebt wieder: Zähler zurück
-	os.WriteFile(alive, []byte("1300\n"), 0o644)
+	os.WriteFile(alive, []byte("1350\n"), 0o644)
 	if feed, _ := w.decide(); !feed || w.staleSince != 0 {
 		t.Fatal("nach dem Hängen nicht zurückgesetzt")
 	}
@@ -98,7 +98,7 @@ func TestWatchdogQuietBootMarker(t *testing.T) {
 	if feed, msg := w.step(); !feed || msg != "" {
 		t.Fatalf("lebt: %v %q", feed, msg)
 	}
-	os.WriteFile(up, []byte("1200.00 1\n"), 0o644)
+	os.WriteFile(up, []byte("1400.00 1\n"), 0o644)
 	feed, msg := w.step()
 	if _, err := os.Stat(marker); feed || err != nil || !strings.Contains(msg, "restarts") {
 		t.Fatalf("hängt: feed %v, Merker %v, %q", feed, err, msg)
@@ -106,7 +106,7 @@ func TestWatchdogQuietBootMarker(t *testing.T) {
 	if _, msg := w.step(); msg != "" {
 		t.Fatalf("Meldung wiederholt: %q", msg)
 	}
-	os.WriteFile(alive, []byte("1200\n"), 0o644)
+	os.WriteFile(alive, []byte("1400\n"), 0o644)
 	feed, msg = w.step()
 	if _, err := os.Stat(marker); !feed || err == nil || msg != "Watchdog: hook alive again" {
 		t.Fatalf("wieder da: feed %v, Merker noch da %v, %q", feed, err == nil, msg)

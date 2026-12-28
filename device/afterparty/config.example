@@ -86,9 +86,9 @@ UPDATE_PUBKEY=""
 # "off": no request; updates with install.sh, scripts/rollout.sh or an uploaded, signed package.
 UPDATE_CHECK=""
 
-# Hardware-Watchdog: startet das Gerät neu, wenn es hängt (nur, wenn /dev/watchdog vorhanden ist; erst nach dem
-# Gerätetest einschalten, siehe scripts/smoke.sh). Nach 3 Neustarts ohne 30 Minuten stabile Laufzeit bleibt er aus.
-WATCHDOG="off"
+# Hardware watchdog: restarts the speaker when it hangs (only if there is a /dev/watchdog). After 3 restarts without 30
+# minutes of stable running it stays off until the speaker has run for 30 minutes. "off": a speaker that hangs stays that way until someone unplugs it.
+WATCHDOG="on"
 
 # Härtung (alles aus, solange leer; Hintergrund: docs/INVOKE.md, "The device's old system software"):
 # Kernel-Einstellungen: keine ICMP-Umleitungen, Kernel-Adressen und dmesg verborgen, SysRq aus; auf Kerneln ohne die

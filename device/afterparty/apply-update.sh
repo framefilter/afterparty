@@ -88,22 +88,41 @@ busy_keep(){
       [ -n "$u" ] && [ $((u - u0)) -lt 300 ] || exit 0
       [ -n "$a" ] && [ "$a" -ge $((u0 + 5)) ] 2>/dev/null && exit 0
       { echo "$u update" > $R/afterparty-busy; } 2>/dev/null || :
-      sleep 5
+      sleep 5 || :
     done
   ) </dev/null >/dev/null 2>&1 &
+}
+
+# guard: a program of its own that stops any single step below this script that hangs for a minute, and names it in
+# hook.log (update_guard.go). Seen on a speaker: a step hung with hook and services already stopped, and the speaker
+# stayed silent until the hardware watchdog restarted it. A version without -update-guard ends at once.
+# One per script: a second one (rollback after a failed start) would take the first for a step that hangs.
+GUARD=
+guard(){
+  [ -z "$GUARD" ] && [ -x $D/bin/afterpartyd ] || return 0
+  GUARD=1
+  $D/bin/afterpartyd -update-guard $$ </dev/null >/dev/null 2>&1 &
+}
+
+# boot_services: a stopped step must not end the script before the hook runs; boot.sh does nothing if it already does
+boot_services(){
+  sh $D/boot.sh init && return 0
+  log "starting the services failed (exit $?), trying again"
+  sh $D/boot.sh init || log "starting the services failed again (exit $?)"
 }
 
 restart_all(){
   # ab hier laufen Hook und Dienste nicht mehr: boot.sh init muss folgen (on_exit), was davor auch scheitert
   PHASE=stopped
   busy_keep
+  guard
   stop_all
   START_UP=$(up_s)
   # Hersteller-Software neu starten (Zielgerät): ein Fehler darin hält den Neustart der Dienste nicht auf
   target_update_restart || log "restarting the stock software failed (exit $?), continuing"
   rm -f $R/afterparty-fw.rules $R/afterparty-svc-*.state || true
   PHASE=
-  sh $D/boot.sh init
+  boot_services
 }
 
 up_s(){ u=0; { read -r u _ < /proc/uptime; } 2>/dev/null || :; echo "${u%%.*}"; }
@@ -120,7 +139,7 @@ hook_started(){
       p=; { read -r p < $R/afterparty-svc-afterpartyd.pid; } 2>/dev/null || :
       [ -n "$p" ] && kill -0 "$p" 2>/dev/null && return 0
     fi
-    sleep 2; n=$((n + 1))
+    sleep 2 || :; n=$((n + 1))
   done
   return 1
 }
@@ -128,10 +147,19 @@ hook_started(){
 # confirm_start: nach dem Neustart eines Updates. Der Hook beobachtet die Dienste - aber erst in seiner Schleife. Kommt er
 # nie dort an, nähme niemand das Update zurück. Hier läuft noch dieses Skript (alles im Speicher, Sperre gehalten).
 confirm_start(){
-  [ -e $D/update-pending ] && [ -d "$P" ] && [ ! -e $D/disable-hook ] || return 0
+  [ -e $D/update-pending ] && [ ! -e $D/disable-hook ] || return 0
+  [ -d "$P" ] || { confirm_back; return 0; }
   hook_started && return 0
   log "the new version did not start (no sign of life from the hook or afterpartyd), restoring the previous version"
-  rollback "hook did not start"; restart_all
+  rollback "hook did not start"; restart_all; confirm_back
+}
+
+# confirm_back: after a rollback, or an update without a rollback copy, there is no version left to go back to. If the hook
+# hung while starting (it no longer belongs to this script then, so the guard does not see it), start everything once more.
+confirm_back(){
+  [ ! -e $D/disable-hook ] && ! hook_started || return 0
+  log "no sign of life from the hook or afterpartyd, starting the services once more"
+  restart_all
 }
 
 # stop_all: Hook beenden, laufende Dienste beenden (sie werden vom neuen Hook gestartet), auf ihr Ende warten
@@ -140,7 +168,7 @@ confirm_start(){
 stop_all(){
   pid=; { read -r pid < $R/afterparty-hook.pid; } 2>/dev/null || :
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-  sleep 1
+  sleep 1 || :
   pids=
   for pf in $R/afterparty-svc-*.pid; do
     [ -f "$pf" ] || continue
@@ -151,7 +179,7 @@ stop_all(){
   n=0
   while [ -n "$pids" ] && [ $n -lt 10 ]; do
     left=; for p in $pids; do kill -0 "$p" 2>/dev/null && left="$left $p"; done
-    pids=$left; [ -z "$pids" ] || { sleep 1; n=$((n + 1)); }
+    pids=$left; [ -z "$pids" ] || { sleep 1 || :; n=$((n + 1)); }
   done
   return 0
 }
@@ -199,6 +227,17 @@ backup(){
   [ -e $D/update-applying ] || cat $D/VERSION > "$P/VERSION" 2>/dev/null || true
 }
 
+# watchdog_default_on: from this version on the hardware watchdog is on by default. Speakers installed before have the
+# old default "off" written in their settings; the first update to such a version switches it on once. If the installed
+# version already has this function, "off" is the owner's choice and stays.
+watchdog_default_on(){
+  grep -q '^WATCHDOG="off"' $D/config 2>/dev/null || return 0
+  t=$(mktemp $D/config.XXXXXX) || return 1
+  if cp -p $D/config "$t" && sed 's/^WATCHDOG="off"/WATCHDOG="on"/' $D/config > "$t" && [ -s "$t" ] && mv -f "$t" $D/config; then
+    log "hardware watchdog switched on (new default; WATCHDOG in config)"
+  else rm -f "$t"; return 1; fi
+}
+
 apply(){
   S=$1
   [ -d "$S" ] || { echo "Staging dir $S missing" >&2; exit 1; }
@@ -216,6 +255,7 @@ apply(){
     # von Hand (afterpartyd -update-file … -without-rollback): keine Sicherung; die alte ist entfernt (andere Fassung)
     log "applying without a rollback copy (by hand): no rollback for this update"
   else backup; fi
+  wdnew=0; [ -f $D/apply-update.sh ] && ! grep -q '^watchdog_default_on()' $D/apply-update.sh && wdnew=1
   target_update_note apply || log "noting the stock software's files failed, continuing"
   # Vermerk vor dem Ersetzen, auf dem Flash: ein Stromausfall mitten darin hinterließe sonst einen Mischstand, den
   # niemand bemerkt. Der Hook nimmt ihn beim nächsten Start zurück (update_interrupted).
@@ -237,6 +277,7 @@ apply(){
   [ -s "$P/VERSION" ] || rm -rf "$P"
   if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
+  [ $wdnew = 0 ] || watchdog_default_on || log "switching the hardware watchdog on failed, it stays off"
   scrub_logs || log "removing pairing tokens from the logs failed"
   log "applied ($(cat $D/VERSION 2>/dev/null || echo '?'))"
 }
@@ -283,6 +324,6 @@ case ${1:-} in
     lock
     # .prev einer Erstinstallation durch einen älteren Installer: dasselbe (ein unterbrochenes Ersetzen darf zurück)
     if [ -d "$P" ] && [ ! -s "$P/VERSION" ] && [ ! -e $D/update-applying ]; then log "the rollback copy holds no version, removed"; rm -rf "$P"; fi
-    rollback "${2:-}"; restart_all ;;
+    rollback "${2:-}"; restart_all; confirm_back ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

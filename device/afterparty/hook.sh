@@ -26,7 +26,7 @@
 #  - Hardware-Watchdog (WATCHDOG="on" in config, falls /dev/watchdog da ist): "afterpartyd -watchdog" setzt die Frist auf
 #    60 s und füttert ihn nur, solange dieser Hook läuft (Lebenszeichen $R/afterparty-hook.alive je Durchlauf). Hängt das
 #    System oder der Hook, startet das Gerät neu. Schutz vor einer Neustart-Schleife: Nach 3 Starts mit scharfem
-#    Watchdog ohne 30 Minuten stabile Laufzeit bleibt er aus (zurücksetzen: $D/watchdog-unstable löschen).
+#    Watchdog ohne 30 Minuten stabile Laufzeit bleibt er aus, bis das Gerät 30 Minuten gelaufen ist.
 #  - Klänge: von afterpartyd ersetzte Klänge der Hersteller-Software (sounds/vendor.map: "<Original>\t<Datei>") per
 #    Bind-Mount einhängen, beim Start vor target_init (das startet auf dem Invoke die Hersteller-Dienste neu).
 # Zielgerät ($D/target.sh, optional): setzt TARGET_ID, TARGET_NAME, TARGET_FIREWALL, TARGET_IFACE, TARGET_DBUS
@@ -634,8 +634,13 @@ watchdog_ctl(){
   fi
   rdv n $D/watchdog-unstable; n=${n:-0}
   case $n in ''|*[!0-9]*) n=0 ;; esac
+  # Blocked, but running for 30 minutes by now (three short starts can also be someone unplugging it): arm again
+  if [ "$n" -ge 3 ] && [ "$(uptime_s)" -gt 1800 ]; then
+    n=0; rm -f $R/afterparty-watchdog.blocked $R/afterparty-watchdog.boot
+    log "Watchdog: stable for 30 minutes, on again"
+  fi
   if [ "$n" -ge 3 ]; then
-    [ -e $R/afterparty-watchdog.blocked ] || { log "Watchdog: 3 starts without stable uptime - stays off (reset: rm $D/watchdog-unstable)"; touch $R/afterparty-watchdog.blocked; }
+    [ -e $R/afterparty-watchdog.blocked ] || { log "Watchdog: 3 starts without stable uptime - off until it has run for 30 minutes"; touch $R/afterparty-watchdog.blocked; }
     return 0
   fi
   [ -x $D/bin/afterpartyd ] || return 0

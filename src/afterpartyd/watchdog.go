@@ -15,7 +15,7 @@ import (
 
 // Hardware-Watchdog (Aufruf vom Hook: afterpartyd -watchdog <Lebenszeichen-Datei> [-watchdog-dev /dev/watchdog]).
 // Öffnet den Watchdog, setzt die Frist auf 60 s und füttert ihn alle 5 s - aber nur, solange der Hook lebt: Er schreibt
-// bei jedem Durchlauf (alle 30 s) die Laufzeit des Geräts in die Datei. Ist das Lebenszeichen älter als 150 s, hört
+// bei jedem Durchlauf (alle 30 s) die Laufzeit des Geräts in die Datei. Ist das Lebenszeichen älter als wdMaxAge, hört
 // das Füttern auf und das Gerät startet nach der Frist neu. Bei SIGTERM (Watchdog ausgeschaltet) wird er mit dem
 // Zeichen "V" ordentlich geschlossen (magic close), damit kein Neustart folgt.
 // Aufschub: Klingelt gerade ein Wecker oder Timer oder spricht jemand mit dem Sprachassistenten (afterpartyd meldet
@@ -26,7 +26,7 @@ const (
 	wdiocKeepalive  = 0x80045705 // _IOR('W', 5, int)
 	wdiocSetTimeout = 0xc0045706 // _IOWR('W', 6, int)
 	wdTimeout       = 60
-	wdMaxAge        = 150
+	wdMaxAge        = 300 // on a speaker, a pass of the hook has taken over 200 s and then recovered
 	wdMaxDefer      = 600 // höchstens 10 Minuten Aufschub
 	wdBusyAge       = 20  // Meldung von afterpartyd höchstens so alt
 )

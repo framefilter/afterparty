@@ -223,8 +223,12 @@ check "Neustart des Hooks zählt nicht als Gerätestart" '[ "$(cat $T/d/watchdog
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.pid $T/r/afterparty-watchdog.boot
+_uf=$UPTIME_FILE; UPTIME_FILE=$T/up; echo "120.00 1.00" > $T/up
 watchdog_ctl
 check "nach 3 unruhigen Starts bleibt er aus" '[ ! -e $T/r/afterparty-watchdog.pid ] && [ -e $T/r/afterparty-watchdog.blocked ]'
+echo "1900.00 1.00" > $T/up; watchdog_ctl; sleep 0.2
+check "blocked, then 30 minutes of running: armed again" '[ -s $T/r/afterparty-watchdog.pid ] && [ ! -e $T/r/afterparty-watchdog.blocked ] && [ "$(cat $T/d/watchdog-unstable)" = 1 ]'
+UPTIME_FILE=$_uf
 echo 'WATCHDOG="off"' > $T/d/config
 watchdog_ctl
 

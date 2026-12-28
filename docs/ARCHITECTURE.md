@@ -250,12 +250,12 @@ in 8 steps of 60 ms, linear in dB. Softvol has 256 steps over −51…0 dB, and 
 
 ### Watchdog
 
-`WATCHDOG="on"` in config: the hook starts `afterpartyd -watchdog <alive file>` once.
+`WATCHDOG="on"` in config (the default): the hook starts `afterpartyd -watchdog <alive file>` once.
 
 - It sets WDIOC_SETTIMEOUT 60 s and sends WDIOC_KEEPALIVE every 5 s, but only while the hook has written its uptime
-  within the last 150 s. On SIGTERM it writes `V` (magic close).
+  within the last 300 s. On SIGTERM it writes `V` (magic close).
 - Boot-loop guard: `/data/afterparty/watchdog-unstable` counts boots with the watchdog armed. It is reset after 30 minutes
-  of uptime. At 3 the watchdog stays off.
+  of uptime. At 3 the watchdog stays off until the speaker has run for 30 minutes.
 
 ## Updates and rollback
 

@@ -30,7 +30,7 @@ check "Sicherung als Hardlink (keine zweite Kopie), podium.conf kopiert" '[ "$(l
 check "update-pending gesetzt" '[ -f $T/d/update-pending ]'
 check "Stufe aufgeräumt" '[ ! -e $T/s ]'
 # Rückfall ohne Neustart der Dienste prüfen
-sed 's/rollback "${2:-}"; restart_all/rollback "${2:-}"/' "$ROOT/device/afterparty/apply-update.sh" > $T/au.sh
+sed 's/rollback "${2:-}"; restart_all; confirm_back/rollback "${2:-}"/' "$ROOT/device/afterparty/apply-update.sh" > $T/au.sh
 sh $T/au.sh rollback Test >/dev/null
 check "alter Stand zurück" '[ "$(cat $T/d/bin/a)" = alt ] && [ "$(cat $T/d/VERSION)" = v1 ] && [ "$(cat $T/d/podium.conf)" = pod1 ]'
 check "neue Datei wieder weg, entfernte wieder da" '[ ! -e $T/d/bin/n ] && [ "$(cat $T/d/services/volume-sync.sh)" = weg ]'

@@ -29,6 +29,8 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 
 #### Improved
 - **The installer's last check says what it is waiting for,** and stops with a hint if the computer has left the speaker's setup network. The experimental setup over Bluetooth no longer counts as a missing part.
+- **An update no longer gets stuck on one hanging step.** The speaker stops a step that hangs for a minute, notes it in the log and carries on. Before, it could stay silent until it was unplugged.
+- **The hardware watchdog is on by default:** a speaker that hangs restarts by itself. The update switches it on once on speakers already in use; `WATCHDOG="off"` in the settings file turns it off for good.
 - **The diagnostics package for bug reports leaves out private details:** location, calendar links, the Wi-Fi name, hardware addresses, what was said and announcement texts. Logs are cleaned the same way.
 - Calendars from Outlook and Exchange in any Windows time zone are read at the right time; before, only nine European and North American zones were known.
 - The station search offers every country, with none preselected.

@@ -321,10 +321,9 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   - jedes Aufnahmegerät wird mit Pegel aufgenommen, um das Mikrofon für den Sprachassistenten zu finden
   - mit Schlüssel: API, Sicherheits-Header und Herkunftsprüfung
   - mit `--listen`: Gong, Radio, Absenken, Überblenden und Briefing, einzeln abgefragt
-- **Hardware-Watchdog:** `WATCHDOG="on"` in `/data/afterparty/config` (nur wenn `smoke.sh` ein `/dev/watchdog` gefunden hat und
-  es nicht belegt ist). `afterpartyd -watchdog` setzt eine Frist von 60 s und füttert ihn nur, solange der Hook lebt. Nach
-  3 Starts ohne 30 Minuten stabile Laufzeit bleibt er aus; wieder scharf schalten: `/data/afterparty/watchdog-unstable`
-  löschen. Die Notbremse schließt ihn ordentlich.
+- **Hardware-Watchdog:** ab Werk an (`WATCHDOG` in `/data/afterparty/config`, `"off"` schaltet ihn aus); er braucht `/dev/watchdog`,
+  das `smoke.sh` prüft. Er startet einen hängenden Lautsprecher neu. `afterpartyd -watchdog` setzt eine Frist von 60 s und füttert ihn nur, solange der Hook lebt. Nach
+  3 Starts ohne 30 Minuten stabile Laufzeit bleibt er aus, bis der Lautsprecher 30 Minuten gelaufen ist. Die Notbremse schließt ihn ordentlich.
 - **`mcu-interface` nicht beenden** (Hersteller-Dienst für Ring und Verstärker): Der Hersteller-Überwacher startet dann seinen
   Stapel im Wiederherstellungsmodus neu, `audio-ui` verliert die Verbindung zum Router und der Verstärker bleibt stumm.
   Ein Neustart des Lautsprechers behebt das.
