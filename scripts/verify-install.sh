@@ -13,7 +13,8 @@ ID=()
 if [ -n "$KEY" ]; then
   if [ -f "${KEY%.pub}" ]; then ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
 fi
-S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o UserKnownHostsFile="${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}" -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
+# ServerAlive: a computer that has left the speaker's setup network would otherwise wait here for many minutes
+S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o UserKnownHostsFile="${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}" -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
 fail=0
 # im eigenen Einrichtungsnetz des Lautsprechers: noch kein WLAN, vieles startet erst damit
 nowifi=0; [ "$IP" != 192.168.43.1 ] || nowifi=1
@@ -38,12 +39,18 @@ while read -r p state; do
 done <<< "$svc"
 if [ $nowifi = 1 ]; then
   # it starts up to a minute after everything else, once the setup network is up
+  echo "$ps" | grep -q -e '-ble-setup' || info "  ..    waiting for the setup over Bluetooth (up to 2 minutes)" "  ..    warte auf die Einrichtung über Bluetooth (bis zu 2 Minuten)"
   for _ in $(seq "${BLE_TRIES:-18}"); do
     echo "$ps" | grep -q -e '-ble-setup' && break
-    sleep "${BLE_PAUSE:-5}"; ps=$(S 'ps' 2>/dev/null)
+    sleep "${BLE_PAUSE:-5}"
+    new=$(S 'ps' 2>/dev/null) && { ps=$new; continue; }
+    S true 2>/dev/null || { bad "the speaker does not answer any more: is this computer still in the Wi-Fi 'HK Invoke_...'? Join it again, then run this check again" \
+      "der Lautsprecher antwortet nicht mehr: Ist dieser Rechner noch im WLAN 'HK Invoke_...'? Wieder verbinden, dann noch einmal prüfen"; exit 1; }
   done
   if echo "$ps" | grep -q -e '-ble-setup'; then ok "setup over Bluetooth is waiting" "Einrichtung über Bluetooth wartet"
-  else bad "setup over Bluetooth is not running" "Einrichtung über Bluetooth läuft nicht"; fi
+  # experimental, and there is another way: no reason to call the installation incomplete
+  else info "  --    setup over Bluetooth is not running (experimental): use scripts/wifi-setup.sh or the flasher for the Wi-Fi" \
+    "  --    Einrichtung über Bluetooth läuft nicht (experimentell): WLAN mit scripts/wifi-setup.sh oder dem Flasher einrichten"; fi
 elif S 'cat /run/afterparty-svc-*.state 2>/dev/null | awk "\$1>=3{f=1} END{exit !f}"'; then
   bad "a service keeps failing (see web interface > Settings > Services)" "ein Dienst fällt wiederholt aus (Weboberfläche > Einstellungen > Dienste)"
 fi

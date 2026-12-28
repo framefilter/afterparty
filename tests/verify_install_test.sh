@@ -11,6 +11,8 @@ mkdir -p "$T/bin"; : > "$T/id.pub"
 cat > "$T/bin/ssh" <<S
 #!/bin/sh
 for a; do last=\$a; done
+[ "\$last" != ps ] || echo x >> "$T/asked"
+[ ! -e "$T/dead" ] || [ "\$(wc -l < "$T/asked")" -lt 2 ] || exit 255
 case \$last in
   *hciconfig*) cat "$T/hci" ;;
   ps) cat "$T/ps" ;;
@@ -61,8 +63,10 @@ printf -- '-A AFTERPARTY -p tcp -m tcp --dport 22 -j RETURN\n-A AFTERPARTY -p tc
 echo '  99 root afterpartyd -ble-setup' > "$T/ps"; v
 check "ohne WLAN: Dienste und Ports noch nicht verlangt" '! grep -qE "MISSING.*(sendspin|8080)" "$T/out" && grep -q "on the Wi-Fi" "$T/out" && grep -q "OK.*setup over Bluetooth" "$T/out"'
 (sleep 1; echo '  99 root afterpartyd -ble-setup' > "$T/ps") & : > "$T/ps"; BLE_PAUSE=1 v; wait
-check "no Wi-Fi: setup over Bluetooth that starts late is waited for" 'grep -q "OK.*setup over Bluetooth" "$T/out"'
+check "no Wi-Fi: setup over Bluetooth that starts late is waited for, and it says so" 'grep -q "OK.*setup over Bluetooth" "$T/out" && grep -q "waiting for the setup over Bluetooth" "$T/out"'
 : > "$T/ps"; BLE_TRIES=1 BLE_PAUSE=0 v
-check "ohne WLAN: Einrichtung über Bluetooth fehlt, Fehler" 'grep -q "MISSING.*setup over Bluetooth" "$T/out"'
+check "no Wi-Fi: setup over Bluetooth missing is a note (experimental), not an error" 'grep -q -- "--.*setup over Bluetooth is not running" "$T/out" && ! grep -q "MISSING.*Bluetooth" "$T/out"'
+: > "$T/asked"; touch "$T/dead"; BLE_TRIES=50 BLE_PAUSE=0 v; rc=$?; rm "$T/dead"
+check "no Wi-Fi: connection lost while waiting: stops and says what to do" '[ $rc = 1 ] && grep -q "MISSING.*does not answer any more" "$T/out"'
 AT=
 exit $fail
