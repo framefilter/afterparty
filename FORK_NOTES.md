@@ -1901,6 +1901,17 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
 - Tests: `tests/hook_test.sh` ("ohne cat gelesen": a `cat` that hangs on pid and state files), and
   `tests/rename_update_test.sh` (busy note while the services restart; it ends once the new hook lives).
 
+## Log to Home Assistant, watchdog renewed after an update
+
+- **Log:** `SubscribeLogsRequest` was accepted and ignored. Now the lines of all services (`logs.go`, the same reader as
+  the web page and syslog) go to connections that asked, cleaned with the rules of the diagnostics package
+  (`esphome_logs.go`). Only encrypted connections with the key get here. Our lines carry no level, so it is guessed from
+  the words; Home Assistant asks for "warning" unless its own log level for the integration is lower. At most 120 lines
+  a minute, since each one lands in someone else's log.
+- **Watchdog:** the feeder survives an update on purpose (it guards the update), and then kept the old program until the
+  next restart. After "Update confirmed" the hook closes it properly and starts the new one in its next pass. For these
+  30 s there is no watchdog. With three short starts counted it waits, since the new one would not be started.
+
 ## Music Assistant not found after a restart
 
 - Without `SENDSPIN_SERVER` the player searches by mDNS (hashicorp/mdns 1.0.6; 1.0.7 is the same here). The server's

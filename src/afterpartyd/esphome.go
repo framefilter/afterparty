@@ -45,9 +45,10 @@ type esphomeSvc struct {
 	sentAt  map[uint32]time.Time
 	listSig string // Entitätenliste, die Home Assistant kennt
 	unzc    func()
-	name    string     // zuletzt gemeldeter Name
-	started time.Time  // für volUnknownWait
-	zcMu    sync.Mutex // Anmeldung im Netz nacheinander
+	name    string                             // zuletzt gemeldeter Name
+	logs    map[*esphomeapi.Conn]chan struct{} // connections that get the log (esphome_logs.go), under mu
+	started time.Time                          // für volUnknownWait
+	zcMu    sync.Mutex                         // Anmeldung im Netz nacheinander
 	media   mediaState
 	voice   espVoice
 	ext     wakeExt   // Aktivierungswörter aus Home Assistant (esphome_wake.go)
@@ -375,6 +376,9 @@ func (s *esphomeSvc) Handle(c *esphomeapi.Conn, m esphomeapi.Message) {
 	case *esphomeapi.HomeAssistantStateResponse:
 		s.haState(c, m)
 		return
+	case *esphomeapi.SubscribeLogsRequest:
+		s.subscribeLogs(c, m.Level)
+		return
 	}
 	if s.voiceMessage(c, m) {
 		return
@@ -384,6 +388,7 @@ func (s *esphomeSvc) Handle(c *esphomeapi.Conn, m esphomeapi.Message) {
 }
 
 func (s *esphomeSvc) Closed(c *esphomeapi.Conn) {
+	s.subscribeLogs(c, 0)
 	s.timerSyncClosed(c)
 	s.voiceClosed(c)
 }

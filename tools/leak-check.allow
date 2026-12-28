@@ -282,3 +282,7 @@ mac src/afterpartyd/diag_test.go 336968c6583b
 mac src/afterpartyd/diag_test.go f2e0fd0f2d13
 ssid src/afterpartyd/diag_test.go f2e0fd0f2d13
 mac src/afterpartyd/diag_test.go cefb1a2e7031
+# Made-up network name, address and login in the test that they are removed from the log for Home Assistant
+ssid src/afterpartyd/esphome_logs_test.go 0a38ddd26130
+email src/afterpartyd/esphome_logs_test.go a63ebb0c720a
+mac src/afterpartyd/esphome_logs_test.go a63ebb0c720a

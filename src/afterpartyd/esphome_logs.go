@@ -1,0 +1,115 @@
+package main
+
+// The speaker's log in Home Assistant's log: "Subscribe to logs from the device" in the options of the ESPHome
+// integration (off by default). Sent are new lines of all services (logs.go), cleaned like the diagnostics package.
+// Home Assistant names the detail it wants after the log level of the integration: by default only warnings and errors.
+
+import (
+	"regexp"
+	"strings"
+	"time"
+
+	"afterparty/esphomeapi"
+)
+
+const (
+	espLogError = 1 // levels of the ESPHome API
+	espLogWarn  = 2
+	espLogInfo  = 3
+
+	espLogLine   = 1000 // bytes of one line
+	espLogPerMin = 120  // more lines in one minute are left out
+)
+
+var (
+	logTime  = regexp.MustCompile(`^\d{4}[/-]\d\d[/-]\d\d[ T]\d\d:\d\d:\d\dZ? `) // Home Assistant adds its own
+	logBad   = regexp.MustCompile(`\b(?:ERROR|FEHLER|FATAL)\b|\bpanic\b`)
+	logWorry = regexp.MustCompile(`(?i)\b(?:warn(?:ing)?|errors?|failed|fails|failing|can ?not|could not|refused|timeout|timed out|hung|restoring the previous version|no sign of life)\b`)
+)
+
+func espLogLevel(line string) uint32 {
+	switch {
+	case logBad.MatchString(line):
+		return espLogError
+	case logWorry.MatchString(line) || xrunRe.MatchString(line):
+		return espLogWarn
+	}
+	return espLogInfo
+}
+
+// logCleaner removes what the diagnostics package removes too.
+func (s *esphomeSvc) logCleaner() *diagCleaner {
+	set := s.a.st.Redacted()
+	c := newDiagCleaner((&webServer{app: s.a}).diagWords(statusResp{Wifi: orZero(s.a.wifiFn)}, set))
+	c.tts = ttsPattern(set.Briefing.TTSURL)
+	return c
+}
+
+// subscribeLogs starts, changes or (level 0) ends the log for one connection.
+func (s *esphomeSvc) subscribeLogs(c *esphomeapi.Conn, level uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if stop := s.logs[c]; stop != nil {
+		close(stop)
+		delete(s.logs, c)
+	}
+	if level == 0 || s.a.logs == nil {
+		return
+	}
+	if s.logs == nil {
+		s.logs = map[*esphomeapi.Conn]chan struct{}{}
+	}
+	stop := make(chan struct{})
+	s.logs[c] = stop
+	lines, unsubscribe := s.a.logs.subscribe()
+	go func() {
+		defer unsubscribe()
+		s.sendLogs(c, level, lines, stop)
+	}()
+}
+
+func (s *esphomeSvc) sendLogs(c *esphomeapi.Conn, level uint32, lines <-chan logLine, stop <-chan struct{}) {
+	var clean *diagCleaner
+	var minute time.Time
+	sent := 0
+	for {
+		var l logLine
+		select {
+		case <-stop:
+			return
+		case l = <-lines:
+		}
+		text := logTime.ReplaceAllString(pairingTokenRE.ReplaceAllString(l.Text, "SP:"+removed), "")
+		lv := espLogLevel(text)
+		if lv > level {
+			continue
+		}
+		if time.Since(minute) > time.Minute { // names and links may have changed, too
+			clean, minute, sent = s.logCleaner(), time.Now(), 0
+		}
+		if sent++; sent > espLogPerMin+1 {
+			continue
+		}
+		m := &esphomeapi.SubscribeLogsResponse{Level: lv, Message: espLogText(l.Service + ": " + clean.text(text))}
+		if sent > espLogPerMin {
+			m = &esphomeapi.SubscribeLogsResponse{Level: espLogWarn, Message: "log: too many lines, the rest of this minute is left out"}
+		}
+		if c.Send(m) != nil {
+			return
+		}
+	}
+}
+
+// espLogText: valid text without control characters (some of it comes from the network), cut to espLogLine.
+func espLogText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < ' ' || r >= 0x7f && r < 0xa0 {
+			return ' '
+		}
+		return r
+	}, s)
+	if len(s) > espLogLine {
+		s = s[:espLogLine] + "..."
+	}
+	return strings.ToValidUTF8(s, "")
+}

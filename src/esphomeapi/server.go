@@ -179,7 +179,6 @@ func (s *Server) builtin(c *Conn, m Message) bool {
 	case *SubscribeStatesRequest:
 		c.Subscribe("states", true)
 		c.Send(s.Handler.States()...)
-	case *SubscribeLogsRequest: // SubscribeHomeAssistantStatesRequest beantwortet der Handler (Abonnements)
 	case *SubscribeHomeassistantServicesRequest:
 		c.Send(&GetTimeRequest{})
 	default:

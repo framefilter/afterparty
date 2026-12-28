@@ -51,6 +51,12 @@ type SubscribeLogsRequest struct {
 	Level      uint32 `pb:"1"`
 	DumpConfig bool   `pb:"2"`
 }
+
+// SubscribeLogsResponse: one line of the device's log.
+type SubscribeLogsResponse struct {
+	Level   uint32 `pb:"1"`
+	Message string `pb:"3"`
+}
 type SubscribeHomeassistantServicesRequest struct{}
 type SubscribeHomeAssistantStatesRequest struct{}
 
@@ -515,6 +521,7 @@ func (SensorStateResponse) ID() uint16                   { return 25 }
 func (SwitchStateResponse) ID() uint16                   { return 26 }
 func (TextSensorStateResponse) ID() uint16               { return 27 }
 func (SubscribeLogsRequest) ID() uint16                  { return 28 }
+func (SubscribeLogsResponse) ID() uint16 { return 29 }
 func (LightCommandRequest) ID() uint16                   { return 32 }
 func (SwitchCommandRequest) ID() uint16                  { return 33 }
 func (SubscribeHomeassistantServicesRequest) ID() uint16 { return 34 }

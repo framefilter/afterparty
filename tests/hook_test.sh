@@ -220,6 +220,13 @@ check "Watchdog scharf, Lebenszeichen-Datei übergeben" '[ -s $T/r/afterparty-wa
 kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 check "Neustart des Hooks zählt nicht als Gerätestart" '[ "$(cat $T/d/watchdog-unstable)" = 1 ]'
+watchdog_ctl; wd1=$(cat $T/r/afterparty-watchdog.pid); watchdog_ctl
+check "watchdog: a running one stays" 'kill -0 $wd1'
+: > $T/r/afterparty-watchdog.renew; echo 3 > $T/d/watchdog-unstable; watchdog_ctl; sleep 0.2
+check "watchdog: not renewed while it could not start again" 'kill -0 $wd1 && [ -e $T/r/afterparty-watchdog.renew ]'
+echo 1 > $T/d/watchdog-unstable; watchdog_ctl; sleep 0.2; watchdog_ctl; sleep 0.2
+check "watchdog: renewed after a confirmed update" '! kill -0 $wd1 2>/dev/null && kill -0 "$(cat $T/r/afterparty-watchdog.pid)" && [ ! -e $T/r/afterparty-watchdog.renew ] && [ "$(cat $T/d/watchdog-unstable)" = 1 ]'
+kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.boot; watchdog_ctl; kill "$(cat $T/r/afterparty-watchdog.pid)"; sleep 0.2
 rm -f $T/r/afterparty-watchdog.pid $T/r/afterparty-watchdog.boot

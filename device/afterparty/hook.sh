@@ -588,6 +588,7 @@ update_watch(){
   done
   if [ $((now - t)) -gt 600 ]; then
     rm -f $D/update-pending; log "Update confirmed (10 minutes without failure)"
+    : > $R/afterparty-watchdog.renew
     # Die Rücknahme-Kopie (.prev) bleibt: ein Fehler, der erst Tage später auffällt, lässt sich so noch zurücknehmen
     # (apply-update.sh rollback). Braucht das nächste Update den Platz, entfernt afterpartyd sie beim Auspacken.
   fi
@@ -629,7 +630,13 @@ watchdog_ctl(){
   if [ $running = 1 ]; then
     # 30 Minuten stabil: Zähler der unruhigen Starts zurücksetzen
     rdv n $D/watchdog-unstable
-    if [ "$(uptime_s)" -gt 1800 ] && [ "${n:-0}" != 0 ]; then echo 0 > $D/watchdog-unstable; fi
+    if [ "$(uptime_s)" -gt 1800 ] && [ "${n:-0}" != 0 ]; then echo 0 > $D/watchdog-unstable; n=0; fi
+    # An update leaves the feeder alone (it guards the update too), so it still runs the old program. Once the update is
+    # confirmed: close it properly, the next pass (30 s) starts the new one. Not while the count of short starts is at
+    # its limit: it would stay off then.
+    if [ -e $R/afterparty-watchdog.renew ] && [ "${n:-0}" -lt 3 ] 2>/dev/null; then
+      rm -f $R/afterparty-watchdog.renew; kill "$p"; log "Watchdog: changing to the updated version"
+    fi
     return 0
   fi
   rdv n $D/watchdog-unstable; n=${n:-0}
