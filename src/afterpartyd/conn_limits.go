@@ -11,7 +11,8 @@ import (
 
 // Verbindungen der Weboberfläche: höchstens webConnsPerIP je Adresse und webConnsMax insgesamt. Ist alles belegt, muss
 // die älteste ruhende oder noch nicht angemeldete Verbindung weichen, nicht die neue: wer viele Verbindungen offen
-// hält, sperrt so niemanden aus. Ruhende Verbindungen ohne Anmeldung schließt ein Aufräumen nach preAuthIdle.
+// hält, sperrt so niemanden aus. An der Grenze je Adresse weicht eine ruhende derselben Adresse (ein Browserfenster
+// hält bis zu 6: ein zweites bekäme sonst keine). Ruhende Verbindungen ohne Anmeldung schließt ein Aufräumen nach preAuthIdle.
 const (
 	webConnsPerIP = 8
 	webConnsMax   = 64
@@ -71,17 +72,19 @@ func (l *trackedListener) Accept() (net.Conn, error) {
 	}
 }
 
-// admit: die neue Verbindung, wenn ihre Adresse noch Platz hat; bei voller Gesamtzahl weicht die älteste ruhende oder
+// admit: die neue Verbindung, wenn ihre Adresse noch Platz hat oder eine ruhende hergibt; bei voller Gesamtzahl weicht die älteste ruhende oder
 // nicht angemeldete. nil: abgewiesen.
 func (t *connTracker) admit(c net.Conn) *trackedConn {
 	ip := remoteIP(c)
 	t.mu.Lock()
-	if t.byIP[ip] >= t.perIP {
-		t.mu.Unlock()
-		return nil
-	}
 	var victim *trackedConn
-	if len(t.conns) >= t.max {
+	if t.byIP[ip] >= t.perIP {
+		if victim = t.restingLocked(ip); victim == nil {
+			t.mu.Unlock()
+			return nil
+		}
+		t.removeLocked(victim)
+	} else if len(t.conns) >= t.max {
 		if victim = t.evictableLocked(); victim == nil {
 			t.mu.Unlock()
 			return nil
@@ -104,6 +107,17 @@ func (t *connTracker) evictableLocked() *trackedConn {
 	for c := range t.conns {
 		ok := c.state == http.StateNew || c.state == http.StateIdle || !c.authed.Load()
 		if ok && (best == nil || c.since.Before(best.since)) {
+			best = c
+		}
+	}
+	return best
+}
+
+// restingLocked: the longest resting connection of this address (between two requests), never one with a request running.
+func (t *connTracker) restingLocked(ip string) *trackedConn {
+	var best *trackedConn
+	for c := range t.conns {
+		if c.ip == ip && c.state == http.StateIdle && (best == nil || c.since.Before(best.since)) {
 			best = c
 		}
 	}
