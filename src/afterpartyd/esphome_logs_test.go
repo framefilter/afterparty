@@ -106,12 +106,22 @@ func TestESPHomeLogsLongLine(t *testing.T) {
 
 func TestESPHomeLogLevel(t *testing.T) {
 	for line, want := range map[string]uint32{
-		"Watchdog: on, restarts the speaker 85 s after it stops being fed": espLogInfo,
-		"Update confirmed (10 minutes without failure)":                    espLogInfo,
-		"Service sendspin keeps dying (3 x): next attempt in 60 s":         espLogWarn,
-		"Service afterpartyd: no scheduler tick for 90 s - stopping it":    espLogWarn,
-		"Watchdog: 3 starts without stable uptime - off until it has run":  espLogWarn,
-		"[2026-10-05T07:00:00Z ERROR librespot] broken":                    espLogError,
+		"Watchdog: on, restarts the speaker 85 s after it stops being fed":                                                 espLogInfo,
+		"Update confirmed (10 minutes without failure)":                                                                    espLogInfo,
+		"Service sendspin keeps dying (3 x): next attempt in 60 s":                                                         espLogWarn,
+		"Service afterpartyd: no scheduler tick for 90 s - stopping it":                                                    espLogWarn,
+		"Watchdog: 3 starts without stable uptime - off until it has run":                                                  espLogWarn,
+		"Sync #1: rtt=2100μs, error=644μs":                                                                                 espLogInfo,
+		"bluetoothd[12]: src/adapter.c:reset_adv_monitors_complete() Failed to reset Adv Monitors: Unknown Command (0x01)": espLogInfo,
+		"bluetoothd[12]: Failed to load LTKs for hci0: Timeout (0x08)":                                                     espLogInfo,
+		"bluetoothd[12]: hci0 Load Connection Parameters failed: Unknown Command (0x01)":                                   espLogInfo,
+		"bluetoothd[12]: Failed to set mode: Rejected (0x0b)":                                                              espLogWarn,
+		"http: TLS handshake error from 192.0.2.7:5: remote error: tls: bad certificate":                                   espLogInfo,
+		"arecord: pcm_read:2178: read error: Interrupted system call":                                                      espLogInfo,
+		"[2026-10-05T07:00:00Z WARN  libmdns::fsm] dropping truncated packet from 192.0.2.7:5":                             espLogInfo,
+		"Voice assistant: Home Assistant: speech-to-text failed (stt-stream-failed)":                                       espLogWarn,
+		"Sendspin: error after Sync #3":                                                                                    espLogWarn,
+		"[2026-10-05T07:00:00Z ERROR librespot] broken":                                                                    espLogError,
 	} {
 		if got := espLogLevel(line); got != want {
 			t.Errorf("%q: level %d, want %d", line, got, want)

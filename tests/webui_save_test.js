@@ -9,7 +9,7 @@
 // - Eingetipptes bleibt stehen, bis es gespeichert oder verworfen ist (geänderte Einstellungen von außen, Sprache).
 const fs = require('fs');
 const path = require('path');
-const { load, SETTINGS } = require('./webui_fake.js');
+const { load, SETTINGS, STATUS } = require('./webui_fake.js');
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'ok     ' : 'FEHLER ') + msg); if (!cond) fails++; };
@@ -80,8 +80,66 @@ async function langKeepsInput() {
   ok(B.views === v2 + 1, 'Sprache gewechselt ohne Eingabe: neu gezeichnet');
 }
 
+// The real pages, with empty answers for what they ask when they open.
+const realPages = (opts = {}) => load({ hash: '#/network', pages: true, source: (f, s) => s.replace(/^const (shown|voiceHTML|espHTML)\b/gm, 'let $1'), net: p => ({ status: 200, body: p === '/api/settings' ? SETTINGS() : p === '/api/status' ? STATUS() : p === '/api/peers' ? { peers: [], found: [] } : p === '/api/tokens' ? [] : {} }), ...opts });
+
+// Lists from Home Assistant and the API keys arrive late: they must not draw the voice card again over unsaved changes
+// ("Microphone off" jumped back). The page is drawn later, once nothing is unsaved.
+async function lateListsKeepVoice() {
+  const B = realPages(); await B.flush();
+  B.ctx.__drawn = [];
+  B.run('render = p => { __drawn.push(p); }; shown = p => p === "ha"; loadCfg = async () => {}; tickWake = () => {}; voiceHTML = () => ""; espHTML = () => ""; bindTokens = () => {}; wakeList = [];');
+  B.run('audioIns = null; SAVERS = [{ id: "vo-save" }]; dirtySavers.clear(); dirtySavers.add("vo-save")');
+  await B.run('loadHAOptions()'); B.run('tickHA()');
+  ok(B.run('__drawn.length') === 0, 'späte Listen: Sprachkarte mit ungespeicherter Änderung nicht neu gezeichnet');
+  await B.run('loadTokens()');
+  ok(B.run('__drawn.length') === 0, 'API-Schlüssel geladen: Sprachkarte nicht neu gezeichnet');
+  B.run('dirtySavers.clear(); dirty = true; tickHA()'); // a key name being typed belongs to no Save button
+  ok(B.run('__drawn.length') === 0, 'späte Listen: angefangener Name eines Schlüssels bleibt stehen');
+  B.run('dirty = false; tickHA(); tickHA()');
+  ok(B.run('__drawn.join()') === 'ha', 'späte Listen: nach dem Speichern einmal nachgeholt ' + B.run('__drawn.join()'));
+}
+
+// The Wi-Fi guard's choice of buttons works: without bindSeg a click does nothing, and Save sends the old value.
+function choicesAreBound() {
+  const B = realPages();
+  B.ctx.__seg = 0;
+  B.run('bindSeg = () => { __seg++; }; bindNetwork()');
+  ok(B.run('__seg') > 0, 'network.js: Stufen des WLAN-Wächters reagieren auf Klicks (bindSeg)');
+}
+
+// The output card is asked for every 2.5 s but only written when it changed, and never asked twice at a time.
+async function outputCardStays() {
+  const writes = [];
+  const out = { outputs: [], bluetooth: { available: true, devices: [], scanning: false, busy: '' } };
+  let answer = true;
+  const B = realPages({ onWrite: e => { if (e.sel === '#c-out') writes.push(1); } }); await B.flush();
+  const old = B.net;
+  let asked = 0;
+  B.net = (p, i) => { if (p !== '/api/outputs') return old(p, i); asked++; return answer ? { status: 200, body: out } : undefined; };
+  B.run('shown = p => p === "output"');
+  const card = B.el('#c-out'); // the help texts really in the card
+  card.querySelectorAll = sel => (sel === '.pop' ? [...card.innerHTML.matchAll(/class="pop" id="([^"]+)"/g)].map(m => ({ id: m[1] })) : []);
+  await B.run('loadOutputs()');
+  const n = writes.length;
+  await B.advance(10000);
+  ok(n === 1 && writes.length === n && asked > 3, `Ausgabe: unverändert, nicht neu geschrieben (${writes.length}, ${asked} Abfragen)`);
+  out.bluetooth.scanning = true;
+  await B.advance(3000);
+  ok(writes.length === n + 1, 'Ausgabe: Änderung gezeigt');
+  answer = false; asked = 0;
+  await B.advance(7000);
+  ok(asked === 1, `Ausgabe: keine zweite Abfrage, solange eine offen ist (${asked})`);
+  answer = true;
+  await B.advance(6000);
+  ok(asked > 1, 'Ausgabe: nach der Frist wieder abgefragt');
+}
+
 (async () => {
   deviceCopies();
+  choicesAreBound();
+  await lateListsKeepVoice();
+  await outputCardStays();
   voiceWakeFields();
   await keepsAfterPartialFailure();
   await reportsHangingSave();

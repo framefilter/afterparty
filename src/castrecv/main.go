@@ -51,7 +51,8 @@ var (
 type conn struct {
 	c         net.Conn
 	ip        string
-	since     time.Time // Annahme (server.mu)
+	since     time.Time  // Annahme (server.mu)
+	wmu       sync.Mutex // one message at a time; apart from mu, which admit needs for every new connection
 	mu        sync.Mutex
 	sender    string          // sourceId des Senders
 	joined    map[string]bool // Ziele, mit denen der Sender per CONNECT verbunden ist
@@ -65,11 +66,22 @@ type server struct {
 
 func (c *conn) send(src, dst, ns string, payload any) {
 	b, _ := json.Marshal(payload)
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	c.c.SetWriteDeadline(time.Now().Add(writeWait))
 	if err := writeFrame(c.c, &castMessage{Source: src, Dest: dst, Namespace: ns, Payload: b}); err != nil {
-		c.c.Close()
+		c.drop()
 	}
+}
+
+// drop closes the connection at once. tls.Conn.Close would first try to say goodbye, up to 5 s to a client that no
+// longer reads.
+func (c *conn) drop() {
+	if t, ok := c.c.(*tls.Conn); ok {
+		t.NetConn().Close()
+		return
+	}
+	c.c.Close()
 }
 
 // broadcast schickt an alle Sender, die mit dst verbunden sind.
@@ -270,6 +282,7 @@ const (
 	maxConns       = 16
 	maxConnsPerIP  = 4
 	preConnectWait = 10 * time.Second
+	writeWait      = 2 * time.Second // a client that does not read its answers is dropped
 )
 
 func (s *server) serve(ln net.Listener) {
@@ -285,7 +298,7 @@ func (s *server) serve(ln net.Listener) {
 		}
 		c, victim := s.admit(nc)
 		if victim != nil {
-			victim.c.Close()
+			victim.drop()
 		}
 		if c == nil {
 			nc.Close()

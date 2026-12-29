@@ -317,14 +317,23 @@ func volumeLoop() {
 				continue
 			}
 			props, _ := sg.Body[1].(map[string]dbus.Variant)
-			if v, ok := props["Volume"]; ok {
-				packed, _ := v.Value().(uint16)
-				vs.onPhone(int(packed>>8) & 0x7f)
+			if p, ok := phoneVolume(sg.Path, props); ok {
+				vs.onPhone(p)
 			}
 		case <-tick.C:
 			vs.onTick(findPCM(), time.Now())
 		}
 	}
+}
+
+// phoneVolume: the volume (0..127) a phone reports. bluealsa reports the volume of a Bluetooth speaker used as the output
+// the same way, under .../a2dpsrc/...; taken for the phone's, it would make the device jump, up to full volume.
+func phoneVolume(pcm dbus.ObjectPath, props map[string]dbus.Variant) (int, bool) {
+	if !strings.Contains(string(pcm), "/a2dpsnk/") {
+		return 0, false
+	}
+	packed, ok := props["Volume"].Value().(uint16)
+	return int(packed>>8) & 0x7f, ok
 }
 
 // onManager verarbeitet PCMAdded und PCMRemoved von bluealsa.

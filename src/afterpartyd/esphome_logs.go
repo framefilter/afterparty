@@ -29,8 +29,17 @@ var (
 	logWorry = regexp.MustCompile(`(?i)\b(?:warn(?:ing)?|errors?|failed|fails|failing|can ?not|could not|refused|timeout|timed out|hung|keeps dying|no scheduler tick|without stable uptime|restoring the previous version|no sign of life)\b`)
 )
 
+// logCalm: lines a healthy speaker writes too, found in the logs of speakers in use. In this order: progress of the
+// player's clock ("error" is a measurement), what the old kernel cannot do for Bluetooth LE, browsers that do not know the
+// speaker's own certificate, the end of a recording, others' broken mDNS packets, a missing picture for UPnP.
+var logCalm = regexp.MustCompile(`^Sync #\d+|Failed to reset Adv Monitors: Unknown Command|Failed to load LTKs for hci\d+: Timeout|` +
+	`Load Connection Parameters failed: Unknown Command|TLS handshake error from |arecord: .*Interrupted system call|` +
+	`libmdns.*(?:truncated packet|Failed to register IPv6)|Could not stat '[^']*\.png'`)
+
 func espLogLevel(line string) uint32 {
 	switch {
+	case logCalm.MatchString(line):
+		return espLogInfo
 	case logBad.MatchString(line):
 		return espLogError
 	case logWorry.MatchString(line) || xrunRe.MatchString(line):

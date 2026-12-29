@@ -251,6 +251,12 @@ const GLOSS = {
 // Erklärung hinter „?“ (popover). tt: einsprachig für aria-describedby; Kennung aus dem Text, Wiederholung -2, -3 …
 const popSeen = new Map();
 const popId = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; const id = 'pop-' + (h >>> 0).toString(36), n = (popSeen.get(id) || 0) + 1; popSeen.set(id, n); return n > 1 ? id + '-' + n : id; };
+// Draws one card again by itself, and only if something changed. Its help texts get the same ids as before: ids that
+// count up would make every drawing look like a change.
+function redraw(el, view) {
+  $$('.pop', el).forEach(x => popSeen.delete(x.id.replace(/-\d+$/, '')));
+  return patch(el, view());
+}
 function info(en, de, about) {
   const id = popId(en);
   return `<button class="info" popovertarget="${id}" aria-controls="${id}" aria-describedby="${id}" aria-label="${esc(about ? tt('About ', 'Zu ') + about : tt('Explain', 'Erklären'))}">?</button><span class="pop" id="${id}" popover>${tt(en, de)}</span>`;

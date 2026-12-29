@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -284,7 +285,10 @@ var errNoRelease = uiErrorf(`no finished release found (test versions: update ch
 
 // checkReleaseAPI: alte Release-API (GitHub-Format) für eigene Release-Adressen und Releases ohne Manifest.
 func (a *app) checkReleaseAPI(info updateInfo) (updateInfo, error) {
-	req, _ := http.NewRequest("GET", updateURL(a), nil)
+	req, err := http.NewRequest("GET", updateURL(a), nil)
+	if err != nil { // an address saved before check() looked at the whole of it
+		return info, uiErrorf("release address not valid: %v", "Release-Adresse ungültig: %v", err)
+	}
 	req.Header.Set("Accept", "application/json")
 	c := &http.Client{Timeout: 20 * time.Second}
 	res, err := c.Do(req)
@@ -604,6 +608,12 @@ func (v *UpdateSettings) check() error {
 	if v.URL != "" && !strings.HasPrefix(v.URL, "https://") && !strings.HasPrefix(v.URL, "file:///data/afterparty/updates/") {
 		return uiErrorf("release address must start with https:// (or be a mirror under file:///data/afterparty/updates/)",
 			"Release-Adresse muss mit https:// beginnen (oder ein Spiegel unter file:///data/afterparty/updates/ sein)")
+	}
+	if v.URL != "" {
+		if u, err := url.Parse(v.URL); err != nil || (u.Scheme == "https" && u.Hostname() == "") {
+			return uiErrorf("release address not valid (check for spaces and typing errors)",
+				"Release-Adresse ungültig (auf Leerzeichen und Tippfehler prüfen)")
+		}
 	}
 	if v.Channel != "" && !slices.Contains(release.Channels, v.Channel) {
 		return uiErrorf("channel stable or beta", "Kanal stable oder beta")

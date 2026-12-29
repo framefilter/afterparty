@@ -41,6 +41,12 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- Web page: saving the *Home Assistant* card or creating an API key no longer puts unsaved voice settings back. *Microphone off* could switch itself on again that way.
+- Web page: *Sensitive*, *Normal* and *Relaxed* of the Wi-Fi guard work. A click did nothing, and *Save* kept the old values.
+- Web page: on the *Output* page an opened help text stays open, and clicks no longer get lost.
+- Bluetooth: with a phone and a Bluetooth speaker as the output connected at once, a volume change of that speaker could move the volume, up to full. Only the phone's changes count now.
+- A mistyped release address is refused when it is saved. Before, the speaker's main program crashed on it again and again. A bad server name from the radio directory can no longer crash it either.
+- Google Cast: a device that asks but never reads the answers is dropped after two seconds. Before, it could block Cast for everyone.
 - Music Assistant (Sendspin): after a restart or an update a speaker could keep searching for the server and stay unavailable. It now finds it with the first answer.
 - Home Assistant's option "Subscribe to logs from the device" works: the speaker's log appears in Home Assistant's log, without passwords, keys and names. Before, the speaker accepted the request and sent nothing.
 - An update now also renews the hardware watchdog, once it is confirmed. Before, the old version kept running until the next restart.

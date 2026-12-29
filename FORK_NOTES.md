@@ -1672,6 +1672,10 @@ that take network input) could rename those away and put its own in their place.
   `update-applying`; if a power cut leaves it behind, the hook restores the previous version at the next start.
   Tests: `tests/update_lock_test.sh` (all seven checks failed before), `TestUpdateLockExclusive`,
   `TestUploadRefusedWhileBusy`.
+- **castrecv, clients that do not read.** `send()` held the connection's state lock while writing, without a deadline, and
+  `admit()` needs that lock for every new connection: one client that never reads its answers stopped Cast for all.
+  Writing now has its own lock and a deadline (`writeWait`), then the connection is dropped without the TLS goodbye,
+  which would wait again (`stalled_test.go`).
 - **castrecv bounds (SEC-9).** Frames above 128 KiB are refused before allocation (senders send at most 64 KiB; the
   existing test uses 70000 bytes), an accept error no longer ends the process, at most 4 connections per address and
   16 in all; when full, the oldest connection without CONNECT gives way, and before CONNECT a sender has 10 s per

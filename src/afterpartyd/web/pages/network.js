@@ -34,7 +34,7 @@ function viewNetwork() {
     <div class="row">${saveBtn('d-save')}</div></div></div>`;
 }
 function bindNetwork() {
-  bindSw($('#view'));
+  bindSw($('#view')); bindSeg($('#view'));
   $('#w-lvl').addEventListener('change', () => { const l = WLEVELS.find(x => x[0] === segVal('w-lvl')); if (l) Object.entries({ intervalSec: 'w-int', lossPct: 'w-loss', rttMs: 'w-rtt', penaltyMins: 'w-pen' }).forEach(([k, id]) => { $('#' + id).value = l[3][k]; }); });
   $('#d-ss-find').onclick = () => discoverInto('sendspin', $('#d-ss-found'), f => { $('#d-ss').value = f.host + ':' + f.port; markDirtyIds(['d-save']); });
   saver('w-save', async () => {

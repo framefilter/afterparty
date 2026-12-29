@@ -27,15 +27,17 @@ function httpsStatusHTML() {
   if (!h.notAfter) return `<p class="mono small">${T('Fetching the certificate from Let\'s Encrypt …', 'Zertifikat wird bei Let\'s Encrypt abgeholt …')}</p>`;
   return ok;
 }
-function tokensCardHTML() {
-  return `<div class="card" data-tier="yellow">${head('API keys', 'API-Schlüssel', 'apikey')}
-    ${newToken ? `<div class="callout"><b>${T('New key - shown only now:', 'Neuer Schlüssel - nur jetzt sichtbar:')}</b><div class="log" id="tk-new">${esc(newToken)}</div><div class="row"><button class="btn btn-outline btn-sm" id="tk-copy">${ico('copy')}${T('Copy', 'Kopieren')}</button></div></div>` : ''}
-    <div class="list" id="tk-list">${tokensList ? tokensList.map(k => `<div class="item"><div><div class="t">${esc(k.name)} <span class="pill" data-state="${k.scope === 'full' ? 'pending' : 'applied'}">${k.scope === 'full' ? T('full', 'voll') : T('read', 'lesen')}</span></div>
+const tokensCardHTML = () => `<div class="card" data-tier="yellow" id="c-tk">${tokensBody()}</div>`;
+const tokensListHTML = () => tokensList ? tokensList.map(k => `<div class="item"><div><div class="t">${esc(k.name)} <span class="pill" data-state="${k.scope === 'full' ? 'pending' : 'applied'}">${k.scope === 'full' ? T('full', 'voll') : T('read', 'lesen')}</span></div>
       <div class="s">${T('created', 'angelegt')} ${new Date(k.created).toLocaleDateString()} · ${k.lastUsed && k.lastUsed > '0001-01-02' ? T('last used', 'zuletzt benutzt') + ' ' + new Date(k.lastUsed).toLocaleString() : T('never used', 'nie benutzt')}</div></div>
-      <button class="btn btn-outline btn-sm" data-tkdel="${esc(k.id)}" aria-label="${tt('Delete', 'Löschen')}">${ico('trash')}</button></div>`).join('') || `<p class="small">${T('No keys.', 'Keine Schlüssel.')}</p>` : `<p>${T('Loading …', 'Lädt …')}</p>`}</div>
+      <button class="btn btn-outline btn-sm" data-tkdel="${esc(k.id)}" aria-label="${tt('Delete', 'Löschen')}">${ico('trash')}</button></div>`).join('') || `<p class="small">${T('No keys.', 'Keine Schlüssel.')}</p>` : `<p>${T('Loading …', 'Lädt …')}</p>`;
+function tokensBody() {
+  return `${head('API keys', 'API-Schlüssel', 'apikey')}
+    ${newToken ? `<div class="callout"><b>${T('New key - shown only now:', 'Neuer Schlüssel - nur jetzt sichtbar:')}</b><div class="log" id="tk-new">${esc(newToken)}</div><div class="row"><button class="btn btn-outline btn-sm" id="tk-copy">${ico('copy')}${T('Copy', 'Kopieren')}</button></div></div>` : ''}
+    <div class="list" id="tk-list">${tokensListHTML()}</div>
     <div class="row"><label class="sr-only" for="tk-name">${tt('Name of the key', 'Name des Schlüssels')}</label><input class="input" id="tk-name" placeholder="${tt('Name, e.g. Kitchen speaker', 'Name, z. B. Lautsprecher Küche')}" style="flex:1 1 100%">
       ${seg('tk-scope', [['full', 'full', 'voll'], ['read', 'read', 'lesen']], 'full')}
-      <button class="btn btn-accent btn-sm" id="tk-add">${ico('key')}${T('Create', 'Anlegen')}</button>${hp(['For scripts, other speakers and Prometheus: header "Authorization: Bearer &lt;key&gt;". "read" may only read (status, metrics). Keys cannot manage access. See docs/API.md.', 'Für Skripte, andere Lautsprecher und Prometheus: Kopfzeile „Authorization: Bearer &lt;Schlüssel&gt;“. „lesen“ darf nur lesen (Status, Metriken). Schlüssel können den Zugang nicht verwalten. Siehe docs/API.md.'], tt('API keys', 'API-Schlüssel'))}</div></div>`;
+      <button class="btn btn-accent btn-sm" id="tk-add">${ico('key')}${T('Create', 'Anlegen')}</button>${hp(['For scripts, other speakers and Prometheus: header "Authorization: Bearer &lt;key&gt;". "read" may only read (status, metrics). Keys cannot manage access. See docs/API.md.', 'Für Skripte, andere Lautsprecher und Prometheus: Kopfzeile „Authorization: Bearer &lt;Schlüssel&gt;“. „lesen“ darf nur lesen (Status, Metriken). Schlüssel können den Zugang nicht verwalten. Siehe docs/API.md.'], tt('API keys', 'API-Schlüssel'))}</div>`;
 }
 function viewSystem() {
   const sl = CFG.settings.syslog || {};
@@ -107,13 +109,20 @@ async function loadSystem() {
 }
 async function loadTokens() {
   try { tokensList = await api('/api/tokens'); } catch (e) { tokensList = tokensList || []; toast(e.message, 'error'); }
-  if (!inFormFocus()) render('ha');
+  // only the list: a name being typed and the voice settings above may be unsaved
+  if (shown('ha') && patch($('#tk-list'), tokensListHTML())) { bindTokens(); layoutGrids(); }
+}
+// After creating or deleting a key: the whole card, with the new key or without it
+async function drawTokens() {
+  await loadTokens();
+  const c = $('#c-tk');
+  if (c && shown('ha')) { redraw(c, tokensBody); bindSeg(c); bindTokens(); layoutGrids(); }
 }
 function bindTokens() {
   if (!tokensList) loadTokens();
-  $('#tk-add').onclick = () => act(async () => { const r = await api('/api/tokens', 'POST', { name: $('#tk-name').value, scope: segVal('tk-scope') }); newToken = r.token; await loadTokens(); });
+  $('#tk-add').onclick = () => act(async () => { const r = await api('/api/tokens', 'POST', { name: $('#tk-name').value, scope: segVal('tk-scope') }); newToken = r.token; await drawTokens(); });
   const cp = $('#tk-copy'); if (cp) cp.onclick = () => { navigator.clipboard ? navigator.clipboard.writeText(newToken).then(() => toast(tt('Copied', 'Kopiert'), 'ok')) : toast(newToken); };
-  $$('[data-tkdel]').forEach(b => b.onclick = async () => { if (await ask(tt('Delete this key? Programs using it lose access.', 'Diesen Schlüssel löschen? Programme damit verlieren den Zugang.'), tt('Delete key', 'Schlüssel löschen'), true)) act(async () => { await api('/api/tokens/delete', 'POST', { id: b.dataset.tkdel }); newToken = ''; await loadTokens(); }); });
+  $$('[data-tkdel]').forEach(b => b.onclick = async () => { if (await ask(tt('Delete this key? Programs using it lose access.', 'Diesen Schlüssel löschen? Programme damit verlieren den Zugang.'), tt('Delete key', 'Schlüssel löschen'), true)) act(async () => { await api('/api/tokens/delete', 'POST', { id: b.dataset.tkdel }); newToken = ''; await drawTokens(); }); });
 }
 function bindSystem() {
   bindSw($('#view')); bindSeg($('#view'));

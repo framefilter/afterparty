@@ -43,7 +43,10 @@ func newRadioBrowser() *radioBrowser {
 }
 
 func (rb *radioBrowser) get(u string, v any) error {
-	req, _ := http.NewRequest("GET", u, nil)
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return err
+	}
 	req.Header.Set("User-Agent", radioBrowserUA)
 	resp, err := rb.client.Do(req)
 	if err != nil {
@@ -71,7 +74,7 @@ func (rb *radioBrowser) hosts() []string {
 			seen := map[string]bool{}
 			rb.servers = nil
 			for _, s := range list {
-				if s.Name != "" && !seen[s.Name] {
+				if u, err := url.Parse("https://" + s.Name); err == nil && s.Name != "" && u.Host == s.Name && !seen[s.Name] {
 					seen[s.Name] = true
 					rb.servers = append(rb.servers, "https://"+s.Name)
 				}

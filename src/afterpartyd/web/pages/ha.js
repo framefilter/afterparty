@@ -79,6 +79,13 @@ function micFieldHTML(cur) {
       <option value="" ${known ? '' : 'selected'}>${tt('Other ALSA device …', 'Anderes ALSA-Gerät …')}</option></select></div>
     <div class="field wide ${known ? 'hidden' : ''}" id="vo-micf"><label for="vo-mic-x">${T('ALSA device', 'ALSA-Gerät')}</label><input class="input" id="vo-mic-x" value="${known ? '' : esc(cur)}" placeholder="plughw:2,0"></div>`;
 }
+// The lists arrive while someone may already have changed or typed something: draw the page only when nothing is, otherwise
+// later (tickHA). Drawing it again would put "Microphone off" and the other voice settings back.
+let haLate = false;
+function drawHA() {
+  haLate = editing() || inFormFocus();
+  if (!haLate) render('ha');
+}
 async function loadHAOptions() {
   let ch = false;
   if (!audioIns) { try { audioIns = await api('/api/audio/inputs'); } catch (e) { audioIns = []; } ch = true; }
@@ -88,9 +95,9 @@ async function loadHAOptions() {
     try { haOpts = await api('/api/ha/options'); } catch (e) { haOptsErr = e.message; }
     haOptsBusy = false; ch = true;
   }
-  if (!ch || inFormFocus()) return;
-  if (shown('briefing')) { collectBriefing(); render('briefing'); }
-  if (shown('ha')) render('ha');
+  if (!ch) return;
+  if (shown('briefing') && !inFormFocus()) { collectBriefing(); render('briefing'); }
+  if (shown('ha')) drawHA();
 }
 function bindHA() {
   bindSw($('#view')); bindSeg($('#view'));
@@ -128,6 +135,7 @@ function tickHA() {
   patch($('#vo-st'), voiceHTML(false));
   patch($('#esp-st'), espHTML());
   tickWake();
+  if (haLate) drawHA();
 }
 
 PAGES.ha = { view: viewHA, bind: bindHA, tick: tickHA, leave: next => { stopMic(); leaveSystem(next); } };

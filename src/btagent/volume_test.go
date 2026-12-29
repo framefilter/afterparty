@@ -310,3 +310,21 @@ func TestModelReconnectLateReport(t *testing.T) {
 		t.Fatalf("Gerät %d %%, Handy %d/127; ans Gerät %v, ans Handy %v", m.s.cur, m.phone, m.devWrites, m.phoneWrites)
 	}
 }
+
+// Only a phone's volume counts. A Bluetooth speaker used as the output reports its own volume the same way.
+func TestPhoneVolumeOnlyFromPhones(t *testing.T) {
+	vol := func(v any) map[string]dbus.Variant { return map[string]dbus.Variant{"Volume": dbus.MakeVariant(v)} }
+	const phone, speaker = "/org/bluealsa/hci0/dev_00_00_5E_00_53_01/a2dpsnk/source", "/org/bluealsa/hci0/dev_00_00_5E_00_53_02/a2dpsrc/sink"
+	if p, ok := phoneVolume(phone, vol(uint16(40<<8|40))); !ok || p != 40 {
+		t.Fatalf("phone: %d %v", p, ok)
+	}
+	if _, ok := phoneVolume(speaker, vol(uint16(127<<8|127))); ok {
+		t.Fatal("the output speaker's volume was taken for the phone's")
+	}
+	if _, ok := phoneVolume(phone, vol("40")); ok {
+		t.Fatal("unknown type taken as a volume")
+	}
+	if _, ok := phoneVolume(phone, map[string]dbus.Variant{"Codec": dbus.MakeVariant(uint16(1))}); ok {
+		t.Fatal("no volume in the message")
+	}
+}
