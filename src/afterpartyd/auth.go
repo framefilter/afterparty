@@ -347,7 +347,14 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 		}
 		sleepFn(d)
 	}
-	if !l.check(v.Password, hash) {
+	ok, busy := l.check(v.Password, hash)
+	if busy {
+		l.uncount(f)
+		rw.Header().Set("Retry-After", "5")
+		fail(rw, http.StatusTooManyRequests, uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten", 5))
+		return
+	}
+	if !ok {
 		time.Sleep(failDelay)
 		fail(rw, http.StatusUnauthorized, uiErrorf("wrong password", "falsches Passwort"))
 		return
@@ -371,6 +378,7 @@ func (l *loginState) startSession(rw http.ResponseWriter, f *failure) {
 			delete(l.sessions, k)
 		}
 	}
+	l.trimSessionsLocked()
 	l.saveLocked()
 	secure := l.secure
 	l.mu.Unlock()
@@ -384,7 +392,15 @@ func (l *loginState) recheck(ip, pw string) error {
 	if f == nil {
 		return uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten", wait)
 	}
-	if hash == "" || !l.check(pw, hash) {
+	ok, busy := false, false
+	if hash != "" {
+		ok, busy = l.check(pw, hash)
+	}
+	if busy {
+		l.uncount(f)
+		return uiErrorf("too many attempts, wait %d s", "zu viele Versuche, bitte %d s warten", 5)
+	}
+	if !ok {
 		sleepFn(failDelay)
 		return uiErrorf("wrong password", "falsches Passwort")
 	}
@@ -401,6 +417,10 @@ func (l *loginState) currentHash() string {
 }
 
 func (l *loginState) logout(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { // a mere link must not sign anybody out
+		fail(rw, http.StatusMethodNotAllowed, uiErrorf("POST only", "nur POST"))
+		return
+	}
 	if c, err := sessionCookie(r); err == nil {
 		l.mu.Lock()
 		delete(l.sessions, tokenKey(c.Value))

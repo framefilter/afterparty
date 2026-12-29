@@ -1665,6 +1665,17 @@ that take network input) could rename those away and put its own in their place.
   `TestLoginFailuresBounded` (failed on both earlier versions), `TestLoginOverflowBrakesOnly`, `TestLoginGuessBrake`,
   `TestLoginSaturatedStrictBrake`, `TestWebServerLimits`,
   `TestWebConnLimitsPerIP`.
+  Later: the common brake queues at most 20 s ahead (`guessAhead`), beyond that 429 at once. Such an attempt was not
+  checked and is taken back (`uncount`), else a flood by others would lock the owner's address. At most 64 sessions.
+  Tests: `TestLoginQueueBounded`, `TestLoginUncountLock`, `TestSessionsBounded`.
+- **ESPHome port: places for connections without the key** (`src/esphomeapi/limits.go`): 16 in all, 4 per address. When
+  all are taken the oldest of them goes, not the new one. A connection leaves this group only with its first
+  message encrypted with the device's key (the handshake alone can be replayed), due within 10 s; after that it is
+  neither counted nor closed. On a speaker without a key nobody can prove anything, so there the
+  limits hold for all. `c.paired` is set before the handshake and says nothing about the client.
+- **Two phones on Bluetooth:** BlueALSA lists them in no fixed order, so the current one is kept while it is listed; a
+  volume report from another makes that one current (`btagent/volume.go`). That first report is not applied: the
+  phone may still hold an old, much louder value. Not yet tried with two real phones.
 - **One update at a time, an interrupted one undone (SEC-8, REL-6, REL-7).** `apply-update.sh` takes a lock in `/run`
   (with the holder's pid; a dead holder's lock is taken over). afterpartyd takes the same lock before unpacking (web,
   upload, `-update-file`) and hands it to the script. Upload and rollback refuse while an update runs, and the hook's

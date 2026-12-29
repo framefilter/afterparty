@@ -1,7 +1,7 @@
 'use strict';
 // Teil „alarms“ eines Bereichs (siehe SECTIONS in core.js); trägt sich unten in PAGES ein.
 
-const timersHTML = () => S.timers.map(t => `<div class="item"><div><div class="t">${esc(t.name)}</div><div class="s">${fmtDur(t.remaining)}</div></div><button class="btn btn-outline btn-sm" data-tcancel="${t.id}" aria-label="${tt('Cancel timer', 'Timer abbrechen')} ${esc(t.name)}">${ico('trash')}</button></div>`).join('');
+const timersHTML = () => S.timers.map(t => `<div class="item"><div><div class="t">${esc(t.name)}</div><div class="s">${fmtDur(t.remaining)}</div></div><button class="btn btn-outline btn-sm" data-tcancel="${esc(t.id)}" aria-label="${tt('Cancel timer', 'Timer abbrechen')} ${esc(t.name)}">${ico('trash')}</button></div>`).join('');
 function viewAlarms() {
   const A = draft.alarms || (draft.alarms = JSON.parse(JSON.stringify(CFG.settings.alarms)));
   const radios = CFG.settings.radio;
@@ -27,7 +27,7 @@ function viewAlarms() {
       <div>${fld('a-fade-' + i, 'Fade out when stopped (seconds)', 'Beim Stoppen ausblenden (Sekunden)', a.fadeOutSecs || 0, 'type="number" min="0" max="120"')}${presets('a-fade-' + i, [0, 10, 30], ' s', a.fadeOutSecs || 0)}</div>
     </div></details>
     <div class="row"><button class="btn btn-outline btn-sm" data-adel="${i}">${ico('trash')}${T('Delete', 'Löschen')}</button>
-      ${a.id ? (a.skipDate ? `<button class="btn btn-outline btn-sm" data-askip="${a.id}" data-v="0">${T('Skipped on', 'Aussetzen am')} ${esc(a.skipDate)} ${T('— undo', '— zurücknehmen')}</button>` : `<button class="btn btn-outline btn-sm" data-askip="${a.id}" data-v="1">${ico('skip')}${T('Skip next', 'Nächstes Mal aussetzen')}</button>`) : ''}</div></div>`;
+      ${a.id ? (a.skipDate ? `<button class="btn btn-outline btn-sm" data-askip="${esc(a.id)}" data-v="0">${T('Skipped on', 'Aussetzen am')} ${esc(a.skipDate)} ${T('— undo', '— zurücknehmen')}</button>` : `<button class="btn btn-outline btn-sm" data-askip="${esc(a.id)}" data-v="1">${ico('skip')}${T('Skip next', 'Nächstes Mal aussetzen')}</button>`) : ''}</div></div>`;
   return `
   <div class="grid">
     <div class="card" data-tier="cyan" data-nodirty><h3>${T('Timers', 'Timer')}</h3>
@@ -72,7 +72,7 @@ function bindAlarms() {
   $$('[data-quick]').forEach(b => b.onclick = () => act(() => api('/api/timers', 'POST', { seconds: b.dataset.quick * 60 }), tt('Timer started', 'Timer gestartet')));
   $$('[data-tcancel]').forEach(b => b.onclick = () => act(() => api('/api/timers/cancel', 'POST', { id: b.dataset.tcancel })));
   $('#t-start').onclick = () => act(() => api('/api/timers', 'POST', { name: $('#t-name').value, seconds: Math.round($('#t-min').value * 60) }), tt('Timer started', 'Timer gestartet'));
-  const tm = $('#tz-mine'); if (tm) tm.onclick = () => { $('#tz').value = browserTZ(); dirty = true; };
+  const tm = $('#tz-mine'); if (tm) tm.onclick = () => { $('#tz').value = browserTZ(); markDirtyIds(['tz-save']); };
   saver('tz-save', async () => { await api('/api/settings/timezone', 'PUT', { timezone: $('#tz').value }); await loadCfg(); });
   $$('.a-src').forEach(sel => sel.onchange = () => $('#a-urlf-' + sel.id.split('-').pop()).classList.toggle('hidden', sel.value !== 'url'));
   $$('[data-askip]').forEach(b => b.onclick = () => act(async () => { await api('/api/alarms/skip', 'POST', { id: b.dataset.askip, skip: b.dataset.v === '1' }); delete draft.alarms; await loadCfg(); render('alarms'); }));

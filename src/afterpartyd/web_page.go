@@ -240,7 +240,8 @@ func (w *webServer) servePlain(addr string, h http.Handler, conns *connTracker) 
 		return func() {}
 	}
 	logf("HTTP on %s: HTTPS on the same port, plain HTTP redirects to it", addr)
-	go serveSniffed(conns.listen(ln), h, w.https.TLSConfig(), []string{hostName(w.app.cfg), "localhost"}, sniffTimeout)
+	ln = conns.listen(ln)
+	go serveSniffed(ln, h, w.https.TLSConfig(), []string{hostName(w.app.cfg), "localhost"}, sniffTimeout)
 	return func() { ln.Close() }
 }
 

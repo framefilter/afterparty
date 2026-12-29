@@ -61,7 +61,7 @@ function viewSystem() {
     <div id="hs-acme" class="stack ${HS.mode === 'acme' ? '' : 'hidden'}">
       ${fld('hs-domain', 'Domain name', 'Domainname', HS.domain || '', `placeholder="${tt('speaker.example.com', 'lautsprecher.example.de')}" autocomplete="off"`, 'acmedomain')}
       ${fld('hs-email', 'E-mail for Let\'s Encrypt (optional)', 'E-Mail für Let\'s Encrypt (optional)', HS.email || '', 'type="email" autocomplete="off"')}
-      <div class="field"><label for="hs-dns">${T('DNS provider', 'DNS-Anbieter')}</label><select class="select" id="hs-dns"><option value="">${tt('Choose …', 'Wählen …')}</option>${(CFG.dnsProviders || []).map(d => `<option value="${d.id}" ${d.id === HS.dns ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="hs-dns">${T('DNS provider', 'DNS-Anbieter')}</label><select class="select" id="hs-dns"><option value="">${tt('Choose …', 'Wählen …')}</option>${(CFG.dnsProviders || []).map(d => `<option value="${esc(d.id)}" ${d.id === HS.dns ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
       <p class="small" id="hs-dns-hint">${dnsHint(HS.dns)}</p>
       ${DNSFields.render(DNS_UI, CFG.dnsProviders, HS, false)}
       <div class="field"><label for="hs-token" id="hs-token-l">${dnsTokenLabel(HS.dns)}</label><input class="input" id="hs-token" type="password" autocomplete="off" placeholder="${HS.tokenSet ? tt('empty = keep', 'leer = behalten') : ''}"></div>
@@ -158,7 +158,7 @@ function bindSystem() {
     toast(tt(`Restarting - opening ${next} in 20 s`, `Startet neu - öffne ${next} in 20 s`), 'ok');
     setTimeout(() => { location.href = next; }, 20000);
   });
-  $('#logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.reload(); };
+  $('#logout').onclick = async () => { try { await api('/api/logout', 'POST', {}); } catch (e) { toast(friendly(e.message), 'error'); return; } location.reload(); };
   saver('sl-save', async () => { await api('/api/settings/syslog', 'PUT', { enabled: swVal('sl-en'), host: $('#sl-host').value.trim(), port: +$('#sl-port').value || 514, proto: segVal('sl-proto') }); await loadCfg(); });
   $('#lg-svc').onchange = () => { logSvc = $('#lg-svc').value; startLog(); $('#lg-box').innerHTML = logBoxHTML(); };
   $('#lg-filter').oninput = () => { logFilter = $('#lg-filter').value; $('#lg-box').innerHTML = logBoxHTML(); };

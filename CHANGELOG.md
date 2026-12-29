@@ -41,6 +41,11 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- **Many half-open connections no longer block Home Assistant's port.** Clients that have not shown the speaker's key get few places; Home Assistant's connections are never closed for them.
+- **Two phones on Bluetooth:** the volume stays with one phone, and the other takes over with the first press of its volume buttons, without a jump in volume. Before, the speaker could keep switching between them.
+- Login: under a flood of wrong passwords, attempts beyond a short queue are turned away at once and not counted against you. At most 64 browsers stay signed in.
+- Web page: it loads by itself once the speaker answers again; on phones a message no longer covers *Save*; the same backup file can be chosen again after a wrong password; a tone change made just before leaving the page is kept; *Undo* goes away once it can no longer work; more can be used by keyboard and screen reader.
+- Google Cast: a player that hangs is stopped for good.
 - Backup: own sounds longer than about 20 seconds were silently left out. They are in the backup now, and a file too large to restore is refused instead of cut off.
 - Firewall: a line without a valid port in `ports.local`, or one saved with a Windows editor, no longer keeps the whole firewall from starting. It is skipped and named in the log. The old rules stay until the new ones are in place.
 - The pairing code of Music Assistant is also removed from the diagnostics package and from forwarded log lines, in case one still holds it.
@@ -117,6 +122,11 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
 
 #### Behoben
+- **Viele halb offene Verbindungen blockieren den Anschluss von Home Assistant nicht mehr.** Wer den Schlüssel des Lautsprechers nicht gezeigt hat, bekommt nur wenige Plätze; Verbindungen von Home Assistant werden dafür nie getrennt.
+- **Zwei Handys per Bluetooth:** Die Lautstärke bleibt bei einem Handy, das andere übernimmt mit dem ersten Druck auf seine Lautstärketasten, ohne Sprung in der Lautstärke. Bisher konnte der Lautsprecher ständig zwischen beiden wechseln.
+- Anmeldung: Bei einer Flut falscher Passwörter werden Versuche über eine kurze Warteschlange hinaus sofort abgewiesen und zählen nicht gegen dich. Höchstens 64 Browser bleiben angemeldet.
+- Weboberfläche: Sie lädt von selbst, sobald der Lautsprecher wieder antwortet; am Handy verdeckt ein Hinweis *Speichern* nicht mehr; dieselbe Sicherung lässt sich nach einem falschen Passwort erneut wählen; eine Klangänderung kurz vor dem Verlassen der Seite bleibt erhalten; *Rückgängig* verschwindet, wenn es nichts mehr bewirken kann; mehr geht mit Tastatur und Bildschirmleser.
+- Google Cast: Ein hängender Player wird endgültig beendet.
 - Music Assistant (Sendspin) und der Lautsprecher haben eine gemeinsame Lautstärke: Der Regler dort stellt die des Lautsprechers, und was am Drehrad oder in Home Assistant geändert wird, erscheint dort. Bisher zeigte er 100 % und war eine zweite Lautstärke obendrauf. `SENDSPIN_VOLUME="own"` bringt das zurück. Wer Music Assistant leiser gestellt hatte, hört Musik nach dem Update lauter: vorher die Lautstärke des Lautsprechers einstellen.
 - Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso, für alle Räume, die zusammen spielen; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
 - Spotify: Stand der Regler der App höher als der Lautsprecher, konnte ein Schritt nach unten ihn sehr laut machen. Er folgt dem Regler jetzt schrittweise.

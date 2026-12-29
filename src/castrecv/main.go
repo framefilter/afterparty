@@ -365,7 +365,10 @@ func (s *server) readLoop(c *conn) {
 }
 
 func selfSigned() tls.Certificate {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		log.Fatalf("Certificate: %v", err)
+	}
 	tpl := &x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
 		Subject:      pkix.Name{CommonName: "Invoke"},
@@ -374,7 +377,10 @@ func selfSigned() tls.Certificate {
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	der, _ := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		log.Fatalf("Certificate: %v", err)
+	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 
@@ -409,10 +415,10 @@ func main() {
 		return &http.Server{Addr: addr, Handler: info, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 			WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10}
 	}
-	go limits(":8008").ListenAndServe()
+	go func() { log.Printf("Port 8008: %v", limits(":8008").ListenAndServe()) }()
 	tlsSrv := limits(":8443")
 	tlsSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
-	go tlsSrv.ListenAndServeTLS("", "")
+	go func() { log.Printf("Port 8443: %v", tlsSrv.ListenAndServeTLS("", "")) }()
 
 	ln, err := tls.Listen("tcp", fmt.Sprintf(":%d", *port), &tls.Config{Certificates: []tls.Certificate{cert}})
 	if err != nil {

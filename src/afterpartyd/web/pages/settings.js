@@ -122,7 +122,7 @@ function viewRing() {
       <div class="range field"><label for="v-bri">${T('Brightness %', 'Helligkeit %')}</label>
         <div class="range-row"><input id="v-bri" type="range" min="5" max="100" step="5" value="${v.brightness}" ${rangeFill(v.brightness, 5, 100)}><output class="range-out" id="v-bri-o">${v.brightness}</output></div></div>
       <div class="field wide"><span class="field-label">${T('Start LED (click where the display should begin)', 'Start-LED (dort klicken, wo die Anzeige beginnen soll)')}</span>
-        <div class="ring-pick" role="radiogroup" aria-label="${tt('Start LED', 'Start-LED')}">${Array.from({ length: 12 }, (_, i) => `<button type="button" role="radio" data-led="${i}" style="--i:${i}" aria-checked="${+v.rotate === i}" aria-label="LED ${i}"></button>`).join('')}<span class="ring-pick-n" id="v-rot-o">${+v.rotate || 0}</span></div>
+        <div class="ring-pick" role="radiogroup" aria-label="${tt('Start LED', 'Start-LED')}">${Array.from({ length: 12 }, (_, i) => `<button type="button" role="radio" data-led="${i}" style="--i:${i}" aria-checked="${+v.rotate === i}" tabindex="${(+v.rotate || 0) === i ? 0 : -1}" aria-label="LED ${i}"></button>`).join('')}<span class="ring-pick-n" id="v-rot-o">${+v.rotate || 0}</span></div>
         <input type="hidden" id="v-rot" value="${+v.rotate || 0}"></div>
       <div class="wide">${sw('v-timer', v.timerRing, 'Show the remaining time of a timer on the ring', 'Restzeit eines Timers auf dem Ring zeigen')}</div></div>
     <div class="row">${saveBtn('v-save')}<button class="btn btn-outline btn-sm" id="l-test">${ico('test')}${T('Test ring', 'Ring testen')}</button></div></div></div>`;
@@ -184,7 +184,7 @@ function bindErase() {
 function viewMaint() {
   return `<div class="grid"><div class="card">${head('Back up and restore', 'Sichern und wiederherstellen', ['The backup holds the settings, Bluetooth pairings, Spotify login and SSH keys. It contains secrets: keep it safe.', 'Die Sicherung enthält Einstellungen, Bluetooth-Kopplungen, Spotify-Anmeldung und SSH-Schlüssel. Sie enthält Geheimnisse: sicher aufbewahren.'])}
     <div class="row"><a class="btn btn-outline btn-sm" href="/api/backup">${ico('down')}${T('Download backup', 'Sicherung herunterladen')}</a>
-      <label class="btn btn-outline btn-sm">${ico('up')}${T('Restore …', 'Wiederherstellen …')}<input type="file" id="b-file" accept=".gz,.tgz,application/gzip" hidden></label></div>
+      <label class="btn btn-outline btn-sm">${ico('up')}${T('Restore …', 'Wiederherstellen …')}<input type="file" id="b-file" class="sr-only" accept=".gz,.tgz,application/gzip"></label></div>
     <div class="row"><a class="btn btn-outline btn-sm" href="/api/diag">${ico('down')}${T('Diagnostics package', 'Diagnosepaket')}</a>${hp(['For a bug report: status, settings and logs. Passwords, keys, your location, calendar links, the Wi-Fi name and what was said are taken out. Names of the speaker, alarms and stations, what is playing and addresses in your home network stay in.', 'Für einen Fehlerbericht: Status, Einstellungen und Protokolle. Passwörter, Schlüssel, Standort, Kalenderadressen, WLAN-Name und Gesprochenes sind entfernt. Namen von Lautsprecher, Weckern und Sendern, der laufende Titel und Adressen im Heimnetz bleiben drin.'], tt('Diagnostics package', 'Diagnosepaket'))}</div>
     <div class="row"><a class="btn btn-outline btn-sm" id="fr-open" href="#/setup">${T('Start setup assistant', 'Einrichtungsassistent starten')}</a>${hp(['Go through the first steps again: password, connection, name and room.', 'Die ersten Schritte noch einmal durchgehen: Passwort, Anbindung, Name und Raum.'], tt('Start setup assistant', 'Einrichtungsassistent starten'))}</div></div>
   <div class="card"><h3>${T('Update', 'Update')}</h3>
@@ -243,12 +243,15 @@ function collectRoom() {
   return draft.room;
 }
 // Mikrofon aufnehmen: mittlere Leistung je FFT-Bin über secs Sekunden
+let roomLeft = false; // page left while measuring
+const roomHere = () => { if (roomLeft) throw new Error('left'); };
 async function capturePower(an, secs) {
   const n = an.frequencyBinCount, acc = new Float64Array(n), buf = new Float32Array(n);
   let k = 0;
   const end = performance.now() + secs * 1000;
   while (performance.now() < end) {
     await new Promise(r => setTimeout(r, 120));
+    roomHere();
     an.getFloatFrequencyData(buf);
     for (let i = 0; i < n; i++) acc[i] += Math.pow(10, buf[i] / 10);
     k++;
@@ -258,11 +261,12 @@ async function capturePower(an, secs) {
 }
 async function measureRoom() {
   if (roomBusy) return;
-  roomBusy = true;
+  roomBusy = true; roomLeft = false;
   const btn = $('#rq-measure'), say = m => { if (btn) btn.textContent = m; };
   let stream = null, ctx = null;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    roomHere();
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const an = ctx.createAnalyser(); an.fftSize = 32768; an.smoothingTimeConstant = 0;
     ctx.createMediaStreamSource(stream).connect(an);
@@ -280,7 +284,7 @@ async function measureRoom() {
     roomSuggest.warn = snr < 10 ? tt(`Only ${snr.toFixed(0)} dB above the room noise: turn the speaker up and measure again.`, `Nur ${snr.toFixed(0)} dB über dem Raumgeräusch: lauter stellen und neu messen.`) : '';
   } catch (e) {
     api('/api/measure/stop', 'POST', {}).catch(() => {});
-    toast(e.message || String(e), 'error');
+    if (!roomLeft) toast(e.message || String(e), 'error');
   } finally {
     if (stream) stream.getTracks().forEach(t => t.stop());
     if (ctx) ctx.close();
@@ -292,7 +296,7 @@ const collectRoomSafe = () => { if ($('#rq-bands')) collectRoom(); };
 function bindRoom() {
   const saveRoom = async () => { collectRoom(); await api('/api/settings/eq', 'PUT', { ...eqBody(), roomOn: swVal('rq-on'), room: draft.room }); delete draft.room; await loadCfg(); };
   $('#rq-add').onclick = () => { collectRoom(); draft.room.push({ hz: 100, db: -3, q: 4 }); dirty = true; render('sound'); };
-  $$('[data-rbdel]').forEach(b => b.onclick = () => { collectRoom(); removeWithUndo(draft.room, +b.dataset.rbdel, tt('Filter', 'Filter')); });
+  $$('[data-rbdel]').forEach(b => b.onclick = () => { collectRoom(); removeWithUndo(draft.room, +b.dataset.rbdel, tt('Filter', 'Filter'), 'rq-save'); });
   saver('rq-save', saveRoom);
   $('#rq-measure').onclick = () => measureRoom();
   const r = $('#rq-reset'); if (r) r.onclick = () => { roomCurves = []; roomSuggest = null; render('sound'); };
@@ -308,7 +312,7 @@ function soundRowHTML(target, title, sub, replaced, back = ['Original', 'Origina
   const t = esc(target);
   return `<div class="item"><div><div class="t">${title}${replaced ? ` <span class="pill" data-state="applied">${T('own', 'eigener')}</span>` : ''}</div><div class="s">${sub}</div></div>
     <div class="row"><button class="btn btn-outline btn-sm" data-snplay="${t}" aria-label="${tt('Play on the speaker', 'Auf dem Lautsprecher abspielen')}" title="${tt('Play on the speaker', 'Auf dem Lautsprecher abspielen')}">${ico('play')}</button>
-      <label class="btn btn-outline btn-sm" title="${tt('Replace with a file (WAV, MP3, OGG, FLAC)', 'Durch eine Datei ersetzen (WAV, MP3, OGG, FLAC)')}">${ico('up')}${T('Replace', 'Ersetzen')}<input type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" data-snup="${t}" hidden></label>
+      <label class="btn btn-outline btn-sm" title="${tt('Replace with a file (WAV, MP3, OGG, FLAC)', 'Durch eine Datei ersetzen (WAV, MP3, OGG, FLAC)')}">${ico('up')}${T('Replace', 'Ersetzen')}<input type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" data-snup="${t}" class="sr-only"></label>
       ${replaced ? `<button class="btn btn-outline btn-sm" data-snreset="${t}">${T(...back)}</button>` : ''}</div></div>`;
 }
 const vendorSub = v => `${v.seconds} s${v.replaced && !v.mounted ? ' · ' + tt('not mounted yet', 'noch nicht eingehängt') : ''}`;
@@ -341,7 +345,9 @@ function bindSounds() {
   $$('[data-snplay]').forEach(b => b.onclick = () => act(() => api('/api/sounds/play', 'POST', { target: b.dataset.snplay })));
   $$('[data-snreset]').forEach(b => b.onclick = async () => (await ask(tt('Go back to the built-in sound? Your own sound for it is removed.', 'Zum eingebauten Klang zurück? Dein eigener Klang dafür wird entfernt.'), tt('Use original', 'Original verwenden'), true)) && act(async () => { await api('/api/sounds/reset', 'POST', { target: b.dataset.snreset }); await loadSounds(false); }, tt('Original restored', 'Original wiederhergestellt')));
   $$('[data-snup]').forEach(inp => inp.onchange = async () => {
-    const f = inp.files[0]; if (!f || soundsBusy) return;
+    const f = inp.files[0];
+    inp.value = ''; inp.blur(); // the same file can be chosen again; a focused field would hold back the redraw
+    if (!f || soundsBusy) return;
     soundsBusy = true;
     try {
       await api('/api/sounds/upload?target=' + encodeURIComponent(inp.dataset.snup), 'POST', f, 0, f.type || 'application/octet-stream');
@@ -375,10 +381,12 @@ let eqTimer = null, eqBefore = null;
 function eqLive() {
   if (!eqBefore) eqBefore = eqBody();
   clearTimeout(eqTimer);
+  // read now: the fields are gone when the page is left before the timer ends
+  const body = { ...eqBody(), bass: +$('#e-bass').value, treble: +$('#e-treb').value, loudness: swVal('e-loud'), night: swVal('e-night') };
   eqTimer = setTimeout(async () => {
     const before = eqBefore; eqBefore = null;
     try {
-      await api('/api/settings/eq', 'PUT', { ...eqBody(), bass: +$('#e-bass').value, treble: +$('#e-treb').value, loudness: swVal('e-loud'), night: swVal('e-night') });
+      await api('/api/settings/eq', 'PUT', body);
       await loadCfg();
       toast(tt('Sound applied', 'Klang übernommen'), 'ok', { label: tt('Undo', 'Rückgängig'), fn: () => act(async () => { await api('/api/settings/eq', 'PUT', before); await loadCfg(); render('sound'); }) });
     } catch (e) { toast(friendly(e.message), 'error'); }
@@ -414,7 +422,15 @@ function bindRing() {
     $('#l-test').onclick = () => act(() => api('/api/led/test', 'POST', {}));
     rng('v-bri');
     $('#v-rgb').oninput = () => $$('#v-col button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === 'custom'));
-    $$('.ring-pick [data-led]').forEach(b => b.onclick = () => { $$('.ring-pick [data-led]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#v-rot').value = b.dataset.led; $('#v-rot-o').textContent = b.dataset.led; });
+    const leds = $$('.ring-pick [data-led]');
+    leds.forEach((b, i) => {
+      b.onclick = () => { leds.forEach(x => { x.setAttribute('aria-checked', x === b); x.tabIndex = x === b ? 0 : -1; }); $('#v-rot').value = b.dataset.led; $('#v-rot-o').textContent = b.dataset.led; };
+      b.onkeydown = e => {
+        const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!by) return;
+        e.preventDefault();
+        const n = leds[(i + by + leds.length) % leds.length]; n.focus(); n.click();
+      };
+    });
     saver('v-save', async () => {
       const h = $('#v-rgb').value, rgb = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
       await api('/api/settings/viz', 'PUT', { mode: segVal('v-mode'), color: segVal('v-col'), rgb, brightness: +$('#v-bri').value, rotate: +$('#v-rot').value || 0, timerRing: swVal('v-timer') }); await loadCfg();
@@ -428,8 +444,9 @@ function bindServices() {
 function bindMaint() {
   bindSw($('#view')); bindSeg($('#view')); bindErase();
     $('#b-file').onchange = async () => {
-      const f = $('#b-file').files[0]; if (!f) return;
-      const pw = await askPw(tt('Restore this backup? Settings, pairings and keys are replaced and all services restart.', 'Diese Sicherung zurückspielen? Einstellungen, Kopplungen und Schlüssel werden ersetzt, alle Dienste starten neu.'), tt('Restore backup', 'Sicherung zurückspielen'), true); if (!pw) { $('#b-file').value = ''; return; }
+      const inp = $('#b-file'), f = inp.files[0]; if (!f) return;
+      inp.value = ''; inp.blur(); // the same file can be chosen again, e.g. after a wrong password
+      const pw = await askPw(tt('Restore this backup? Settings, pairings and keys are replaced and all services restart.', 'Diese Sicherung zurückspielen? Einstellungen, Kopplungen und Schlüssel werden ersetzt, alle Dienste starten neu.'), tt('Restore backup', 'Sicherung zurückspielen'), true); if (!pw) return;
       try { await api('/api/restore', 'POST', f, 0, 'application/gzip', { 'X-Confirm-Password': encodeURIComponent(pw) }); toast(tt('Restored, services restart', 'Wiederhergestellt, Dienste starten neu'), 'ok'); }
       catch (e) { toast(friendly(e.message), 'error'); }
     };
@@ -457,7 +474,7 @@ function bindMaint() {
     $('#u-back').onclick = async () => { if (await ask(tt('Go back to the version before the last update? All services restart.', 'Zum Stand vor dem letzten Update zurückkehren? Alle Dienste starten neu.'), tt('Roll back', 'Zurücknehmen'), true)) act(() => api('/api/update/rollback', 'POST', {}), tt('Rolling back, services restart', 'Wird zurückgenommen, Dienste starten neu')); };
 }
 
-PAGES.sound = { view: viewSound, bind: bindSound };
+PAGES.sound = { view: viewSound, bind: bindSound, leave: () => { roomLeft = true; } };
 PAGES.output = { view: viewOutput, bind: bindOutputPart, tick: () => { const c = $('#c-bt'); if (c) patch(c, btHTML()); } };
 PAGES.ring = { view: viewRing, bind: bindRing, tick: () => patch($('#v-st'), vizHTML()) };
 PAGES.sounds = { view: soundsHTML, bind: bindSounds };

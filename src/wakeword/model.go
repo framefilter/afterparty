@@ -56,9 +56,10 @@ func validShape(shape []int) bool {
 		if d <= 0 || d > maxElems {
 			return false
 		}
-		if n *= d; n > maxElems {
+		if n > maxElems/d { // not n*d: that wraps around on 32 bits
 			return false
 		}
+		n *= d
 	}
 	return true
 }
@@ -170,10 +171,19 @@ func Load(b []byte) (m *Model, err error) {
 		m.g[0].t[m.g[0].out[0]].size() != 1 {
 		return nil, errModel
 	}
+	if !usableInput(m) {
+		return nil, errModel
+	}
 	if err := m.prepareAll(); err != nil {
 		return nil, err
 	}
 	return m, f.err
+}
+
+// usableInput: the detector calculates with the input's scale and size outside of Invoke, where nothing catches a panic.
+func usableInput(m *Model) bool {
+	in := m.g[0].t[m.g[0].in[0]]
+	return len(in.scale) > 0 && len(in.zp) > 0 && in.scale[0] > 0 && in.size() == m.Stride()*Channels
 }
 
 // prepareAll: alle Operationen prüfen und vorrechnen, dann die Kosten je Schritt gegen die Grenze.

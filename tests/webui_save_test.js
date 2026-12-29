@@ -144,8 +144,22 @@ async function outputCardStays() {
   ok(B.run('outData.new') === 1, 'Ausgabe: veraltete Antwort nach dem Wechsel verworfen');
 }
 
+// The first load fails (the speaker restarts): one message, and the page appears once the speaker answers.
+async function firstLoadRetried() {
+  let up = false;
+  const B = load({ hash: '#/network', net: p => { if (!up) throw new Error('down'); return { status: 200, body: p === '/api/settings' ? SETTINGS() : STATUS() }; } });
+  await B.flush();
+  let told = B.toasts().length;
+  await B.advance(3000);
+  up = true;
+  const before = B.views;
+  await B.advance(20000);
+  ok(told === 1 && before === 0 && B.views > 0 && B.es(), `first load failed: retried until the speaker answers (${told} messages, ${B.views} views)`);
+}
+
 (async () => {
   deviceCopies();
+  await firstLoadRetried();
   choicesAreBound();
   await lateListsKeepVoice();
   await outputCardStays();

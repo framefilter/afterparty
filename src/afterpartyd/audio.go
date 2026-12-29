@@ -222,6 +222,20 @@ func (p *player) runURL(s *playSession, kind, url string, retry bool) {
 	}
 }
 
+// startPiped starts cmd with its output (stdout and stderr) on a pipe, with stdin one for its input.
+func startPiped(cmd *exec.Cmd, stdin bool) (out io.Reader, in io.WriteCloser, err error) {
+	if out, err = cmd.StdoutPipe(); err != nil {
+		return nil, nil, err
+	}
+	cmd.Stderr = cmd.Stdout
+	if stdin {
+		if in, err = cmd.StdinPipe(); err != nil {
+			return nil, nil, err
+		}
+	}
+	return out, in, cmd.Start()
+}
+
 // runGst spielt einmal ab: "eos" (Ende), "error" (Abbruch) oder "stopped" (Stop/anderes Stück).
 func (p *player) runGst(s *playSession, kind, url string) string {
 	body, err := p.fetch(s, url) // vor der Sperre: Laden kann dauern
@@ -237,13 +251,8 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 	}
 	cmd := p.gstFor(s, kind, url)
 	playerProc(cmd)
-	out, _ := cmd.StdoutPipe()
-	cmd.Stderr = cmd.Stdout
-	var in io.WriteCloser
-	if body != nil {
-		in, _ = cmd.StdinPipe()
-	}
-	if err := cmd.Start(); err != nil {
+	out, in, err := startPiped(cmd, body != nil)
+	if err != nil {
 		p.mu.Unlock()
 		closeBody(body)
 		logf("gst-launch: %v", err)
@@ -277,6 +286,7 @@ func (p *player) runGst(s *playSession, kind, url string) string {
 			res = "error"
 		}
 	}
+	io.Copy(io.Discard, out) // a line too long for the scanner: a full pipe would stop the player
 	err = cmd.Wait()
 	closeBody(body) // gst ist fertig: ein hängender Download endet auch
 	select {

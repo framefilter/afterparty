@@ -70,9 +70,10 @@ function bindRadio() {
   };
   const search = async () => {
     rsQ = { q: $('#rs-q').value, c: $('#rs-c').value };
+    const mine = rsQ, late = () => rsQ !== mine || !$('#rs-list'); // a newer search, or the page was left
     $('#rs-list').innerHTML = `<p>${T('Searching …', 'Suche läuft …')}</p>`;
-    try { rsResults = await api('/api/radio/search?q=' + encodeURIComponent(rsQ.q) + '&country=' + rsQ.c); showResults(); }
-    catch (e) { rsResults = []; $('#rs-list').innerHTML = ''; toast(e.message, 'error'); }
+    try { const r = await api('/api/radio/search?q=' + encodeURIComponent(mine.q) + '&country=' + mine.c); if (rsQ === mine) rsResults = r; if (!late()) showResults(); }
+    catch (e) { if (late()) return; rsResults = []; $('#rs-list').innerHTML = ''; toast(e.message, 'error'); }
   };
   if (rsQ) { $('#rs-q').value = rsQ.q; $('#rs-c').value = rsQ.c; if (rsResults.length) showResults(); }
   $('#rs-go').onclick = search;

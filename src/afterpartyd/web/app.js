@@ -124,8 +124,15 @@ setInterval(() => {
   if (S.sleepSecs > 1) { S.sleepSecs--; ch = true; }
   if (ch) tick();
 }, 1000);
+let startFailed = false;
 async function start() {
-  try { await loadCfg(); await refresh(); } catch (e) { toast(friendly(e.message), 'error'); return; }
+  try { await loadCfg(); await refresh(); } catch (e) { // e.g. while the speaker restarts: say it once, keep trying
+    if (!startFailed) toast(friendly(e.message), 'error');
+    startFailed = true;
+    if (!e.signedOut) setTimeout(start, RETRY_MS);
+    return;
+  }
+  route = null; // nothing drawn yet, whatever the address did meanwhile
   onHash(); connectEvents();
 }
 // #/<bereich>/<teil>; alte Adressen (#/alarms) werden ersetzt. Im selben Bereich nur springen.
@@ -142,7 +149,7 @@ function onHash() {
   }
   if (r.setup) firstRunOpen(true);
   lastHash = location.hash;
-  dirtySavers.clear();
+  dropUndo(); dirtySavers.clear();
   Object.values(PAGES).forEach(p => p.leave && p.leave(r.sec));
   route = r.sec; partNow = r.slug; partHint = ''; draft = {}; dirty = false; renderAll();
   toPart();
@@ -165,10 +172,16 @@ const menuOpen = () => !!document.body && document.body.classList.contains('menu
 function menu(open) {
   document.body.classList.toggle('menu-open', open);
   $('#scrim').hidden = !open;
+  // while open, the sheet is a dialog: the page behind it is out of reach
+  const side = $('#side');
+  if (open) { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-label', tt('Menu', 'Menü')); } else ['role', 'aria-modal', 'aria-label'].forEach(a => side.removeAttribute(a));
+  $('.main').inert = open;
   const b = $('#menu-btn'); if (b) b.setAttribute('aria-expanded', open);
   if (open) { const a = $('#side [aria-current="page"]') || $('#side a'); if (a) a.focus(); } else if (b && $('#side').contains(document.activeElement)) b.focus();
 }
 $('#scrim').addEventListener('click', () => menu(false));
+// wide enough for the side bar (app.css): the sheet is gone, so the page must not stay locked behind it
+if (window.matchMedia) matchMedia('(min-width:900px)').addEventListener('change', e => { if (e.matches && menuOpen()) menu(false); });
 $('#side').addEventListener('click', e => { if (e.target.closest('a')) menu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) menu(false); });
 window.addEventListener('hashchange', onHash);

@@ -101,5 +101,10 @@ func (u *busLink) reportState() {
 	}
 	if err := u.post("/source", body); err != nil {
 		log.Printf("Report state: %v", err)
+		u.mu.Lock()
+		if u.last == key { // not sent: the next report, even with the same state, goes out
+			u.last = ""
+		}
+		u.mu.Unlock()
 	}
 }

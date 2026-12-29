@@ -27,10 +27,14 @@ function viewDevices() {
     <div class="field"><label for="pe-tok">${T('API key of that speaker', 'API-Schlüssel dieses Lautsprechers')}</label><input class="input" id="pe-tok" type="password" autocomplete="off" placeholder="lf_…"></div>
     <div class="row"><button class="btn btn-accent btn-sm" id="pe-add">${ico('plus')}${T('Add', 'Eintragen')}</button></div></div></div>`;
 }
+let peersFirst = false; // the first list is on its way: drawing the page again must not ask for it twice
 async function loadPeers(force) {
   if (!force && peersData && Date.now() - peersAt < 15000) return;
+  if (!peersData && peersFirst) return;
+  peersFirst = true;
   const before = JSON.stringify(peersData);
   try { peersData = await api('/api/peers'); peersAt = Date.now(); } catch (e) { toast(e.message, 'error'); peersData = { peers: [], found: [] }; }
+  peersFirst = false;
   if (!inFormFocus() && (force || JSON.stringify(peersData) !== before)) render('devices');
 }
 function bindDevices() {

@@ -39,6 +39,7 @@ type Conn struct {
 	gen    int  // Schlüsselstand des Servers beim Verbinden
 
 	Remote netip.Addr
+	since  time.Time // accepted (Server.mu)
 	mu     sync.Mutex
 	subs   map[string]bool // abonniert: "states", "voice", ...
 }

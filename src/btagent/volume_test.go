@@ -328,3 +328,64 @@ func TestPhoneVolumeOnlyFromPhones(t *testing.T) {
 		t.Fatal("no volume in the message")
 	}
 }
+
+const pathA, pathB, pathOut = "/org/bluealsa/hci0/dev_A/a2dpsnk/source", "/org/bluealsa/hci0/dev_B/a2dpsnk/source", "/org/bluealsa/hci0/dev_C/a2dpsrc/sink"
+
+// Two phones: the current one stays, whatever order the list has.
+func TestPhoneChoice(t *testing.T) {
+	const a, b, out = pathA, pathB, pathOut
+	sink := map[string]dbus.Variant{"Transport": dbus.MakeVariant(a2dpSink)}
+	both := map[dbus.ObjectPath]map[string]dbus.Variant{a: sink, b: sink, out: {"Transport": dbus.MakeVariant("A2DP-source")}}
+	for i := 0; i < 50; i++ {
+		if choosePhone(b, both) != b || choosePhone("", both) != a || choosePhone(out, both) != a {
+			t.Fatal("choice changes")
+		}
+	}
+	delete(both, b)
+	if choosePhone(b, both) != a || choosePhone(a, nil) != "" {
+		t.Fatal("phone gone")
+	}
+}
+
+// The other phone takes over with its first report, but gets the speaker's volume instead of setting its own.
+func TestTwoPhones(t *testing.T) {
+	const a, b = pathA, pathB
+	sink := map[string]dbus.Variant{"Transport": dbus.MakeVariant(a2dpSink)}
+	type msg struct {
+		pcm dbus.ObjectPath
+		p   int
+	}
+	var sent []msg
+	var device []int
+	s := newVolState(func(pcm dbus.ObjectPath, p int) { sent = append(sent, msg{pcm, p}) }, func(n int) error { device = append(device, n); return nil })
+	s.cur = 15 // turned down at the knob; b still has the 70 from before
+	past := time.Now().Add(-time.Hour)
+	s.onTick(a, past)
+	sent = nil
+	s.fromPhone(b, musicToPhone(67))
+	if len(device) != 0 || s.phone() != b {
+		t.Fatalf("second phone taken over with its own volume: device %v, current %s", device, s.phone())
+	}
+	if len(sent) != 1 || sent[0] != (msg{b, musicToPhone(15)}) { // at once: the next press may come before any tick
+		t.Fatalf("second phone not set to the speaker's volume: %v", sent)
+	}
+	s.fromPhone(a, musicToPhone(15)) // the other one answers with the same volume: no message back and forth
+	s.fromPhone(b, musicToPhone(15))
+	if len(sent) != 1 || len(device) != 0 {
+		t.Fatalf("phones answer each other: %v, device %v", sent, device)
+	}
+	s.mu.Lock()
+	s.connected, s.lastSent = past, past
+	s.mu.Unlock()
+	s.fromPhone(b, musicToPhone(20)) // now its buttons work
+	if len(device) != 1 || device[0] != 20 {
+		t.Fatalf("second phone's button: %v", device)
+	}
+	n := len(sent)
+	for i := 0; i < 5; i++ {
+		s.onTick(choosePhone(s.phone(), map[dbus.ObjectPath]map[string]dbus.Variant{a: sink, b: sink}), time.Now())
+	}
+	if len(sent) != n {
+		t.Fatalf("volume sent again and again: %v", sent[n:])
+	}
+}

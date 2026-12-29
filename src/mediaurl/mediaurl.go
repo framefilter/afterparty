@@ -36,7 +36,7 @@ func Check(u string) error {
 		return errChar
 	}
 	p, err := url.Parse(u)
-	if err != nil || p.Host == "" {
+	if err != nil || p.Hostname() == "" {
 		return errHost
 	}
 	return nil

@@ -51,8 +51,10 @@ type Server struct {
 	psk       *noiseResponder // nil: noch kein Schlüssel, koppelbar (pairing.go)
 	gen       int             // zählt die Schlüsselwechsel
 	conns     map[*Conn]bool
-	pingAfter time.Duration // so lange ohne Nachricht von Home Assistant: selbst einen Ping schicken
-	idle      time.Duration // so lange ohne Nachricht: Verbindung tot, trennen
+	unproven  map[*Conn]bool // without the key so far (limits.go)
+	refusedAt time.Time      // last log line about refused connections
+	pingAfter time.Duration  // so lange ohne Nachricht von Home Assistant: selbst einen Ping schicken
+	idle      time.Duration  // so lange ohne Nachricht: Verbindung tot, trennen
 }
 
 // NewServer: psk ist der gemeinsame Schlüssel (32 Byte); nil: noch keiner, das Gerät ist koppelbar.
@@ -61,7 +63,7 @@ func NewServer(name, mac string, psk []byte, h Handler) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{Name: name, MAC: mac, Handler: h, psk: r, conns: map[*Conn]bool{}, pingAfter: pingAfter, idle: idleTimeout}, nil
+	return &Server{Name: name, MAC: mac, Handler: h, psk: r, conns: map[*Conn]bool{}, unproven: map[*Conn]bool{}, pingAfter: pingAfter, idle: idleTimeout}, nil
 }
 
 func (s *Server) logf(format string, args ...any) {
@@ -83,12 +85,15 @@ func (s *Server) Serve(ln net.Listener) error {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		go s.serveConn(nc)
+		if c := s.admit(nc); c != nil {
+			go s.serveConn(c)
+		}
 	}
 }
 
-func (s *Server) serveConn(nc net.Conn) {
-	c := newConn(nc)
+func (s *Server) serveConn(c *Conn) {
+	nc := c.nc
+	defer s.proven(c)
 	s.mu.Lock()
 	psk := s.psk
 	c.paired, c.gen = psk != nil, s.gen
@@ -121,12 +126,21 @@ func (s *Server) serveConn(nc net.Conn) {
 		c.Close()
 		s.Handler.Closed(c)
 	}()
+	// The first handshake message can be recorded and sent again without the key; only a message encrypted for this very
+	// connection proves it. Clients send one at once (HelloRequest).
+	first, wait := true, min(idle, handshakeTimeout)
 	for {
-		typ, data, err := c.readMessage(idle)
+		typ, data, err := c.readMessage(wait)
 		if err != nil {
 			// Grund festhalten: Gegenseite zu (EOF), Netz weg (Zeitüberschreitung, Reset) oder kaputter Rahmen
 			s.logf("ESPHome API: connection from %s ended (%v)", nc.RemoteAddr(), err)
 			return
+		}
+		if first {
+			first, wait = false, idle
+			if c.paired && !c.plain {
+				s.proven(c)
+			}
 		}
 		ping.Reset(pingAfter)
 		mk, ok := incoming[typ]

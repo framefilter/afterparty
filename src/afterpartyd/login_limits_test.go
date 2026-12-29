@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -243,5 +244,85 @@ func TestWebConnLimitsPerIP(t *testing.T) {
 	tr.mu.Unlock()
 	if n != 1 || !still {
 		t.Fatalf("nach dem Aufräumen %d Verbindungen", n)
+	}
+}
+
+// A flood from many addresses: the queue for a check stays short, the rest gets 429 at once, and an attempt nobody
+// checked does not count, so the owner is not locked out by it.
+func TestLoginQueueBounded(t *testing.T) {
+	noGuessBrake(t)
+	now := time.Now()
+	on, os := nowFn, sleepFn
+	nowFn, sleepFn = func() time.Time { return now }, func(time.Duration) {}
+	t.Cleanup(func() { nowFn, sleepFn = on, os })
+	guessBrake = &brake{interval: time.Second, burst: 10}
+	l := newLoginState("")
+	checked := 0
+	l.verify = func(pw, _ string) bool { checked++; return pw == "right-123" }
+	for i := 0; i < 200; i++ {
+		loginReq(l, fmt.Sprintf("192.0.2.%d", i+1), "wrong")
+	}
+	if want := 10 + int(guessAhead/time.Second); checked != want {
+		t.Fatalf("%d checked, want %d", checked, want)
+	}
+	for i := 0; i < 3*maxFailures; i++ {
+		if c := loginReq(l, "198.51.100.1", "right-123"); c != 429 {
+			t.Fatalf("full queue: %d", c)
+		}
+	}
+	now = now.Add(2 * time.Second)
+	if c := loginReq(l, "198.51.100.1", "right-123"); c != 200 {
+		t.Fatalf("owner locked out by attempts nobody checked: %d", c)
+	}
+}
+
+// uncount also takes back the attempt that set the lock, but not the earlier ones.
+func TestLoginUncountLock(t *testing.T) {
+	l := newLoginState("x")
+	var f *failure
+	for i := 0; i < maxFailures; i++ {
+		f, _, _, _ = l.admit("192.0.2.1")
+	}
+	l.uncount(f)
+	if f, _, _, _ = l.admit("192.0.2.1"); f == nil {
+		t.Fatal("still locked")
+	}
+	if g, _, _, _ := l.admit("192.0.2.1"); g != nil {
+		t.Fatal("earlier attempts forgotten")
+	}
+}
+
+func TestSessionsBounded(t *testing.T) {
+	l := newLoginState("")
+	l.sessions["soonest"] = time.Now().Add(time.Minute)
+	for i := 0; i < maxSessions+5; i++ {
+		l.startSession(httptest.NewRecorder(), nil)
+	}
+	if len(l.sessions) != maxSessions {
+		t.Fatalf("%d sessions", len(l.sessions))
+	}
+	if _, ok := l.sessions["soonest"]; ok {
+		t.Fatal("the session that ends first was kept")
+	}
+}
+
+// The goroutine that clears idle connections ends with its listener (the web page can be switched off and on).
+func TestConnReaperEnds(t *testing.T) {
+	tr := newConnTracker(1, 1, 20*time.Millisecond)
+	before := runtime.NumGoroutine()
+	for i := 0; i < 20; i++ {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := tr.listen(ln)
+		l.Close()
+		l.Close() // twice: no panic
+	}
+	for i := 0; i < 100 && runtime.NumGoroutine() > before+2; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := runtime.NumGoroutine(); n > before+2 {
+		t.Fatalf("%d goroutines, %d before", n, before)
 	}
 }

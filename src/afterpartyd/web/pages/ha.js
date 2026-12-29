@@ -55,7 +55,7 @@ function startMic() {
       const r = await api('/api/audio/level?dev=' + encodeURIComponent(dev));
       const bar = $('#mic-bar'), txt = $('#mic-db'); if (!bar) { stopMic(); return; }
       bar.style.width = Math.max(0, Math.min(100, (r.rms + 60) / 60 * 100)) + '%'; txt.textContent = r.rms <= -119 ? tt('silence', 'Stille') : r.rms.toFixed(0) + ' dBFS';
-    } catch (e) { stopMic(); toast(friendly(e.message), 'error'); const b = $('#mic-chk'); if (b) b.innerHTML = ico('mic') + T('Check level', 'Pegel prüfen'); }
+    } catch (e) { if (!micPoll) return; stopMic(); toast(friendly(e.message), 'error'); const b = $('#mic-chk'); if (b) b.innerHTML = ico('mic') + T('Check level', 'Pegel prüfen'); }
   };
   micPoll = setInterval(tickMic, 800); tickMic();
 }

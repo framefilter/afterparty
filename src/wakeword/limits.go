@@ -1,6 +1,9 @@
 package wakeword
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // Limits: Obergrenzen für ein ganzes Modell, auch für Dateien von außen (eigene Modelle des Besitzers, aus Home
 // Assistant oder einem Link). Go kann einen Speichermangel nicht abfangen: die Elemente aller Tensoren werden deshalb
@@ -91,24 +94,35 @@ func countModel(subgraphs []table, codes []int) error {
 
 // cost: Multiplikationen je Durchlauf aller Teilgraphen (nach prepare: Formen geprüft).
 func (m *Model) cost() int {
-	c := 0
+	c := int64(0) // int has 32 bits on the speaker: the product of a large model would wrap around to a small one
 	for _, g := range m.g {
 		for _, op := range g.ops {
 			switch op.code {
 			case opConv2D:
 				w := g.t[op.in[1]].shape
-				c += g.t[op.out[0]].size() * w[1] * w[2] * w[3]
+				c += mul(g.t[op.out[0]].size(), w[1], w[2], w[3])
 			case opDepthwise:
 				w := g.t[op.in[1]].shape
-				c += g.t[op.out[0]].size() * w[1] * w[2]
+				c += mul(g.t[op.out[0]].size(), w[1], w[2])
 			case opFullyConn:
 				w := g.t[op.in[1]].shape
-				c += g.t[op.out[0]].size() * w[len(w)-1]
+				c += mul(g.t[op.out[0]].size(), w[len(w)-1])
 			}
-			if c > limits.Cost {
-				return c
+			if c > int64(limits.Cost) {
+				return int(min(c, math.MaxInt32))
 			}
 		}
 	}
-	return c
+	return int(c)
+}
+
+// mul: product of sizes, at most MaxInt32 (so that a sum of them cannot overflow either).
+func mul(n ...int) int64 {
+	p := int64(1)
+	for _, v := range n {
+		if p *= int64(v); p > math.MaxInt32 {
+			return math.MaxInt32
+		}
+	}
+	return p
 }

@@ -139,9 +139,19 @@ function toast(msg, kind, action) {
     b.onclick = () => { d.remove(); action.fn(); };
     d.appendChild(b);
   }
+  if (kind === 'error') d.setAttribute('role', 'alert');
   $('#toasts').appendChild(d);
-  setTimeout(() => d.remove(), action ? 9000 : 4500);
+  // stays while the pointer or the focus is on it, so that its button can be reached
+  let t0 = null;
+  const leave = () => { clearTimeout(t0); t0 = setTimeout(() => d.remove(), action ? 9000 : 4500); }, stay = () => clearTimeout(t0);
+  d.onmouseenter = stay; d.onmouseleave = leave;
+  d.addEventListener('focusin', stay); d.addEventListener('focusout', leave);
+  leave();
+  return d;
 }
+// Undo of a removed entry works on the draft; once that is saved or thrown away the button would do nothing.
+// id: only entries of this card (and those without one)
+const dropUndo = id => $$('#toasts [data-undo]').forEach(d => { if (!id || !d.dataset.undo || d.dataset.undo === id) d.remove(); });
 // ask(frage, knopf, gefährlich): Bestätigung im eigenen Dialog (#ask); der Knopf nennt die Aktion. Ohne <dialog>
 // (alte Browser, Tests) die Rückfrage des Browsers.
 function ask(msg, yes, danger) {
@@ -190,7 +200,7 @@ function removeWithUndo(list, i, what, sid) {
   const [item] = list.splice(i, 1), part = partHint;
   markDirtyIds(sid ? [sid] : currentSavers());
   render(part);
-  toast(tt(`${what} removed`, `${what} entfernt`), 'ok', { label: tt('Undo', 'Rückgängig'), fn: () => { list.splice(i, 0, item); render(part); } });
+  toast(tt(`${what} removed`, `${what} entfernt`), 'ok', { label: tt('Undo', 'Rückgängig'), fn: () => { list.splice(i, 0, item); render(part); } }).dataset.undo = sid || '';
 }
 // Ziehen zum Sortieren (.is-picked / .drop-gap): Griff [data-grip] in einem Eintrag [data-di]; die Pfeile bleiben
 // für Tastatur und Touch. before() sammelt die Eingaben ein, getList() liefert die Liste, after() zeichnet neu.
@@ -307,7 +317,7 @@ function saver(id, fn, okMsg = tt('Saved', 'Gespeichert')) {
   const b = $('#' + id); if (!b) return;
   SAVERS = SAVERS.filter(x => x.id !== id);
   b.classList.add('card-save');
-  b.onclick = () => act(async () => { await inTime(fn()); dirtySavers.delete(id); showSavebar(); }, okMsg);
+  b.onclick = () => act(async () => { await inTime(fn()); dirtySavers.delete(id); dropUndo(id); showSavebar(); }, okMsg);
   SAVERS.push({ id, b, fn });
 }
 const scopesOf = b => b.dataset.scope ? $$(b.dataset.scope) : [b.closest('.card') || $('#view')];
@@ -331,12 +341,13 @@ async function saveAll() {
       if (s) await inTime(s.fn());
       dirtySavers.delete(id);
     }
+    dropUndo();
     toast(tt('Saved', 'Gespeichert'), 'ok');
     dirty = false; draft = {}; await refresh().catch(() => {}); renderAll(); // gespeichert bleibt gespeichert, auch ohne neuen Status
   } catch (e) { toast(friendly(e.message), 'error'); }
   btn.classList.remove('is-busy'); showSavebar();
 }
-function discardAll() { dirtySavers.clear(); dirty = false; draft = {}; renderAll(); }
+function discardAll() { dropUndo(); dirtySavers.clear(); dirty = false; draft = {}; renderAll(); }
 const unsaved = () => [...dirtySavers].some(id => SAVERS.some(s => s.id === id));
 // Eingaben in der Ansicht, die noch nicht gespeichert sind: dann nichts von außen neu zeichnen. dirty allein reicht nicht,
 // jede gelungene Speicherung setzt es zurück, auch wenn ein weiterer Bereich danach scheitert.

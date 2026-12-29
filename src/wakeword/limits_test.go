@@ -72,3 +72,41 @@ func TestLoadCountsBeforeAllocating(t *testing.T) {
 		t.Fatalf("abgewiesenes Modell hat %d Bytes belegt (die Tensoren hätten 34 926 Elemente)", got)
 	}
 }
+
+// On the speaker int has 32 bits: the cost of a large model must not wrap around to a small one.
+func TestCostDoesNotWrap(t *testing.T) {
+	big := &tensor{shape: []int{1, 1 << 12, 1 << 12, 1 << 8}}
+	out := &tensor{shape: []int{1, 1 << 10}}
+	m := &Model{g: []*graph{{t: []*tensor{big, big, out}, ops: []*operator{{code: opConv2D, in: []int{0, 1}, out: []int{2}}, {code: opConv2D, in: []int{0, 1}, out: []int{2}}}}}}
+	if c := m.cost(); c <= limits.Cost || int32(c) <= 0 {
+		t.Fatalf("cost %d", c)
+	}
+	if mul(1<<20, 1<<20, 1<<20, 1<<20) != 1<<31-1 || mul(3, 4) != 12 {
+		t.Fatal("mul")
+	}
+}
+
+func TestShapeDoesNotWrap(t *testing.T) {
+	if validShape([]int{1 << 20, 1 << 12}) || validShape([]int{maxElems, 2}) || !validShape([]int{1, maxElems}) {
+		t.Fatal("shape check")
+	}
+}
+
+// A model without scale or with another input size is refused when loaded: the detector would panic later.
+func TestLoadChecksInput(t *testing.T) {
+	m := loadModel(t)
+	in := m.g[0].t[m.g[0].in[0]]
+	if !usableInput(m) {
+		t.Fatal("good model refused")
+	}
+	scale, shape := in.scale, in.shape
+	for _, s := range [][]float32{nil, {0}, {-1}} {
+		if in.scale = s; usableInput(m) {
+			t.Fatalf("scale %v accepted", s)
+		}
+	}
+	in.scale, in.shape = scale, []int{1, shape[1], Channels + 1}
+	if usableInput(m) {
+		t.Fatal("wrong size accepted")
+	}
+}

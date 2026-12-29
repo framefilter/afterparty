@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -21,8 +22,9 @@ type player struct {
 	sink      string
 	onChange  func()
 	cmd       *exec.Cmd
-	state     string // IDLE, BUFFERING, PLAYING, PAUSED
-	idle      string // idleReason im Zustand IDLE: FINISHED, CANCELLED, ERROR
+	done      chan struct{} // closed when cmd has ended
+	state     string        // IDLE, BUFFERING, PLAYING, PAUSED
+	idle      string        // idleReason im Zustand IDLE: FINISHED, CANCELLED, ERROR
 	media     map[string]any
 	sessionID int
 	started   time.Time
@@ -32,6 +34,9 @@ type player struct {
 
 	gst func(url, sink string) *exec.Cmd // austauschbar für Tests
 }
+
+// killAfter: how long gst-launch may take to end after SIGTERM.
+var killAfter = 3 * time.Second
 
 func newPlayer(sink string, onChange func()) *player {
 	return &player{sink: sink, onChange: onChange, state: "IDLE", gst: gstCommand}
@@ -55,23 +60,30 @@ func (p *player) load(media map[string]any, url string) error {
 	p.elapsed = 0
 	cmd := p.gst(url, p.sink)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C") // Meldungen von gst-launch auf Englisch
-	out, _ := cmd.StdoutPipe()
-	cmd.Stderr = cmd.Stdout
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p.asUser(cmd)
-	if err := cmd.Start(); err != nil {
+	out, err := cmd.StdoutPipe()
+	if err == nil {
+		cmd.Stderr = cmd.Stdout
+		err = cmd.Start()
+	}
+	if err != nil {
 		log.Printf("gst-launch: %v", err)
 		p.state, p.idle = "IDLE", "ERROR"
 		p.mu.Unlock()
 		p.onChange()
 		return nil
 	}
-	p.cmd = cmd
+	p.cmd, p.done = cmd, make(chan struct{})
+	done := p.done
 	p.mu.Unlock()
 	p.onChange()
 	sc := bufio.NewScanner(out)
 	sc.Split(splitLines)
-	go p.watch(cmd, sc)
+	go func() {
+		p.watch(cmd, sc, out)
+		close(done)
+	}()
 	return nil
 }
 
@@ -86,7 +98,7 @@ func (p *player) asUser(cmd *exec.Cmd) {
 	cmd.Env = append(cmd.Env, "HOME="+p.home, "XDG_CACHE_HOME="+p.home, "GST_REGISTRY="+p.home+"/gst-registry.bin")
 }
 
-func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner) {
+func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner, out io.Reader) {
 	failed := false
 	for sc.Scan() {
 		line := sc.Text()
@@ -108,6 +120,7 @@ func (p *player) watch(cmd *exec.Cmd, sc *bufio.Scanner) {
 			log.Printf("gst: %s", line)
 		}
 	}
+	io.Copy(io.Discard, out) // a line too long for the scanner: a full pipe would stop the player
 	err := cmd.Wait()
 	log.Printf("gst-launch exited: %v", err)
 	p.mu.Lock()
@@ -131,6 +144,14 @@ func (p *player) killLocked() {
 		pid := p.cmd.Process.Pid
 		syscall.Kill(-pid, syscall.SIGCONT)
 		syscall.Kill(-pid, syscall.SIGTERM)
+		go func(done chan struct{}) { // one that hangs would keep the output, and keep playing
+			select {
+			case <-done:
+			case <-time.After(killAfter):
+				log.Printf("gst-launch does not stop, killed")
+				syscall.Kill(-pid, syscall.SIGKILL)
+			}
+		}(p.done)
 		p.cmd = nil
 	}
 }

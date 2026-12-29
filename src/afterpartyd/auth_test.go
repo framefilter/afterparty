@@ -80,6 +80,11 @@ func TestLegacySessionCookie(t *testing.T) {
 	}
 	rw := httptest.NewRecorder()
 	l.logout(rw, r)
+	if rw.Code != http.StatusMethodNotAllowed || !l.valid(r) {
+		t.Fatal("a GET signed out")
+	}
+	r.Method, rw = http.MethodPost, httptest.NewRecorder()
+	l.logout(rw, r)
 	if l.valid(r) {
 		t.Fatal("Sitzung nach Abmeldung gültig")
 	}

@@ -167,7 +167,7 @@ function timeHTML() {
 function timerListHTML() {
   const timers = S.timers.map(t => `<div class="item"><div><div class="t">${esc(t.name) || T('Timer', 'Timer')}</div><div class="s">${fmtDur(t.remaining)} / ${fmtDur(t.total)}</div>
       <div class="bar"><i style="width:${t.total ? (100 - 100 * t.remaining / t.total) : 0}%"></i></div></div>
-      <button class="btn btn-outline btn-sm" data-tcancel="${t.id}" aria-label="${tt('Cancel timer', 'Timer abbrechen')} ${esc(t.name)}">${ico('trash')}</button></div>`).join('');
+      <button class="btn btn-outline btn-sm" data-tcancel="${esc(t.id)}" aria-label="${tt('Cancel timer', 'Timer abbrechen')} ${esc(t.name)}">${ico('trash')}</button></div>`).join('');
   return timers || `<p class="small">${T('No timer running.', 'Kein Timer läuft.')}</p>`;
 }
 // Text des Kopplungsknopfs: die Dauer des Fensters meldet btagent (bluetooth.window, Sekunden)
@@ -225,6 +225,8 @@ function bindOverview() {
   const vol = $('#vol');
   if (vol) {
     vol.oninput = () => { dragging = true; $('#vol-out').textContent = vol.value; };
+    // released where it started: no change event, the page would stay frozen
+    vol.onpointerup = vol.onpointercancel = vol.onblur = () => { dragging = false; };
     vol.onchange = () => { dragging = false; vol.blur(); act(() => api('/api/volume', 'POST', { volume: +vol.value })); };
   }
   $$('[data-fav]').forEach(b => b.onclick = () => act(() => api('/api/radio/play', 'POST', { index: +b.dataset.fav })));

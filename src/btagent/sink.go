@@ -276,6 +276,9 @@ func (s *sinkState) report() {
 		Want string `json:"want"`
 	}
 	if err := lf.Post("/bt", r, &resp); err != nil {
+		s.mu.Lock()
+		s.lastJSON = "" // not sent: again on the next pass instead of after 10 s
+		s.mu.Unlock()
 		return
 	}
 	s.mu.Lock()

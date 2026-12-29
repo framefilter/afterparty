@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // LOAD mit Tab, Anführungszeichen oder fremdem Schema erreicht gst-launch nie (Pipeline-Einschleusung).
@@ -57,5 +58,52 @@ func TestPlayerDefaultRoot(t *testing.T) {
 	p.load(nil, "http://example.org/a.mp3")
 	if got == nil || got.SysProcAttr.Credential != nil {
 		t.Errorf("Credential ohne -player-uid: %+v", got.SysProcAttr)
+	}
+}
+
+// A player that ignores SIGTERM is killed; one that ends by itself is left alone. Output after an overlong line is
+// still read, so the player does not block on a full pipe.
+func TestStubbornPlayerKilled(t *testing.T) {
+	old := killAfter
+	killAfter = 300 * time.Millisecond
+	defer func() { killAfter = old }()
+	p := newPlayer("null", func() {})
+	p.gst = func(url, sink string) *exec.Cmd {
+		return exec.Command("sh", "-c", `trap "" TERM; echo "Setting pipeline to PLAYING"; while :; do sleep 0.05; done`)
+	}
+	if err := p.load(nil, "http://example.org/a.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	playing := func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.state == "PLAYING" }
+	for i := 0; i < 100 && !playing(); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !playing() {
+		t.Fatal("not started")
+	}
+	p.mu.Lock()
+	done := p.done
+	p.mu.Unlock()
+	p.stop()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still running")
+	}
+}
+
+func TestLongLineDoesNotBlockPlayer(t *testing.T) {
+	p := newPlayer("null", func() {})
+	p.gst = func(url, sink string) *exec.Cmd {
+		return exec.Command("sh", "-c", `head -c 400000 /dev/zero | tr "\\0" x; echo; head -c 400000 /dev/zero | tr "\\0" y`)
+	}
+	if err := p.load(nil, "http://example.org/a.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-p.done:
+	case <-time.After(10 * time.Second):
+		p.stop()
+		t.Fatal("player blocked on its output")
 	}
 }

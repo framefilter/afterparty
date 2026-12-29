@@ -140,16 +140,52 @@ func (b *brake) reserve(now time.Time, ahead time.Duration) (time.Duration, bool
 // strictAhead: die strengere Bremse reserviert höchstens 30 s im Voraus (3 Plätze); darüber 429 mit Retry-After.
 const strictAhead = 30 * time.Second
 
-func (l *loginState) check(pw, hash string) bool {
-	if d := guessBrake.wait(nowFn()); d > 0 {
+// guessAhead: how long a check may wait for its turn in the common brake; beyond that 429, so that a flood from many
+// addresses cannot pile up waiting requests. maxSessions: signed-in browsers; the one that ends first makes room.
+const (
+	guessAhead  = 20 * time.Second
+	maxSessions = 64
+)
+
+// check: password right? busy: not checked, too many attempts are waiting; the attempt must not count (uncount).
+func (l *loginState) check(pw, hash string) (ok, busy bool) {
+	d, free := guessBrake.reserve(nowFn(), guessAhead)
+	if !free {
+		return false, true
+	}
+	if d > 0 {
 		sleepFn(d)
 	}
 	verifySem <- struct{}{}
 	defer func() { <-verifySem }()
 	if l.verify != nil {
-		return l.verify(pw, hash)
+		return l.verify(pw, hash), false
 	}
-	return verifyPassword(pw, hash)
+	return verifyPassword(pw, hash), false
+}
+
+// uncount takes back an attempt that admit counted but nobody checked: a flood by others must not lock the owner out.
+func (l *loginState) uncount(f *failure) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if f.n > 0 {
+		f.n--
+	} else if nowFn().Before(f.until) { // it was the attempt that locked the address
+		f.n, f.until = maxFailures-1, time.Time{}
+	}
+}
+
+// trimSessionsLocked keeps at most maxSessions (l.mu held).
+func (l *loginState) trimSessionsLocked() {
+	for len(l.sessions) > maxSessions {
+		first, at := "", time.Time{}
+		for k, exp := range l.sessions {
+			if first == "" || exp.Before(at) {
+				first, at = k, exp
+			}
+		}
+		delete(l.sessions, first)
+	}
 }
 
 // newWebHTTPServer: Fristen für Kopfzeilen, das Lesen (auch große Uploads im WLAN) und ruhende Verbindungen. Keine

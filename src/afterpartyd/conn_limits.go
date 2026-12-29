@@ -20,13 +20,12 @@ const (
 )
 
 type connTracker struct {
-	mu     sync.Mutex
-	perIP  int
-	max    int
-	idle   time.Duration
-	conns  map[*trackedConn]struct{}
-	byIP   map[string]int
-	reaper sync.Once
+	mu    sync.Mutex
+	perIP int
+	max   int
+	idle  time.Duration
+	conns map[*trackedConn]struct{}
+	byIP  map[string]int
 }
 
 type trackedConn struct {
@@ -44,19 +43,32 @@ func newConnTracker(perIP, max int, idle time.Duration) *connTracker {
 
 type trackedListener struct {
 	net.Listener
-	t *connTracker
+	t    *connTracker
+	done chan struct{}
+	once sync.Once
 }
 
 // listen: ln mit diesen Grenzen; räumt ruhende Verbindungen ohne Anmeldung auf, bis ln geschlossen ist.
 func (t *connTracker) listen(ln net.Listener) net.Listener {
-	t.reaper.Do(func() {
-		go func() {
-			for range time.Tick(t.idle / 2) {
+	l := &trackedListener{Listener: ln, t: t, done: make(chan struct{})}
+	go func() {
+		tick := time.NewTicker(t.idle / 2)
+		defer tick.Stop()
+		for {
+			select {
+			case <-tick.C:
 				t.reap(time.Now())
+			case <-l.done:
+				return
 			}
-		}()
-	})
-	return &trackedListener{Listener: ln, t: t}
+		}
+	}()
+	return l
+}
+
+func (l *trackedListener) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return l.Listener.Close()
 }
 
 func (l *trackedListener) Accept() (net.Conn, error) {

@@ -61,18 +61,60 @@ func postVolume(n int) error {
 	return lf.Post("/volume", map[string]int{"volume": n}, nil)
 }
 
-// findPCM liefert den Pfad des A2DP-Empfangs-PCM (leer, wenn kein Handy verbunden ist).
-func findPCM() dbus.ObjectPath {
+// findPCM liefert den Pfad des A2DP-Empfangs-PCM (leer, wenn kein Handy verbunden ist). With several phones the current
+// one (cur) stays while it is connected: the list has no order, and a different one every second would send each of them
+// the volume again and again and ignore their buttons.
+func findPCM(cur dbus.ObjectPath) dbus.ObjectPath {
 	var pcms map[dbus.ObjectPath]map[string]dbus.Variant
 	if err := bus.Object("org.bluealsa", "/org/bluealsa").Call("org.bluealsa.Manager1.GetPCMs", 0).Store(&pcms); err != nil {
 		return ""
 	}
+	return choosePhone(cur, pcms)
+}
+
+func choosePhone(cur dbus.ObjectPath, pcms map[dbus.ObjectPath]map[string]dbus.Variant) (first dbus.ObjectPath) {
 	for p, props := range pcms {
-		if t, _ := props["Transport"].Value().(string); t == a2dpSink {
+		if t, _ := props["Transport"].Value().(string); t != a2dpSink {
+			continue
+		}
+		if p == cur {
 			return p
 		}
+		if first == "" || p < first {
+			first = p
+		}
 	}
-	return ""
+	return first
+}
+
+// fromPhone: a phone reports its volume. With several phones the one that reports becomes the current one. Its first report
+// only does that: it may be far from the speaker's volume, which only the other phone was told, and taking it over would
+// make the speaker suddenly loud. Instead it gets the speaker's volume.
+func (s *volState) fromPhone(pcm dbus.ObjectPath, p int) {
+	s.mu.Lock()
+	if s.pcm != "" && pcm != s.pcm {
+		now := time.Now()
+		s.pcm, s.lastPhone, s.connected = pcm, p, now
+		// at once, not with the next tick: a second press could come first. Only if it differs, or the phones' answers
+		// to this would make them take over from each other forever.
+		send := s.cur >= 0 && phoneToMusic(p) != s.cur
+		if send {
+			p = s.sendPhone(s.cur, now)
+		}
+		s.mu.Unlock()
+		if send {
+			s.toPhone(pcm, p)
+		}
+		return
+	}
+	s.mu.Unlock()
+	s.onPhone(p)
+}
+
+func (s *volState) phone() dbus.ObjectPath {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pcm
 }
 
 func setPhone(pcm dbus.ObjectPath, p int) {
@@ -318,10 +360,10 @@ func volumeLoop() {
 			}
 			props, _ := sg.Body[1].(map[string]dbus.Variant)
 			if p, ok := phoneVolume(sg.Path, props); ok {
-				vs.onPhone(p)
+				vs.fromPhone(sg.Path, p)
 			}
 		case <-tick.C:
-			vs.onTick(findPCM(), time.Now())
+			vs.onTick(findPCM(vs.phone()), time.Now())
 		}
 	}
 }
