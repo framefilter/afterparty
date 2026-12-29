@@ -268,7 +268,8 @@ func syslogMessage(host string, l logLine) string {
 	if host == "" {
 		host = "-"
 	}
-	return fmt.Sprintf("<%d>1 %s %s afterparty-%s - - - %s", pri, l.Time.UTC().Format("2006-01-02T15:04:05.000Z"), host, app, l.Text)
+	return fmt.Sprintf("<%d>1 %s %s afterparty-%s - - - %s", pri, l.Time.UTC().Format("2006-01-02T15:04:05.000Z"), host, app,
+		pairingTokenRE.ReplaceAllString(l.Text, "SP:"+removed))
 }
 
 func (h *logHub) syslog(l logLine) {

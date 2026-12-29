@@ -120,6 +120,7 @@ async function drawTokens() {
 }
 function bindTokens() {
   if (!tokensList) loadTokens();
+  $('#tk-scope').addEventListener('change', () => { dirty = true; }); // the choice belongs to no Save button; keep it too
   $('#tk-add').onclick = () => act(async () => { const r = await api('/api/tokens', 'POST', { name: $('#tk-name').value, scope: segVal('tk-scope') }); newToken = r.token; await drawTokens(); });
   const cp = $('#tk-copy'); if (cp) cp.onclick = () => { navigator.clipboard ? navigator.clipboard.writeText(newToken).then(() => toast(tt('Copied', 'Kopiert'), 'ok')) : toast(newToken); };
   $$('[data-tkdel]').forEach(b => b.onclick = async () => { if (await ask(tt('Delete this key? Programs using it lose access.', 'Diesen Schlüssel löschen? Programme damit verlieren den Zugang.'), tt('Delete key', 'Schlüssel löschen'), true)) act(async () => { await api('/api/tokens/delete', 'POST', { id: b.dataset.tkdel }); newToken = ''; await drawTokens(); }); });

@@ -41,11 +41,16 @@ function outputBody() {
   return h;
 }
 const outputHTML = () => `<div class="card" data-tier="yellow" id="c-out">${outputBody()}</div>`;
-let outBusy = false;
+let outBusy = false, outSet = 0; // outSet: an answer asked for before the output was switched is out of date
 async function loadOutputs() {
   if (outBusy) return;
   outBusy = true;
-  try { outData = await api('/api/outputs', 'GET', undefined, NET_WAIT_MS); } catch (e) { return; } finally { outBusy = false; }
+  const n = outSet;
+  try {
+    const d = await api('/api/outputs', 'GET', undefined, NET_WAIT_MS);
+    if (n !== outSet) return;
+    outData = d;
+  } catch (e) { return; } finally { outBusy = false; }
   const c = $('#c-out');
   if (c && shown('output')) redraw(c, outputBody);
 }
@@ -58,7 +63,7 @@ function bindOutput() {
     if (b && b.dataset.btact === 'forget' && !await ask(tt('Remove the pairing with this Bluetooth speaker? To use it again, pair it again.', 'Kopplung mit diesem Bluetooth-Lautsprecher entfernen? Danach muss er neu gekoppelt werden.'), tt('Remove pairing', 'Kopplung entfernen'), true)) return;
     if (u) {
       if (!await ask(tt('Switch the output? The receivers (Spotify, AirPlay …) restart for a moment.', 'Ausgabe wechseln? Die Empfänger (Spotify, AirPlay …) starten kurz neu.'), tt('Switch output', 'Ausgabe wechseln'))) return;
-      act(async () => { outData = await api('/api/outputs', 'PUT', { id: u.dataset.outset }); redraw(c, outputBody); }, tt('Output switched', 'Ausgabe gewechselt'));
+      act(async () => { outData = await api('/api/outputs', 'PUT', { id: u.dataset.outset }); outSet++; redraw(c, outputBody); }, tt('Output switched', 'Ausgabe gewechselt'));
     } else if (b) {
       act(async () => { await api('/api/outputs/bluetooth', 'POST', { action: b.dataset.btact, addr: b.dataset.addr || '' }); setTimeout(loadOutputs, 800); });
     }

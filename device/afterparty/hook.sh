@@ -120,11 +120,32 @@ fw_open(){
       case $proto in tcp|udp) echo "-p $proto --dport $port -j RETURN" ;; esac
     done
   done
+  fw_ports ok | while read -r proto port; do echo "-p $proto --dport $port -j RETURN"; done
+}
+
+# fw_ports ok|bad: the lines of ports.local and ports.afterpartyd that open a port ("tcp 8080", "udp 7000:7010 note"), or
+# those that start like one but are not valid. One bad line must not keep iptables from taking all the others: after a
+# restart there is no older chain, and the speaker would stand without a firewall. Line ends of Windows editors are fine.
+fw_ports(){
   for f in $D/ports.local $D/ports.afterpartyd; do
-    [ -f $f ] && grep -E '^(tcp|udp) [0-9:]+' $f | while read -r proto port _; do
-      echo "-p $proto --dport $port -j RETURN"
-    done
+    [ -f $f ] && awk -v want="$1" '{ sub(/\r$/, "") }
+      $1 == "tcp" || $1 == "udp" {
+        n = split($2, p, ":"); from = p[1] + 0; to = p[n] == "" ? 65535 : p[n] + 0   # "7000:" and ":1024" are ranges too
+        ok = $2 ~ /^([0-9]+(:[0-9]*)?|:[0-9]+)$/ && from <= to && to <= 65535
+        port = from; if (n > 1) port = from ":" to   # numbers: iptables reads 08080 as octal. The awk on the speaker takes "from (" for a function
+        if (ok && want == "ok") print $1, port
+        if (!ok && want == "bad") print
+      }' $f
   done
+}
+
+# fw_report: names the skipped lines once, and again when they change
+fw_report(){
+  own_dir $RL 700 || return 0
+  bad=$(fw_ports bad)
+  [ "$bad" != "$(cat $RL/fw-skipped 2>/dev/null)" ] || return 0
+  echo "$bad" > $RL/fw-skipped
+  [ -z "$bad" ] || log "ERROR: firewall: line without a valid port skipped: $(echo "$bad" | cut -c1-80 | tr '\n' ';')"
 }
 
 # ---- Firewall: Quellen je Port (FIREWALL_FROM) ----
@@ -212,6 +233,7 @@ firewall(){
     rm -f $R/afterparty-fw.rules; log "Firewall off"
     return 0
   fi
+  fw_report
   want=$(fw_rules | fw_restrict | awk '!seen[$0]++')
   if iptables -C INPUT -j AFTERPARTY 2>/dev/null && [ "$want" = "$(cat $R/afterparty-fw.rules 2>/dev/null)" ]; then return 0; fi
   # neue Kette vollständig aufbauen, dann umhängen: es gibt keinen Moment ohne DROP am Ende
@@ -231,7 +253,11 @@ EOF
     log "ERROR: firewall rule failed ($bad) – chain left as it was, retrying on the next pass"
     return 1
   fi
-  iptables -I INPUT 1 -j AFTERPARTY_NEW
+  if ! iptables -I INPUT 1 -j AFTERPARTY_NEW; then   # the old chain stays until the new one is really in place
+    iptables -F AFTERPARTY_NEW 2>/dev/null; iptables -X AFTERPARTY_NEW 2>/dev/null
+    log "ERROR: firewall chain could not be put in place – left as it was, retrying on the next pass"
+    return 1
+  fi
   while iptables -D INPUT -j AFTERPARTY 2>/dev/null; do :; done
   iptables -F AFTERPARTY 2>/dev/null; iptables -X AFTERPARTY 2>/dev/null
   iptables -E AFTERPARTY_NEW AFTERPARTY

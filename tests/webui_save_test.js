@@ -102,6 +102,9 @@ async function lateListsKeepVoice() {
 
 // The Wi-Fi guard's choice of buttons works: without bindSeg a click does nothing, and Save sends the old value.
 function choicesAreBound() {
+  const page = f => fs.readFileSync(path.join(__dirname, '..', 'src', 'afterpartyd', 'web', 'pages', f), 'utf8');
+  ok(/'\/api\/outputs', 'PUT'[^;]*;\s*outSet\+\+;/.test(page('settings.js')), 'settings.js: Ausgabe gewechselt, ältere Antworten gelten nicht mehr');
+  ok(/newToken = r\.token; await drawTokens\(\)/.test(page('system.js')), 'system.js: neuer Schlüssel wird immer gezeigt');
   const B = realPages();
   B.ctx.__seg = 0;
   B.run('bindSeg = () => { __seg++; }; bindNetwork()');
@@ -133,6 +136,12 @@ async function outputCardStays() {
   answer = true;
   await B.advance(6000);
   ok(asked > 1, 'Ausgabe: nach der Frist wieder abgefragt');
+  // an answer that was asked for before the output was switched arrives after it
+  B.run('outBusy = false; outData = { new: 1 }');
+  const late = B.run('loadOutputs()');
+  B.run('outSet++');
+  await late;
+  ok(B.run('outData.new') === 1, 'Ausgabe: veraltete Antwort nach dem Wechsel verworfen');
 }
 
 (async () => {

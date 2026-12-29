@@ -98,6 +98,7 @@ func (c *diagCleaner) text(s string) string {
 
 // values: rules that keep JSON valid.
 func (c *diagCleaner) values(s string) string {
+	s = pairingTokenRE.ReplaceAllString(s, "SP:"+removed) // the logs are cleaned when written; this is the second look
 	s = diagLogin.ReplaceAllString(s, "${1}")
 	if c.tts != nil {
 		s = c.tts.ReplaceAllString(s, removed)

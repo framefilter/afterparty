@@ -41,6 +41,9 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
 
 #### Fixed
+- Backup: own sounds longer than about 20 seconds were silently left out. They are in the backup now, and a file too large to restore is refused instead of cut off.
+- Firewall: a line without a valid port in `ports.local`, or one saved with a Windows editor, no longer keeps the whole firewall from starting. It is skipped and named in the log. The old rules stay until the new ones are in place.
+- The pairing code of Music Assistant is also removed from the diagnostics package and from forwarded log lines, in case one still holds it.
 - Web page: saving the *Home Assistant* card or creating an API key no longer puts unsaved voice settings back. *Microphone off* could switch itself on again that way.
 - Web page: *Sensitive*, *Normal* and *Relaxed* of the Wi-Fi guard work. A click did nothing, and *Save* kept the old values.
 - Web page: on the *Output* page an opened help text stays open, and clicks no longer get lost.

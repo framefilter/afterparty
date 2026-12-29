@@ -149,6 +149,23 @@ firewall
 check "Regel gescheitert: Kette nicht eingehängt, gemeldet" '! grep -q "iptables -I INPUT" $T/calls && [ ! -e $T/r/afterparty-fw.rules ] && grep -q "ERROR: firewall rule failed" $T/d/hook.log'
 printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables
 
+# the new chain cannot be put in place: the old one stays, nothing is noted as done
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\ncase "$1 $*" in -C*|-D*|-I*) exit 1 ;; esac\n' > $T/bin/iptables
+: > $T/calls; rm -f $T/r/afterparty-fw.rules
+firewall
+check "neue Kette nicht einhängbar: alte bleibt, gemeldet" '! grep -q "iptables -D INPUT -j AFTERPARTY$" $T/calls && ! grep -q "iptables -X AFTERPARTY$" $T/calls && [ ! -e $T/r/afterparty-fw.rules ] && grep -q "ERROR: firewall chain could not be put in place" $T/d/hook.log'
+# bad lines in ports.local: skipped and named once, the firewall comes up with all the others
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\ncase "$1 $*" in -C*|-D*) exit 1 ;; esac\nfor p; do case $p in *[*a-z]80*|99999|90:80) exit 1 ;; esac; done\n' > $T/bin/iptables
+printf 'tcp 7001\r\nudp 7002:7003 range\ntcp 99999\ntcp 80a\ntcp 90:80\ntcp 8*\n# tcp 7004\ntcp\t7005\ntcp 07006\nudp 65000:\ntcp :90\ntcp :\n' > $T/d/ports.local
+: > $T/calls; rm -f $T/r/afterparty-fw.rules
+firewall; firewall; r=$(fw_rules)
+check "ports.local mit Fehlern: gültige Zeilen offen" '(for p in 7001 7002:7003 7005 7006 65000:65535 0:90; do echo "$r" | grep -qxe "-p [a-z]* --dport $p -j RETURN" || exit 1; done)'
+check "ports.local mit Fehlern: ungültige und Kommentare nicht" '! echo "$r" | grep -qE -- "--dport (99999|80a|90:80|8\*|7004)"'
+check "ports.local mit Fehlern: Firewall steht trotzdem" 'grep -qx "iptables -A AFTERPARTY_NEW -j DROP" $T/calls && grep -q "iptables -I INPUT 1 -j AFTERPARTY_NEW" $T/calls && [ -s $T/r/afterparty-fw.rules ]'
+check "ports.local mit Fehlern: einmal gemeldet" '[ "$(grep -c "line without a valid port skipped: tcp 99999;tcp 80a;tcp 90:80;tcp 8\*;tcp :;" $T/d/hook.log)" = 1 ]'
+rm $T/d/ports.local
+printf '#!/bin/sh\necho "iptables $*" >> "$CALLS"\n' > $T/bin/iptables
+
 # ---- Bluetooth-Funk ----
 bt_radio
 check "Vorgabe: Bluetooth-Funk bleibt an" '[ "$(cat $T/rfkill/rfkill1/soft)" = 0 ]'

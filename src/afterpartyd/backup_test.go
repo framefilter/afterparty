@@ -61,3 +61,55 @@ func TestRestoreKeepsMicOff(t *testing.T) {
 		}
 	}
 }
+
+// Own sounds last up to a minute (11 MB): they are in the backup and come back whole. A larger file is refused before
+// anything is written, not cut off.
+func TestBackupLargeFiles(t *testing.T) {
+	old := dataDir
+	dataDir = t.TempDir()
+	defer func() { dataDir = old }()
+	conf := filepath.Join(dataDir, "config")
+	os.WriteFile(conf, []byte("DEVICE_NAME=\"A\"\n"), 0o600)
+	os.MkdirAll(filepath.Join(dataDir, "sounds"), 0o755)
+	sound := bytes.Repeat([]byte("sound..."), 60*48000*4/8)
+	tone := filepath.Join(dataDir, "sounds", "tone-alarm.wav")
+	os.WriteFile(tone, sound, 0o644)
+	os.WriteFile(filepath.Join(dataDir, "sounds", "huge.wav"), make([]byte, backupMaxFile+1), 0o644)
+	var b bytes.Buffer
+	if err := writeBackup(&b); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Join(dataDir, "sounds"))
+	if n, err := restoreBackup(&b); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if got, _ := os.ReadFile(tone); !bytes.Equal(got, sound) {
+		t.Fatalf("sound: %d bytes of %d", len(got), len(sound))
+	}
+	big := mkTarGz(t, map[string]string{"config": "DEVICE_NAME=\"B\"\n", "sounds/x.wav": string(make([]byte, backupMaxFile+1))})
+	if _, err := restoreBackup(bytes.NewReader(big)); err == nil {
+		t.Fatal("too large a file accepted")
+	}
+	if got, _ := os.ReadFile(conf); string(got) != "DEVICE_NAME=\"A\"\n" {
+		t.Fatalf("refused backup changed the settings: %s", got)
+	}
+}
+
+// More sounds than a restore takes: the backup leaves some out and can still be restored.
+func TestBackupTotal(t *testing.T) {
+	old := dataDir
+	dataDir = t.TempDir()
+	defer func() { dataDir = old }()
+	os.WriteFile(filepath.Join(dataDir, "config"), []byte("DEVICE_NAME=\"A\"\n"), 0o600)
+	os.MkdirAll(filepath.Join(dataDir, "sounds"), 0o755)
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		os.WriteFile(filepath.Join(dataDir, "sounds", n+".wav"), make([]byte, 11<<20), 0o644)
+	}
+	var b bytes.Buffer
+	if err := writeBackup(&b); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := restoreBackup(&b); err != nil || n != 4 {
+		t.Fatal(n, err)
+	}
+}

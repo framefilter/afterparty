@@ -90,12 +90,21 @@ func fileName(prefix, name string) string {
 	return fmt.Sprintf("%s-%s-%s.tar.gz", prefix, strings.Trim(n, "-"), time.Now().Format("2006-01-02"))
 }
 
+// One file in a backup, and all of them together. An own sound may last a minute, 11 MB. Making and restoring a backup
+// have the same limits, so that every backup can be restored.
+const (
+	backupMaxFile  = 12 << 20
+	backupMaxTotal = 40 << 20
+)
+
 // writeBackup schreibt die Sicherung als tar.gz.
 func writeBackup(w io.Writer) error {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
+	total := 0
 	for _, f := range backupFiles {
 		if b, err := os.ReadFile(filepath.Join(dataDir, f)); err == nil {
+			total += len(b)
 			if err := tarFile(tw, f, b, 0o600); err != nil {
 				return err
 			}
@@ -103,7 +112,7 @@ func writeBackup(w io.Writer) error {
 	}
 	for _, d := range backupDirs {
 		root := filepath.Join(dataDir, d)
-		filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 			if err != nil || e.IsDir() || !e.Type().IsRegular() {
 				return nil
 			}
@@ -111,11 +120,24 @@ func writeBackup(w io.Writer) error {
 			if backupSkip(filepath.ToSlash(rel)) {
 				return nil
 			}
-			if b, err := os.ReadFile(p); err == nil && len(b) < 4<<20 {
-				tarFile(tw, filepath.ToSlash(rel), b, 0o600)
+			fi, err := e.Info()
+			if err != nil {
+				return nil
 			}
-			return nil
+			if fi.Size() > backupMaxFile || int64(total)+fi.Size() > backupMaxTotal {
+				logf("Backup: %s left out, too large", rel)
+				return nil
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return nil
+			}
+			total += len(b)
+			return tarFile(tw, filepath.ToSlash(rel), b, 0o600)
 		})
+		if err != nil {
+			return err
+		}
 	}
 	if err := tw.Close(); err != nil {
 		return err
@@ -199,11 +221,14 @@ func restoreBackup(r io.Reader) (int, error) {
 		if skip {
 			continue
 		}
-		b, err := io.ReadAll(io.LimitReader(tr, 8<<20))
+		b, err := io.ReadAll(io.LimitReader(tr, backupMaxFile+1))
 		if err != nil {
 			return 0, err
 		}
-		if total += len(b); total > 40<<20 {
+		if len(b) > backupMaxFile { // never restore a part of a file
+			return 0, uiErrorf("%s in the backup is too large", "%s in der Sicherung ist zu groß", name)
+		}
+		if total += len(b); total > backupMaxTotal {
 			return 0, uiErrorf("backup too large", "Sicherung zu groß")
 		}
 		files = append(files, entry{name, b})

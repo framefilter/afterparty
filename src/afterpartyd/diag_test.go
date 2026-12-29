@@ -162,6 +162,7 @@ func TestDiagPatterns(t *testing.T) {
 		`Bluetooth output: pairing with Mika's old box: timeout`:                        `Bluetooth output: pairing with (removed): timeout`,
 		`Bluetooth output: connecting to Mika's: box: refused`:                          `Bluetooth output: connecting to (removed): box: refused`,
 		`{"contentId":"https:\/\/a.example.org\/x?sig=abc"}`:                            `{"contentId":"https://a.example.org/x?(removed)"}`,
+		"pair with SP:" + strings.Repeat("AB12", 9) + " now":                            `pair with SP:(removed) now`,
 		`Authorization: Bearer abc123`:                                                  `Authorization: Bearer (removed)`,
 		`token handed over, player ready; pass --allow-unpaired`:                        `token handed over, player ready; pass --allow-unpaired`,
 	} {

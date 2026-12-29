@@ -294,3 +294,11 @@ func TestLogLinesAreCheap(t *testing.T) {
 		t.Fatalf("%.0f Allokationen je Zeile", n)
 	}
 }
+
+// A pairing token never leaves the speaker in a forwarded log line.
+func TestSyslogWithoutPairingToken(t *testing.T) {
+	m := syslogMessage("speaker", logLine{Service: "sendspin", Text: "token SP:" + strings.Repeat("AB12", 9) + " ready"})
+	if strings.Contains(m, "AB12") || !strings.HasSuffix(m, "token SP:(removed) ready") {
+		t.Fatal(m)
+	}
+}
