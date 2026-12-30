@@ -60,6 +60,7 @@ step "sendspin-cpp: Tests mit den Schaltern des Programms" sh tests/sendspin_cpp
 step "ELF: schwache Versionsanforderung" sh tests/elf_weak_test.sh
 step "Klang-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-eq-test tests/eq_test.c device/src/afterparty-eq.c -lm && /tmp/afterparty-eq-test"
 step "Visualizer-Plugin übersetzt" sh -c "cc -shared -fPIC -O2 -Wall -Wextra -Werror -o /tmp/afterparty-tap.so device/src/afterparty-viz-tap.c"
+step "Visualizer-Plugin" sh -c "cc -O2 -Wall -Wextra -Werror -o /tmp/afterparty-viztap-prog tests/viztap_test.c && /tmp/afterparty-viztap-prog"
 step "Shell-Syntax" sh -c 'for f in device/afterparty/*.sh device/afterparty/services/*.sh targets/*/*.sh targets/*/services/*.sh; do sh -n "$f" || exit 1; done; for f in *.sh scripts/*.sh tools/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'
 step "shellcheck (Gerät, POSIX sh)" shellcheck_device
 step "Weboberfläche (Syntax)" sh -c "node --check src/afterpartyd/web/app.js && node --check src/afterpartyd/web/core.js && for f in src/afterpartyd/web/pages/*.js; do node --check \$f || exit 1; done && node --check src/afterpartyd/web/roomeq.js && node --check src/afterpartyd/web/dnsfields.js && node --check src/afterpartyd/web/live.js && node --check src/afterpartyd/web/login.js && node --check src/afterpartyd/web/boot.js"

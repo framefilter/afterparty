@@ -56,7 +56,7 @@ func sendspinCtlCmd(ctx context.Context, cmd string) *exec.Cmd {
 	if uid <= 0 {
 		return exec.CommandContext(ctx, sendspinCLI, cmd, "--control-socket", sendspinSock)
 	}
-	c := exec.CommandContext(ctx, filepath.Join(runDir, "afterparty-sendspin", "bin", "sendspin-cli"), cmd,
+	c := exec.CommandContext(ctx, filepath.Join(runDir, "afterparty-players", "sendspin", "bin", "sendspin-cli"), cmd,
 		"--control-socket", sendspinSock)
 	id := uint32(uid)
 	c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: id, Gid: id, Groups: []uint32{}}}
@@ -65,9 +65,6 @@ func sendspinCtlCmd(ctx context.Context, cmd string) *exec.Cmd {
 
 // ctlOwner: Benutzer, dem Socket und Gegenüber gehören müssen (SENDSPIN_UID, sonst root bzw. der eigene)
 func ctlOwner(sock string) int {
-	if sock == sendspinGoSock { // läuft immer als root, auch mit SENDSPIN_UID
-		return os.Geteuid()
-	}
 	if u := sendspinUIDFn(); u > 0 {
 		return u
 	}

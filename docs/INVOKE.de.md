@@ -82,10 +82,11 @@ CVE-2019-11477), `FIREWALL_FROM` (Ports nur von bestimmten Adressen; Neues gilt 
 zurückgenommen, wenn es niemand über eine neue SSH-Sitzung mit `sh /data/afterparty/hook.sh --confirm-firewall`
 bestätigt; nur einzelne Ports, der UDP-Bereich 6001 bis 6011 von AirPlay bleibt also für alle Adressen offen),
 `DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
-`CAST_PLAYER_UID` (GStreamer des Cast-Players ohne root), `MEDIA_UID` (GStreamer für Radio, Podcasts, Weck-Streams,
-Ansagen und hochgeladene Klänge ohne root), `SENDSPIN_UID` (sendspin-cli ohne root; die Schlüssel ziehen einmal nach
-`/data/afterparty-sendspin` um) und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk
-sperrt. Der sshd des Herstellers (dropbear 2016.72, im Werksabbild mit `-B`: root ohne Passwort) wird angehalten,
+und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk
+sperrt. Programme, die Medien aus dem Netz auswerten, laufen ohne root: `CAST_PLAYER_UID` (Cast), `MEDIA_UID` (Radio, Podcasts,
+Weck-Streams, Ansagen, hochgeladene Klänge), `SENDSPIN_UID` (Music Assistant; die Schlüssel werden nach
+`/data/afterparty-sendspin` kopiert) und `UPNP_UID` (UPnP/DLNA) sind leer für die Vorgabe 10951 bis 10954; `"root"`
+lässt den jeweiligen wieder als root laufen. Geht der Ton an einen Bluetooth-Lautsprecher, laufen sie als root. Der sshd des Herstellers (dropbear 2016.72, im Werksabbild mit `-B`: root ohne Passwort) wird angehalten,
 sobald das WLAN steht, und kann nicht mehr starten.
 
 ## Installation

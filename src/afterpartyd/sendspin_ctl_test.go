@@ -108,7 +108,7 @@ func TestSendspinCtlDropsRoot(t *testing.T) {
 	if c == nil || c.Uid != 10952 || c.Gid != 10952 || len(c.Groups) != 0 {
 		t.Fatalf("Benutzer: %+v", c)
 	}
-	if cmd.Path != filepath.Join(runDir, "afterparty-sendspin", "bin", "sendspin-cli") {
+	if cmd.Path != filepath.Join(runDir, "afterparty-players", "sendspin", "bin", "sendspin-cli") {
 		t.Fatalf("Programm: %s", cmd.Path)
 	}
 	sendspinUIDFn = func() int { return 0 }

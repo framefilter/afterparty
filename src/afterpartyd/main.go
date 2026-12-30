@@ -27,10 +27,8 @@ func helperCall(args []string) bool {
 		return true
 	case len(args) == 4 && args[1] == "-wake-check":
 		os.Exit(wakeCheckChild(args[2], args[3]))
-	case len(args) >= 2 && args[1] == "-run-as":
-		err := runAs(args) // kehrt nur bei einem Fehler zurück
-		fmt.Fprintln(os.Stderr, "afterpartyd -run-as:", err)
-		os.Exit(1)
+	case len(args) >= 2 && asUser[args[1]] != nil:
+		os.Exit(asUserCall(args))
 	case len(args) >= 2 && waitStart[args[1]] != nil:
 		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})                // welche Schnittstelle das WLAN ist
 		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, waitStart[args[1]]) // kehrt nur bei einem Fehler zurück
@@ -89,8 +87,13 @@ func main() {
 	sweepPlayers() // Wiedergabe der vorigen Laufzeit (player_orphans.go)
 
 	cfg := &shellConfig{path: *cfgPath}
-	setMediaUID(cfg.Get("MEDIA_UID", "")) // gst-launch ohne root (media.go)
-	sendspinUIDFn = func() int { return parseUID(cfg.Get("SENDSPIN_UID", "")) }
+	setMediaUID(playerUID(cfg, "MEDIA_UID")) // gst-launch ohne root (media.go)
+	sendspinUIDFn = func() int {
+		if toBluetooth() {
+			return 0
+		}
+		return parseUID(playerUID(cfg, "SENDSPIN_UID"))
+	}
 	configureTarget(cfg)
 	if c := cfg.Get("ALSA_CARD", ""); c != "" {
 		hw.MixerCard = c

@@ -51,6 +51,7 @@ functions; without a `target.sh` the hook uses neutral defaults (no target name,
 TARGET_ID=invoke
 TARGET_NAME="HK Invoke"        # device name while DEVICE_NAME is empty (AFTERPARTY_NAME for the services)
 TARGET_FIREWALL=on             # default of FIREWALL (chain AFTERPARTY)
+export AFTERPARTY_MEDIA_UID=10951   # user of the media player; also _CAST_PLAYER_UID, _SENDSPIN_UID, _UPNP_UID; none = root
 TARGET_IFACE=wlan0             # default of WIFI_IFACE ("" = interface of the default route)
 TARGET_DBUS=unix:path=/run/dbus/system_bus_socket   # DBUS_SYSTEM_BUS_ADDRESS for the services
 TARGET_FW_CLOSE="5555 7777 9998 9999"   # vendor TCP ports dropped even for established connections unless opened

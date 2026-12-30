@@ -329,11 +329,13 @@ own_dir(){
 }
 
 # run_guard: any program may write to $R. What another user puts there under our names (a lock, a folder, a pipe that never
-# ends) goes aside before anything reads or writes it. The media user's home is theirs; media.go checks it itself.
+# ends) goes aside before anything reads or writes it. The players' own folders are in afterparty-players (chain-copy), made
+# here before any of them starts, so that none can take the name.
 run_guard(){
   for f in "$R"/afterparty-*; do
-    if [ "$f" = $R/afterparty-media-home ]; then continue; elif [ -L "$f" ] || { [ -e "$f" ] && [ ! -O "$f" ]; }; then quarantine "$f"; fi
+    if [ -L "$f" ] || { [ -e "$f" ] && [ ! -O "$f" ]; }; then quarantine "$f"; fi
   done
+  [ -d "$R/afterparty-players" ] || mkdir -m 711 "$R/afterparty-players"   # never moved away while players use it
 }
 
 # own_tree <verzeichnis> (echter Pfad unter $DR): Einträge, die nicht root gehören oder für andere schreibbar sind,

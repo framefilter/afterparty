@@ -175,7 +175,7 @@ func confFor(id string) string {
     slave.pcm {
         type dmix
         ipc_key 4731
-        ipc_perm 0660
+        ipc_perm 0666
         slave {
             pcm "hw:%s,0"
             rate 48000

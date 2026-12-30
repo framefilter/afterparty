@@ -931,7 +931,7 @@ unchanged. The recommended setup turns them on.
 - **The Cast player runs as its own user with `CAST_PLAYER_UID`** (a number nobody else uses, e.g. 23456).
   gst-launch, which parses media from the network with the device's 2016 demuxers and decoders, runs without root,
   without groups and without capabilities. `/data/afterparty` holds keys and credentials and stays closed to it; the
-  player gets a readable copy of the audio chain in `/run/afterparty-cast` and its own home there. The receiver
+  player gets a readable copy of the audio chain in `/run/afterparty-players/cast` and its own home beside it. The receiver
   itself stays root (it needs nothing from root either, but runs inside the daemon's process tree; next step if Cast
   stays). Cast is meant as a fallback until Sendspin has passed its soak test; after that it can be switched off.
 - **Bluetooth off means radio off.** `SERVICE_BLUETOOTH="off"` now also soft-blocks the Bluetooth controller (rfkill);
@@ -1568,12 +1568,25 @@ that take network input) could rename those away and put its own in their place.
   deleted into, also when switching back to root. The daemon checks the socket before every use (a real socket of
   that user, no symlink) and, since the name could be swapped between that check and the connect, after connecting
   checks who is at the other end (`SO_PEERCRED`) before it sends anything; it reads at most 64 KiB with a deadline, and runs the `sendspin-cli` command client for the
-  pairing token as that same user, so root never parses the de-privileged process's output itself. Opt-in, empty = root as before: a wrong
-  number on another device must not cost the alarm sound. If the copy cannot be made, that playback runs as root
+  pairing token as that same user, so root never parses the de-privileged process's output itself. A target
+  without its own numbers stays root: a wrong number there must not cost the alarm sound. If the copy cannot be made, that playback runs as root
   and the log says so (an alarm that rings beats one that is safe and silent). No `RLIMIT_AS`: the decode memory
   cap comes with the WAV/decoder fixes. Tests: `TestRunAsArgs`, `TestMediaWithoutRoot`, `TestMediaGstSites`, the
   `SENDSPIN_UID` checks in `tests/sendspin_service_test.sh`, `TestSendspinCtlSockChecked`,
   `TestSendspinCtlReplyBounded`, `TestSendspinCtlDropsRoot`, `TestSendspinCtlPeerChecked` (all failed before).
+- **Players without root by default on the Invoke.** `targets/invoke/target.sh` sets one number each for Cast (10954), the
+  daemon's media (10951), Sendspin (10952) and UPnP (10953); an empty setting means that number, `"root"` means root
+  (`bin/player-user` for the services, `playerUID` in the daemon). sendspin-go and gmediarender now drop root too.
+  Sound to a Bluetooth speaker stays root: it goes through the system bus, which admits only root, and opening the bus
+  would let a player that was taken over talk to the Bluetooth services. sendspin-cli's one state file (identity,
+  pairings) is copied back to `/data/afterparty/sendspin-cli` at every start, read by its own user and never by root
+  (`-read-state`: a plain file with nothing but `name = value` lines),
+  so a start as root or an older version keeps the same player in Music Assistant; `.synced` is the file as both last had
+  it, and if root's differs from it, root played last and its file is taken. The working folders are all in
+  `/run/afterparty-players`, which only root can change and the hook makes before any player starts: `/run` itself is
+  open to all users. The light ring's sound tap follows no link and maps nothing, since players with and without root
+  share its file.
+  Still root: librespot, shairport-sync, snapclient, Tidal Connect, BlueZ.
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
   `/api/settings`; everything else answers 403, so a new route is closed to it by default. Status and settings come
   in a view built from an allow-list (`readview.go`: volume, state, names, times, numbers), so a new field stays

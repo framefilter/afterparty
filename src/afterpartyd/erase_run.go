@@ -429,7 +429,7 @@ var eraseConfigDefaults = [][2]string{
 	{"AIRPLAY_PASSWORD", ""}, {"SNAPCAST_SERVER", ""}, {"NTP_SERVER", "pool.ntp.org"}, {"WEB_TLS", "off"}, {"WEB_UI", ""},
 	{"HOME_ASSISTANT", ""}, {"SSH", "off"},
 	{"UPDATE_CHECK", ""}, {"WATCHDOG", "on"}, {"HARDEN_SYSCTL", ""}, {"FIREWALL_FROM", ""}, {"DNSMASQ_USER", ""},
-	{"CAST_PLAYER_UID", ""}, {"MEDIA_UID", ""}, {"SENDSPIN_UID", ""},
+	{"CAST_PLAYER_UID", ""}, {"MEDIA_UID", ""}, {"SENDSPIN_UID", ""}, {"UPNP_UID", ""},
 }
 
 func eraseConfig(pubkey string) string {

@@ -20,13 +20,13 @@ setup(){
   done
   # afterpartyd -run-as <uid> <programm>: Aufruf merken, Programm starten (Rechte abgeben kann der Test nicht)
   # -on-wifi <programm>: ohne WLAN ($T/nowifi) startet nichts
-  printf '#!/bin/sh\nif [ "$1" = -on-wifi ]; then echo x >> "%s/waited"; [ ! -e "%s/nowifi" ] || exit 0; shift; exec "$@"; fi\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T/out" "$T" "$T/out" > "$T/d/bin/afterpartyd"
+  printf '#!/bin/sh\n[ "$1" != -read-state ] || exec cat "$3"\nif [ "$1" = -on-wifi ]; then echo x >> "%s/waited"; [ ! -e "%s/nowifi" ] || exit 0; shift; exec "$@"; fi\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T/out" "$T" "$T/out" > "$T/d/bin/afterpartyd"
   # chown nur für die FIFO von alsa-quiet nachgebildet (ein Test ohne root kann keinen anderen Besitzer setzen)
   printf '#!/bin/sh\ncase "$2" in /proc/*/fd/*) echo "$*" > "%s/fifo-chown"; exit 0 ;; esac\nexec %s "$@"\n' "$T/out" "$(command -v chown)" > "$T/d/bin/chown"
   rm -rf "$T/ss"
   printf '#!/bin/sh\necho "$*" >> "%s/sleep"\n' "$T/out" > "$T/d/bin/sleep"
   chmod 755 "$T/d/bin/"*
-  cp "$ROOT/device/afterparty/bin/alsa-quiet" "$ROOT/device/afterparty/bin/chain-copy" "$T/d/bin/"
+  cp "$ROOT/device/afterparty/bin/alsa-quiet" "$ROOT/device/afterparty/bin/chain-copy" "$ROOT/device/afterparty/bin/player-user" "$T/d/bin/"
   : > "$T/d/config"
 }
 run(){ AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r AFTERPARTY_SENDSPIN_HOME=$T/ss sh "$ROOT/device/afterparty/services/sendspin.sh"; }
@@ -66,7 +66,7 @@ setup
 mkdir -p "$T/d/sendspin-cli" "$T/d/lib/ladspa"; echo schluessel > "$T/d/sendspin-cli/state.json"; : > "$T/d/lib/ladspa/afterparty-eq.so"
 printf 'path "%s/lib/ladspa"\n<%s/output.conf>\n' "$T/d" "$T/d" > "$T/d/asound-music.conf"; : > "$T/d/output.conf"
 uidcfg; run 2>/dev/null
-check "SENDSPIN_UID: über afterpartyd -run-as, Programm außerhalb von \$D (nur root)" '[ "$(cut -d" " -f1-3 "$T/out/runas")" = "-run-as 10952 $T/r/afterparty-sendspin/bin/sendspin-cli" ] && [ "$(ran)" = sendspin-cli ]'
+check "SENDSPIN_UID: über afterpartyd -run-as, Programm außerhalb von \$D (nur root)" '[ "$(cut -d" " -f1-3 "$T/out/runas")" = "-run-as 10952 $T/r/afterparty-players/sendspin/bin/sendspin-cli" ] && [ "$(ran)" = sendspin-cli ]'
 check "SENDSPIN_UID: FIFO von alsa-quiet gehört dem Benutzer (sonst scheitert -f /proc/self/fd/2)" 'grep -q "^10952 /proc/[0-9]*/fd/3$" "$T/out/fifo-chown"'
 check "Schlüssel übernommen: root-Verzeichnis (711), darin das des Benutzers (700)" '[ "$(cat "$T/out/home")" = "$T/ss/home" ] && [ "$(cat "$T/ss/home/state.json")" = schluessel ] && [ "$(stat -c %a "$T/ss")" = 711 ] && [ "$(stat -c %a "$T/ss/home")" = 700 ]'
 check "Tonkette lesbar, ohne Pfade in \$D" 'a=$(cat "$T/out/alsa"); [ "$a" != "$T/d/asound-music.conf" ] && [ -f "$a" ] && ! grep -q "$T/d/" "$a" && [ -f "$(dirname "$a")/lib/ladspa/afterparty-eq.so" ]'
@@ -91,6 +91,38 @@ check "Socket-Name als Verzeichnis: beiseite" '[ ! -e "$T/r/sendspin-cli/control
 # zurück zu root: das Verzeichnis des Benutzers wird nicht weiter benutzt
 setup; printf 'SENDSPIN_SERVER="ma.local:8927"\n' > "$T/d/config"; run
 check "ohne SENDSPIN_UID: Steuer-Verzeichnis neu, nur root (700)" '[ "$(stat -c "%u %a" "$T/r/sendspin-cli")" = "$(id -u) 700" ] && [ ! -e "$T/out/runas" ]'
+# The target's own number when the setting is empty; "root" and sound to a Bluetooth speaker: root. The keys go along
+export AFTERPARTY_SENDSPIN_UID=10952
+K=.local/state/sendspin-cli
+setup; echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"; run 2>/dev/null
+check "empty setting: the target's own user" 'grep -q "^-run-as 10952 .*/bin/sendspin-cli" "$T/out/runas" && [ "$(cat "$T/out/home")" = "$T/ss/home" ]'
+mkdir -p "$T/ss/home/$K"; echo key1 > "$T/ss/home/$K/state"; rm -f "$T/out/runas"
+echo '    type bluealsa' > "$T/d/output.conf"; run 2>/dev/null
+check "to a Bluetooth speaker: as root, same keys" '! grep -q "bin/sendspin-cli" "$T/out/runas" && [ "$(cat "$T/out/home")" = "$T/d/sendspin-cli" ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = key1 ]'
+echo key2 > "$T/d/sendspin-cli/$K/state"; run 2>/dev/null
+check "second start as root: its own newer keys stay" '[ "$(cat "$T/d/sendspin-cli/$K/state")" = key2 ]'
+: > "$T/d/output.conf"; run 2>/dev/null
+check "back without root: with the newer keys" '[ "$(cat "$T/out/home")" = "$T/ss/home" ] && [ "$(cat "$T/ss/home/$K/state")" = key2 ]'
+echo key3 > "$T/ss/home/$K/state"; run 2>/dev/null
+check "next start without root: the user's own newer keys" '[ "$(cat "$T/ss/home/$K/state")" = key3 ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = key3 ]'
+# an older version played as root and knows nothing of .synced
+echo key4 > "$T/d/sendspin-cli/$K/state"; run 2>/dev/null
+check "after going back and updating again: the pairing made in between stays" '[ "$(cat "$T/ss/home/$K/state")" = key4 ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = key4 ]'
+for bad in empty missing; do
+  if [ $bad = empty ]; then : > "$T/ss/home/$K/state"; else rm "$T/ss/home/$K/state"; fi; run 2>/dev/null
+  check "the user's file is $bad (power loss): the keys come from the copy" '[ "$(cat "$T/ss/home/$K/state")" = key4 ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = key4 ]'
+done
+# without .synced: a number set by hand means the user played last, an empty setting means root did
+rm "$T/ss/.synced"; echo user > "$T/ss/home/$K/state"; run 2>/dev/null
+check "first start, setting empty: root's keys" '[ "$(cat "$T/ss/home/$K/state")" = key4 ]'
+rm "$T/ss/.synced"; echo user > "$T/ss/home/$K/state"; echo 'SENDSPIN_UID="10952"' >> "$T/d/config"; run 2>/dev/null
+check "first start, number set by hand: the user's keys" '[ "$(cat "$T/ss/home/$K/state")" = user ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = user ]'
+setup; printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UID="root"\n' > "$T/d/config"; run
+check "SENDSPIN_UID=root: as root" '[ ! -e "$T/out/runas" ] && [ "$(cat "$T/out/home")" = "$T/d/sendspin-cli" ]'
+setup; mkdir -p "$T/d/sendspin/.config/sendspin"; echo 'client_id: old' > "$T/d/sendspin/.config/sendspin/player.yaml"; run 2>/dev/null
+check "sendspin-go: without root as well, its folder goes along" 'grep -q "^-run-as 10952 $T/r/afterparty-players/sendspin/bin/sendspin-player" "$T/out/runas" && [ "$(cat "$T/out/home")" = "$T/ss/go" ] && grep -q old "$T/ss/go/.config/sendspin/player.yaml" && ! arg --client-id'
+check "sendspin-go: control folder belongs to root" '[ "$(stat -c "%u %a" "$T/r/sendspin-player")" = "$(id -u) 1730" ]'
+unset AFTERPARTY_SENDSPIN_UID
 setup
 printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UID="0; rm -rf /"\n' > "$T/d/config"
 run

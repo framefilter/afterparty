@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"syscall"
 )
 
 // Klang: Bass, Höhen, Loudness und Nachtmodus. Gerechnet wird im LADSPA-Plugin afterparty_eq (device/src/afterparty-eq.c)
@@ -144,6 +145,17 @@ func (e *eqWriter) Kick() {
 	}
 }
 
+// openOwn: /dev/shm is open to every player's user. What one of them put under this name (a link, a file it could shorten
+// under the plugin) goes; only our own file is written.
+func openOwn(path string) (*os.File, error) {
+	if fi, err := os.Lstat(path); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); !fi.Mode().IsRegular() || ok && int(st.Uid) != os.Geteuid() {
+			os.Remove(path)
+		}
+	}
+	return os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
+}
+
 // write schreibt die Werte an Ort und Stelle (das Plugin hat die Datei eingeblendet): erst den Zähler ungerade,
 // dann die Werte, dann den Zähler gerade.
 func (e *eqWriter) write(p eqParams, force bool) error {
@@ -152,7 +164,7 @@ func (e *eqWriter) write(p eqParams, force bool) error {
 	if !force && p == e.last {
 		return nil
 	}
-	f, err := os.OpenFile(e.path, os.O_RDWR|os.O_CREATE, 0o644)
+	f, err := openOwn(e.path)
 	if err != nil {
 		return err
 	}

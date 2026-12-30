@@ -255,7 +255,7 @@ func (w *watcher) foreign() (names []string) {
 	all, _ := filepath.Glob(filepath.Join(w.run, "afterparty-*"))
 	for _, p := range all {
 		fi, err := os.Lstat(p)
-		if err != nil || filepath.Base(p) == "afterparty-media-home" {
+		if err != nil {
 			continue
 		}
 		if st, ok := fi.Sys().(*syscall.Stat_t); fi.Mode()&os.ModeSymlink != 0 || ok && int(st.Uid) != os.Geteuid() {

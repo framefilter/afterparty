@@ -26,6 +26,9 @@
 TARGET_ID=invoke
 TARGET_NAME="HK Invoke"
 TARGET_FIREWALL=on
+# Players that read media from the network run as these users, not as root, unless the settings say otherwise (bin/player-user).
+# Numbers nobody uses on the Invoke, one each, so that one player cannot touch another.
+export AFTERPARTY_CAST_PLAYER_UID=10954 AFTERPARTY_MEDIA_UID=10951 AFTERPARTY_SENDSPIN_UID=10952 AFTERPARTY_UPNP_UID=10953
 TARGET_IFACE=wlan0
 # Dienste des Herstellers (adbd, LUCI, bonefish/WAMP): auch Verbindungen aus der Zeit vor der Kette beim Start trennen
 TARGET_FW_CLOSE="5555 7777 9998 9999"

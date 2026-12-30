@@ -11,6 +11,7 @@ package main
 // Visualizer nichts.
 
 import (
+	"encoding/binary"
 	"math"
 	"math/cmplx"
 	"os"
@@ -18,7 +19,6 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 type VizSettings struct {
@@ -41,12 +41,11 @@ var vizColors = map[string][3]float64{
 type ringScene func(now time.Time, fr *ringFrame) (ok bool)
 
 const (
-	vizLEDs    = 12
-	vizFPS     = 25
-	vizFFT     = 2048
-	vizShmPath = "/dev/shm/afterparty-viz"
-	vizShmN    = 8192
-	vizMagic   = 0x315a5649
+	vizLEDs  = 12
+	vizFPS   = 25
+	vizFFT   = 2048
+	vizShmN  = 8192
+	vizMagic = 0x315a5649
 
 	vizMinBright = 5 // Helligkeit in %; darunter ist der Ring kaum zu sehen
 	vizMaxBright = 100
@@ -458,60 +457,70 @@ func hue(h float64) [3]float64 {
 
 // ---- Ringpuffer des Tonabgriffs ----
 
+var vizShmPath = "/dev/shm/afterparty-viz"
+
+// The file is open to every player's user. It is read, not mapped: shortening a mapped file would end this program.
 type vizTap struct {
-	data []byte
-	ino  uint64
+	f   *os.File
+	ino uint64
 }
+
+const vizShmSize = 16 + vizShmN*4
 
 // reopenTap öffnet den Puffer neu, wenn er fehlt oder ersetzt wurde (z. B. nach einem Neustart).
 func reopenTap(t *vizTap) *vizTap {
 	var st syscall.Stat_t
-	if err := syscall.Stat(vizShmPath, &st); err != nil {
-		if t != nil {
-			t.close()
-		}
-		return nil
-	}
-	if t != nil && t.ino == st.Ino {
+	err := syscall.Lstat(vizShmPath, &st)
+	if err == nil && t != nil && t.ino == st.Ino {
 		return t
 	}
 	if t != nil {
 		t.close()
 	}
-	f, err := os.Open(vizShmPath)
+	if err != nil || st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Size < vizShmSize {
+		return nil
+	}
+	f, err := os.OpenFile(vizShmPath, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
-	size := 16 + vizShmN*4
-	if st.Size < int64(size) {
-		return nil
-	}
-	d, err := syscall.Mmap(int(f.Fd()), 0, size, syscall.PROT_READ, syscall.MAP_SHARED)
-	if err != nil {
-		return nil
-	}
-	nt := &vizTap{data: d, ino: st.Ino}
-	if atomic.LoadUint32((*uint32)(unsafe.Pointer(&d[0]))) != vizMagic {
+	nt := &vizTap{f: f, ino: st.Ino}
+	if nt.word(0) != vizMagic {
 		nt.close()
 		return nil
 	}
 	return nt
 }
 
-func (t *vizTap) close() { syscall.Munmap(t.data) }
+func (t *vizTap) close() { t.f.Close() }
 
-func (t *vizTap) pos() uint32 { return atomic.LoadUint32((*uint32)(unsafe.Pointer(&t.data[8]))) }
+// word: a number from the head of the file, 0 if it cannot be read
+func (t *vizTap) word(off int64) uint32 {
+	var b [4]byte
+	if _, err := t.f.ReadAt(b[:], off); err != nil {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(b[:])
+}
+
+func (t *vizTap) pos() uint32 { return t.word(8) }
 
 // last füllt dst mit den neuesten Werten und liefert die Abtastrate.
 func (t *vizTap) last(dst []float32) int {
-	samples := unsafe.Slice((*float32)(unsafe.Pointer(&t.data[16])), vizShmN)
+	b := make([]byte, vizShmN*4)
 	end := t.pos()
-	for i := range dst {
-		dst[i] = samples[(end-uint32(len(dst))+uint32(i))&(vizShmN-1)]
+	if _, err := t.f.ReadAt(b, 16); err != nil {
+		clear(b)
 	}
-	rate := int(atomic.LoadUint32((*uint32)(unsafe.Pointer(&t.data[4]))))
-	if rate < 8000 || rate > 192000 {
+	for i := range dst {
+		at := (end - uint32(len(dst)) + uint32(i)) & (vizShmN - 1)
+		dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[at*4:]))
+		if !(dst[i] >= -8 && dst[i] <= 8) { // no sound: NaN, infinite; one would freeze the display's level for good
+			dst[i] = 0
+		}
+	}
+	rate := int(t.word(4))
+	if rate < 8000 || rate > vizFFT*vizFPS { // more would not fit into one picture (analyze)
 		rate = 48000
 	}
 	return rate

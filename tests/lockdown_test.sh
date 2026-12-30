@@ -397,19 +397,47 @@ check "HTTPS auf 443 (braucht der Hersteller): offen, afterpartyd weist ab" '! t
 : > $T/d/config
 
 # ---- Cast-Player ohne root (CAST_PLAYER_UID) ----
+mkdir -p $T/d/bin; cp "$ROOT/device/afterparty/bin/player-user" "$ROOT/device/afterparty/bin/chain-copy" $T/d/bin/
 mkdir -p $T/d/bin $T/d/lib/ladspa $T/d/bluez/lib
 printf '#!/bin/sh\necho "$@" > %s/cast.args\necho "$ALSA_CONFIG" >> %s/cast.args\n' "$T" "$T" > $T/d/bin/castrecv
 chmod 755 $T/d/bin/castrecv; : > $T/d/lib/ladspa/afterparty-eq.so
 printf 'path "%s/lib/ladspa"\n<%s/output.conf>\n' "$T/d" "$T/d" > $T/d/asound-music.conf; : > $T/d/output.conf
 : > $T/d/config
+AFTERPARTY_CAST_PLAYER_UID=10954 sh "$ROOT/device/afterparty/services/castrecv.sh" 2>/dev/null
+check "empty setting: Cast player as the target's own user" 'grep -q -- "-player-uid 10954 " $T/cast.args'
+echo 'CAST_PLAYER_UID="root"' > $T/d/config
 sh "$ROOT/device/afterparty/services/castrecv.sh" 2>/dev/null
-check "Vorgabe: Cast-Player wie bisher (root)" '! grep -q -- -player-uid $T/cast.args && grep -qx "$T/d/asound-music.conf" $T/cast.args'
+check "CAST_PLAYER_UID=root: Cast-Player als root" '! grep -q -- -player-uid $T/cast.args && grep -qx "$T/d/asound-music.conf" $T/cast.args'
 echo 'CAST_PLAYER_UID="23456"' > $T/d/config
 sh "$ROOT/device/afterparty/services/castrecv.sh" 2>/dev/null
-check "CAST_PLAYER_UID: Player-Benutzer und eigenes HOME" 'grep -q -- "-player-uid 23456 -player-home $T/r/afterparty-cast/home" $T/cast.args'
-check "lesbare Kopie der Tonkette ohne Pfade in \$D" 'grep -qx "$T/r/afterparty-cast/asound-music.conf" $T/cast.args && ! grep -q "$T/d/" $T/r/afterparty-cast/asound-music.conf && [ -f $T/r/afterparty-cast/lib/ladspa/afterparty-eq.so ]'
+check "CAST_PLAYER_UID: Player-Benutzer und eigenes HOME" 'grep -q -- "-player-uid 23456 -player-home $T/r/afterparty-players/cast-home" $T/cast.args'
+check "lesbare Kopie der Tonkette ohne Pfade in \$D" 'grep -qx "$T/r/afterparty-players/cast/asound-music.conf" $T/cast.args && ! grep -q "$T/d/" $T/r/afterparty-players/cast/asound-music.conf && [ -f $T/r/afterparty-players/cast/lib/ladspa/afterparty-eq.so ]'
 echo 'CAST_PLAYER_UID="0; rm -rf /"' > $T/d/config
 sh "$ROOT/device/afterparty/services/castrecv.sh" 2>/dev/null
 check "ungültige Nummer: wie bisher" '! grep -q -- -player-uid $T/cast.args'
+
+# ---- Defaults of the target (bin/player-user), the working folder (bin/chain-copy), UPnP ----
+check "Invoke: four different users" 'env -u AFTERPARTY_CAST_PLAYER_UID -u AFTERPARTY_MEDIA_UID -u AFTERPARTY_SENDSPIN_UID -u AFTERPARTY_UPNP_UID sh -c ". $ROOT/targets/invoke/target.sh >/dev/null 2>&1; env" | sed -n "s/^AFTERPARTY_[A-Z_]*_UID=\([1-9][0-9]*\)$/\1/p" | sort -u | grep -c . | grep -qx 4'
+pu(){ AFTERPARTY_UPNP_UID=10953 sh "$ROOT/device/afterparty/bin/player-user" "$1" 2>/dev/null; }
+for v in '=10953' '"10953"=10953' '"77"=77' '"root"=' '"0"=' '"1 2"='; do
+  echo "UPNP_UID=${v%=*}" > $T/d/config
+  check "player-user: UPNP_UID=${v%=*} -> ${v##*=}" '[ "$(pu UPNP_UID)" = "${v##*=}" ]'
+done
+: > $T/d/config; echo '  type bluealsa' > $T/d/output.conf
+check "player-user: sound to a Bluetooth speaker: root" '[ -z "$(pu UPNP_UID)" ]'
+: > $T/d/output.conf
+check "player-user: other names refused" '! pu PATH'
+printf '#!/bin/sh\necho "$1 $2 $3" > %s/upnp.args\necho "$ALSA_CONFIG|$HOME|$GST_REGISTRY" >> %s/upnp.args\n' "$T" "$T" > $T/d/bin/afterpartyd
+printf '#!/bin/sh\necho "$ALSA_CONFIG|$GST_REGISTRY" > %s/upnp.root\n' "$T" > $T/d/bin/gmediarender
+printf '#!/bin/sh\nexec "$@"\n' > $T/d/bin/alsa-quiet; chmod 755 $T/d/bin/*
+AFTERPARTY_UPNP_UID=10953 WIFI_IFACE=lo sh "$ROOT/device/afterparty/services/gmrender.sh"
+check "UPnP: without root, readable copies, own folder" 'grep -qx -- "-run-as 10953 $T/r/afterparty-players/upnp/bin/gmediarender" $T/upnp.args && grep -qx "$T/r/afterparty-players/upnp/asound-music.conf|$T/r/afterparty-players/upnp-home|$T/r/afterparty-players/upnp-home/gst-registry.bin" $T/upnp.args'
+echo 'UPNP_UID="root"' > $T/d/config; AFTERPARTY_UPNP_UID=10953 WIFI_IFACE=lo sh "$ROOT/device/afterparty/services/gmrender.sh"
+check "UPNP_UID=root: as root, its registry where only root gets in" 'grep -qx "$T/d/asound-music.conf|$T/r/afterparty/upnp/gst-registry.bin" $T/upnp.root && [ "$(stat -c %a $T/r/afterparty/upnp)" = 700 ]'
+: > $T/r/afterparty-players/upnp-home/kept
+sh "$ROOT/device/afterparty/bin/chain-copy" $T/r/afterparty-players/upnp 10953
+check "chain-copy: the user's folder stays between starts" '[ -f $T/r/afterparty-players/upnp/asound-music.conf ] && [ -e $T/r/afterparty-players/upnp-home/kept ] && [ "$(stat -c %a $T/r/afterparty-players)" = 711 ]'
+mkdir -p $T/else; ln -s $T/else $T/r/planted
+check "chain-copy: a link instead of the common folder is refused" '! sh "$ROOT/device/afterparty/bin/chain-copy" $T/r/planted/upnp 10953 2>/dev/null && [ -z "$(ls $T/else)" ]'
 
 exit $fail

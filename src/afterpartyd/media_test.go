@@ -49,7 +49,7 @@ func TestMediaWithoutRoot(t *testing.T) {
 	if c == nil || c.Uid != uint32(uid) || c.Gid != uint32(uid) || len(c.Groups) != 0 {
 		t.Fatalf("Benutzer: %+v", c)
 	}
-	want := "ALSA_CONFIG=" + filepath.Join(runDir, "afterparty-media", "asound-music.conf")
+	want := "ALSA_CONFIG=" + filepath.Join(runDir, "afterparty-players", "media", "asound-music.conf")
 	if !slices.Contains(cmd.Env, want) || !slices.ContainsFunc(cmd.Env, func(e string) bool { return strings.HasPrefix(e, "GST_REGISTRY=") }) {
 		t.Fatalf("Umgebung: %v", cmd.Env)
 	}
@@ -87,5 +87,41 @@ func TestMediaGstSites(t *testing.T) {
 		if !slices.Contains(cmd.Env, "LC_ALL=C") || !slices.ContainsFunc(cmd.Env, func(e string) bool { return strings.HasPrefix(e, "ALSA_CONFIG=") }) {
 			t.Errorf("%s: Umgebung %v", name, cmd.Env)
 		}
+	}
+}
+
+// An empty setting means the target's own number, "root" means root; to a Bluetooth speaker everything plays as root.
+func TestPlayerUIDDefault(t *testing.T) {
+	d := t.TempDir()
+	old := dataDir
+	dataDir = d
+	t.Cleanup(func() { dataDir = old; setMediaUID("") })
+	t.Setenv("AFTERPARTY_MEDIA_UID", "10951")
+	cfg := &shellConfig{path: filepath.Join(d, "config")}
+	for in, want := range map[string]int{"": 10951, `MEDIA_UID=""`: 10951, `MEDIA_UID="77"`: 77, `MEDIA_UID="root"`: 0} {
+		os.WriteFile(cfg.path, []byte(in+"\n"), 0o600)
+		if got := parseUID(playerUID(cfg, "MEDIA_UID")); got != want {
+			t.Errorf("%q: %d, want %d", in, got, want)
+		}
+	}
+	os.WriteFile(filepath.Join(d, "chain-copy"), []byte("#!/bin/sh\nmkdir -p \"$1\"\n"), 0o755)
+	t.Setenv("PATH", d+":"+os.Getenv("PATH"))
+	oldRun := runDir
+	runDir = d
+	t.Cleanup(func() { runDir = oldRun })
+	uid := os.Getuid()
+	if uid == 0 {
+		uid = 10951
+	}
+	setMediaUID(strconv.Itoa(uid))
+	cmd := exec.Command("true")
+	if asMedia(cmd); cmd.SysProcAttr == nil || cmd.SysProcAttr.Credential == nil {
+		t.Fatal("to the speaker itself: as root")
+	}
+	os.WriteFile(filepath.Join(d, "output.conf"), []byte("pcm.x {\n  type bluealsa\n}\n"), 0o600)
+	cmd = exec.Command("true")
+	asMedia(cmd)
+	if cmd.SysProcAttr != nil {
+		t.Error("to a Bluetooth speaker: not as root")
 	}
 }

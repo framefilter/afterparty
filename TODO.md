@@ -8,9 +8,6 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 In this order, before anything else.
 
-- [ ] **K1** Replace the 30-second shell check (`hook.sh`) with a small program that stays running, separate from afterpartyd,
-  so a dead service is noticed at once and hardly any processes start. One beta per step; going back to the version before
-  must work at each. Done and running on a speaker: 1. services (`src/keeper`). Done and running on a speaker: 2. vendor software and settings (`watch.go`). Done, not yet on a speaker: 3. firewall, watchdog, logs; the loop is gone, the hook waits for keeper and judges updates.
 - [ ] **I15** See on a speaker that Tidal Connect still plays (it uses the same default device as Sendspin). Sendspin music starts
   about a second after the command now, seen on a speaker.
 - [ ] **I18** One volume with Music Assistant: slider, knob and pause seen on a speaker. Still to see: titles in Home Assistant,
@@ -78,7 +75,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   applying. Automatic installs stay off until then.
 - [ ] **B7** Remove the vendor's OTA and first-setup logs from `/data` once.
 - [ ] **B8** Low findings of the review still open: REL-11, -12, -13, -17, -18.
-- [ ] **B9** Media decoders and sendspin-cli without root by default on the Invoke (`install.sh`).
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH). Matters to developers only.
 - [ ] **C11** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them (code half).
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");

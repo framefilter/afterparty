@@ -39,6 +39,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Updates: if the new version does not start at all after an update, the speaker now goes back to the previous version by itself. Before, it did so only when a service kept failing. The ten minutes in which it watches a new version now count only while the speaker is running.
 - Two speakers in one network no longer share a name. Harman's system calls every speaker "podium", so Home Assistant, Spotify, AirPlay and the list of other speakers could reach the wrong one. Each speaker now announces its own name, waits for the Wi-Fi if there is none yet, and follows a changed address; Chromecast does the last two as well.
 - New installs start neutral: time zone UTC (the installer still takes the computer's zone), an English briefing, international default stations and the BBC news podcast.
+- **Programs that play media from the network no longer have full system rights:** radio, podcasts, alarm streams, announcements, uploaded sounds, Google Cast, UPnP/DLNA and Music Assistant (Sendspin). A flaw in one of their old decoders no longer opens the whole speaker. Pairings and the player in Music Assistant stay. While the sound goes to a Bluetooth speaker they still run with full rights.
 
 #### Fixed
 - **Many half-open connections no longer block Home Assistant's port.** Clients that have not shown the speaker's key get few places; Home Assistant's connections are never closed for them.
@@ -127,6 +128,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Updates: Startet die neue Version nach einem Update gar nicht, kehrt der Lautsprecher jetzt von selbst zur vorigen zurück. Bisher tat er das nur, wenn ein Dienst wiederholt ausfiel. Die zehn Minuten, in denen er eine neue Version beobachtet, zählen jetzt nur, solange der Lautsprecher läuft.
 - Zwei Lautsprecher in einem Netz teilen sich keinen Namen mehr. Harmans System nennt jeden „podium“, deshalb konnten Home Assistant, Spotify, AirPlay und die Liste der anderen Lautsprecher den falschen erreichen. Jeder kündigt jetzt seinen eigenen Namen an, wartet damit auf das WLAN und folgt einer geänderten Adresse; die letzten beiden Punkte gelten auch für Chromecast.
 - Neue Installationen beginnen neutral: Zeitzone UTC (das Installationsprogramm übernimmt weiter die Zone des Rechners), ein englisches Briefing, internationale Standardsender und der Nachrichten-Podcast der BBC.
+- **Programme, die Medien aus dem Netz abspielen, haben keine vollen Systemrechte mehr:** Radio, Podcasts, Weck-Streams, Ansagen, hochgeladene Klänge, Google Cast, UPnP/DLNA und Music Assistant (Sendspin). Eine Lücke in einem der alten Decoder öffnet nicht mehr den ganzen Lautsprecher. Kopplungen und der Player in Music Assistant bleiben. Geht der Ton an einen Bluetooth-Lautsprecher, laufen sie weiter mit vollen Rechten.
 
 #### Behoben
 - **Viele halb offene Verbindungen blockieren den Anschluss von Home Assistant nicht mehr.** Wer den Schlüssel des Lautsprechers nicht gezeigt hat, bekommt nur wenige Plätze; Verbindungen von Home Assistant werden dafür nie getrennt.

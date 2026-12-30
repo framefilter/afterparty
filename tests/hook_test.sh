@@ -135,9 +135,11 @@ printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
 check "requires: eines von a|b genügt" 'svc_ready $T/alt1.sh'
 check "requires: keines von a|b da: fehlt" '! svc_ready $T/alt2.sh'
 # run_guard: what is not ours under our names in $R goes aside, our own files stay
-echo mine > $T/r/afterparty-own; echo target > $T/linked; ln -s $T/linked $T/r/afterparty-svc-zz.mode; ln -s $T/nowhere $T/r/afterparty-dangling; ln -s $T/nowhere $T/r/afterparty-media-home
+echo mine > $T/r/afterparty-own; echo target > $T/linked; ln -s $T/linked $T/r/afterparty-svc-zz.mode; ln -s $T/nowhere $T/r/afterparty-dangling
 run_guard
-check "run_guard: the media user's home stays (not ours on purpose)" '[ -L $T/r/afterparty-media-home ]'; rm $T/r/afterparty-media-home
+check "run_guard: the players' common folder is there before they start" '[ "$(stat -c %a $T/r/afterparty-players)" = 711 ]'
+: > $T/r/afterparty-players/inuse; (stat(){ return 1; }; run_guard)
+check "run_guard: that folder stays with its content, even when a helper program fails" '[ -e $T/r/afterparty-players/inuse ]'; rm -rf $T/r/afterparty-players
 check "run_guard: links aside, own files stay, nothing followed" '[ -f $T/r/afterparty-own ] && [ ! -L $T/r/afterparty-svc-zz.mode ] && [ ! -L $T/r/afterparty-dangling ] && [ "$(cat $T/linked)" = target ] && [ "$(ls -d $T/r/.afterparty-refused.* | wc -l)" = 2 ]'
 rm -rf $T/r/afterparty-own $T/r/.afterparty-refused.*
 
