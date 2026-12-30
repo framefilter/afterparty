@@ -46,7 +46,6 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 - [ ] **I10** Installed with Home Assistant, only Sendspin should play at first; Spotify and AirPlay on request. A first
   try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
   on, and the last screen could name no app. Comes after the switches in Home Assistant.
-- [ ] **I11** Show that Spotify Connect works with the current librespot, or stop promising it (librespot issue 1737).
 - [ ] **I2** (high priority) Setup over Bluetooth Low Energy (Improv), from Home Assistant or a phone. Shown on a speaker:
   the chip advertises, and Home Assistant's Improv library sends Wi-Fi details and gets the answers (9 of 10 runs with a
   test program; short drops are normal, so the service must take a repeated command). As with Home Assistant Voice, the

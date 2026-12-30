@@ -130,7 +130,8 @@ function viewRing() {
 // ---- Dienste und Kennzahlen des Geräts ----
 function viewServices() {
   return `<div class="grid"><div class="card">${head('Receivers', 'Empfänger', ['Switched-off services are not started and their network ports stay closed.', 'Ausgeschaltete Dienste werden nicht gestartet, ihre Netzwerk-Ports bleiben zu.'])}
-    <div class="stack">${CFG.groups.map(g => sw('g-' + g.group, g.enabled, GROUPS[g.group] || g.group, GROUPS[g.group] || g.group)).join('')}</div></div>
+    <div class="stack">${CFG.groups.map(g => sw('g-' + g.group, g.enabled, GROUPS[g.group] || g.group, GROUPS[g.group] || g.group)).join('')}</div>
+    ${CFG.groups.some(g => g.group === 'spotify') ? `<p class="small muted">${T('Spotify Connect works with some Premium accounts only: Spotify blocks this kind of player for more and more of them. If every track is skipped, yours is blocked; nothing on the speaker can change that. Play Spotify through Music Assistant or AirPlay instead.', 'Spotify Connect geht nur mit manchen Premium-Konten: Spotify sperrt diese Art Player für immer mehr davon. Wird jeder Titel übersprungen, ist deines gesperrt; am Lautsprecher lässt sich das nicht ändern. Spiel Spotify dann über Music Assistant oder AirPlay.')}</p>` : ''}</div>
   <div class="card wide-card">${head('Services', 'Dienste', ['Restarting stops a service; the supervisor starts it again within 30 seconds.', 'Neustart beendet einen Dienst; der Überwacher startet ihn binnen 30 Sekunden neu.'])}
     <div id="c-link">${linkStatusHTML()}</div>
     <div class="list" id="svc-list">${svcListHTML()}</div></div>

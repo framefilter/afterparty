@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -169,6 +170,9 @@ func (h *sourceHub) Update(name, state string, meta map[string]string) {
 	s.State = state
 	changed := prev != state
 	for k, v := range meta {
+		if len(v) > 1000 { // no title is that long
+			v = strings.ToValidUTF8(v[:1000], "")
+		}
 		switch k {
 		case "title":
 			changed = changed || s.Title != v
@@ -494,22 +498,25 @@ func (h *sourceHub) spotifyEvent(env map[string]string) {
 		}
 		h.Update("spotify", st, map[string]string{"title": env["NAME"], "artist": strings.Join(artists, ", "), "album": env["ALBUM"]})
 	case "volume_changed":
-		v, err := strconv.Atoi(env["VOLUME"])
-		h.mu.Lock()
-		h.mu.Unlock()
-		if err != nil {
-			return
-		}
-		v = (v*100 + 32767) / 65535
-		h.mu.Lock()
-		was := h.spotifyVol
-		// beim Verbinden meldet die App ihre gespeicherte Lautstärke; nach einem Neustart ist der erste Wert nur der Bezug
-		fresh := was < 0 || h.a.clock().Sub(h.spotifyConn) < 3*time.Second
-		h.spotifyVol = v
-		h.mu.Unlock()
-		if dev, _, known := h.a.vol.Get(); !fresh && known {
-			h.a.vol.SetVolume(followSlider(dev, was, v))
-		}
+		h.spotifyVolume(env["VOLUME"])
+	}
+}
+
+// spotifyVolume: the slider in the app, 0 to 65535
+func (h *sourceHub) spotifyVolume(vol string) {
+	v, err := strconv.Atoi(vol)
+	if err != nil || v < 0 || v > 65535 {
+		return
+	}
+	v = (v*100 + 32767) / 65535
+	h.mu.Lock()
+	was := h.spotifyVol
+	// beim Verbinden meldet die App ihre gespeicherte Lautstärke; nach einem Neustart ist der erste Wert nur der Bezug
+	fresh := was < 0 || h.a.clock().Sub(h.spotifyConn) < 3*time.Second
+	h.spotifyVol = v
+	h.mu.Unlock()
+	if dev, _, known := h.a.vol.Get(); !fresh && known {
+		h.a.vol.SetVolume(followSlider(dev, was, v))
 	}
 }
 
@@ -517,6 +524,7 @@ func (h *sourceHub) spotifyEvent(env map[string]string) {
 // nicht: steht sie auf 100 und das Gerät auf 20, wäre ein Schritt nach unten sonst ein Sprung auf 94. Nach unten und nach
 // oben anteilig, nach oben höchstens doppelt so weit wie der Regler; ganz unten ist 0, und stehen beide gleich, bleiben sie es.
 func followSlider(dev, was, v int) int {
+	was, v = min(max(was, 0), 100), min(max(v, 0), 100) // the player reports them, and it may have been taken over
 	switch {
 	case v < was:
 		return dev * v / was
@@ -544,7 +552,7 @@ func (h *sourceHub) airplayEvent(args []string) {
 			return
 		}
 		db, err := strconv.ParseFloat(strings.Split(args[1], ",")[0], 64)
-		if err != nil {
+		if err != nil || math.IsNaN(db) {
 			return
 		}
 		h.airplaySlider(db)

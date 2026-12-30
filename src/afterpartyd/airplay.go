@@ -36,7 +36,7 @@ func parseAirplayMeta(r *bufio.Reader, f func(airplayItem)) error {
 	var b64 strings.Builder
 	inData := false
 	for {
-		line, err := r.ReadString('\n')
+		line, err := shortLine(r)
 		if line == "" && err != nil {
 			return err
 		}
@@ -62,6 +62,10 @@ func parseAirplayMeta(r *bufio.Reader, f func(airplayItem)) error {
 		}
 		if inData {
 			end := strings.Contains(line, "</data>")
+			if b64.Len() > airplayMaxLine {
+				cur, inData = nil, false
+				continue
+			}
 			b64.WriteString(strings.TrimSuffix(strings.TrimSpace(strings.Split(line, "</data>")[0]), "\n"))
 			if end {
 				cur.Data, _ = base64.StdEncoding.DecodeString(b64.String())
@@ -72,10 +76,42 @@ func parseAirplayMeta(r *bufio.Reader, f func(airplayItem)) error {
 	}
 }
 
+// openAirplayPipe: the pipe belongs to AirPlay's user (0 = root), who writes it. /run is open to all: anything else under
+// that name goes.
+func openAirplayPipe(uid int) (*os.File, error) {
+	if fi, err := os.Lstat(airplayPipe); err == nil {
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if fi.Mode()&os.ModeNamedPipe == 0 || !ok || int(st.Uid) != uid && int(st.Uid) != os.Geteuid() {
+			os.RemoveAll(airplayPipe)
+		}
+	}
+	syscall.Mkfifo(airplayPipe, 0o644)
+	if uid > 0 {
+		os.Lchown(airplayPipe, uid, -1)
+	}
+	return os.OpenFile(airplayPipe, os.O_RDWR|syscall.O_NOFOLLOW, 0)
+}
+
+// airplayMaxLine: longer lines and values are no titles (covers are off). The writer may have been taken over.
+const airplayMaxLine = 64 << 10
+
+// shortLine reads a line; of one that is too long, only the start.
+func shortLine(r *bufio.Reader) (string, error) {
+	var b []byte
+	for {
+		p, err := r.ReadSlice('\n')
+		if len(b) < airplayMaxLine {
+			b = append(b, p...)
+		}
+		if err != bufio.ErrBufferFull {
+			return string(b), err
+		}
+	}
+}
+
 func (a *app) readAirplayMeta() {
 	for {
-		syscall.Mkfifo(airplayPipe, 0o644)
-		fh, err := os.OpenFile(airplayPipe, os.O_RDWR, 0)
+		fh, err := openAirplayPipe(sourceUID(a.cfg, "airplay"))
 		if err != nil {
 			time.Sleep(10 * time.Second)
 			continue

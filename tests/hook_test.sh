@@ -69,6 +69,7 @@ echo 'WEB_TLS=""' > $T/d/config
 check "HTTPS aus: kein HTTPS-Port" '! echo "$(fw_rules)" | grep -q -- "^-p tcp --dport 443 -j RETURN$"'
 : > $T/d/config
 check "Cast ohne Schalter aus (nur auf Wunsch an)" '! svc_on "$ROOT/device/afterparty/services/castrecv.sh"'
+check "Spotify off unless switched on (Spotify blocks librespot)" '! svc_on "$ROOT/device/afterparty/services/librespot.sh" && grep -q "^SERVICE_SPOTIFY=\"off\"" "$ROOT/device/afterparty/config.example"'
 check "config.example: Cast aus" 'grep -q "^SERVICE_CAST=\"off\"" "$ROOT/device/afterparty/config.example"'
 check "config.example: UPnP/DLNA aus (sonst zwei Karten in Home Assistant)" 'grep -q "^SERVICE_UPNP=\"off\"" "$ROOT/device/afterparty/config.example"'
 

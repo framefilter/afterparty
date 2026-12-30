@@ -25,10 +25,11 @@ BLUETOOTH_PAIRING="button"
 TIMEZONE="UTC"
 
 # Dienste ein- und ausschalten (auch in der Weboberfläche, Einstellungen > Dienste). Ausgeschaltete Dienste startet der
-# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Snapcast, Cast und UPnP/DLNA
+# Hook nicht, ihre Ports bleiben zu. Vorgabe: alle an außer Spotify, Snapcast, Cast und UPnP/DLNA
+# (Spotify: refuses this kind of player for many accounts, every track is skipped; on = try whether yours still works)
 # (Cast: ohne Anmeldung aus dem ganzen LAN steuerbar, daher nur auf Wunsch; UPnP/DLNA: Home Assistant zeigte den
 # Lautsprecher sonst zweimal zum Hinzufügen an).
-SERVICE_SPOTIFY="on"
+SERVICE_SPOTIFY="off"
 SERVICE_UPNP="off"
 SERVICE_CAST="off"
 SERVICE_AIRPLAY="on"
@@ -105,9 +106,12 @@ FIREWALL_FROM=""
 DNSMASQ_USER=""
 # Programs that read media from the network run as a user of their own instead of root: Cast's player, the player for radio,
 # podcasts, alarm streams, announcements and uploaded sounds, Music Assistant's player (its keys are copied once to
-# /data/afterparty-sendspin, same player there) and UPnP/DLNA. Empty = the speaker's default (Invoke: 10951 to 10954),
+# /data/afterparty-sendspin, same player there), UPnP/DLNA, Spotify, AirPlay and Snapcast. Empty = the speaker's default (Invoke: 10951 to 10957),
 # "root" = as root. Sound to a Bluetooth speaker always needs root. After a change restart the speaker.
 CAST_PLAYER_UID=""
 MEDIA_UID=""
 SENDSPIN_UID=""
 UPNP_UID=""
+SPOTIFY_UID=""
+AIRPLAY_UID=""
+SNAPCAST_UID=""

@@ -417,7 +417,7 @@ sh "$ROOT/device/afterparty/services/castrecv.sh" 2>/dev/null
 check "ungültige Nummer: wie bisher" '! grep -q -- -player-uid $T/cast.args'
 
 # ---- Defaults of the target (bin/player-user), the working folder (bin/chain-copy), UPnP ----
-check "Invoke: four different users" 'env -u AFTERPARTY_CAST_PLAYER_UID -u AFTERPARTY_MEDIA_UID -u AFTERPARTY_SENDSPIN_UID -u AFTERPARTY_UPNP_UID sh -c ". $ROOT/targets/invoke/target.sh >/dev/null 2>&1; env" | sed -n "s/^AFTERPARTY_[A-Z_]*_UID=\([1-9][0-9]*\)$/\1/p" | sort -u | grep -c . | grep -qx 4'
+check "Invoke: seven different users" 'env -u AFTERPARTY_CAST_PLAYER_UID -u AFTERPARTY_MEDIA_UID -u AFTERPARTY_SENDSPIN_UID -u AFTERPARTY_UPNP_UID -u AFTERPARTY_SPOTIFY_UID -u AFTERPARTY_AIRPLAY_UID -u AFTERPARTY_SNAPCAST_UID sh -c ". $ROOT/targets/invoke/target.sh >/dev/null 2>&1; env" | sed -n "s/^AFTERPARTY_[A-Z_]*_UID=\([1-9][0-9]*\)$/\1/p" | sort -u | grep -c . | grep -qx 7'
 pu(){ AFTERPARTY_UPNP_UID=10953 sh "$ROOT/device/afterparty/bin/player-user" "$1" 2>/dev/null; }
 for v in '=10953' '"10953"=10953' '"77"=77' '"root"=' '"0"=' '"1 2"='; do
   echo "UPNP_UID=${v%=*}" > $T/d/config
@@ -439,5 +439,13 @@ sh "$ROOT/device/afterparty/bin/chain-copy" $T/r/afterparty-players/upnp 10953
 check "chain-copy: the user's folder stays between starts" '[ -f $T/r/afterparty-players/upnp/asound-music.conf ] && [ -e $T/r/afterparty-players/upnp-home/kept ] && [ "$(stat -c %a $T/r/afterparty-players)" = 711 ]'
 mkdir -p $T/else; ln -s $T/else $T/r/planted
 check "chain-copy: a link instead of the common folder is refused" '! sh "$ROOT/device/afterparty/bin/chain-copy" $T/r/planted/upnp 10953 2>/dev/null && [ -z "$(ls $T/else)" ]'
+
+# the shared program: one copy, nothing half done left when there is no room, and starts at the same time do not collide
+rm -rf $T/r/ev; printf 'prog' > $T/d/bin/afterpartyd
+cc(){ PATH=$T/fb:$PATH sh "$ROOT/device/afterparty/bin/chain-copy" $T/r/ev/$1 10955 event 2>/dev/null; }
+mkdir -p $T/fb; printf '#!/bin/sh\nfor a; do l=$a; done\ncase $l in *afterpartyd.new) echo half > "$l"; exit 1 ;; esac\nexec /bin/cp "$@"\n' > $T/fb/cp; chmod 755 $T/fb/cp
+check "shared program: no room, refused and nothing left" '! cc a && [ -z "$(ls -A $T/r/ev/bin)" ]'
+rm $T/fb/cp; for n in a b c; do cc $n & done; wait
+check "shared program: three starts at once, one whole copy" '[ "$(ls -A $T/r/ev/bin)" = afterpartyd ] && [ "$(cat $T/r/ev/bin/afterpartyd)" = prog ]'
 
 exit $fail

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs Afterparty on a Harman Kardon Invoke running the StockRoot firmware
 # (Barracuda_rooted_libre-11.1842.0) and turns it into a network speaker:
-#   Spotify Connect, UPnP/DLNA, Sendspin (Music Assistant), Cast (emulated), Tidal Connect (optional),
+#   AirPlay, UPnP/DLNA, Sendspin (Music Assistant), Cast (emulated), Tidal Connect (optional),
 #   Bluetooth (BlueZ, A2DP), SSH with key only, Harman cloud services (Cortana, OTA, ...) off.
 #
 #   ./install.sh                         interactive: asks and explains every step (default)
@@ -108,11 +108,11 @@ fi
 # ====================================================================== welcome
 if [ "$INTERACTIVE" = 1 ]; then
   say "Afterparty installer" "Afterparty-Installer"
-  info "This turns your Harman Kardon Invoke into a network speaker (Spotify, UPnP/DLNA, Sendspin, Cast, Bluetooth,
+  info "This turns your Harman Kardon Invoke into a network speaker (AirPlay, UPnP/DLNA, Sendspin, Cast, Bluetooth,
 optionally Tidal). I will ask a few questions and explain what happens before each step.
 Nothing is flashed here: only the writable /data partition of the speaker is changed, and everything can be
 removed again with ./uninstall.sh. Press Ctrl+C at any time to stop." \
-"Das macht aus deinem Harman Kardon Invoke einen Netzwerk-Lautsprecher (Spotify, UPnP/DLNA, Sendspin, Cast,
+"Das macht aus deinem Harman Kardon Invoke einen Netzwerk-Lautsprecher (AirPlay, UPnP/DLNA, Sendspin, Cast,
 Bluetooth, optional Tidal). Ich stelle ein paar Fragen und erkläre vor jedem Schritt, was passiert.
 Hier wird nichts geflasht: nur die beschreibbare Partition /data des Lautsprechers wird geändert, und mit
 ./uninstall.sh lässt sich alles wieder entfernen. Mit Strg+C kannst du jederzeit abbrechen."
@@ -188,10 +188,10 @@ choose_use(){
   local a
   info "How will you use the speaker?
   1  With Home Assistant: you add and manage it there
-  2  On its own: Spotify, AirPlay, Bluetooth and the speaker's own web page" \
+  2  On its own: AirPlay, Bluetooth and the speaker's own web page" \
 "Wie wird der Lautsprecher benutzt?
   1  Mit Home Assistant: dort wird er hinzugefügt und verwaltet
-  2  Für sich: Spotify, AirPlay, Bluetooth und die eigene Weboberfläche des Lautsprechers"
+  2  Für sich: AirPlay, Bluetooth und die eigene Weboberfläche des Lautsprechers"
   while [ -z "$USE" ]; do
     read -r -p "$(t "1 or 2" "1 oder 2"): " a || die "no answer" "keine Antwort"
     case $a in 1) USE=ha ;; 2) USE=solo ;; esac
@@ -253,8 +253,8 @@ else
     CONFIG="$STAGE/config.chosen"; sed "s|^TIMEZONE=.*|TIMEZONE=\"$d_tz\"|" device/afterparty/config.example > "$CONFIG"
     ok "defaults (device/afterparty/config.example, time zone $d_tz)" "Standardwerte (device/afterparty/config.example, Zeitzone $d_tz)"
   else
-    note "Name shown in Spotify, UPnP/DLNA apps, Cast, Music Assistant and in the Bluetooth list." \
-         "Name, unter dem der Lautsprecher in Spotify, UPnP/DLNA-Apps, Cast, Music Assistant und der Bluetooth-Liste erscheint."
+    note "Name shown in AirPlay, UPnP/DLNA apps, Cast, Music Assistant and in the Bluetooth list." \
+         "Name, unter dem der Lautsprecher in AirPlay, UPnP/DLNA-Apps, Cast, Music Assistant und der Bluetooth-Liste erscheint."
     ask s_name "Speaker name" "Name des Lautsprechers" "$d_name"
     s_srv=$d_srv
     [ "$USE" = solo ] || {
@@ -315,12 +315,12 @@ effective(){ local v=""; [ ! -f "$STAGE/use" ] || v=$(sed -n "s/^$1 //p" "$STAGE
 PAGE_OFF=0; [ "$(effective WEB_UI)" != off ] || PAGE_OFF=1
 LINK_OFF=0; [ "$(effective HOME_ASSISTANT)" != off ] || LINK_OFF=1
 playing_apps(){
-  local out="Spotify" s
-  for s in AIRPLAY:AirPlay CAST:Cast UPNP:UPnP/DLNA SENDSPIN:"Music Assistant"; do
+  local out="" s
+  for s in SPOTIFY:"Spotify Connect" AIRPLAY:AirPlay CAST:Cast UPNP:UPnP/DLNA SENDSPIN:"Music Assistant"; do
     case ${s%%:*}:$(effective "SERVICE_${s%%:*}") in *:on|AIRPLAY:|SENDSPIN:) out="$out, ${s#*:}" ;; esac
   done
   [ "$TIDAL" != 1 ] || out="$out, Tidal"
-  echo "$out"
+  out=${out#, }; echo "${out:-Bluetooth}"
 }
 
 # ---- settings file: valid network name; with --require-name a speaker name of its own
@@ -371,11 +371,11 @@ if [ -z "$TIDAL" ]; then
     say "Step 6: Tidal Connect (optional)" "Schritt 6: Tidal Connect (optional)"
     info "Tidal Connect lets the Tidal app play on the speaker. The only available program is a proprietary one from
 iFi audio and it logs in to Tidal with iFi's device certificate. That is NOT licensed for this speaker and
-Tidal can block it at any time. It also needs a Tidal subscription. Spotify, UPnP, Cast and Bluetooth work
+Tidal can block it at any time. It also needs a Tidal subscription. AirPlay, UPnP, Cast and Bluetooth work
 without it." \
 "Mit Tidal Connect spielt die Tidal-App auf dem Lautsprecher. Das einzige verfügbare Programm ist ein proprietäres
 von iFi audio und meldet sich mit dem Gerätezertifikat von iFi bei Tidal an. Das ist für diesen Lautsprecher NICHT
-lizenziert, und Tidal kann es jederzeit sperren. Außerdem ist ein Tidal-Abo nötig. Spotify, UPnP, Cast und
+lizenziert, und Tidal kann es jederzeit sperren. Außerdem ist ein Tidal-Abo nötig. AirPlay, UPnP, Cast und
 Bluetooth funktionieren auch ohne."
     if [ $has_tidal = 1 ]; then
       info "Tidal Connect is currently installed on the speaker. Answering no removes it." \

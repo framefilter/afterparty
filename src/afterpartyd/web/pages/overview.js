@@ -57,7 +57,7 @@ function sourceNowHTML(src) {
 function idleNowHTML() {
   const R = CFG.settings.radio;
   return `<div class="np-idle">${T('Nothing is playing', 'Es spielt nichts')}</div>
-    <p class="np-sub">${T('Play from Spotify, AirPlay, Cast, UPnP, Bluetooth or Music Assistant, or start a station here.', 'Spiel über Spotify, AirPlay, Cast, UPnP, Bluetooth oder Music Assistant ab, oder starte hier einen Sender.')}</p>
+    <p class="np-sub">${T('Play from AirPlay, Cast, UPnP, Bluetooth or Music Assistant, or start a station here.', 'Spiel über AirPlay, Cast, UPnP, Bluetooth oder Music Assistant ab, oder starte hier einen Sender.')}</p>
     ${R.length ? `<div class="chips">${R.slice(0, 5).map((r, i) => `<button class="chip" data-fav="${i}">${ico('play')}${esc(r.name)}</button>`).join('')}</div>` : `<p><a href="#/listen/radio">${T('Add web radio stations', 'Webradio-Sender hinzufügen')}</a></p>`}`;
 }
 function playToolsHTML() {

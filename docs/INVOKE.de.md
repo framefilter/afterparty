@@ -85,7 +85,7 @@ bestätigt; nur einzelne Ports, der UDP-Bereich 6001 bis 6011 von AirPlay bleibt
 und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk
 sperrt. Programme, die Medien aus dem Netz auswerten, laufen ohne root: `CAST_PLAYER_UID` (Cast), `MEDIA_UID` (Radio, Podcasts,
 Weck-Streams, Ansagen, hochgeladene Klänge), `SENDSPIN_UID` (Music Assistant; die Schlüssel werden nach
-`/data/afterparty-sendspin` kopiert) und `UPNP_UID` (UPnP/DLNA) sind leer für die Vorgabe 10951 bis 10954; `"root"`
+`/data/afterparty-sendspin` kopiert), `UPNP_UID` (UPnP/DLNA), `SPOTIFY_UID`, `AIRPLAY_UID` und `SNAPCAST_UID` sind leer für die Vorgabe 10951 bis 10957; `"root"`
 lässt den jeweiligen wieder als root laufen. Geht der Ton an einen Bluetooth-Lautsprecher, laufen sie als root. Der sshd des Herstellers (dropbear 2016.72, im Werksabbild mit `-B`: root ohne Passwort) wird angehalten,
 sobald das WLAN steht, und kann nicht mehr starten.
 
@@ -201,7 +201,7 @@ Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
 | Quelle | Wie |
 |---|---|
 | Bluetooth | am Lautsprecher den **Bluetooth-Knopf kurz drücken** (der Leuchtring reagiert; erneutes Drücken schließt das Fenster), dann „HK Invoke“ innerhalb von 5 Minuten am Handy koppeln (ohne PIN). Es bleibt gekoppelt und verbindet sich selbst wieder, auch wenn der Lautsprecher nicht sichtbar ist. Mit `BLUETOOTH_PAIRING="always"` bleibt er dauerhaft sichtbar |
-| Spotify | „HK Invoke“ erscheint in der Geräteliste der Spotify-App (gleiches WLAN; Premium) |
+| Spotify | „HK Invoke“ erscheint in der Geräteliste der Spotify-App (gleiches WLAN; Premium), sobald es unter System > Dienste an ist; viele Konten sperrt Spotify dafür, siehe [FEATURES.md](FEATURES.md) |
 | UPnP/DLNA | anfangs aus: unter System > Dienste einschalten, dann „HK Invoke“ in der UPnP-App als Renderer wählen; https://-Streams gehen (aktueller CA-Bestand) |
 | Music Assistant | Der Player erscheint über Sendspin (`SENDSPIN_SERVER` setzen) und, wenn der Cast-Anbieter ihn findet, als Chromecast; sonst im Google-Cast-Anbieter unter „known hosts“ per IP eintragen, wenn mDNS nicht zwischen WLAN und LAN durchkommt |
 | AirPlay | „HK Invoke“ erscheint im AirPlay-Menü von iPhone, iPad und Mac (AirPlay 1, nur Audio) |

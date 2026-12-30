@@ -39,6 +39,12 @@ if [ "$TARGET" = invoke ]; then
     ':!tools/patches/sendspin-cpp*' ':!tools/patches/sendspin-cli-*' 2>/dev/null || echo 0)
   [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${go_time:-0}" ] \
     && { echo "$b is older than its patches or build script: run tools/build-sendspin.sh" >&2; exit 1; }
+  # the sound chain's plugins (light ring tap, equalizer)
+  for b in build/viztap/afterparty-viz-tap.so build/viztap/afterparty-eq.so; do
+    tap_time=$(git log -1 --format=%ct -- "device/src/$(basename "$b" .so).c" tools/build-viztap.sh 2>/dev/null || echo 0)
+    [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${tap_time:-0}" ] \
+      && { echo "$b is older than its source: run tools/build-viztap.sh" >&2; exit 1; }
+  done
   # gmediarender: ohne den Patch dämpfte es zusätzlich zur Lautstärke des Geräts
   b=build/gmrender/gmediarender
   gm_time=$(git log -1 --format=%ct -- tools/build-gmrender.sh 'tools/patches/gmrender-*' 2>/dev/null || echo 0)

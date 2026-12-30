@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +19,7 @@ import (
 // Das Gerät hat weder su noch chpst; die Dienstskripte nutzen deshalb dieses Programm.
 
 // asUser: calls that give up root first; -run-as only comes back with an error
-var asUser = map[string]func(args []string) error{"-run-as": runAs, "-read-state": readState}
+var asUser = map[string]func(args []string) error{"-run-as": runAs, "-run-as-rt": runAsRT, "-read-state": readState, "-read-login": readLogin}
 
 func asUserCall(args []string) int {
 	if err := asUser[args[1]](args); err != nil {
@@ -54,6 +55,16 @@ func runAs(args []string) error {
 	return syscall.Exec(path, prog, os.Environ())
 }
 
+// runAsRT: as runAs, and the program may give its threads a real-time priority (shairport-sync's playing thread, which
+// otherwise stutters when the speaker is busy). The kernel still keeps a part of the time for everybody else.
+func runAsRT(args []string) error {
+	const rlimitRtprio = 14
+	if err := syscall.Setrlimit(rlimitRtprio, &syscall.Rlimit{Cur: 4, Max: 4}); err != nil {
+		fmt.Fprintln(os.Stderr, "afterpartyd -run-as-rt: no real-time priority:", err)
+	}
+	return runAs(args)
+}
+
 // dropTo gives up root for good: this user, its own group, no others.
 func dropTo(uid int) error {
 	const prSetNoNewPrivs = 38
@@ -72,7 +83,12 @@ func dropTo(uid int) error {
 // "afterpartyd -read-state <uid> <file>": sendspin-cli's state file to stdout, read as the user who owns it
 // (services/sendspin.sh keeps a copy for the starts as root). That user may have been taken over: no links, nothing that
 // blocks (a FIFO), and only what the player writes itself, lines of "name = value".
-func readState(args []string) error {
+func readState(args []string) error { return readAs(args, stateFile) }
+
+// "afterpartyd -read-login <uid> <file>": librespot's login (spotify_login.go), the same way: one JSON object
+func readLogin(args []string) error { return readAs(args, loginFile) }
+
+func readAs(args []string, read func(path string) ([]byte, error)) error {
 	uid, rest, err := parseRunAs(args)
 	if err != nil {
 		return err
@@ -80,7 +96,7 @@ func readState(args []string) error {
 	if err := dropTo(uid); err != nil {
 		return err
 	}
-	b, err := stateFile(rest[0])
+	b, err := read(rest[0])
 	if err != nil {
 		return err
 	}
@@ -91,21 +107,38 @@ func readState(args []string) error {
 var stateLines = regexp.MustCompile(`^(?:(?:#[^\pC]*|[^\pC\s=]{1,256} = [^\pC]*)?\n)+$`)
 
 func stateFile(path string) ([]byte, error) {
+	b, err := plainFile(path, 64<<10)
+	if err == nil && (!utf8.Valid(b) || !stateLines.Match(b)) {
+		err = errors.New("state: not as the player writes it")
+	}
+	return b, err
+}
+
+func loginFile(path string) ([]byte, error) {
+	b, err := plainFile(path, 16<<10)
+	var m map[string]any
+	if err == nil && (json.Unmarshal(b, &m) != nil || len(m) == 0) {
+		err = errors.New("login: not as the player writes it")
+	}
+	return b, err
+}
+
+// plainFile reads a file another user may have put there: no link, nothing that blocks, at most max bytes.
+func plainFile(path string, max int) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return nil, errors.New("state: not a file")
+		return nil, errors.New("not a file")
 	}
-	const max = 64 << 10
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > max || !utf8.Valid(b) || !stateLines.Match(b) {
-		return nil, errors.New("state: not as the player writes it")
+	if len(b) > max {
+		return nil, errors.New("too long")
 	}
 	return b, nil
 }

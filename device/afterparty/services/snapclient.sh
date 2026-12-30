@@ -22,10 +22,22 @@ fi
 export ALSA_CONFIG=$D/asound-music.conf
 MAC=$(tr -d : < /sys/class/net/${WIFI_IFACE:-wlan0}/address)
 F=${AFTERPARTY_RUN:-/run}/snapclient.pcm
+AS=""; BIN=snapclient; V=$D/bin/snapcast-volume
+# SNAPCAST_UID: without root, snapclient and its aplay
+U=$(player-user SNAPCAST_UID)
+if [ -n "$U" ]; then
+  P=${AFTERPARTY_RUN:-/run}/afterparty-players/snapcast; F=$P-home/pcm
+  chain-copy "$P" "$U" snapclient snapcast-volume event || exit 1
+  export ALSA_CONFIG=$P/asound-music.conf HOME=$P-home AFTERPARTY_EVENT="${P%/*}/bin/afterpartyd"; cd "$HOME" || exit 1
+  AS="afterpartyd -run-as $U"; BIN=$P/bin/snapclient; V=$P/bin/snapcast-volume
+fi
 # When snapclient ended before it wrote anything, its aplay still waits for a writer: opening the pipe for a moment ends it.
 # Otherwise every failed start would leave one more behind.
-[ ! -p $F ] || : <> $F
-rm -f $F; mkfifo $F
-aplay -q -D afterparty_snapcast -f S16_LE -r 48000 -c 2 -t raw < $F &
-exec alsa-quiet snapclient --host "${SNAPCAST_SERVER%:*}" --port "$(case $SNAPCAST_SERVER in *:*) echo "${SNAPCAST_SERVER##*:}" ;; *) echo 1704 ;; esac)" \
-  --hostID "$MAC" --player file:filename=$F --mixer "script:$D/bin/snapcast-volume" --logsink stderr
+# The pipe is made, opened and removed as the player's user: root does nothing in its folder.
+# shellcheck disable=SC2016,SC2086
+$AS sh -c '[ ! -p "$1" ] || : <> "$1"; rm -f "$1"; mkfifo "$1"' sh "$F" || exit 1
+# shellcheck disable=SC2016,SC2086
+$AS sh -c 'exec aplay -q -D afterparty_snapcast -f S16_LE -r 48000 -c 2 -t raw < "$1"' sh "$F" &
+# shellcheck disable=SC2086
+exec alsa-quiet $AS "$BIN" --host "${SNAPCAST_SERVER%:*}" --port "$(case $SNAPCAST_SERVER in *:*) echo "${SNAPCAST_SERVER##*:}" ;; *) echo 1704 ;; esac)" \
+  --hostID "$MAC" --player "file:filename=$F" --mixer "script:$V" --logsink stderr

@@ -18,12 +18,13 @@ a voice assistant for your own Home Assistant and a speaker for your music apps.
   through its built-in ESPHome integration, as a media player with voice, timers and announcements.
 - **Plays your music.** The Invoke shows up as a speaker in:
   - AirPlay on iPhone, iPad and Mac
-  - Spotify Connect (with Spotify Premium)
   - Music Assistant, over Sendspin
   - Google Cast for audio from Music Assistant, Home Assistant and VLC (switch it on under System > Services)
   - UPnP/DLNA apps such as BubbleUPnP and Symfonium (switch it on under System > Services)
   - Bluetooth: press the Bluetooth button and pair your phone; it reconnects by itself later
   - Snapcast, for multiroom in sync with your other Snapcast speakers
+  - Spotify Connect, only with some Premium accounts and off at first: Spotify blocks this kind of player for more and more
+    accounts, and then every track is skipped. Spotify through AirPlay or Music Assistant does not depend on this
 - **Uses the hardware.** The volume knob sets every source. The light ring shows the music, works as a lamp, brightens
   like a sunrise before an alarm, fills up as a timer runs, and is a light in Home Assistant. Each button can be
   mapped to an action.

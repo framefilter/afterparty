@@ -34,6 +34,11 @@ echo p > tools/patches/gmrender-x.patch; git add tools/patches && git commit -q 
 bash tools/make-release.sh > out 2>&1; rc=$?
 check "alter gmediarender abgelehnt" '[ $rc = 1 ] && grep -q "build/gmrender/gmediarender is older than" out && ! grep -q ASSEMBLE out'
 touch build/gmrender/gmediarender
+mkdir -p build/viztap device/src; echo so > build/viztap/afterparty-viz-tap.so; touch -d '2000-01-01' build/viztap/afterparty-viz-tap.so
+echo c > device/src/afterparty-viz-tap.c; git add device && git commit -q -m tap
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "old sound plugin refused" '[ $rc = 1 ] && grep -q "build/viztap/afterparty-viz-tap.so is older than its source" out && ! grep -q ASSEMBLE out'
+touch build/viztap/afterparty-viz-tap.so
 printf '#!/bin/sh\nmkdir -p "$1/bluez/bin" && echo /data/leuchtfeuer/bluez > "$1/bluez/bin/bluetoothd"\n' > scripts/assemble.sh
 bash tools/make-release.sh > out 2>&1; rc=$?
 check "program with the folder from before the rename refused" '[ $rc = 1 ] && grep -q "old folder name, build again: bluez/bin/bluetoothd" out && [ ! -d dist ]'

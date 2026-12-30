@@ -73,7 +73,7 @@ check "--ha mit --settings: gleich gesagt, dass die Seite fehlt" '[ $rc != 0 ] &
 
 auto --solo; rc=$?
 check "--solo: Home Assistant aus, Weboberfläche an, Sendspin aus" '[ $rc = 0 ] && [ "$(val HOME_ASSISTANT)" = "HOME_ASSISTANT=\"off\"" ] && [ "$(val WEB_UI)" = "WEB_UI=\"on\"" ] && [ "$(val SERVICE_SENDSPIN)" = "SERVICE_SENDSPIN=\"off\"" ]'
-check "--solo: Seite und Apps am Ende, nichts von Home Assistant" 'sed -n "/^== Done/,\$p" "$T/out" > "$T/end"; grep -q "http://192.168.1.50/" "$T/end" && grep -q Spotify "$T/end" && ! grep -qi "home assistant\|esphome" "$T/end"'
+check "--solo: Seite und Apps am Ende, nichts von Home Assistant" 'sed -n "/^== Done/,\$p" "$T/out" > "$T/end"; grep -q "http://192.168.1.50/" "$T/end" && grep -q AirPlay "$T/end" && ! grep -q "Spotify\|AirPlay, AirPlay" "$T/end" && ! grep -qi "home assistant\|esphome" "$T/end"'
 printf 'DEVICE_NAME="Testraum"\nSENDSPIN_SERVER="192.168.1.10:8927"\nSERVICE_SENDSPIN="on"\n' > "$T/config"
 auto --solo --config "$T/config"
 check "--solo mit Music-Assistant-Adresse in der Datei: Sendspin bleibt an" '[ "$(val SERVICE_SENDSPIN)" = "SERVICE_SENDSPIN=\"on\"" ]'

@@ -9,7 +9,7 @@ After the install the speaker shows up under its name (at first "HK Invoke") in:
 
 | What | How | Notes |
 |---|---|---|
-| **Spotify Connect** | [librespot](https://github.com/librespot-org/librespot) | needs a Spotify Premium account |
+| **Spotify Connect** | [librespot](https://github.com/librespot-org/librespot) | off by default. Works with some Premium accounts only: Spotify refuses librespot the audio keys of more and more accounts, and then every track is skipped ([librespot issue 1649](https://github.com/librespot-org/librespot/issues/1649)). No fix is known; use AirPlay or Music Assistant instead |
 | **UPnP / DLNA renderer** | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | off by default; works with apps such as Symfonium, BubbleUPnP, foobar2000 |
 | **Sendspin** (Music Assistant) | [sendspin-cli](https://github.com/Sendspin/sendspin-cpp-cli) (sendspin-cpp) when a Sendspin server is set, otherwise [sendspin-go](https://github.com/Sendspin/sendspin-go) | sendspin-cli speaks the current protocol with encryption; sendspin-go only the unencrypted "legacy" dialect, for which Music Assistant shows a notice |
 | **AirPlay** (AirPlay 1) | [shairport-sync](https://github.com/mikebrady/shairport-sync) | iPhone, iPad, Mac; optional password |

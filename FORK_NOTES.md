@@ -1586,7 +1586,13 @@ that take network input) could rename those away and put its own in their place.
   `/run/afterparty-players`, which only root can change and the hook makes before any player starts: `/run` itself is
   open to all users. The light ring's sound tap follows no link and maps nothing, since players with and without root
   share its file.
-  Still root: librespot, shairport-sync, snapclient, Tidal Connect, BlueZ.
+  **Spotify, AirPlay and Snapcast** (10955 to 10957) report to the daemon over its event socket, now open to all users:
+  the kernel tells who is at the other end, and a player's user may only report for its own source. They call a readable
+  copy of afterpartyd (one for all). librespot works on a copy of the login in `/run`; the lasting one stays root's, and
+  the daemon brings a new login back, read as librespot's user (`-read-login`). shairport-sync keeps leave to ask for
+  real-time priority (`-run-as-rt`, RLIMIT_RTPRIO), or it stutters when the speaker is busy. Its title pipe belongs to
+  its user; the daemon drops lines and values no title has.
+  Still root: Tidal Connect, BlueZ.
 - **API keys reach less.** A `read` key (Prometheus, scripts) may only read `/metrics`, `/api/status` and
   `/api/settings`; everything else answers 403, so a new route is closed to it by default. Status and settings come
   in a view built from an allow-list (`readview.go`: volume, state, names, times, numbers), so a new field stays

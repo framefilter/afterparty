@@ -79,9 +79,9 @@ over a new SSH session with `sh /data/afterparty/hook.sh --confirm-firewall`; it
 UDP range 6001 to 6011 stays open to all addresses), `DNSMASQ_USER="shell"` (the
 vendor's DNS forwarder without root, from the next reboot), and `SERVICE_BLUETOOTH="off"`, which also blocks the Bluetooth radio. Programs that
 read media from the network run without root: `CAST_PLAYER_UID` (Cast), `MEDIA_UID` (radio, podcasts, alarm streams,
-announcements, uploaded sounds), `SENDSPIN_UID` (Music Assistant; its keys are copied to `/data/afterparty-sendspin`) and
-`UPNP_UID` (UPnP/DLNA) are empty for the default numbers 10951 to 10954; `"root"` runs that one as root again. While the
-sound goes to a Bluetooth speaker they run as root. The vendor sshd (dropbear 2016.72, which
+announcements, uploaded sounds), `SENDSPIN_UID` (Music Assistant; its keys are copied to `/data/afterparty-sendspin`),
+`UPNP_UID` (UPnP/DLNA), `SPOTIFY_UID`, `AIRPLAY_UID` and `SNAPCAST_UID` are empty for the default numbers 10951 to
+10957; `"root"` runs that one as root again. While the sound goes to a Bluetooth speaker they run as root. The vendor sshd (dropbear 2016.72, which
 the stock image runs with `-B`: root without a password) is stopped as soon as Wi-Fi is up and can no longer start.
 
 ## Installation
@@ -191,7 +191,7 @@ After the reboot the services come up within about 90 s.
 | Source | How |
 |---|---|
 | Bluetooth | press the speaker's **Bluetooth button briefly** (the light ring reacts; pressing again closes the window), then pair "HK Invoke" on the phone within 5 minutes (no PIN). It stays paired and reconnects by itself, also while the speaker is not visible. Setting `BLUETOOTH_PAIRING="always"` keeps it permanently visible |
-| Spotify | "HK Invoke" appears in the Spotify app's device list (same Wi-Fi; Premium) |
+| Spotify | "HK Invoke" appears in the Spotify app's device list (same Wi-Fi; Premium) once switched on under System > Services; many accounts are blocked by Spotify, see [FEATURES.md](FEATURES.md) |
 | UPnP/DLNA | off by default: switch it on under System > Services, then pick "HK Invoke" as renderer in your UPnP app; https:// streams work (current CA bundle) |
 | Music Assistant | the player appears via Sendspin (set `SENDSPIN_SERVER`) and, if the Cast provider finds it, as a Chromecast; add it by IP in the Google Cast provider's known hosts if mDNS does not cross your Wi-Fi/LAN |
 | AirPlay | "HK Invoke" appears in the AirPlay menu of iPhone, iPad and Mac (AirPlay 1, audio only) |

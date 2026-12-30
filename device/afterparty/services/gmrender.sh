@@ -21,8 +21,7 @@ AS=""; BIN=gmediarender; H=${AFTERPARTY_RUN:-/run}/afterparty/upnp
 U=$(player-user UPNP_UID)
 if [ -n "$U" ]; then
   P=${AFTERPARTY_RUN:-/run}/afterparty-players/upnp; H=$P-home
-  chain-copy "$P" "$U" && mkdir -p "$P/bin" && cp "$(command -v gmediarender)" "$P/bin/" || exit 1
-  chmod 755 "$P/bin" "$P/bin/gmediarender"
+  chain-copy "$P" "$U" gmediarender || exit 1
   export ALSA_CONFIG=$P/asound-music.conf HOME=$H XDG_CACHE_HOME=$H
   AS="afterpartyd -run-as $U"; BIN=$P/bin/gmediarender
 fi

@@ -1,8 +1,9 @@
 #!/bin/sh
-# chain-copy <ziel> [uid]: lesbare Kopie der Tonkette für Programme ohne root (sendspin-cli, gst-launch). $D ist nur für root
+# chain-copy <ziel> [uid [programm ...]]: lesbare Kopie der Tonkette für Programme ohne root (sendspin-cli, gst-launch). $D ist nur für root
 # zugänglich (Schlüssel, Zugangsdaten): asound-music.conf und output.conf mit umgeschriebenen Pfaden, dazu das
 # LADSPA- und das bluealsa-Plugin. <ziel> gehört root und ist für alle lesbar; Inhalt wird jedes Mal neu geschrieben.
 # With a uid also "<ziel>-home", a folder of that user, kept between starts (GStreamer's registry takes long to rebuild).
+# Programs named after it are copied to <ziel>/bin; "event" is afterpartyd, one copy for all, for -source-event.
 D=${AFTERPARTY_DIR:-/data/afterparty}
 P=$1
 [ -n "$P" ] || { echo "chain-copy: target missing" >&2; exit 2; }
@@ -19,4 +20,24 @@ chmod -R a+rX,go-w "$P"
 H=$P-home
 # the folder of an earlier number goes aside: root deletes nothing in it
 [ ! -d "$H" ] || owner "$H" "$2" || mv "$H" "$H.old-$$"
-[ -d "$H" ] || { mkdir -m 700 "$H" && { [ "$(id -u)" != 0 ] || chown "$2:$2" "$H"; }; }
+[ -d "$H" ] || { mkdir -m 700 "$H" && { [ "$(id -u)" != 0 ] || chown "$2:$2" "$H"; }; } || exit 1
+shift 2; umask 022
+# event_copy: 13 MB in memory, so only one at a time (several services start together) and nothing half done stays. A lock
+# left by a killed start is ignored after 30 s.
+event_copy(){
+  e=$B/bin/afterpartyd; mkdir -p "$B/bin" || return 1
+  n=0; until mkdir "$B/bin/.lock" 2>/dev/null || [ $n -ge 30 ]; do n=$((n+1)); sleep 1; done
+  rc=0
+  if ! cmp -s "$D/bin/afterpartyd" "$e"; then
+    rm -f "$e.new"; { cp "$D/bin/afterpartyd" "$e.new" && chmod 755 "$e.new" && mv -f "$e.new" "$e"; } || { rc=1; rm -f "$e.new"; }
+  fi
+  rmdir "$B/bin/.lock" 2>/dev/null
+  return $rc
+}
+for p in "$@"; do
+  if [ "$p" = event ]; then
+    event_copy || exit 1
+  else
+    mkdir -p "$P/bin" && cp "$D/bin/$p" "$P/bin/" && chmod 755 "$P/bin/$p" || exit 1
+  fi
+done
