@@ -107,24 +107,28 @@ check "SSH=on: Port 22 offen" 'echo "$(fw_open)" | grep -q -- "--dport 22 "'
 printf 'WEB_TLS="on"\n' > $T/d/config
 check "ohne WEB_UI: Ports 80 und 443 offen" 'echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" && echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 443 -j RETURN"'
 
-# keeper starts and watches the services (src/keeper has its own tests); the hook only keeps keeper itself going
+# keeper starts and watches the services (src/keeper has its own tests); the hook starts it and waits for its end
 : > $T/d/config; mkdir -p $T/d/bin
-printf '#!/bin/sh\nexec sleep 60\n' > $T/d/bin/keeper; chmod 755 $T/d/bin/keeper
 fails(){ read -r fails _ < $T/r/afterparty-svc-keeper.state; }
+kp(){ printf '#!/bin/sh\n%s\n' "$1" > $T/d/bin/keeper; chmod 755 $T/d/bin/keeper; }
 echo 999999 > $T/r/afterparty-keeper.pid   # from before an update
-services; k1=$kpid; fails
-check "keeper started; one from before an update is no failure" 'kill -0 $k1 && [ "$fails" = 0 ] && [ "$(cat $T/r/afterparty-keeper.pid)" = $k1 ]'
-echo 1100 > $T/now; services
-check "keeper runs and makes its rounds: left alone" '[ $kpid = $k1 ] && kill -0 $k1'
-echo 1121 > $T/now; services; sleep 0.2; fails
-check "keeper without a round for over 2 minutes: replaced, counted" '[ $kpid != $k1 ] && ! kill -0 $k1 2>/dev/null && [ "$fails" = 1 ]'
-kill $kpid; sleep 0.2; services; kill $kpid; sleep 0.2; services; fails
+kp 'exec sleep 60'; keeper_start; fails
+check "keeper started, no failure yet" 'kill -0 $kpid && [ "$fails" = 0 ] && [ "$(cat $T/r/afterparty-keeper.pid)" = $kpid ]'
+kill $kpid; keeper_wait; fails
+check "keeper ended: noticed, counted" '[ "$fails" = 1 ] && grep -q "keeper ended (1 x)" $T/d/hook.log'
+kp 'exit 1'; for i in 2 3; do keeper_start; keeper_wait; done; fails
 check "keeper keeps ending: three failures, enough for the update watch" '[ "$fails" = 3 ]'
-echo 1430 > $T/now; echo 1425 > $T/r/afterparty-keeper.alive; services; fails
-check "keeper fine for 5 minutes: failures forgotten" '[ "$fails" = 0 ]'
-kill $kpid; sleep 0.2; rm $T/d/bin/keeper; services
-check "keeper missing: said in the log" 'grep -q "bin/keeper is missing" $T/d/hook.log'
-kpid=''; echo 1000 > $T/now
+kp "echo 1400 > $T/now"; keeper_start; keeper_wait; fails
+check "keeper ran for 5 minutes: earlier failures forgotten" '[ "$fails" = 1 ]'
+# after an update this script judges keeper too; keeper cannot say for itself that it is frozen
+echo 1000 > $T/now; kf=0; echo 1000 > $T/r/afterparty-hook.alive; echo 5 > $T/d/update-pending; hook_sleep(){ echo $(($(cat $T/now) + 130)) > $T/now; }
+kp 'exec sleep 60'; for i in 1 2 3; do keeper_start; keeper_wait; done 2>/dev/null; fails
+check "frozen keeper after an update: stopped each time, three failures" '[ "$fails" = 3 ] && [ "$(grep -c "no sign of life for over 2" $T/d/hook.log)" = 3 ]'
+kstart=1000; echo 1100 > $T/now; rm $T/r/afterparty-hook.alive; echo 5 > $T/planted; ln -s $T/planted $T/r/afterparty-hook.alive
+check "somebody else's sign of life does not count: the start does" '! silent && echo 1130 > $T/now && silent'; rm $T/r/afterparty-hook.alive
+sign_of_life; check "own sign of life" '! silent && [ "$(cat $T/r/afterparty-hook.alive)" = 1130 ]'
+eval "$(sed -n '/^hook_sleep(){/,/^}/p' "$ROOT/device/afterparty/hook.sh")"
+rm $T/d/update-pending; echo 1000 > $T/now; kf=0; kp 'exit 1'
 # Wahl zwischen Programmen ("a|b"): eines davon genügt (Sendspin: sendspin-cli oder sendspin-player)
 printf '# requires: gibtsnicht-lf|sh cat\n' > $T/alt1.sh   # nur Programme, die jedes System hat (kein aplay: CI)
 printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
@@ -139,7 +143,7 @@ rm -rf $T/r/afterparty-own $T/r/.afterparty-refused.*
 
 # ein cat, das bei PID- und Zustandsdateien hängt (auf einem Lautsprecher beobachtet): der Durchlauf liest sie selbst
 mkdir -p $T/hang; printf '#!/bin/sh\ncase "$*" in *.pid*|*.mode*|*.state*|*unstable*|*uptime*) sleep 30 ;; esac\nexec /bin/cat "$@"\n' > $T/hang/cat; chmod 755 $T/hang/cat
-t0=$(/bin/date +%s); PATH=$T/hang:$PATH; services; uptime_s >/dev/null; update_busy; PATH=${PATH#$T/hang:}
+t0=$(/bin/date +%s); PATH=$T/hang:$PATH; keeper_start; keeper_wait; uptime_s >/dev/null; update_busy; PATH=${PATH#$T/hang:}
 check "Dienste, Laufzeit, Update-Sperre: ohne cat gelesen" '[ $(( $(/bin/date +%s) - t0 )) -lt 20 ]'
 head -c 1100000 /dev/zero | tr '\0' 'x' > $T/d/log/big.log
 rotate_logs
@@ -255,9 +259,8 @@ check "langsamer Schritt protokolliert, Rückgabewert bleibt" 'grep -q "Hook: sl
 check "schneller Schritt nicht protokolliert" '! grep -q fast_step $T/d/hook.log'
 echo "1009.08 5.00" > $T/uptime; mono_cs
 check "Hundertstel mit führender Null" '[ "$mono" = 100908 ]'
-check "Schleife: jeder Schritt über phase" '(for f in data_guard target_tick harden sounds_mount; do sed -n "/^mend(){/,/^}/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done
-  for f in firewall services update_watch watchdog_ctl target_net time_sync rotate_logs; do
-  sed -n "/^while :; do/,/^done/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done)'
+check "Schleife: jeder Schritt über phase" '(for f in data_guard target_tick harden firewall sounds_mount watchdog_ctl rotate_logs; do sed -n "/^mend(){/,/^}/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done
+  for f in target_net time_sync; do grep "^net(){" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done)'
 
 
 # Wecken (SIGUSR1 von afterpartyd): ein Signal mitten im Durchlauf geht nicht verloren (nächster Durchlauf sofort),
@@ -295,7 +298,15 @@ echo "1800000900 a[1]" > $T/r/afterparty/update.seen; update_watch
 check "unlesbarer Beginn: zählt ab jetzt" '[ -e $T/d/update-pending ] && [ "$(cat $T/r/afterparty/update.seen)" = "1800000900 640" ]'
 echo "1800000900 9999" > $T/r/afterparty/update.seen; update_watch
 check "Beginn in der Zukunft: zählt ab jetzt" '[ "$(cat $T/r/afterparty/update.seen)" = "1800000900 640" ]'
-echo "1241.00 1.00" > $T/up2; update_watch; UPTIME_FILE=/proc/uptime
+printf '#!/bin/sh\necho "$*" >> %s/forced\n' $T > $T/d/apply-update.sh; chmod 755 $T/d/apply-update.sh
+echo "9 0 0 0" > $T/planted; ln -s $T/planted $T/r/afterparty-svc-zz.state; update_watch; sleep 0.3
+check "a failure somebody else claims in /run brings no older version back" '[ ! -e $T/forced ]'
+rm $T/r/afterparty-svc-zz.state; echo "9 0 0 0" > $T/r/afterparty-svc-zz.state; update_watch; sleep 0.3
+check "our own does" 'grep -q "rollback zz" $T/forced'
+rm -f $T/r/afterparty-svc-zz.state $T/d/apply-update.sh
+echo "1241.00 1.00" > $T/up2; kf=1; update_watch; kf=0
+check "keeper failed lately: not confirmed yet" '[ -e $T/d/update-pending ]'
+update_watch; UPTIME_FILE=/proc/uptime
 check "bestätigt, Rücknahme-Kopie bleibt bei knappem Platz" '[ ! -e $T/d/update-pending ] && [ -f $T/d/.prev/bin/x ] && [ -e $T/r/afterparty-watchdog.renew ]'
 rm -f $T/bin/df; rm -rf $T/d/.prev
 

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -45,6 +46,15 @@ func main() {
 		k.quit() // at once, also in the middle of a round: an updater is stopping everything
 	}()
 	w := newWatcher(k, "")
+	k.passed.Store(int64(k.uptime()))
+	go func() {
+		for range time.Tick(5 * time.Second) {
+			if k.hangs() {
+				k.logf("keeper: hangs for over %d s - ending, the hook starts a new one", stuck)
+				os.Exit(1)
+			}
+		}
+	}()
 	go w.loop() // apart from the services: a step that hangs must not keep music from starting again
 	k.pass()
 	second := time.NewTicker(time.Second)
@@ -58,8 +68,8 @@ func main() {
 			delete(k.children, pid)
 			k.pass()
 		case <-second.C:
-			if os.Getppid() != parent { // in case the signal did not arrive
-				return
+			if os.Getppid() != parent || exists(filepath.Join(k.dir, "disable-hook")) { // in case the signal did not arrive
+				k.quit()
 			}
 			if n++; n%passEvery == 0 || k.due() {
 				k.pass()

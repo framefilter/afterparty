@@ -47,13 +47,24 @@ func (s *speaker) put(name, kind, text string) {
 	os.WriteFile(s.file(name, kind), []byte(text+"\n"), 0o644)
 }
 
+func TestSignOfLifeCannotBeBlocked(t *testing.T) {
+	s := newSpeaker(t)
+	alive := filepath.Join(s.run, "afterparty-hook.alive")
+	os.MkdirAll(alive+".new/x", 0o755)
+	os.MkdirAll(alive+"/x", 0o755)
+	s.passed.Store(1000)
+	if s.pass(); readWord(alive) != "1000" {
+		t.Errorf("sign of life: %q", readWord(alive))
+	}
+}
+
 func TestStuckWatcherIsNoSignOfLife(t *testing.T) {
 	s := newSpeaker(t)
-	alive := filepath.Join(s.run, "afterparty-keeper.alive")
+	alive := filepath.Join(s.run, "afterparty-hook.alive")
 	for _, c := range []struct {
 		at, since int
 		want      string
-	}{{1000, 0, "1000"}, {1200, 1000, "1200"}, {1301, 1000, "1200"}, {1310, 0, "1310"}} {
+	}{{1000, 0, "1000"}, {1200, 1000, "1200"}, {1241, 1000, "1200"}, {1310, 0, "1310"}} {
 		s.at(c.at)
 		s.watching.Store(int64(c.since))
 		if s.pass(); readWord(alive) != c.want {

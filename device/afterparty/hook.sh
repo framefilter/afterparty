@@ -1,5 +1,5 @@
 #!/bin/sh
-# Hook von Afterparty: läuft als root, prüft alle 30 s. Gemeinsam für alle Zielgeräte; was nur ein Gerät braucht,
+# Hook von Afterparty: läuft als root, startet keeper (src/keeper) und wartet auf dessen Ende. Gemeinsam für alle Zielgeräte; was nur ein Gerät braucht,
 # steht in $D/target.sh (Quelle: targets/<ziel>/target.sh, siehe docs/TARGETS.md). Gestartet auf dem Invoke von
 # boot.sh (dnsmasq-Haken).
 #  - Firewall (Kette AFTERPARTY vor INPUT; FIREWALL="on|off" in config, Vorgabe je Ziel): SSH, mDNS, DHCP-Antworten,
@@ -31,7 +31,7 @@
 #    Bind-Mount einhängen, beim Start vor target_init (das startet auf dem Invoke die Hersteller-Dienste neu).
 # Zielgerät ($D/target.sh, optional): setzt TARGET_ID, TARGET_NAME, TARGET_FIREWALL, TARGET_IFACE, TARGET_DBUS
 # (System-Bus der Dienste, wenn nicht der Standard) und kann definieren:
-#   target_init      einmal beim Start          target_tick   in jedem Durchlauf
+#   target_init      einmal beim Start          target_tick   beim Start und nach Änderungen
 #   target_fw_rules  zusätzliche Firewall-Regeln target_net    Netz bereit? (DHCP-Name melden u. Ä.; alle 6 h)
 #  - Härtung je Lautsprecher, aus, solange die config nichts sagt: Kernel-Einstellungen (HARDEN_SYSCTL="on") und Quellen
 #    je Port (FIREWALL_FROM) mit Probezeit; "hook.sh --confirm-firewall" (aus einer NEUEN SSH-Sitzung) bestätigt.
@@ -41,9 +41,9 @@
 # Notbremse: /data/afterparty/disable-hook anlegen -> Skript macht nichts.
 D=${AFTERPARTY_DIR:-/data/afterparty}
 R=${AFTERPARTY_RUN:-/run}   # Laufzeit-Dateien (Tests setzen beides um)
-# --mend: the steps of mend() once (keeper runs it when something they look at has changed)
+# --mend: the steps of mend() once (keeper runs it when something they look at has changed); --net: net() once
 # --firewall: nur die Firewall setzen und enden (boot.sh, vor allem anderen beim Start)
-MODE=run; case "${1:-}" in --confirm-firewall) MODE=confirm ;; --firewall) MODE=firewall ;; --mend) MODE=mend ;; esac
+MODE=run; case "${1:-}" in --confirm-firewall) MODE=confirm ;; --firewall) MODE=firewall ;; --mend) MODE=mend ;; --net) MODE=net ;; esac
 log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> $D/hook.log; }
 # rdv <Variable> <Datei>: erste Zeile einer kleinen Datei (PID, Zustand, Kernelwert) in die Variable, mit "read" -
 # ohne Unterprozess. Ein gestartetes cat hing auf einem Lautsprecher minutenlang (Seitenfehler-Schleife im Kernel, CPU
@@ -522,34 +522,60 @@ rotate_logs(){
   done
 }
 
-# mend: everything back to how it should be: protected folders, SSH and Bluetooth as set, Harman's own ways in off, kernel
-# settings, replaced sounds. At the start, then whenever keeper sees a change (src/keeper/watch.go: a step that looks at
-# something new needs it added there). Fails if a retry is due soon.
+# mend: everything back to how it should be: firewall, protected folders, SSH and Bluetooth as set, Harman's own ways in off,
+# kernel settings, replaced sounds, watchdog, logs. At the start, then whenever keeper sees a change (src/keeper/watch.go: a
+# step that looks at something new needs it added there). Fails if a retry is due soon.
 mend(){
-  phase data_guard; phase target_tick; phase harden; phase sounds_mount
-  target_settled
+  [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
+  run_guard
+  phase data_guard; phase target_tick; phase harden
+  phase firewall; fwrc=$?
+  phase sounds_mount; phase watchdog_ctl; phase rotate_logs
+  target_settled && [ $fwrc = 0 ]
 }
 
+# net: as soon as there is an address, then every 6 hours (keeper): name in the router, clock
+net(){ phase target_net && phase time_sync; }
+
 # ---- Services: started and watched by a program of their own that stays running (src/keeper) ----
-# It ends with this script and leaves the services running. Here only: is it there, and does it still make its rounds
-# (afterparty-keeper.alive)? Its failures count like a service's, so update_watch goes back to the previous version.
-kpid=''   # started by this hook; one from before an update has ended with the hook of then
-services(){
-  now=$(uptime_s); rdv a $R/afterparty-keeper.alive; rdv kf $R/afterparty-svc-keeper.state; kf=${kf%% *}; kf=${kf:-0}
-  if [ -n "$kpid" ] && kill -0 "$kpid" 2>/dev/null; then
-    if [ $((now - ${a:-0})) -le 120 ]; then
-      [ "$kf" = 0 ] || [ $((now - kstart)) -lt 300 ] || echo "0 0 0 0" > $R/afterparty-svc-keeper.state
-      return 0
-    fi
-    log "keeper: no sign of life for $((now - ${a:-0})) s - stopping it"; kill -9 "$kpid" 2>/dev/null
-  fi
-  [ -x $D/bin/keeper ] || { once keeper-missing "ERROR: bin/keeper is missing, no services"; return 1; }
-  [ -z "$kpid" ] || { kf=$((kf + 1)); mended=''; log "keeper ended ($kf x), starting it again"; }
+# It ends with this script and leaves the services running. Its failures count like a service's, so update_watch goes back to
+# the previous version. It ends by itself when it hangs.
+kf=0   # ends in a row, each within 5 minutes of the start
+keeper_start(){
   # removed first, so root never writes into something another program put there meanwhile
-  rm -f $R/afterparty-svc-keeper.state $R/afterparty-keeper.alive $R/afterparty-keeper.pid
-  echo "$kf 0 0 0" > $R/afterparty-svc-keeper.state; echo "$now" > $R/afterparty-keeper.alive; kstart=$now
+  rm -f $R/afterparty-svc-keeper.state $R/afterparty-keeper.pid
+  echo "$kf 0 0 0" > $R/afterparty-svc-keeper.state; kstart=$(uptime_s)
   $D/bin/keeper </dev/null >>$D/hook.log 2>&1 &
   kpid=$!; echo $kpid > $R/afterparty-keeper.pid
+}
+
+sign_of_life(){ own_dir $RL 700 && uptime_s > $RL/hook.alive.new && run_guard && mv -f $RL/hook.alive.new $R/afterparty-hook.alive; }
+# silent: no sign of life for over 2 minutes. Only a file of our own counts: in /run another program could claim one.
+silent(){
+  f=$R/afterparty-hook.alive; a=
+  [ -f $f ] && [ ! -L $f ] && [ -O $f ] && rdv a $f
+  case $a in ''|*[!0-9]*) a=$kstart ;; esac
+  [ $(($(uptime_s) - a)) -gt 120 ]
+}
+
+# keeper_wait: until it ends. Nothing runs here meanwhile, except in the 10 minutes after an update: then this script, not
+# keeper, judges the new version every 30 s, keeper included.
+keeper_wait(){
+  hung=
+  while kill -0 $kpid 2>/dev/null; do
+    if [ -f $D/update-pending ]; then
+      [ $kf = 0 ] || [ $(($(uptime_s) - kstart)) -lt 300 ] || { kf=0; echo "0 0 0 0" > $R/afterparty-svc-keeper.state; }
+      run_guard
+      if silent; then
+        hung=1; log "keeper: no sign of life for over 2 minutes - stopping it"; kill -9 $kpid; break   # no wait: stuck in the kernel it would never end
+      fi
+      phase update_watch
+      hook_sleep 30
+    else wait $kpid 2>/dev/null; fi   # a signal (SIGUSR1) ends the wait too
+  done
+  [ -n "$hung" ] || [ $(($(uptime_s) - kstart)) -lt 300 ] || kf=0
+  kf=$((kf + 1)); echo "$kf 0 0 0" > $R/afterparty-svc-keeper.state
+  [ -e $D/disable-hook ] || log "keeper ended ($kf x), starting it again"
 }
 
 # update_busy: läuft gerade ein Update oder Rückfall (Sperre von apply-update.sh mit lebendem Prozess)?
@@ -592,7 +618,8 @@ update_watch(){
     if [ "$seen" != "$id" ] || [ "$t" -gt "$now" ]; then t=$now; echo "$id $t" > $RL/update.seen; fi
   else t=$now; fi   # ohne sicheren Ort nie bestätigen; der Rückfall unten geht weiter
   for sf in $R/afterparty-svc-*.state; do
-    [ -f "$sf" ] || continue
+    # only our own: in /run any program could claim a failure and so bring back an older version
+    [ -f "$sf" ] && [ ! -L "$sf" ] && [ -O "$sf" ] || continue
     read -r fails _ < "$sf"
     if [ "${fails:-0}" -ge 3 ]; then
       n=${sf#$R/afterparty-svc-}; n=${n%.state}
@@ -601,7 +628,7 @@ update_watch(){
       return 0
     fi
   done
-  if [ $((now - t)) -gt 600 ]; then
+  if [ $((now - t)) -gt 600 ] && [ $kf = 0 ]; then   # keeper failed lately: wait how that goes on
     rm -f $D/update-pending; log "Update confirmed (10 minutes without failure)"
     : > $R/afterparty-watchdog.renew
     # Die Rücknahme-Kopie (.prev) bleibt: ein Fehler, der erst Tage später auffällt, lässt sich so noch zurücknehmen
@@ -725,7 +752,8 @@ export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPAR
 [ -n "$TARGET_DBUS" ] && export DBUS_SYSTEM_BUS_ADDRESS="$TARGET_DBUS"
 
 [ $MODE = confirm ] && { fw_confirm; exit $?; }
-[ $MODE = mend ] && { [ -e $D/disable-hook ] || { run_guard; mend; }; exit $?; }
+[ $MODE = mend ] && { [ -e $D/disable-hook ] || mend; exit $?; }
+[ $MODE = net ] && { [ -e $D/disable-hook ] || net; exit $?; }
 [ $MODE = firewall ] && { [ -e $D/disable-hook ] || firewall; exit 0; }
 
 # Nur beim Laden als Bibliothek (Tests: HOOK_LIB=1) hier aufhören
@@ -738,21 +766,14 @@ erase_resume
 quiet_boot
 sounds_mount
 target_init
+rm -f $R/afterparty-svc-keeper.state   # failures from before do not count against this version
 hook_traps
-tick=0 mended=''
 while :; do
   [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook set – exiting"; exit 0; }
-  [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
-  run_guard
-  [ -n "$mended" ] || mend; mended=1
-  phase firewall
-  uptime_s > $R/afterparty-hook.alive
-  phase services || mended=''   # no keeper (or it ended: services()): this loop does it until there is one
+  mend
+  sign_of_life   # from here on keeper writes it
   phase update_watch
-  phase watchdog_ctl
-  # beim ersten Durchlauf mit Adresse, danach alle 6 h (720 x 30 s); Protokolle alle 5 Minuten
-  if [ $tick -le 0 ]; then phase target_net && { phase time_sync; tick=720; }; fi
-  [ $((tick % 10)) = 0 ] && phase rotate_logs
-  tick=$((tick - 1))
-  hook_sleep 30
+  if [ -x $D/bin/keeper ]; then keeper_start; keeper_wait
+  else once keeper-missing "ERROR: bin/keeper is missing, no services"; kf=3; echo "3 0 0 0" > $R/afterparty-svc-keeper.state; net; hook_sleep 30; fi
+  [ $kf -lt 2 ] || hook_sleep 30   # it keeps ending: not in a tight circle
 done

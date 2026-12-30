@@ -21,7 +21,7 @@ const (
 	firstWait = 30   // pause after the first failure; doubles up to maxWait
 	maxWait   = 1800 // the update watch in the hook goes back to the previous version at three failures
 	killAfter = 5 * time.Second
-	stuck     = 300 // the watcher at one run for longer: no sign of life, so the hook starts a new keeper
+	stuck     = 240 // the watcher at one run, or the services at one round, for longer: keeper ends, the hook starts a new one
 )
 
 // state is /run/afterparty-svc-<name>.state: "<failures> <next attempt> <started, 0 = not running> <restarts>", times in
@@ -31,6 +31,7 @@ type state struct{ fails, next, started, restarts int }
 type keeper struct {
 	starting             sync.Mutex   // held from starting a service until its pid is written
 	quitting             atomic.Bool  // nothing starts any more
+	passed               atomic.Int64 // uptime of the last finished round
 	watching             atomic.Int64 // since when (uptime) the watcher has been at it, 0 = not now
 	dir, run, uptimeFile string
 	ended                chan int     // pid of a child that ended
@@ -81,16 +82,21 @@ func readWord(p string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// write replaces a file in one step: readers never see it half written.
+// write replaces a file in /run in one step: readers never see it half written. It is prepared in the folder that only root
+// may write to: next to it, another program could block the name.
 func write(p, s string) {
-	os.Remove(p + ".new")
-	f, err := os.OpenFile(p+".new", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // only a new file, nothing planted there
+	tmp := filepath.Join(filepath.Dir(p), "afterparty", filepath.Base(p)+".new")
+	os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // only a new file, nothing planted there
 	if err != nil {
 		return
 	}
 	_, err = f.WriteString(s + "\n")
 	if cerr := f.Close(); err == nil && cerr == nil {
-		os.Rename(p+".new", p)
+		if os.Rename(tmp, p) != nil { // a folder of another program has the name: aside with it, and at once ours
+			os.Rename(p, fmt.Sprint(filepath.Dir(tmp), "/refused-", filepath.Base(p), "-", time.Now().UnixNano()))
+			os.Rename(tmp, p)
+		}
 	}
 }
 
@@ -124,6 +130,12 @@ func (k *keeper) quit() {
 	os.Exit(0)
 }
 
+// hangs: a round, or a run of the hook's steps, takes far too long.
+func (k *keeper) hangs() bool {
+	now, watching := k.uptime(), int(k.watching.Load())
+	return now-int(k.passed.Load()) > stuck || watching > 0 && now-watching > stuck
+}
+
 // due: a waiting service's pause is over.
 func (k *keeper) due() bool { return k.wakeAt > 0 && k.uptime() >= k.wakeAt }
 
@@ -135,8 +147,10 @@ func (k *keeper) pass() {
 	for _, s := range readServices(filepath.Join(k.dir, "services")) {
 		k.tend(s, cfg)
 	}
-	if since := int(k.watching.Load()); since == 0 || k.uptime()-since <= stuck {
-		write(filepath.Join(k.run, "afterparty-keeper.alive"), strconv.Itoa(k.uptime()))
+	k.passed.Store(int64(k.uptime()))
+	if !k.hangs() {
+		// the hardware watchdog restarts the speaker when this gets old
+		write(filepath.Join(k.run, "afterparty-hook.alive"), strconv.Itoa(k.uptime()))
 	}
 }
 

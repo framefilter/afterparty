@@ -32,7 +32,7 @@ On the Invoke:
 ```
 power on → Harman init (Android init + Yocto) → dnsmasq (root, when wlan0 is up)
         → dhcp-script /data/afterparty/boot.sh init          (lines appended to /data/dnsmasq.conf)
-        → /data/afterparty/hook.sh   (supervisor loop, every 30 s)
+        → /data/afterparty/hook.sh   (sets everything up, starts keeper, waits for its end)
 ```
 
 `dnsmasq.conf` gets `dhcp-script=…`, `leasefile-ro` and a `dhcp-range` in a network that does not exist, so dnsmasq
@@ -44,8 +44,9 @@ calls the script once with `init` at start and never hands out leases. `boot.sh`
 - stops the vendor `sshd` and starts its own **dropbear 2026.94** (ed25519/ecdsa host keys generated per device,
   password login compiled out),
 - builds an **iptables chain `AFTERPARTY`** (`FIREWALL`, on by default on the Invoke; SSH, mDNS, DHCP replies, ICMP, established, the web port, the ports of the
-  **switched-on** services from their `# ports:` header line, and own extra ports from `ports.local`). Each loop computes
-  the wanted rules; when they differ (a service switched off, `ports.local` edited) it builds a new chain and swaps it in,
+  **switched-on** services from their `# ports:` header line, and own extra ports from `ports.local`). When something that
+  matters for it has changed (a service switched off, `ports.local` edited, a rule gone in the kernel) `keeper` has the wanted
+  rules computed; when they differ, the hook builds a new chain and swaps it in,
   so closed ports really close and there is never a moment without the final `DROP`. Switches IPv6 off, stops `adbd`
   (`disable-adb` flag),
 - **bind-mounts `podium.conf`** over `/etc/podium/podium.conf` and restarts the vendor service manager, which
@@ -59,7 +60,7 @@ calls the script once with `init` at start and never hands out leases. `boot.sh`
   30 s, 60 s, ... up to 30 min before the next try, and from the third the web interface shows it as failing. The state
   per service is in `/run/afterparty-svc-<name>.state` (`failures next-start started restarts`). A deliberate stop (restart
   button, backup restore, update) announces itself with `/run/afterparty-svc-<name>.expected` and does not count,
-- trims the logs every 5 minutes (`log/*.log` and `hook.log`, from 1 MiB: the last 256 KiB go to `.1`, the file is
+- trims the logs (`log/*.log` and `hook.log`, from 1 MiB: the last 256 KiB go to `.1`, the file is
   truncated in place, so running services keep writing),
 - sets the clock by NTP after the start and every 6 h (`busybox ntpd -q`, `NTP_SERVER`) unless the firmware runs its own
   ntpd,

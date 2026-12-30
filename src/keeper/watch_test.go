@@ -12,6 +12,7 @@ type room struct {
 	t     *testing.T
 	clock time.Time
 	runs  int
+	table string      // the packet filter; "" = the kernel does not tell
 	does  func() bool // what a run of the steps does here
 }
 
@@ -19,6 +20,13 @@ func newRoom(t *testing.T) *room {
 	d := t.TempDir()
 	r := &room{t: t, clock: time.Unix(1000, 0), does: func() bool { return true }}
 	r.watcher = newWatcher(newKeeper(filepath.Join(d, "d"), filepath.Join(d, "r"), ""), d)
+	r.table = "1"
+	r.filter = func() (string, error) {
+		if r.table == "" {
+			return "", os.ErrPermission
+		}
+		return r.table, nil
+	}
 	r.now = func() time.Time { return r.clock }
 	r.mend = func() bool { r.runs++; return r.does() }
 	r.set("d/config", "SSH=\"on\"\n")
@@ -81,9 +89,22 @@ func TestEveryChangeIsSeen(t *testing.T) {
 		"name servers":             func() { r.set("data/dnsmasq-resolv.conf", "nameserver 10.0.0.1\n") },
 		"folder open to everybody": func() { os.MkdirAll(r.path("data/misc"), 0o755); r.round(); os.Chmod(r.path("data/misc"), 0o777) },
 		"replaced sound":           func() { r.set("d/sounds/start.wav", "RIFF") },
-		"adb runs":                 func() { r.program("60", "/sbin/adbd") },
-		"vendor SSH runs":          func() { r.program("61", "/bin/logwrapper", "/usr/sbin/dropbear", "-B") },
-		"own SSH ended":            func() { os.RemoveAll(r.path("proc/50")) },
+		"firewall rules removed":   func() { r.table = "2" },
+		"own port opened":          func() { r.set("d/ports.local", "tcp 8080\n") },
+		"service added":            func() { r.set("d/services/x.sh", "#!/bin/sh\n") },
+		"program added":            func() { r.set("d/bin/x", "") },
+		"watchdog feeder runs":     func() { r.set("proc/80/cmdline", "x"); r.set("r/afterparty-watchdog.pid", "80\n") },
+		"watchdog feeder ended": func() {
+			r.set("proc/80/cmdline", "x")
+			r.set("r/afterparty-watchdog.pid", "80\n")
+			r.round()
+			os.RemoveAll(r.path("proc/80"))
+		},
+		"link under our name": func() { os.Symlink("/nowhere", r.path("r/afterparty-svc-x.state")) },
+		"log too long":        func() { r.set("d/log/a.log", string(make([]byte, logLimit+1))) },
+		"adb runs":            func() { r.program("60", "/sbin/adbd") },
+		"vendor SSH runs":     func() { r.program("61", "/bin/logwrapper", "/usr/sbin/dropbear", "-B") },
+		"own SSH ended":       func() { os.RemoveAll(r.path("proc/50")) },
 	} {
 		change()
 		r.look(10, 1, what)
@@ -109,10 +130,10 @@ func TestOlderHookIsNeverRun(t *testing.T) {
 	os.WriteFile(filepath.Join(bin, "sh"), []byte("#!/bin/sh\nmv "+r.path("older")+" "+r.path("d/hook.sh")+"\nexec /bin/sh \"$@\"\n"), 0o755)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	r.set("older", "echo > "+r.path("second")+"\n")
-	if !r.runMend() || !exists(r.path("new")) {
+	if !r.runHook("--mend") || !exists(r.path("new")) {
 		t.Error("the checked script did not run")
 	}
-	if r.runMend() || exists(r.path("second")) {
+	if r.runHook("--mend") || exists(r.path("second")) {
 		t.Error("an older hook.sh was started")
 	}
 }
@@ -156,4 +177,54 @@ func TestNotSettledTriesAgain(t *testing.T) {
 	r.look(10, 1, "quiet start began")
 	r.look(10, 0, "not at every look")
 	r.look(20, 1, "but every 30 seconds, to end it in time")
+}
+
+func TestFirewallTrialAndUnknownFilter(t *testing.T) {
+	r := newRoom(t)
+	r.set("r/afterparty/fw-trial", "1000\n22 10.0.0.0/24\n")
+	r.look(30, 1, "on trial: every 30 seconds, to take it back in time")
+	r.look(30, 1, "still")
+	r.set("r/afterparty/fw-trial", "reverted\n22 10.0.0.0/24\n")
+	r.look(30, 1, "taken back")
+	r.look(30, 0, "and then quiet")
+	r.table = ""
+	r.look(10, 1, "the kernel no longer tells")
+	r.look(30, 0, "no firewall set: does not matter")
+	r.set("r/afterparty-fw.rules", "-j DROP\n")
+	r.look(10, 1, "firewall set")
+	r.look(30, 1, "looks with iptables every 30 seconds")
+}
+
+func TestNetwork(t *testing.T) {
+	r := newRoom(t)
+	calls, up := 0, false
+	r.net = func() bool { calls++; return up }
+	for _, c := range []struct {
+		wait, want int
+		up         bool
+	}{{0, 1, false}, {10, 1, false}, {20, 2, true}, {3600, 2, true}, {5 * 3600, 3, true}} {
+		r.clock, up = r.clock.Add(time.Duration(c.wait)*time.Second), c.up
+		if r.network(); calls != c.want {
+			t.Errorf("after %d s: %d calls, want %d", c.wait, calls, c.want)
+		}
+	}
+}
+
+func TestStepThatAlwaysHangs(t *testing.T) {
+	r := newRoom(t)
+	r.set("d/hook.sh", "case $1 in --mend) sleep 60 ;; --net) exit 1 ;; esac\n")
+	r.limit = 200 * time.Millisecond
+	ends := 0
+	r.giveUp = func() { ends++ }
+	for i, want := range []int{0, 0, 1} {
+		r.runHook("--net") // ends quickly, for want of a network: says nothing about the other
+		if r.runHook("--mend"); ends != want {
+			t.Errorf("run %d hung: gave up %d times, want %d", i+1, ends, want)
+		}
+	}
+	r.timeouts["--mend"] = 0
+	r.set("d/update-pending", "1\n")
+	if r.runHook("--mend"); ends != 2 {
+		t.Error("right after an update the first one is enough")
+	}
 }

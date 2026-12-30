@@ -12,19 +12,14 @@ mkdir -p $T/d/services $T/d/bin $T/r
 cp $T/keeper $T/d/bin/
 printf '#!/bin/sh\nexec sleep 300\n' > $T/d/services/a.sh; chmod 755 $T/d/services/a.sh
 export AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r
-# the hook's part that matters here: start keeper, then its loop
 cp "$ROOT/device/afterparty/hook.sh" $T/d/
 printf 'target_tick(){ echo x >> %s/ticks; [ ! -e %s/slow ] || { echo x >> %s/began; sleep 2; echo x >> %s/late; }; }\n' $T $T $T $T > $T/d/target.sh
 ticks(){ wc -l < $T/ticks; }
-cat > $T/hook <<S
-#!/bin/sh
-HOOK_LIB=1; . "$ROOT/device/afterparty/hook.sh"
-echo \$\$ > $T/r/afterparty-hook.pid
-while :; do services; sleep 0.2 & wait \$!; done
-S
 up(){ i=0; while [ $i -lt 50 ]; do [ -s $T/r/afterparty-svc-a.pid ] && kill -0 "$(cat $T/r/afterparty-svc-a.pid)" 2>/dev/null && return 0; sleep 0.1; i=$((i + 1)); done; return 1; }
 gone(){ i=0; while [ $i -lt 30 ]; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; i=$((i + 1)); done; return 1; }
-start(){ setsid sh $T/hook >/dev/null 2>&1 & sleep 0.7; up; hp=$(cat $T/r/afterparty-hook.pid); kp=$(cat $T/r/afterparty-keeper.pid); a=$(cat $T/r/afterparty-svc-a.pid); }
+changed(){ i=0; while [ $i -lt 60 ] && [ "$(cat $T/r/$1 2>/dev/null)" = "$2" ]; do sleep 0.1; i=$((i + 1)); done; }
+start(){ o1=$(cat $T/r/afterparty-hook.pid 2>/dev/null); o2=$(cat $T/r/afterparty-keeper.pid 2>/dev/null)
+  setsid sh $T/d/hook.sh >/dev/null 2>&1 & changed afterparty-hook.pid "$o1"; changed afterparty-keeper.pid "$o2"; sleep 0.7; up; hp=$(cat $T/r/afterparty-hook.pid); kp=$(cat $T/r/afterparty-keeper.pid); a=$(cat $T/r/afterparty-svc-a.pid); }
 
 start; a1=$a
 check "hook starts keeper, keeper the service" 'kill -0 $kp && kill -0 $a1'
@@ -47,8 +42,20 @@ sleep 2.5
 check "and a step in progress does not go on" '[ -e $T/began ] && [ ! -e $T/late ]'
 rm $T/slow; start
 check "next hook: a new keeper takes the service over" '[ "$a" = "$a2" ] && [ "$(grep -c "Service a started" $T/d/hook.log)" = 2 ]'
-kill -9 $kp; sleep 0.8; k2=$(cat $T/r/afterparty-keeper.pid)
+kill -9 $kp; changed afterparty-keeper.pid $kp; sleep 0.5; k2=$(cat $T/r/afterparty-keeper.pid)
 check "keeper killed: the hook starts another, the service plays on" '[ $k2 != $kp ] && kill -0 $k2 && kill -0 $a2'
+
+# the script sleeps while keeper runs; what keeper does not live to see, it does itself
+check "no children but keeper" '[ "$(ps -o pid= --ppid $hp | wc -l)" = 1 ]'
+rm $T/r/afterparty-hook.alive; kill -USR1 $k2; sleep 0.5; check "keeper gives the sign of life" '[ -s $T/r/afterparty-hook.alive ]'
+again(){ kill $hp; gone $hp; start; }   # a second crash within 5 minutes would wait 30 s
+again; echo 5 > $T/d/update-pending; echo "8 0 0 0" > $T/r/afterparty-svc-x.state
+printf '#!/bin/sh\necho "$*" >> %s/rolled\n' $T > $T/d/apply-update.sh; chmod 755 $T/d/apply-update.sh
+kill -9 $kp; changed afterparty-keeper.pid $kp; sleep 0.5
+check "a service keeps failing after an update: taken back" 'grep -q "rollback x" $T/rolled'
+rm -f $T/d/update-pending $T/r/afterparty-svc-x.state $T/d/apply-update.sh
+again; touch $T/d/disable-hook; check "emergency brake: script and keeper end, the service plays on" 'gone $hp && ! kill -0 $(cat $T/r/afterparty-keeper.pid) 2>/dev/null && kill -0 $a2'
+rm $T/d/disable-hook; start
 
 # stop_all of the updater: this version's, and one that does not know keeper
 kill $hp; gone $hp
