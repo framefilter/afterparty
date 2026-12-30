@@ -29,6 +29,15 @@ kill $hold; wait $hold 2>/dev/null
 sh "$AU" apply $T/s norestart nowatch >/dev/null 2>&1
 check "verwaiste Sperre übernommen, Update in Kraft, Sperre frei" '[ "$(cat $T/d/VERSION)" = v2 ] && [ ! -e $L ]'
 
+# Something else in the lock's place (any program may write to /run): moved aside, never followed. Another user's folder
+# cannot be made here; a link stands for it, the same check refuses both.
+fresh; mkdir $T/elsewhere; sleep 60 & hold=$!; echo $hold > $T/elsewhere/pid; ln -s $T/elsewhere $L
+sh "$AU" apply $T/s norestart nowatch >/dev/null 2>&1
+check "foreign lock: update goes on, lock aside, nothing followed" '[ "$(cat $T/d/VERSION)" = v2 ] && [ ! -L $L ] && [ "$(cat $T/elsewhere/pid)" = $hold ] && grep -q "was not ours" $T/d/hook.log'
+ln -s $T/elsewhere $L
+check "foreign lock: the hook does not take it for an update" '! ( export HOOK_LIB=1; . "$ROOT/device/afterparty/hook.sh"; update_busy )'
+kill $hold; wait $hold 2>/dev/null; rm -rf $T/elsewhere
+
 # afterpartyd hält die Sperre schon und übergibt sie
 fresh; mkdir $L; echo $$ > $L/pid
 AFTERPARTY_UPDATE_LOCK=held sh "$AU" apply $T/s norestart nowatch >/dev/null 2>&1

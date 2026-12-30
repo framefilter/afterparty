@@ -15,6 +15,7 @@ cat > "$T/bin/ssh" <<S
 #!/bin/sh
 [ -f "$T/remote" ] || exit 255
 for a; do last=\$a; case \$a in UserKnownHostsFile=*) kh=\${a#*=} ;; StrictHostKeyChecking=*) st=\${a#*=} ;; esac; done
+kh=\${kh#\"}; kh=\${kh%\"}   # ssh takes the quotes off itself
 if [ -n "\${HK_FILE:-}" ]; then
   k=\$(cut -d" " -f1,2 "\$HK_FILE")
   if grep -q "^192.168.43.1 " "\$kh" 2>/dev/null; then grep -qF "192.168.43.1 \$k" "\$kh" || exit 255

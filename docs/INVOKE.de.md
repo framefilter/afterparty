@@ -80,7 +80,8 @@ dem Internet frei (keine Portweiterleitung, kein DMZ), und hänge ihn möglichst
 `HARDEN_SYSCTL="on"` (keine ICMP-Umleitungen, verborgene Kernel-Adressen, die sysctl-Abhilfen für CVE-2016-5696 und
 CVE-2019-11477), `FIREWALL_FROM` (Ports nur von bestimmten Adressen; Neues gilt 5 Minuten auf Probe und wird
 zurückgenommen, wenn es niemand über eine neue SSH-Sitzung mit `sh /data/afterparty/hook.sh --confirm-firewall`
-bestätigt), `DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
+bestätigt; nur einzelne Ports, der UDP-Bereich 6001 bis 6011 von AirPlay bleibt also für alle Adressen offen),
+`DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
 `CAST_PLAYER_UID` (GStreamer des Cast-Players ohne root), `MEDIA_UID` (GStreamer für Radio, Podcasts, Weck-Streams,
 Ansagen und hochgeladene Klänge ohne root), `SENDSPIN_UID` (sendspin-cli ohne root; die Schlüssel ziehen einmal nach
 `/data/afterparty-sendspin` um) und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk

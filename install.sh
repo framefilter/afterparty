@@ -159,9 +159,9 @@ KNOWN=${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}
 KNOWN_USER=$KNOWN SETUPNET=0
 [ "$IP" != 192.168.43.1 ] || SETUPNET=1   # eigenes Einrichtungsnetz ("HK Invoke_..."), noch ohne WLAN
 STRICT=accept-new
-ssh_opts(){ echo -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking="$STRICT"; }
-# shellcheck disable=SC2046
-sshd(){ ssh $(ssh_opts) "${SSH_ID[@]}" root@"$IP" "$@"; }
+# quotes inside the value: ssh itself splits it at spaces
+ssh_opts(){ OPTS=(-o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="\"$KNOWN\"" -o StrictHostKeyChecking="$STRICT"); }
+sshd(){ ssh_opts; ssh "${OPTS[@]}" "${SSH_ID[@]}" root@"$IP" "$@"; }
 
 # ====================================================================== first install or update?
 say "Step 4: what is on the speaker?" "Schritt 4: Was ist auf dem Lautsprecher?"
@@ -440,7 +440,7 @@ assemble(){
   cp targets/invoke/bluez/main.conf "$S/bluez/etc/bluetooth/main.conf"
   if [ -n "$CONFIG" ]; then
     name=$(cfgval DEVICE_NAME "$(cat "$CONFIG")")   # speaker name in BlueZ main.conf matches the settings
-    [ -n "$name" ] && sed -i "s/^Name = .*/Name = $name/" "$S/bluez/etc/bluetooth/main.conf"
+    [ -n "$name" ] && sed -i "s/^Name = .*/Name = $(printf '%s' "$name" | sed 's/[\\/&]/\\&/g')/" "$S/bluez/etc/bluetooth/main.conf"
     cp "$CONFIG" "$S/config"
   fi
   # nicht im Paket (Name je Gerät), also nicht in dessen Prüfsummenliste: nur root schreibt, sonst legte die
@@ -665,8 +665,8 @@ own). It takes about 3 minutes; the services start about 90 seconds after the sp
 Das dauert etwa 3 Minuten; die Dienste starten etwa 90 Sekunden nach dem Hochfahren."
   if [ "$REBOOT" = 1 ] && ask_yn "Restart the speaker now?" "Lautsprecher jetzt neu starten?" y; then
     # der Lautsprecher schließt die Verbindung beim Neustart nicht: ohne Grenze wartet ssh minutenlang
-    # shellcheck disable=SC2046
-    timeout 15 ssh $(ssh_opts) -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "${SSH_ID[@]}" root@"$IP" \
+    ssh_opts
+    timeout 15 ssh "${OPTS[@]}" -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "${SSH_ID[@]}" root@"$IP" \
       '/bin/reboot' </dev/null >/dev/null 2>&1 || true
     info "The speaker restarts. This usually takes 2 to 3 minutes; if it is not back in time I say what to do." \
          "Der Lautsprecher startet neu. Das dauert meist 2 bis 3 Minuten; ist er dann nicht da, sage ich, was zu tun ist."

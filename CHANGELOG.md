@@ -46,6 +46,11 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Login: under a flood of wrong passwords, attempts beyond a short queue are turned away at once and not counted against you. At most 64 browsers stay signed in.
 - Web page: it loads by itself once the speaker answers again; on phones a message no longer covers *Save*; the same backup file can be chosen again after a wrong password; a tone change made just before leaving the page is kept; *Undo* goes away once it can no longer work; more can be used by keyboard and screen reader.
 - Google Cast: a player that hangs is stopped for good.
+- The background check every 30 seconds starts far fewer programs. It could slow the speaker down for several seconds.
+- A hung main program is now really stopped and started again. Before, the speaker only noted it in the log and carried on without it.
+- An update installed by hand without a rollback copy that fails halfway says so and no longer leaves its lock behind. Other programs on the speaker can no longer block updates by taking the lock's place.
+- Snapcast: failed starts no longer leave more and more waiting programs behind.
+- Installer: a user folder with a space in its path and a speaker name with `/` or `&` work; the last check looks at the web page's own port.
 - Backup: own sounds longer than about 20 seconds were silently left out. They are in the backup now, and a file too large to restore is refused instead of cut off.
 - Firewall: a line without a valid port in `ports.local`, or one saved with a Windows editor, no longer keeps the whole firewall from starting. It is skipped and named in the log. The old rules stay until the new ones are in place.
 - The pairing code of Music Assistant is also removed from the diagnostics package and from forwarded log lines, in case one still holds it.
@@ -127,6 +132,11 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Anmeldung: Bei einer Flut falscher Passwörter werden Versuche über eine kurze Warteschlange hinaus sofort abgewiesen und zählen nicht gegen dich. Höchstens 64 Browser bleiben angemeldet.
 - Weboberfläche: Sie lädt von selbst, sobald der Lautsprecher wieder antwortet; am Handy verdeckt ein Hinweis *Speichern* nicht mehr; dieselbe Sicherung lässt sich nach einem falschen Passwort erneut wählen; eine Klangänderung kurz vor dem Verlassen der Seite bleibt erhalten; *Rückgängig* verschwindet, wenn es nichts mehr bewirken kann; mehr geht mit Tastatur und Bildschirmleser.
 - Google Cast: Ein hängender Player wird endgültig beendet.
+- Die Prüfung im Hintergrund alle 30 Sekunden startet viel weniger Programme. Sie konnte den Lautsprecher mehrere Sekunden lang bremsen.
+- Ein hängendes Hauptprogramm wird jetzt wirklich beendet und neu gestartet. Bisher stand es nur im Protokoll, und der Lautsprecher lief ohne es weiter.
+- Ein von Hand ohne Rücknahme-Kopie eingespieltes Update, das mittendrin scheitert, sagt das und hinterlässt keine Sperre mehr. Andere Programme auf dem Lautsprecher können Updates nicht mehr blockieren, indem sie den Platz der Sperre belegen.
+- Snapcast: Fehlgeschlagene Starts hinterlassen nicht mehr immer mehr wartende Programme.
+- Installer: Ein Benutzerordner mit Leerzeichen im Pfad und ein Name des Lautsprechers mit `/` oder `&` funktionieren; die letzte Prüfung nimmt den eigenen Port der Weboberfläche.
 - Music Assistant (Sendspin) und der Lautsprecher haben eine gemeinsame Lautstärke: Der Regler dort stellt die des Lautsprechers, und was am Drehrad oder in Home Assistant geändert wird, erscheint dort. Bisher zeigte er 100 % und war eine zweite Lautstärke obendrauf. `SENDSPIN_VOLUME="own"` bringt das zurück. Wer Music Assistant leiser gestellt hatte, hört Musik nach dem Update lauter: vorher die Lautstärke des Lautsprechers einstellen.
 - Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso, für alle Räume, die zusammen spielen; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
 - Spotify: Stand der Regler der App höher als der Lautsprecher, konnte ein Schritt nach unten ihn sehr laut machen. Er folgt dem Regler jetzt schrittweise.

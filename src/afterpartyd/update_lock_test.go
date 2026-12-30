@@ -12,6 +12,33 @@ import (
 	"testing"
 )
 
+// Something in the lock's place that is not a folder of ours (any program may write to /run) blocks nothing: it is moved
+// aside, and what it points to stays as it is.
+func TestForeignUpdateLock(t *testing.T) {
+	old := runDir
+	runDir = t.TempDir()
+	t.Cleanup(func() { runDir = old })
+	elsewhere := t.TempDir()
+	pid := filepath.Join(elsewhere, "pid")
+	os.WriteFile(pid, []byte("1\n"), 0o600)
+	if err := os.Symlink(elsewhere, updateLockDir()); err != nil {
+		t.Fatal(err)
+	}
+	if h := updateLockHolder(); h != 0 {
+		t.Fatalf("holder %d, want none", h)
+	}
+	if err := acquireUpdateLock(); err != nil {
+		t.Fatal(err)
+	}
+	if h := updateLockHolder(); h != os.Getpid() {
+		t.Fatalf("holder %d, want this process", h)
+	}
+	releaseUpdateLock()
+	if b, _ := os.ReadFile(pid); string(b) != "1\n" {
+		t.Fatalf("the other folder was changed: %q", b)
+	}
+}
+
 // SEC-8/REL-7: Ein Update oder Rückfall zur Zeit. Hält ein lebender Prozess die Sperre von apply-update.sh, packt
 // afterpartyd nichts aus (die Stufe des anderen bleibt), nimmt keinen Upload an und startet keinen Rückfall.
 func TestUpdateLockExclusive(t *testing.T) {

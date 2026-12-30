@@ -48,7 +48,13 @@ on_exit(){
   [ $rc = 3 ] && [ -z "$p" ] && return 0   # nicht gestartet (Sperre): nichts zurückzunehmen, Sperre gehört anderen
   case $p in
     backup) log "update not applied (exit $rc), nothing changed" ;;
-    replacing) set +e; log "applying failed (exit $rc), restoring the previous version"
+    replacing) set +e
+               if [ ! -d "$P" ]; then   # by hand without a rollback copy: nothing to go back to; the services still run
+                 rm -f $D/update-applying
+                 log "applying failed (exit $rc) without a rollback copy: old and new files are mixed, install the update again"
+                 unlock; return 0
+               fi
+               log "applying failed (exit $rc), restoring the previous version"
                rollback "apply failed"; [ "${RESTART:-1}" = 0 ] || restart_all ;;
     stopped) set +e; log "restart interrupted (exit $rc), starting the services"; sh $D/boot.sh init ;;
     rolling) set +e; log "rollback interrupted (exit $rc), starting the services"; restart_all ;;
@@ -61,8 +67,13 @@ trap on_exit EXIT
 # Hook). afterpartyd legt sie vor dem Auspacken an und übergibt sie (AFTERPARTY_UPDATE_LOCK=held). Eine Sperre, deren
 # Prozess nicht mehr lebt, ist verwaist und wird übernommen; /run ist nach einem Neustart ohnehin leer.
 L=$R/afterparty-update.lock
+# Only a real folder of our own counts as a lock: in $R any program could make one and block every update and rollback.
+lock_ours(){ [ -d $L ] && [ ! -L $L ] && [ -O $L ]; }
 lock(){
-  if [ "${AFTERPARTY_UPDATE_LOCK:-}" = held ] && [ -d $L ] && [ ! -L $L ]; then echo $$ > $L/pid; return 0; fi
+  if { [ -e $L ] || [ -L $L ]; } && ! lock_ours; then
+    q=$(mktemp -d $R/.afterparty-refused.XXXXXX) && mv $L "$q/" && log "ERROR: $L was not ours, moved to $q"
+  fi
+  if [ "${AFTERPARTY_UPDATE_LOCK:-}" = held ] && lock_ours; then echo $$ > $L/pid; return 0; fi
   if ! mkdir $L 2>/dev/null; then
     p=$(cat $L/pid 2>/dev/null) || p=""
     if [ -z "$p" ] || kill -0 "$p" 2>/dev/null; then log "another update or rollback is running (pid ${p:-?}), not started"; exit 3; fi
@@ -70,7 +81,7 @@ lock(){
   fi
   echo $$ > $L/pid
 }
-unlock(){ [ "$(cat $L/pid 2>/dev/null)" = $$ ] && rm -rf $L; return 0; }
+unlock(){ lock_ours && [ "$(cat $L/pid 2>/dev/null)" = $$ ] && rm -rf $L; return 0; }
 
 inplace(){ case $1 in ./podium.conf|./ca-certificates.crt) return 0 ;; esac; return 1; }
 

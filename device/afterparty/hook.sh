@@ -56,31 +56,43 @@ if [ $MODE = run ]; then
 fi
 
 # Wert aus der Konfiguration (sh-Datei) lesen, ohne sie im Hook-Prozess zu laden
-cfg(){ (. $D/config 2>/dev/null; eval "printf '%s' \"\${$1:-}\""); }
+# Always as $(cfg NAME): that subshell keeps the settings out of the hook.
+cfg(){ . $D/config 2>/dev/null; eval "printf '%s' \"\${$1:-}\""; }
 
 # ---- Dienste: Kopfzeilen und Schalter ----
-# head_val <Skript> <Feld>: Wert der Kopfzeile "# <Feld>: ..."
-head_val(){ sed -n "1,12s/^# $2: *//p" "$1" | head -n 1; }
+# svc_head <script>: "# <field>: ..." of the first 12 lines into h_group, h_default, h_requires, h_ports. No processes, here and
+# below: this runs for every service every 30 s. Names with "_" or "h_", because services() needs its own $p, $s and $n.
+svc_head(){
+  h_group='' h_default='' h_requires='' h_ports='' _i=0
+  while [ $_i -lt 12 ] && { read -r _l || [ -n "$_l" ]; }; do
+    _i=$((_i + 1))
+    _w=${_l#*:}; _w=${_w#"${_w%%[! ]*}"}
+    case $_l in
+      "# group:"*) h_group=${h_group:-$_w} ;; "# default:"*) h_default=${h_default:-$_w} ;;
+      "# requires:"*) h_requires=${h_requires:-$_w} ;; "# ports:"*) h_ports=${h_ports:-$_w} ;;
+    esac
+  done < "$1"
+}
 
 # svc_on <Skript>: Gruppe eingeschaltet? SERVICE_<GRUPPE> in config, sonst Vorgabe; "core" immer.
+_upper=" "   # known groups in capitals: " spotify=SPOTIFY upnp=UPNP "
 svc_on(){
-  g=$(head_val "$1" group); [ -n "$g" ] || return 0
-  [ "$g" = core ] && return 0
-  G=$(echo "$g" | tr 'a-z-' 'A-Z_')
-  v=$(cfg "SERVICE_$G")
-  [ -z "$v" ] && [ "$g" = airplay ] && v=$(cfg AIRPLAY)   # alter Schalter
-  [ -n "$v" ] || v=$(head_val "$1" default)
-  [ "$v" != off ]
+  svc_head "$1"; [ -n "$h_group" ] && [ "$h_group" != core ] || return 0
+  case $_upper in *" $h_group="*) ;; *) _upper="$_upper$h_group=$(echo "$h_group" | tr 'a-z-' 'A-Z_') " ;; esac
+  _w=${_upper#*" $h_group="}
+  _v=$(cfg "SERVICE_${_w%% *}")
+  [ -z "$_v" ] && [ "$h_group" = airplay ] && _v=$(cfg AIRPLAY)   # alter Schalter
+  [ "${_v:-$h_default}" != off ]
 }
 
 # svc_ready <Skript>: alle Programme aus "# requires:" vorhanden ($D/bin zuerst, dann PATH)? "a|b": eines davon genügt.
 svc_ready(){
-  for p in $(head_val "$1" requires | tr ',' ' '); do
-    ok=1
-    for a in $(echo "$p" | tr '|' ' '); do command -v "$a" >/dev/null 2>&1 && { ok=0; break; }; done
-    [ $ok = 0 ] || return 1
+  svc_head "$1"; _ifs=$IFS; IFS=', '; _ok=0
+  for _q in $h_requires; do
+    _ok=1; IFS='|'; for _a in $_q; do command -v "$_a" >/dev/null 2>&1 && { _ok=0; break; }; done
+    [ $_ok = 0 ] || break
   done
-  return 0
+  IFS=$_ifs; return $_ok
 }
 
 # ---- Firewall ----
@@ -91,7 +103,7 @@ fw_rules(){
   open=$(fw_open)
   echo "-i lo -j RETURN"
   for p in $TARGET_FW_CLOSE; do
-    echo "$open" | grep -q -- "--dport $p -j RETURN" || echo "-p tcp --dport $p -j DROP"
+    case $open in *"--dport $p -j RETURN"*) ;; *) echo "-p tcp --dport $p -j DROP" ;; esac
   done
   echo "-m state --state ESTABLISHED,RELATED -j RETURN"
   echo "$open"
@@ -116,8 +128,11 @@ fw_open(){
   fi
   for s in $D/services/*.sh; do
     [ -x "$s" ] && svc_on "$s" && svc_ready "$s" || continue
-    head_val "$s" ports | tr ',' '\n' | while read -r proto port _; do
+    while [ -n "$h_ports" ]; do   # "tcp 8009, udp 1900"
+      # shellcheck disable=SC2086
+      set -- ${h_ports%%,*}; proto=${1:-}; port=${2:-}
       case $proto in tcp|udp) echo "-p $proto --dport $port -j RETURN" ;; esac
+      case $h_ports in *,*) h_ports=${h_ports#*,} ;; *) h_ports='' ;; esac
     done
   done
   fw_ports ok | while read -r proto port; do echo "-p $proto --dport $port -j RETURN"; done
@@ -161,13 +176,12 @@ fw_from_spec(){
   for e in $(cfg FIREWALL_FROM); do
     ports=${e%%=*}; srcs=${e#*=}
     [ "$ports" != "$e" ] || continue
-    for p in $(echo "$ports" | tr ',' ' '); do
-      echo "$p" | grep -qE '^[0-9]+$' || continue
-      for a in $(echo "$srcs" | tr ',' ' '); do
-        echo "$a" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' && echo "$p $a"
-      done
+    IFS=,   # this function always runs in a subshell of its own
+    for p in $ports; do
+      case $p in ''|*[!0-9]*) continue ;; esac
+      for a in $srcs; do echo "$p $a"; done
     done
-  done
+  done | grep -E '^[0-9]+ [0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$'
 }
 
 # fw_from_active: Angaben, die gerade gelten (bestätigt oder in der Probezeit); nach der Probezeit nichts
@@ -200,9 +214,13 @@ fw_restrict(){
       *) echo "$r"; continue ;;
     esac
     n=${r#-p * --dport }; n=${n%% *}; pr=${r#-p }; pr=${pr%% *}
-    srcs=$(echo "$spec" | awk -v n="$n" '$1 == n {print $2}')
-    [ -n "$srcs" ] || { echo "$r"; continue; }
-    for a in $srcs; do echo "-p $pr -s $a --dport $n -j RETURN"; done
+    # shellcheck disable=SC2086 # pairs "<port> <address>"
+    set -- $spec; any=0
+    while [ $# -ge 2 ]; do
+      [ "$1" -eq "$n" ] 2>/dev/null && { any=1; echo "-p $pr -s $2 --dport $n -j RETURN"; }
+      shift 2
+    done
+    [ $any = 1 ] || echo "$r"
   done
 }
 
@@ -285,10 +303,13 @@ RL=$R/afterparty   # nur für root: Dateien, deren Inhalt der Hook vertraut (Spe
 real_dir(){
   [ -L "$1" ] && return 1
   (
-    want=$(cd -P "$(dirname "$1")" 2>/dev/null && pwd -P)/$(basename "$1")
-    cd -P "$1" 2>/dev/null && [ "$(pwd -P)" = "$want" ] || exit 1
-    [ "$(stat -c %u .)" = "$ME" ] && [ "$(stat -c %u ..)" = "$ME" ] || exit 1
-    [ "$(stat -c %a .)" = "$2" ] || chmod "$2" .
+    cd -P "$(dirname "$1")" 2>/dev/null || exit 1
+    name=${1%/}; name=${name##*/}; want=${PWD%/}/$name
+    cd -P "./$name" 2>/dev/null && [ "$PWD" = "$want" ] || exit 1; mode=$2
+    # shellcheck disable=SC2046
+    set -- $(stat -c '%u %a' . ..)   # owner and mode, then the same of the parent
+    [ $# = 4 ] && [ "$1" = "$ME" ] && [ "$3" = "$ME" ] || exit 1
+    [ "$2" = "$mode" ] || chmod "$mode" .
   )
 }
 
@@ -304,6 +325,14 @@ own_dir(){
   real_dir "$1" "$2" && return 0
   if [ -e "$1" ] || [ -L "$1" ]; then quarantine "$1" || return 1; fi
   mkdir -m "$2" "$1"
+}
+
+# run_guard: any program may write to $R. What another user puts there under our names (a lock, a folder, a pipe that never
+# ends) goes aside before anything reads or writes it. The media user's home is theirs; media.go checks it itself.
+run_guard(){
+  for f in "$R"/afterparty-*; do
+    if [ "$f" = $R/afterparty-media-home ]; then continue; elif [ -L "$f" ] || { [ -e "$f" ] && [ ! -O "$f" ]; }; then quarantine "$f"; fi
+  done
 }
 
 # own_tree <verzeichnis> (echter Pfad unter $DR): Einträge, die nicht root gehören oder für andere schreibbar sind,
@@ -509,7 +538,7 @@ services(){
   now=$(uptime_s)
   for s in $D/services/*.sh; do
     [ -x "$s" ] || continue
-    n=$(basename "$s" .sh); pf=$R/afterparty-svc-$n.pid; sf=$R/afterparty-svc-$n.state; lf=$D/log/$n.log
+    n=${s##*/}; n=${n%.sh}; pf=$R/afterparty-svc-$n.pid; sf=$R/afterparty-svc-$n.state; lf=$D/log/$n.log
     fails=0; next=0; started=0; restarts=0
     [ -f $sf ] && read -r fails next started restarts < $sf
     rdv p $pf
@@ -520,7 +549,7 @@ services(){
       continue
     fi
     if ! svc_ready "$s"; then
-      rdv m $R/afterparty-svc-$n.mode; [ "$m" = missing ] || log "Service $n: program missing ($(head_val "$s" requires))"
+      rdv m $R/afterparty-svc-$n.mode; [ "$m" = missing ] || log "Service $n: program missing ($h_requires)"
       echo missing > $R/afterparty-svc-$n.mode
       continue
     fi
@@ -555,7 +584,7 @@ services(){
       started=0
     fi
     if [ "$now" -lt "$next" ]; then echo "$fails $next 0 $restarts" > $sf; continue; fi
-    mkdir -p $D/log
+    mkdir -p $D/log; [ $n != afterpartyd ] || rm -f $R/afterparty-tick.seen   # time without it is no hang
     setsid "$s" >>$lf 2>&1 </dev/null &
     echo $! > $pf
     [ -f $sf ] && restarts=$((restarts + 1))
@@ -566,7 +595,8 @@ services(){
 
 # update_busy: läuft gerade ein Update oder Rückfall (Sperre von apply-update.sh mit lebendem Prozess)?
 update_busy(){
-  rdv p $R/afterparty-update.lock/pid
+  l=$R/afterparty-update.lock; [ ! -L $l ] && [ -O $l ] || return 1   # another user's: no update
+  rdv p $l/pid
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
@@ -740,6 +770,7 @@ export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPAR
 # Nur beim Laden als Bibliothek (Tests: HOOK_LIB=1) hier aufhören
 [ -n "${HOOK_LIB:-}" ] && return 0 2>/dev/null
 
+run_guard
 data_guard
 update_interrupted
 erase_resume
@@ -751,6 +782,7 @@ tick=0
 while :; do
   [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook set – exiting"; exit 0; }
   [ -f $D/output.conf ] || : > $D/output.conf   # von asound-music.conf eingebunden (Ausgabe), darf nie fehlen
+  run_guard
   phase data_guard
   phase target_tick
   phase harden

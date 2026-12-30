@@ -341,8 +341,15 @@ quiet_copy(){ # <Original> <Ziel>
     *) head -c "$s" /dev/zero > "$2" ;;
   esac
 }
+# quiet_ours: a real folder of our own? In $R any program could have made it first, and root would write into it.
+quiet_ours(){ [ -d $QUIET_DIR ] && [ ! -L $QUIET_DIR ] && [ -O $QUIET_DIR ]; }
 target_quiet_on(){ # <Sekunden> [boot]
-  mkdir -p $QUIET_DIR || return 1
+  if ! quiet_ours; then
+    if [ -e $QUIET_DIR ] || [ -L $QUIET_DIR ]; then
+      q=$(mktemp -d $R/.afterparty-refused.XXXXXX) && mv $QUIET_DIR "$q/" || return 1
+    fi
+    mkdir -m 755 $QUIET_DIR || return 1
+  fi
   # Frist vor dem Einhängen: was danach scheitert, bleibt nicht ohne Frist eingehängt
   read -r u _ < "${UPTIME_FILE:-/proc/uptime}" || return 1
   echo $(( ${u%.*} + $1 )) > $QUIET_DIR/until || return 1
@@ -381,6 +388,7 @@ target_quiet_check(){
   : > $QUIET_DIR/checked
 }
 target_quiet_tick(){
+  quiet_ours || return 0
   [ -f $QUIET_DIR/until ] || return 0
   target_quiet_check
   read -r u _ < "${UPTIME_FILE:-/proc/uptime}"; read -r t < $QUIET_DIR/until
@@ -410,6 +418,7 @@ PODIUM_FLAG=$R/afterparty-podium-changed
 target_update_note(){
   c=0
   [ -f podium.conf ] && ! cmp -s podium.conf $D/podium.conf 2>/dev/null && c=1
+  rm -f $PODIUM_FLAG   # never write into something another program put there
   echo $c > $PODIUM_FLAG
 }
 

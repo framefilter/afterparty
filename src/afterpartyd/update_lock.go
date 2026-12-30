@@ -18,8 +18,34 @@ func errUpdateRunning() error {
 	return uiErrorf("update already running", "Update läuft bereits")
 }
 
+// foreignUpdateLock: something in the lock's place that is not a folder of our own. In /run any program can make one, and
+// it would block every update.
+func foreignUpdateLock() bool {
+	fi, err := os.Lstat(updateLockDir())
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return !fi.IsDir() || !ok || int(st.Uid) != os.Geteuid()
+}
+
+// clearUpdateLock takes an abandoned lock away. One that is not ours is moved aside, not deleted: its owner could still
+// change what is in it.
+func clearUpdateLock() {
+	if !foreignUpdateLock() {
+		os.RemoveAll(updateLockDir())
+		return
+	}
+	if aside, err := os.MkdirTemp(runDir, ".afterparty-refused."); err == nil {
+		os.Rename(updateLockDir(), filepath.Join(aside, "afterparty-update.lock"))
+	}
+}
+
 // updateLockHolder: Prozessnummer des Halters, 0 = frei oder verwaist.
 func updateLockHolder() int {
+	if foreignUpdateLock() {
+		return 0
+	}
 	b, err := os.ReadFile(filepath.Join(updateLockDir(), "pid"))
 	if err != nil {
 		if _, serr := os.Lstat(updateLockDir()); serr == nil {
@@ -49,7 +75,7 @@ func acquireUpdateLock() error {
 		if updateLockHolder() != 0 {
 			return errUpdateRunning()
 		}
-		os.RemoveAll(dir) // verwaist
+		clearUpdateLock() // verwaist
 	}
 	return errUpdateRunning()
 }

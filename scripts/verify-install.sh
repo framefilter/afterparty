@@ -14,7 +14,7 @@ if [ -n "$KEY" ]; then
   if [ -f "${KEY%.pub}" ]; then ID=(-i "${KEY%.pub}" -o IdentitiesOnly=yes); else ID=(-i "$KEY" -o IdentitiesOnly=yes); fi
 fi
 # ServerAlive: a computer that has left the speaker's setup network would otherwise wait here for many minutes
-S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o UserKnownHostsFile="${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}" -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
+S(){ ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o UserKnownHostsFile="\"${AFTERPARTY_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}\"" -o StrictHostKeyChecking=accept-new "${ID[@]}" root@"$IP" "$@"; }
 fail=0
 # im eigenen Einrichtungsnetz des Lautsprechers: noch kein WLAN, vieles startet erst damit
 nowifi=0; [ "$IP" != 192.168.43.1 ] || nowifi=1
@@ -77,8 +77,9 @@ if S 'test -f /dev/shm/afterparty-eq'; then ok "sound settings shared with the p
 if S 'test -S /run/afterparty-events.sock'; then ok "event socket for Spotify/AirPlay" "Ereignis-Socket für Spotify/AirPlay"; else bad "/run/afterparty-events.sock is missing" "/run/afterparty-events.sock fehlt"; fi
 if S 'ps | grep -q "[a]dbd"'; then bad "adbd is running (port 5555 = root shell without login)" "adbd läuft (Port 5555 = Root-Shell ohne Anmeldung)"; else ok "adbd is off" "adbd aus"; fi
 # WEB_UI="off": die Weboberfläche ist mit Absicht aus (install.sh --ha)
-webport=80
-if [ "$(S '. /data/afterparty/config 2>/dev/null; echo "${WEB_UI:-}"' 2>/dev/null)" = off ]; then webport=""; info "  --    web page switched off" "  --    Weboberfläche ausgeschaltet"; fi
+read -r webui webport <<< "$(S '. /data/afterparty/config 2>/dev/null; echo "${WEB_UI:-on} ${WEB_PORT:-80}"' 2>/dev/null)"
+case ${webport:-} in ''|*[!0-9]*) webport=80 ;; esac
+if [ "${webui:-}" = off ]; then webport=""; info "  --    web page switched off" "  --    Weboberfläche ausgeschaltet"; fi
 for port in $webport; do
   if (timeout 4 bash -c "echo > /dev/tcp/$IP/$port") 2>/dev/null; then ok "port $port/tcp reachable" "Port $port/tcp erreichbar"
   else bad "port $port/tcp not reachable" "Port $port/tcp nicht erreichbar"; fi

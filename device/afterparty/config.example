@@ -97,6 +97,7 @@ HARDEN_SYSCTL=""
 # Ports nur von bestimmten Adressen: "<ports>=<adressen>", durch Leerzeichen getrennt, z. B.
 # "22,80,443=10.0.0.0/24 6053,8008,8009,8443=192.168.1.10". Neu Eingetragenes gilt 5 Minuten auf Probe und wird
 # zurückgenommen, wenn es niemand über eine NEUE SSH-Sitzung bestätigt: sh /data/afterparty/hook.sh --confirm-firewall
+# Single ports only: AirPlay's UDP range 6001 to 6011 stays open to all addresses.
 FIREWALL_FROM=""
 # Nur Invoke: dnsmasq des Herstellers (wertet DNS-Antworten aus dem Netz aus) ohne root, ab dem nächsten Neustart.
 # Benutzer und Gruppe gleichen Namens aus der Android-Tabelle des Geräts, z. B. "shell" (2000; "nobody" kennt es nicht,

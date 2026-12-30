@@ -1963,6 +1963,10 @@ started from Leuchtfeuer by shrippen; the README says where it came from. `LICEN
   not known, the log had nothing. An earlier update hung on one `cat` (section above); reading small files in the shell
   removed that one step, not the cause. The cause is still open. The fault counter did not show that the short stalls
   of the hook (5 to 40 s) come from the same page-fault loop.
+- **Fewer process starts in the hook:** the stalls happen when processes start, and the hook started most of them, about
+  580 per pass. Header lines, ports and the firewall list are now read by the shell itself. Measured off the speaker:
+  folder, firewall and service checks 92 processes instead of 762, same resulting rules. Whether the stalls get rarer is
+  still to be seen. Keep new per-pass code free of `$(...)`, pipes and small tools where the shell can do it.
 - **Guard:** `apply-update.sh` starts `afterpartyd -update-guard <pid>` before it stops anything. It kills a process
   below the script that has had no child for 60 s without a break, and names it in `hook.log`; the script carries on.
   A separate program, because every pause in a shell loop starts a program that could hang too. The hook and the services

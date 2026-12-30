@@ -25,7 +25,6 @@ if [ "${SENDSPIN_CLIENT:-}" = go ] || [ -z "$SENDSPIN_SERVER" ] || ! command -v 
 fi
 # Wechsel des Players: sendspin-cli meldet sich mit einer anderen Kennung (aus dem eigenen Schlüssel). Music Assistant
 # 2.11 macht daraus einen zweiten Player, auch nach Warten; zusammenführen einmal von Hand (FORK_NOTES.md).
-SERVER=""
 # Eine Lautstärke (Vorgabe): die von Music Assistant ist die des Geräts, der Player spielt voll und afterpartyd gleicht
 # über den Steuer-Socket ab (sendspin_volume.go). SENDSPIN_VOLUME="own": eine eigene Verstärkung im Player wie bei Upstream
 R=${AFTERPARTY_RUN:-/run}
@@ -43,7 +42,6 @@ if [ $client = go ]; then
     export SENDSPIN_PLAYER_CONTROL_SOCKET=$GOCTL/control.sock # auch für Pause und Titel
     [ "${SENDSPIN_VOLUME:-}" = own ] || export SENDSPIN_PLAYER_EXTERNAL_VOLUME=true
   fi
-  [ -n "$SENDSPIN_SERVER" ] && SERVER="--server $SENDSPIN_SERVER"
   # Kennung: immer die Adresse des WLANs. Selbst nimmt der Player die der ersten aktiven Schnittstelle, beim Einrichten
   # die des Einrichtungsnetzes (p2p0), nach dem Neustart wlan0: Music Assistant behielte einen toten zweiten Player
   # Eine schon gespeicherte Kennung bleibt: eine andere machte wieder einen zweiten Player
@@ -51,7 +49,7 @@ if [ $client = go ]; then
   grep -q '^client_id: *[^ ]' "$HOME/.config/sendspin/player.yaml" 2>/dev/null ||
     MAC=$(cat "/sys/class/net/${WIFI_IFACE:-wlan0}/address" 2>/dev/null)
   # shellcheck disable=SC2086
-  exec alsa-quiet -a sendspin-player --daemon --name "$NAME" ${MAC:+--client-id "$MAC"} $SERVER --max-sample-rate 48000 --max-bit-depth 24
+  exec alsa-quiet -a sendspin-player --daemon --name "$NAME" ${MAC:+--client-id "$MAC"} ${SENDSPIN_SERVER:+--server "$SENDSPIN_SERVER"} --max-sample-rate 48000 --max-bit-depth 24
 fi
 # Schlüssel und Kopplungen in $D/sendspin-cli. Gerät nach jedem Strom freigeben (Afterparty erkennt "spielt" am
 # offenen Gerät). --allow-unpaired: Music Assistant lässt den Player ohne Kopplung als Gast spielen (verschlüsselt,
@@ -114,9 +112,8 @@ else
   ctl_dir 700
 fi
 mkdir -p "$HOME"; cd "$HOME" || exit 1
-[ -n "$SENDSPIN_SERVER" ] && SERVER="-s $SENDSPIN_SERVER"
 UNPAIRED=--allow-unpaired; [ "${SENDSPIN_UNPAIRED:-on}" = off ] && UNPAIRED=""
 VOLUME=--external-volume; [ "${SENDSPIN_VOLUME:-}" = own ] && VOLUME=""
 # shellcheck disable=SC2086
-exec alsa-quiet -a $AS "$BIN" --name "$NAME" $SERVER --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
+exec alsa-quiet -a $AS "$BIN" --name "$NAME" ${SENDSPIN_SERVER:+-s "$SENDSPIN_SERVER"} --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
   -f /proc/self/fd/2 --audio-format flac:48000:24:2,pcm:48000:24:2

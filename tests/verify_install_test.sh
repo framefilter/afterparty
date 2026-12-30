@@ -18,7 +18,7 @@ case \$last in
   ps) cat "$T/ps" ;;
   *"iptables -S AFTERPARTY"*) cat "$T/chain" ;;
   *"for s in services"*) sh -c "\$(printf '%s' "\$last" | sed "s#/data/afterparty#$T#g")" ;;
-  *BLUETOOTH_PAIRING*) sh -c "\$(printf '%s' "\$last" | sed "s#/data/afterparty/config#$T/config#g")" ;;
+  *BLUETOOTH_PAIRING*|*WEB_PORT*) sh -c "\$(printf '%s' "\$last" | sed "s#/data/afterparty/config#$T/config#g")" ;;
 esac
 exit 0
 S
@@ -27,6 +27,10 @@ printf '#!/bin/sh\ncase "$*" in */5555*|*/8080*) exit 1 ;; esac\nexit 0\n' > "$T
 v(){ PATH="$T/bin:$PATH" AFTERPARTY_LANG=en "$ROOT/scripts/verify-install.sh" --ip "${AT:-192.168.1.50}" --key "$T/id.pub" > "$T/out" 2>&1 </dev/null; }
 hidden='UP RUNNING PSCAN'; open='UP RUNNING PSCAN ISCAN'
 echo "$hidden" > "$T/hci"
+: > "$T/config"; v
+check "web page: port 80 without a setting" 'grep -q "OK.*port 80/tcp" "$T/out"'
+echo 'WEB_PORT="8081"' > "$T/config"; v
+check "web page: its own port from the settings" 'grep -q "port 8081/tcp" "$T/out" && ! grep -q "port 80/tcp" "$T/out"'
 : > "$T/config"; v
 check "Vorgabe: unsichtbar ist in Ordnung" '! grep -q "MISSING.*Bluetooth" "$T/out" && grep -q "Bluetooth button" "$T/out"'
 echo 'BLUETOOTH_PAIRING="button"' > "$T/config"; v

@@ -28,8 +28,13 @@ printf 'kein wav' > $T/sys/S_kaputt.wav
 . "$ROOT/device/afterparty/hook.sh"
 . "$ROOT/targets/invoke/target.sh"
 QUIET_FILES="$T/sys/S_311.wav $T/sys/L_311.bin $T/sys/S_kaputt.wav"
+q=$T/r/afterparty-quiet
+mkdir $T/planted; echo 1 > $T/planted/until; : > $T/planted/before; ln -s $T/planted $q
+target_quiet_tick
+check "a folder that is not ours: not used, nothing written" '[ -e $T/planted/until ] && [ ! -e $T/planted/checked ]'
 target_quiet_on 600
 q=$T/r/afterparty-quiet
+check "a folder that is not ours: moved aside, own one made" '[ -d $q ] && [ ! -L $q ] && [ "$(cat $T/planted/until)" = 1 ]'
 check "Klang: gleiche Länge, Kopf bleibt, Daten still" '[ "$(wc -c < $q/S_311.wav)" = 60 ] && cmp -s -n 44 $q/S_311.wav $T/sys/S_311.wav &&
   [ "$(tail -c 16 $q/S_311.wav | od -A n -t x1 | tr -d " \n")" = 00000000000000000000000000000000 ]'
 check "Animation: gleiche Länge, dunkel" '[ "$(wc -c < $q/L_311.bin)" = 9 ] && [ "$(od -A n -t x1 $q/L_311.bin | tr -d " \n")" = 000000000000000000 ]'

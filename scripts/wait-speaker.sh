@@ -47,7 +47,7 @@ find_moved(){
   printf '%s\n' "$keys" | sed 's/^/speaker /' > "$k"
   for ip in $(ssh_hosts "$IP"); do
     [ "$ip" != "$IP" ] || continue
-    ssh -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="$k" -o GlobalKnownHostsFile=/dev/null \
+    ssh -o BatchMode=yes -o ConnectTimeout=6 -o UserKnownHostsFile="\"$k\"" -o GlobalKnownHostsFile=/dev/null \
       -o HostKeyAlias=speaker -o StrictHostKeyChecking=yes "${SSH_ID[@]}" root@"$ip" true </dev/null >/dev/null 2>&1 || continue
     ssh-keygen -R "$ip" -f "$KNOWN" >/dev/null 2>&1 || true
     printf '%s\n' "$keys" | sed "s/^/$ip /" >> "$KNOWN"

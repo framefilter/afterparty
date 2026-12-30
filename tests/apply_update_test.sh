@@ -120,6 +120,13 @@ AFTERPARTY_NO_PREV=1 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s nor
 check "ohne Rücknahme-Kopie: ersetzt, keine Sicherung, alte entfernt" '[ "$(cat $T/d/bin/a)" = neu ] && [ ! -e $T/d/.prev ]'
 check "ohne Rücknahme-Kopie: vermerkt" 'grep -q "without a rollback copy" $T/d/hook.log'
 
+# the same, but replacing fails: says so, and neither the lock nor the note stays behind
+rm -rf $T/d $T/s; mkdir -p $T/d $T/s/bin $T/nomv
+echo v1 > $T/d/VERSION; : > $T/d/hook.log; echo v2 > $T/s/VERSION; echo neu > $T/s/bin/a
+printf '#!/bin/sh\nexit 1\n' > $T/nomv/mv; chmod 755 $T/nomv/mv
+PATH=$T/nomv:$PATH AFTERPARTY_NO_PREV=1 sh "$ROOT/device/afterparty/apply-update.sh" apply $T/s norestart >/dev/null 2>&1; rc=$?
+check "without a rollback copy, replacing fails: said, lock and note gone" '[ $rc != 0 ] && grep -q "install the update again" $T/d/hook.log && [ ! -e $T/d/update-applying ] && [ ! -e "${AFTERPARTY_RUN:-/run}/afterparty-update.lock" ]'
+
 # Erstinstallation mitten im Ersetzen abgebrochen (VERSION schon da, Programme nicht), dann ohne Neustart noch einmal:
 # keine Rückfall-Kopie, die alles löschte
 rm -rf $T/d $T/s; mkdir -p $T/d $T/s/bin

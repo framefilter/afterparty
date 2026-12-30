@@ -47,6 +47,9 @@ run
 check "neu installiert: sendspin-cli" '[ "$(ran)" = sendspin-cli ]'
 check "eigene Schlüssel in sendspin-cli/" '[ "$(cat "$T/out/home")" = "$T/d/sendspin-cli" ] && [ -d "$T/d/sendspin-cli" ]'
 check "Server fest mit -s" 'arg -s && arg ma.local:8927'
+setup; echo 'SENDSPIN_SERVER="a b * -x"' > "$T/d/config"; run
+check "server setting stays one argument" 'grep -qxF -- "a b * -x" "$T/out/args"'
+setup; echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"; run
 check "Protokoll über -f: kein Kopplungs-Token, Filter von alsa-quiet bleibt" 'arg -f && arg /proc/self/fd/2'
 check "Gerät freigeben, Gastzugang" 'arg --release-device && arg --allow-unpaired'
 check "Steuer-Socket für den Pairing-Token (afterpartyd), nur für root" '! arg --no-control && arg --control-socket && arg "$T/r/sendspin-cli/control.sock" && [ "$(stat -c %a "$T/r/sendspin-cli")" = 700 ]'

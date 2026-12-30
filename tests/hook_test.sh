@@ -144,9 +144,16 @@ rm -f $T/d/update-pending $T/d/services/afterpartyd.sh $T/r/afterparty-svc-after
 slow shairport 1; check "anderer Dienst, langsamer Absturz: zählt nicht" '[ "$fails" = 0 ]'
 kill $jp; mv $T/jump.state $T/r/afterparty-svc-shairport.state; [ ! -e $T/jump.pid ] || mv $T/jump.pid $T/r/afterparty-svc-shairport.pid; echo 5 > $T/wall
 
+# run_guard: what is not ours under our names in $R goes aside, our own files stay
+echo mine > $T/r/afterparty-own; echo target > $T/linked; ln -s $T/linked $T/r/afterparty-svc-zz.mode; ln -s $T/nowhere $T/r/afterparty-dangling; ln -s $T/nowhere $T/r/afterparty-media-home
+run_guard
+check "run_guard: the media user's home stays (not ours on purpose)" '[ -L $T/r/afterparty-media-home ]'; rm $T/r/afterparty-media-home
+check "run_guard: links aside, own files stay, nothing followed" '[ -f $T/r/afterparty-own ] && [ ! -L $T/r/afterparty-svc-zz.mode ] && [ ! -L $T/r/afterparty-dangling ] && [ "$(cat $T/linked)" = target ] && [ "$(ls -d $T/r/.afterparty-refused.* | wc -l)" = 2 ]'
+rm -rf $T/r/afterparty-own $T/r/.afterparty-refused.*
+
 # C8: hängt afterpartyd (Takt in $R/afterparty/alarm.tick bleibt stehen), beendet der Hook es nach 60 s Laufzeit
 # ohne neuen Takt und zählt das wie einen Absturz; die Messung folgt /proc/uptime, nicht der Uhr
-printf '#!/bin/sh\n# title: W\n# group: core\n# process: afterpartyd\nexec sleep 300\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh
+printf '#!/bin/sh\n# title: W\n# group: core\n# process: afterpartyd\n# requires: sh, sleep\nexec sleep 300\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh # with requires, as the real one: looking for its programs once overwrote the pid
 mkdir -p $T/keep; cp -p $T/r/afterparty-svc-shairport.* $T/keep/ 2>/dev/null   # andere Dienste: Zustand wie vorher
 UPTIME_FILE=$T/uptime; echo "500.00 1.00" > $T/uptime; mkdir -p $T/r/afterparty
 services; rdv wp $T/r/afterparty-svc-afterpartyd.pid
@@ -163,6 +170,12 @@ read -r f0 _ _ _ < $T/r/afterparty-svc-afterpartyd.state
 echo "1265.00 1.00" > $T/uptime; services
 read -r f1 _ _ _ < $T/r/afterparty-svc-afterpartyd.state; rdv wp2 $T/r/afterparty-svc-afterpartyd.pid
 check "zählt als Fehlschlag (auch nach langer Laufzeit), neu gestartet" '[ "$f1" = $((f0 + 1)) ] && [ "$wp2" != "$wp" ] && kill -0 $wp2'
+# down for longer than a minute, then a pass before the new one's first tick: the time without it is no hang
+services; kill $wp2; sleep 0.2; touch $T/r/afterparty-svc-afterpartyd.expected
+echo "1400.00 1.00" > $T/uptime; services; rdv wp3 $T/r/afterparty-svc-afterpartyd.pid
+echo "1402.00 1.00" > $T/uptime; services; sleep 0.2
+check "just started after a long break: not taken for hung" '[ "$wp3" != "$wp2" ] && kill -0 $wp3'
+wp2=$wp3
 kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.pid $T/r/afterparty-svc-afterpartyd.mode; UPTIME_FILE=/proc/uptime
 rdv sp $T/r/afterparty-svc-shairport.pid; [ -n "$sp" ] && kill "$sp" 2>/dev/null; rm -f $T/r/afterparty-svc-shairport.*; cp -p $T/keep/* $T/r/
 

@@ -107,6 +107,8 @@ check "neue Probe, bestätigt" '[ "$out" = confirmed ] && [ -s $T/d/firewall-fro
 check "Bestätigen startet keinen Hook" '[ "$(grep -c "hook started" $T/d/hook.log)" = "$n" ]'
 echo 5000 > $T/now
 check "bestätigt: gilt auch nach der Probezeit" 'echo "$(fw_rules | fw_restrict)" | grep -q -- "-s 10.0.0.0/24 --dport 22"'
+( FW_OK=$T/zero-ok; echo 'FIREWALL_FROM="022=10.0.0.9"' > $T/d/config; fw_from_active(){ fw_from_spec; }; echo "-p tcp --dport 22 -j RETURN" | fw_restrict > $T/zero )
+check "a leading zero in the port still limits it" '[ "$(cat $T/zero)" = "-p tcp -s 10.0.0.9 --dport 22 -j RETURN" ]'
 echo 'FIREWALL_FROM="22=10.0.0.0/24"' > $T/d/config
 r=$(fw_rules | fw_restrict)
 check "geänderte Angabe: wieder auf Probe" 'echo "$r" | grep -qx -- "-p tcp -s 10.0.0.0/24 --dport 22 -j RETURN" && [ "$(sed 1d $T/r/afterparty/fw-trial)" = "22 10.0.0.0/24" ]'

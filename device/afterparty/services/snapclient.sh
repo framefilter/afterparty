@@ -22,6 +22,9 @@ fi
 export ALSA_CONFIG=$D/asound-music.conf
 MAC=$(tr -d : < /sys/class/net/${WIFI_IFACE:-wlan0}/address)
 F=${AFTERPARTY_RUN:-/run}/snapclient.pcm
+# When snapclient ended before it wrote anything, its aplay still waits for a writer: opening the pipe for a moment ends it.
+# Otherwise every failed start would leave one more behind.
+[ ! -p $F ] || : <> $F
 rm -f $F; mkfifo $F
 aplay -q -D afterparty_snapcast -f S16_LE -r 48000 -c 2 -t raw < $F &
 exec alsa-quiet snapclient --host "${SNAPCAST_SERVER%:*}" --port "$(case $SNAPCAST_SERVER in *:*) echo "${SNAPCAST_SERVER##*:}" ;; *) echo 1704 ;; esac)" \
