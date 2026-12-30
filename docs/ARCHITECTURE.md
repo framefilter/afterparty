@@ -12,7 +12,7 @@ The shared code knows no particular device; what the device needs on top lives i
 | Layer | Shared | Device-specific |
 |---|---|---|
 | afterpartyd | everything; volume is the only thing a target must provide | `src/afterpartyd/target_<id>.go`: volume driver, extensions **buttons** and **ring** (light ring), vendor sounds, mixer card, temperature, Wi-Fi interface. The status reports `device.capabilities`; the web interface, the ESPHome entities and the API show only what the device has. |
-| Hook | `device/afterparty/hook.sh`: services, firewall, NTP, logs, updates, watchdog | `targets/<id>/target.sh`: `target_init`, `target_tick`, `target_fw_rules`, `target_net` and defaults (name, firewall, interface) |
+| Hook | `device/afterparty/hook.sh`: keeps `keeper` (`src/keeper`) running, which starts and watches the services; firewall, NTP, logs, updates, watchdog | `targets/<id>/target.sh`: `target_init`, `target_tick`, `target_fw_rules`, `target_net` and defaults (name, firewall, interface) |
 | Audio | `device/afterparty/asound-music.conf`: sources, tap, EQ, volume | `targets/<id>/asound-target.conf` + `target.env` (`@OUT@` output, `@CARD@`, `@AFTERPARTY_DIR@`) |
 | Services | `device/afterparty/services/*.sh` (`# requires:` names the programs) | `targets/<id>/services/*.sh` (Invoke: BlueZ build, Tidal) |
 | Package | `scripts/assemble.sh --target <id>` | `targets/<id>/assemble.sh` (programs, system files) |

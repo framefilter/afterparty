@@ -12,12 +12,12 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1   # ohne Signier- und Benutzereinstellungen des Rechners
 cd "$T" && git init -q . && git config user.email t@example.invalid && git config user.name test
 mkdir -p tools src
-for m in castrecv btagent; do cp "$ROOT/tools/build-$m.sh" tools/; done
-cp -r "$ROOT/src/castrecv" "$ROOT/src/btagent" "$ROOT/src/lfbus" "$ROOT/src/mediaurl" src/
+for m in castrecv btagent keeper; do cp "$ROOT/tools/build-$m.sh" tools/; done
+cp -r "$ROOT/src/castrecv" "$ROOT/src/btagent" "$ROOT/src/keeper" "$ROOT/src/lfbus" "$ROOT/src/mediaurl" src/
 git add -A && git commit -q -m eins
-for m in castrecv btagent; do bash tools/build-$m.sh > /dev/null 2>&1 && cp build/$m/$m $m.1; done
+for m in castrecv btagent keeper; do bash tools/build-$m.sh > /dev/null 2>&1 && cp build/$m/$m $m.1; done
 git commit -q --allow-empty -m zwei
-for m in castrecv btagent; do
+for m in castrecv btagent keeper; do
   bash tools/build-$m.sh > /dev/null 2>&1
   check "$m: gleicher Bau nach einem neuen Commit" "[ -f $m.1 ] && cmp -s $m.1 build/$m/$m"
 done

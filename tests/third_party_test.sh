@@ -49,7 +49,7 @@ R=$T/repo; mkdir -p "$R/tools"
 cp -r "$ROOT/scripts" "$ROOT/device" "$ROOT/targets" "$ROOT/THIRD_PARTY.md" "$R/" && cp "$ROOT/tools/version.sh" "$R/tools/"
 touch_x(){ for f in "$@"; do mkdir -p "$(dirname "$R/$f")"; echo x > "$R/$f"; done; }
 touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player \
-  build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd \
+  build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd \
   build/shairport/shairport-sync build/snapclient/snapclient build/wake/SOURCE build/bluez/bluetoothd build/bluez/bluealsa \
   build/bluez/bluealsa-aplay build/bluez/hciconfig build/bluez/hcitool build/bluez/lib/libsbc.so.1 \
   build/viztap/afterparty-viz-tap.so build/viztap/afterparty-eq.so

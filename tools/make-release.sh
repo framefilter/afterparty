@@ -22,7 +22,7 @@ stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 # als die letzte Änderung unter src/ (gemeinsame Module), käme es unbemerkt alt ins Paket: dann abbrechen.
 if [ "$TARGET" = invoke ]; then
   src_time=$(git log -1 --format=%ct -- src 2>/dev/null || echo 0)
-  for m in afterpartyd castrecv btagent; do
+  for m in afterpartyd castrecv btagent keeper; do
     b=build/$m/$m
     [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${src_time:-0}" ] \
       && { echo "$b is older than the last change in src/: run tools/build-$m.sh" >&2; exit 1; }

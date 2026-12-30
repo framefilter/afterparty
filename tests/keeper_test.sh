@@ -1,0 +1,60 @@
+#!/bin/sh
+# keeper together with the hook: it ends with the hook, also when that is killed hard, and leaves the services running
+# (every updater, also an older one, stops the hook first and then the services); the next one takes them over.
+#   sh tests/keeper_test.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'kill $(cat $T/r/*.pid 2>/dev/null) 2>/dev/null; rm -rf "$T"' EXIT
+fail=0
+check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; }
+mkdir -p $T/d/services $T/d/bin $T/r
+(cd "$ROOT/src/keeper" && CGO_ENABLED=0 go build -o $T/keeper .) || { echo "FEHLER build"; exit 1; }
+cp $T/keeper $T/d/bin/
+printf '#!/bin/sh\nexec sleep 300\n' > $T/d/services/a.sh; chmod 755 $T/d/services/a.sh
+export AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r
+# the hook's part that matters here: start keeper, then its loop
+cat > $T/hook <<S
+#!/bin/sh
+HOOK_LIB=1; . "$ROOT/device/afterparty/hook.sh"
+echo \$\$ > $T/r/afterparty-hook.pid
+while :; do services; sleep 0.2 & wait \$!; done
+S
+up(){ i=0; while [ $i -lt 50 ]; do [ -s $T/r/afterparty-svc-a.pid ] && kill -0 "$(cat $T/r/afterparty-svc-a.pid)" 2>/dev/null && return 0; sleep 0.1; i=$((i + 1)); done; return 1; }
+gone(){ i=0; while [ $i -lt 30 ]; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; i=$((i + 1)); done; return 1; }
+start(){ setsid sh $T/hook >/dev/null 2>&1 & sleep 0.7; up; hp=$(cat $T/r/afterparty-hook.pid); kp=$(cat $T/r/afterparty-keeper.pid); a=$(cat $T/r/afterparty-svc-a.pid); }
+
+start; a1=$a
+check "hook starts keeper, keeper the service" 'kill -0 $kp && kill -0 $a1'
+kill -9 $a1; sleep 0.5
+check "ended service is noticed at once" 'grep -q "Service a keeps dying (1 x)" $T/d/hook.log'
+printf '0 0 0 0\n' > $T/r/afterparty-svc-a.state; kill -USR1 $kp; sleep 0.3; up; a2=$(cat $T/r/afterparty-svc-a.pid)
+check "SIGUSR1: a round at once" '[ "$a2" != "$a1" ] && kill -0 $a2'
+kill -9 $hp
+check "hook killed: keeper ends, the service plays on" 'gone $kp && kill -0 $a2'
+start
+check "next hook: a new keeper takes the service over" '[ "$a" = "$a2" ] && [ "$(grep -c "Service a started" $T/d/hook.log)" = 2 ]'
+kill -9 $kp; sleep 0.8; k2=$(cat $T/r/afterparty-keeper.pid)
+check "keeper killed: the hook starts another, the service plays on" '[ $k2 != $kp ] && kill -0 $k2 && kill -0 $a2'
+
+# stop_all of the updater: this version's, and one that does not know keeper
+kill $hp; gone $hp
+for v in this older; do
+  start 2>/dev/null; a=$(cat $T/r/afterparty-svc-a.pid)
+  { echo "R=$T/r"; sed -n '/^stop_all(){/,/^}/p' "$ROOT/device/afterparty/apply-update.sh"; echo stop_all; } > $T/stop.sh
+  [ $v = this ] || sed -i '/keeper/d; /because it must not start/d; /\[ -n "\$p" \] && kill "\$p" 2>\/dev\/null || true/d' $T/stop.sh
+  sh $T/stop.sh; sleep 1.5
+  check "updater ($v version) stops everything, nothing comes back" 'gone $a && ! kill -0 "$(cat $T/r/afterparty-svc-a.pid)" 2>/dev/null && ! kill -0 "$(cat $T/r/afterparty-keeper.pid)" 2>/dev/null'
+  rm -f $T/r/*.state
+done
+
+# an update arrives while keeper waits for a hung afterpartyd that ignores the stop signal: it ends at once, starts nothing
+mkdir -p $T/r/afterparty; echo t1 > $T/r/afterparty/alarm.tick; echo "1000.00 1" > $T/up; export UPTIME_FILE=$T/up
+printf '#!/bin/sh\ntrap "" TERM\nwhile :; do sleep 0.1; done\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh
+start 2>/dev/null; kill -USR1 $kp; sleep 0.3; echo "1070.00 1" > $T/up; kill -USR1 $kp; sleep 0.5
+check "keeper is busy with the hung one" 'grep -q "no scheduler tick" $T/d/hook.log && kill -0 $kp'
+kill $hp; sleep 0.5
+check "stopped in the middle of a round: gone at once" '! kill -0 $kp 2>/dev/null'
+n=$(grep -c " started (pid" $T/d/hook.log); sleep 6
+check "and nothing starts afterwards" '[ "$(grep -c " started (pid" $T/d/hook.log)" = $n ]'
+kill -9 "$(cat $T/r/afterparty-svc-afterpartyd.pid)" 2>/dev/null
+exit $fail

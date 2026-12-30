@@ -55,7 +55,7 @@ fi
 
 section "Services" "Dienste"
 st=$(S 'for f in /run/afterparty-svc-*.state; do [ -f "$f" ] || continue; n=${f#/run/afterparty-svc-}; n=${n%.state}
-  m=$(cat /run/afterparty-svc-$n.mode 2>/dev/null); p=$(cat /run/afterparty-svc-$n.pid 2>/dev/null); r=0; [ -n "$p" ] && kill -0 $p 2>/dev/null && r=1
+  m=$(cat /run/afterparty-svc-$n.mode 2>/dev/null); pf=/run/afterparty-svc-$n.pid; [ $n != keeper ] || pf=/run/afterparty-keeper.pid; p=$(cat $pf 2>/dev/null); r=0; [ -n "$p" ] && kill -0 $p 2>/dev/null && r=1
   echo "$n ${m:-on} $r $(cat $f)"; done' 2>/dev/null)
 while read -r n mode run fails _next _started restarts; do
   [ -n "$n" ] || continue

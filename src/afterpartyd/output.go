@@ -302,9 +302,14 @@ func (a *app) wake() {
 	}
 }
 
-// signalHook weckt den Hook (SIGUSR1): er gleicht die Dienste sofort ab statt in bis zu 30 s.
+// signalHook wakes the hook (firewall, SSH, Bluetooth) and keeper (services) with SIGUSR1: they act at once instead of
+// with their next round.
 func signalHook() {
-	if b, err := os.ReadFile(filepath.Join(runDir, "afterparty-hook.pid")); err == nil {
+	for _, name := range []string{"afterparty-keeper.pid", "afterparty-hook.pid"} {
+		b, err := os.ReadFile(filepath.Join(runDir, name))
+		if err != nil {
+			continue
+		}
 		var pid int
 		fmt.Sscan(string(b), &pid)
 		if pid > 0 {

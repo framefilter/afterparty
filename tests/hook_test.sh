@@ -107,77 +107,35 @@ check "SSH=on: Port 22 offen" 'echo "$(fw_open)" | grep -q -- "--dport 22 "'
 printf 'WEB_TLS="on"\n' > $T/d/config
 check "ohne WEB_UI: Ports 80 und 443 offen" 'echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 80 -j RETURN" && echo "$(fw_open)" | grep -q -x -e "-p tcp --dport 443 -j RETURN"'
 
-# Backoff: shairport endet sofort mit Fehler
-: > $T/d/config
-for i in 1 2 3 4 5; do services; echo $(( $(cat $T/now) + 31 )) > $T/now; done
-read -r fails next started restarts < $T/r/afterparty-svc-shairport.state
-check "Fehlschläge gezählt ($fails)" '[ "$fails" -ge 3 ]'
-check "Pause wächst (nächster Start $next, jetzt $(cat $T/now))" '[ "$next" -gt "$(cat $T/now)" ]'
-check "ausgeschalteter Dienst nicht gestartet" '[ "$(cat $T/r/afterparty-svc-snapclient.mode 2>/dev/null)" = off ]'
-check "Dienst ohne Programm nicht gestartet (missing)" '[ "$(cat $T/r/afterparty-svc-librespot.mode 2>/dev/null)" = missing ] && [ ! -e $T/r/afterparty-svc-librespot.pid ] && grep -q "librespot: program missing" $T/d/hook.log'
+# keeper starts and watches the services (src/keeper has its own tests); the hook only keeps keeper itself going
+: > $T/d/config; mkdir -p $T/d/bin
+printf '#!/bin/sh\nexec sleep 60\n' > $T/d/bin/keeper; chmod 755 $T/d/bin/keeper
+fails(){ read -r fails _ < $T/r/afterparty-svc-keeper.state; }
+echo 999999 > $T/r/afterparty-keeper.pid   # from before an update
+services; k1=$kpid; fails
+check "keeper started; one from before an update is no failure" 'kill -0 $k1 && [ "$fails" = 0 ] && [ "$(cat $T/r/afterparty-keeper.pid)" = $k1 ]'
+echo 1100 > $T/now; services
+check "keeper runs and makes its rounds: left alone" '[ $kpid = $k1 ] && kill -0 $k1'
+echo 1121 > $T/now; services; sleep 0.2; fails
+check "keeper without a round for over 2 minutes: replaced, counted" '[ $kpid != $k1 ] && ! kill -0 $k1 2>/dev/null && [ "$fails" = 1 ]'
+kill $kpid; sleep 0.2; services; kill $kpid; sleep 0.2; services; fails
+check "keeper keeps ending: three failures, enough for the update watch" '[ "$fails" = 3 ]'
+echo 1430 > $T/now; echo 1425 > $T/r/afterparty-keeper.alive; services; fails
+check "keeper fine for 5 minutes: failures forgotten" '[ "$fails" = 0 ]'
+kill $kpid; sleep 0.2; rm $T/d/bin/keeper; services
+check "keeper missing: said in the log" 'grep -q "bin/keeper is missing" $T/d/hook.log'
+kpid=''; echo 1000 > $T/now
 # Wahl zwischen Programmen ("a|b"): eines davon genügt (Sendspin: sendspin-cli oder sendspin-player)
 printf '# requires: gibtsnicht-lf|sh cat\n' > $T/alt1.sh   # nur Programme, die jedes System hat (kein aplay: CI)
 printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
 check "requires: eines von a|b genügt" 'svc_ready $T/alt1.sh'
 check "requires: keines von a|b da: fehlt" '! svc_ready $T/alt2.sh'
-touch $T/r/afterparty-svc-shairport.expected
-echo "0 0 $(cat $T/now) 0" > $T/r/afterparty-svc-shairport.state
-echo $(( $(cat $T/now) + 5 )) > $T/now
-services
-read -r fails next _ < $T/r/afterparty-svc-shairport.state
-check "absichtliches Beenden zählt nicht" '[ "$fails" = 0 ] && [ ! -e $T/r/afterparty-svc-shairport.expected ]'
-# Die Uhr springt nach dem Start von 1970 auf heute: keine 5 Minuten Laufzeit, Fehlschläge bleiben gezählt
-sleep 60 & jp=$!; cp -p $T/r/afterparty-svc-shairport.state $T/jump.state; cp -p $T/r/afterparty-svc-shairport.pid $T/jump.pid 2>/dev/null
-echo $jp > $T/r/afterparty-svc-shairport.pid; echo "2 0 $(cat $T/now) 2" > $T/r/afterparty-svc-shairport.state
-echo 1800000000 > $T/wall; services; read -r fails _ < $T/r/afterparty-svc-shairport.state
-check "Uhr springt: Fehlschläge nicht vergessen" '[ "$fails" = 2 ]'
-echo $(( $(cat $T/now) + 301 )) > $T/now; services; read -r fails _ < $T/r/afterparty-svc-shairport.state
-check "5 Minuten Laufzeit: Fehlschläge vergessen" '[ "$fails" = 0 ]'
-# Nach einem Update zählt jeder Absturz von afterpartyd, auch einer alle paar Minuten; ohne Update und bei anderen nicht
-slow(){ echo "$2 0 $(cat $T/now) 2" > $T/r/afterparty-svc-$1.state; echo 999999 > $T/r/afterparty-svc-$1.pid
-  echo $(( $(cat $T/now) + 200 )) > $T/now; services; read -r fails _ < $T/r/afterparty-svc-$1.state; }
-printf '#!/bin/sh\n# title: P\n# process: p\n# default: on\nexit 1\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh
-slow afterpartyd 1; check "langsamer Absturz ohne Update: zählt nicht" '[ "$fails" = 0 ]'
-touch $T/d/update-pending
-slow afterpartyd 1; check "langsamer Absturz nach einem Update: zählt" '[ "$fails" = 2 ]'
-rm -f $T/d/update-pending $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.pid $T/r/afterparty-svc-afterpartyd.mode
-slow shairport 1; check "anderer Dienst, langsamer Absturz: zählt nicht" '[ "$fails" = 0 ]'
-kill $jp; mv $T/jump.state $T/r/afterparty-svc-shairport.state; [ ! -e $T/jump.pid ] || mv $T/jump.pid $T/r/afterparty-svc-shairport.pid; echo 5 > $T/wall
-
 # run_guard: what is not ours under our names in $R goes aside, our own files stay
 echo mine > $T/r/afterparty-own; echo target > $T/linked; ln -s $T/linked $T/r/afterparty-svc-zz.mode; ln -s $T/nowhere $T/r/afterparty-dangling; ln -s $T/nowhere $T/r/afterparty-media-home
 run_guard
 check "run_guard: the media user's home stays (not ours on purpose)" '[ -L $T/r/afterparty-media-home ]'; rm $T/r/afterparty-media-home
 check "run_guard: links aside, own files stay, nothing followed" '[ -f $T/r/afterparty-own ] && [ ! -L $T/r/afterparty-svc-zz.mode ] && [ ! -L $T/r/afterparty-dangling ] && [ "$(cat $T/linked)" = target ] && [ "$(ls -d $T/r/.afterparty-refused.* | wc -l)" = 2 ]'
 rm -rf $T/r/afterparty-own $T/r/.afterparty-refused.*
-
-# C8: hängt afterpartyd (Takt in $R/afterparty/alarm.tick bleibt stehen), beendet der Hook es nach 60 s Laufzeit
-# ohne neuen Takt und zählt das wie einen Absturz; die Messung folgt /proc/uptime, nicht der Uhr
-printf '#!/bin/sh\n# title: W\n# group: core\n# process: afterpartyd\n# requires: sh, sleep\nexec sleep 300\n' > $T/d/services/afterpartyd.sh; chmod 755 $T/d/services/afterpartyd.sh # with requires, as the real one: looking for its programs once overwrote the pid
-mkdir -p $T/keep; cp -p $T/r/afterparty-svc-shairport.* $T/keep/ 2>/dev/null   # andere Dienste: Zustand wie vorher
-UPTIME_FILE=$T/uptime; echo "500.00 1.00" > $T/uptime; mkdir -p $T/r/afterparty
-services; rdv wp $T/r/afterparty-svc-afterpartyd.pid
-echo "2026-12-22T01:00:00Z" > $T/r/afterparty/alarm.tick; services
-echo "540.00 1.00" > $T/uptime; services
-check "Takt 40 s alt: afterpartyd läuft weiter" 'kill -0 $wp'
-echo "2026-12-22T01:00:40Z" > $T/r/afterparty/alarm.tick; echo "590.00 1.00" > $T/uptime; services
-check "neuer Takt: Messung beginnt neu (50 s seit dem Wechsel)" 'kill -0 $wp'
-echo "2026-12-22T01:00:00Z" > $T/r/afterparty/alarm.tick; echo "600.00 1.00" > $T/uptime; services
-check "Uhr zurückgestellt (anderer Inhalt): kein Hängen" 'kill -0 $wp'
-echo "665.00 1.00" > $T/uptime; services; sleep 0.3
-check "Takt 65 s unverändert: afterpartyd beendet, im Protokoll" '! kill -0 $wp 2>/dev/null && grep -q "afterpartyd: no scheduler tick for 65 s" $T/d/hook.log'
-read -r f0 _ _ _ < $T/r/afterparty-svc-afterpartyd.state
-echo "1265.00 1.00" > $T/uptime; services
-read -r f1 _ _ _ < $T/r/afterparty-svc-afterpartyd.state; rdv wp2 $T/r/afterparty-svc-afterpartyd.pid
-check "zählt als Fehlschlag (auch nach langer Laufzeit), neu gestartet" '[ "$f1" = $((f0 + 1)) ] && [ "$wp2" != "$wp" ] && kill -0 $wp2'
-# down for longer than a minute, then a pass before the new one's first tick: the time without it is no hang
-services; kill $wp2; sleep 0.2; touch $T/r/afterparty-svc-afterpartyd.expected
-echo "1400.00 1.00" > $T/uptime; services; rdv wp3 $T/r/afterparty-svc-afterpartyd.pid
-echo "1402.00 1.00" > $T/uptime; services; sleep 0.2
-check "just started after a long break: not taken for hung" '[ "$wp3" != "$wp2" ] && kill -0 $wp3'
-wp2=$wp3
-kill $wp2 2>/dev/null; rm -f $T/d/services/afterpartyd.sh $T/r/afterparty-svc-afterpartyd.state $T/r/afterparty-svc-afterpartyd.pid $T/r/afterparty-svc-afterpartyd.mode; UPTIME_FILE=/proc/uptime
-rdv sp $T/r/afterparty-svc-shairport.pid; [ -n "$sp" ] && kill "$sp" 2>/dev/null; rm -f $T/r/afterparty-svc-shairport.*; cp -p $T/keep/* $T/r/
 
 # ein cat, das bei PID- und Zustandsdateien hängt (auf einem Lautsprecher beobachtet): der Durchlauf liest sie selbst
 mkdir -p $T/hang; printf '#!/bin/sh\ncase "$*" in *.pid*|*.mode*|*.state*|*unstable*|*uptime*) sleep 30 ;; esac\nexec /bin/cat "$@"\n' > $T/hang/cat; chmod 755 $T/hang/cat

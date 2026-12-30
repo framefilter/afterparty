@@ -79,7 +79,7 @@ step "ESPHome-API mit aioesphomeapi" sh tests/esphome/run.sh
 }
 
 group_go(){
-for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv relsign; do
+for m in wamp lfbus mediaurl wakeword esphomeapi afterpartyd btagent castrecv keeper relsign; do
   [ -d src/$m ] || continue
   step "go vet $m" sh -c "cd src/$m && go vet ./..."
   step "gofmt $m" sh -c "cd src/$m && test -z \"\$(gofmt -l .)\" || { gofmt -l .; exit 1; }"
@@ -92,6 +92,7 @@ step "go vet afterpartyd (Demo)" sh -c "cd src/afterpartyd && go vet -tags demo 
 
 group_scripts(){
 step "Hook" sh tests/hook_test.sh
+step "Hook and keeper: services across updates" sh tests/keeper_test.sh
 step "Leiser Start nach Neustart durch die Firmware" sh tests/quiet_boot_test.sh
 step "Härtung je Lautsprecher" sh tests/lockdown_test.sh
 step "Release: kein veralteter Bau" sh tests/release_stale_test.sh

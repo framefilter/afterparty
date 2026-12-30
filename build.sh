@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds all programs for the Invoke (ARMv7) into build/. Needs Docker (toolchains for glibc 2.23 and musl),
-# Go >= 1.22 (castrecv, btagent), curl, git. 20-60 minutes depending on the computer; finished parts are skipped
+# Go >= 1.22 (castrecv, btagent, keeper), curl, git. 20-60 minutes depending on the computer; finished parts are skipped
 # (--force rebuilds). / Baut alle Programme für den Invoke (ARMv7) nach build/.
 #
 #   ./build.sh [--force] [--no-tidal]
 #
-# Result: build/dropbear, librespot, gmrender, sendspin, sendspin-cpp, castrecv, btagent, bluez, shim, afterpartyd, shairport, snapclient,
+# Result: build/dropbear, librespot, gmrender, sendspin, sendspin-cpp, castrecv, btagent, keeper, bluez, shim, afterpartyd, shairport, snapclient,
 # viztap (LADSPA plugins), (tidal). A signed release package for web updates: tools/make-release.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,6 +33,7 @@ step "sendspin-go"            build/sendspin/sendspin-player  tools/build-sendsp
 step "sendspin-cli (sendspin-cpp)" build/sendspin-cpp/sendspin-cli tools/build-sendspin-cpp.sh
 step "castrecv (Cast)"        build/castrecv/castrecv         tools/build-castrecv.sh
 step "btagent"                build/btagent/btagent           tools/build-btagent.sh
+step "keeper (services)"      build/keeper/keeper             tools/build-keeper.sh
 step "BlueZ + bluez-alsa"     build/bluez/bluetoothd          tools/build-bluez.sh
 step "avahi-Shim"             build/shim/avahi-user-shim.so   tools/build-shim.sh
 step "afterpartyd (Web, Wecker, ...)" build/afterpartyd/afterpartyd        tools/build-afterpartyd.sh

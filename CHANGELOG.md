@@ -46,6 +46,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Login: under a flood of wrong passwords, attempts beyond a short queue are turned away at once and not counted against you. At most 64 browsers stay signed in.
 - Web page: it loads by itself once the speaker answers again; on phones a message no longer covers *Save*; the same backup file can be chosen again after a wrong password; a tone change made just before leaving the page is kept; *Undo* goes away once it can no longer work; more can be used by keyboard and screen reader.
 - Google Cast: a player that hangs is stopped for good.
+- **A music service that crashes is back at once,** instead of up to 30 seconds later. A small program of its own now starts and watches the services.
 - The background check every 30 seconds starts far fewer programs. It could slow the speaker down for several seconds.
 - A hung main program is now really stopped and started again. Before, the speaker only noted it in the log and carried on without it.
 - An update installed by hand without a rollback copy that fails halfway says so and no longer leaves its lock behind. Other programs on the speaker can no longer block updates by taking the lock's place.
@@ -132,6 +133,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Anmeldung: Bei einer Flut falscher Passwörter werden Versuche über eine kurze Warteschlange hinaus sofort abgewiesen und zählen nicht gegen dich. Höchstens 64 Browser bleiben angemeldet.
 - Weboberfläche: Sie lädt von selbst, sobald der Lautsprecher wieder antwortet; am Handy verdeckt ein Hinweis *Speichern* nicht mehr; dieselbe Sicherung lässt sich nach einem falschen Passwort erneut wählen; eine Klangänderung kurz vor dem Verlassen der Seite bleibt erhalten; *Rückgängig* verschwindet, wenn es nichts mehr bewirken kann; mehr geht mit Tastatur und Bildschirmleser.
 - Google Cast: Ein hängender Player wird endgültig beendet.
+- **Ein abgestürzter Musikdienst ist sofort wieder da,** nicht erst nach bis zu 30 Sekunden. Ein eigenes kleines Programm startet und überwacht jetzt die Dienste.
 - Die Prüfung im Hintergrund alle 30 Sekunden startet viel weniger Programme. Sie konnte den Lautsprecher mehrere Sekunden lang bremsen.
 - Ein hängendes Hauptprogramm wird jetzt wirklich beendet und neu gestartet. Bisher stand es nur im Protokoll, und der Lautsprecher lief ohne es weiter.
 - Ein von Hand ohne Rücknahme-Kopie eingespieltes Update, das mittendrin scheitert, sagt das und hinterlässt keine Sperre mehr. Andere Programme auf dem Lautsprecher können Updates nicht mehr blockieren, indem sie den Platz der Sperre belegen.

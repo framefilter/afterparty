@@ -27,7 +27,7 @@ pupnp         BSD-3-Clause          git https://github.com/pupnp/pupnp.git 79ff9
 sendspin-go   Apache-2.0            git https://github.com/Sendspin/sendspin-go.git 830294f67f2a19607a7cdab0e11a3a3f71bd2749 LICENSE bin/sendspin-player
 opus          BSD-3-Clause          tar https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1 COPYING bin/sendspin-player
 go-1.27       BSD-3-Clause          tar https://go.dev/dl/go1.27.1.src.tar.gz 4e408abae126d916b6164627193f2c54f0e3ca1312d693b86db45f862ab238b1 LICENSE,PATENTS bin/sendspin-player
-go            BSD-3-Clause          tar https://go.dev/dl/go1.26.12.src.tar.gz 7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01 LICENSE,PATENTS bin/afterpartyd,bin/btagent,bin/castrecv
+go            BSD-3-Clause          tar https://go.dev/dl/go1.26.12.src.tar.gz 7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01 LICENSE,PATENTS bin/afterpartyd,bin/btagent,bin/castrecv,bin/keeper
 cldr          Unicode-3.0           tar https://github.com/unicode-org/cldr/releases/download/release-49-1/cldr-common-49.1.zip 568b9056adcef4c4b3af63aa27a38c98adbba6730834620eb61ef53e80a49219 LICENSE bin/afterpartyd
 sendspin-cli  Apache-2.0            cpp sendspin-cli - LICENSE bin/sendspin-cli
 sendspin      Apache-2.0            cpp sendspin - LICENSE bin/sendspin-cli

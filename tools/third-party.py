@@ -26,12 +26,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "build", "third-party")
 OUT = os.path.join(ROOT, "device", "afterparty", "licenses")
 # eigene Programme (Quellen in diesem Repository); Go-Laufzeit und Module stehen trotzdem in der Liste
-OWN = {"bin/afterpartyd", "bin/btagent", "bin/castrecv", "lib/ladspa/afterparty-eq.so",
+OWN = {"bin/afterpartyd", "bin/btagent", "bin/castrecv", "bin/keeper", "lib/ladspa/afterparty-eq.so",
        "lib/ladspa/afterparty-viz-tap.so", "lib/afterparty-ssl3compat.so", "lib/avahi-user-shim.so"}
 LICENSE_NAMES = re.compile(r"(?i)^(licen[cs]e|copying|notice|patents|unlicense|copyright)([-._].*)?$")
 # Rust-Crates und Go-Module: welches Programm sie enthält, welcher Eintrag ihren Stand nennt
 ECOSYSTEMS = {"librespot": ("crates", "bin/librespot"), "sendspin-go": ("gomod", "bin/sendspin-player")}
-OWN_GO = {"src/afterpartyd": "bin/afterpartyd", "src/btagent": "bin/btagent", "src/castrecv": "bin/castrecv"}
+OWN_GO = {"src/afterpartyd": "bin/afterpartyd", "src/btagent": "bin/btagent", "src/castrecv": "bin/castrecv",
+          "src/keeper": "bin/keeper"}
 
 
 class Entry:

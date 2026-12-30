@@ -521,76 +521,26 @@ rotate_logs(){
   done
 }
 
-# daemon_hung: afterpartyd schreibt alle 5 s seinen Takt nach $R/afterparty/alarm.tick (Wecker, Timer). Bleibt der
-# Inhalt über 60 s Laufzeit (/proc/uptime, nicht die Uhr, die beim Start springen kann) gleich, hängt es. Gemessen
-# wird ab dem letzten Wechsel des Inhalts ($R/afterparty-tick.seen: "<Inhalt> <Laufzeit>"); vor dem ersten Takt nicht.
-daemon_hung(){
-  rdv tk $R/afterparty/alarm.tick; [ -n "$tk" ] || return 1
-  u=$(uptime_s); seen=; su=; [ -f $R/afterparty-tick.seen ] && read -r seen su < $R/afterparty-tick.seen
-  if [ "$tk" != "$seen" ] || [ -z "$su" ]; then echo "$tk $u" > $R/afterparty-tick.seen; return 1; fi
-  hung=$((u - su)); [ "$hung" -gt 60 ]
-}
-
-# ---- Dienste starten, überwachen, mit wachsender Pause neu starten ----
-# Zustand je Dienst: "<Fehlschläge> <frühester Neustart> <Startzeit oder 0> <Neustarts gesamt>"
-# Zeiten in .state: Laufzeit seit dem Einschalten. Die Uhr steht beim Start auf 1970 und springt später auf heute.
+# ---- Services: started and watched by a program of their own that stays running (src/keeper) ----
+# It ends with this script and leaves the services running. Here only: is it there, and does it still make its rounds
+# (afterparty-keeper.alive)? Its failures count like a service's, so update_watch goes back to the previous version.
+kpid=''   # started by this hook; one from before an update has ended with the hook of then
 services(){
-  now=$(uptime_s)
-  for s in $D/services/*.sh; do
-    [ -x "$s" ] || continue
-    n=${s##*/}; n=${n%.sh}; pf=$R/afterparty-svc-$n.pid; sf=$R/afterparty-svc-$n.state; lf=$D/log/$n.log
-    fails=0; next=0; started=0; restarts=0
-    [ -f $sf ] && read -r fails next started restarts < $sf
-    rdv p $pf
-    running=0; [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running=1
-    if ! svc_on "$s"; then
-      if [ $running = 1 ]; then kill "$p" 2>/dev/null; log "Service $n switched off"; fi
-      rm -f $pf; echo "0 0 0 $restarts" > $sf; echo off > $R/afterparty-svc-$n.mode
-      continue
+  now=$(uptime_s); rdv a $R/afterparty-keeper.alive; rdv kf $R/afterparty-svc-keeper.state; kf=${kf%% *}; kf=${kf:-0}
+  if [ -n "$kpid" ] && kill -0 "$kpid" 2>/dev/null; then
+    if [ $((now - ${a:-0})) -le 120 ]; then
+      [ "$kf" = 0 ] || [ $((now - kstart)) -lt 300 ] || echo "0 0 0 0" > $R/afterparty-svc-keeper.state
+      return 0
     fi
-    if ! svc_ready "$s"; then
-      rdv m $R/afterparty-svc-$n.mode; [ "$m" = missing ] || log "Service $n: program missing ($h_requires)"
-      echo missing > $R/afterparty-svc-$n.mode
-      continue
-    fi
-    rm -f $R/afterparty-svc-$n.mode
-    if [ $running = 1 ] && [ $n = afterpartyd ] && daemon_hung; then
-      log "Service afterpartyd: no scheduler tick for $hung s - stopping it (counts as a failure)"
-      touch $R/afterparty-svc-$n.hung; rm -f $R/afterparty-tick.seen; kill "$p" 2>/dev/null
-      i=0; while kill -0 "$p" 2>/dev/null && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done
-      kill -0 "$p" 2>/dev/null && kill -9 "$p"   # SIGTERM beendet es sonst auch hängend; nur falls nicht
-      continue
-    fi
-    if [ $running = 1 ]; then
-      # läuft stabil seit 5 Minuten: Fehlschläge vergessen
-      if [ "$fails" -gt 0 ] && [ $((now - started)) -gt 300 ] && ! { [ $n = afterpartyd ] && [ -e $D/update-pending ]; }; then echo "0 0 $started $restarts" > $sf; fi
-      continue
-    fi
-    if [ "$started" -gt 0 ]; then   # gerade gestorben
-      if [ -e $R/afterparty-svc-$n.expected ]; then
-        rm -f $R/afterparty-svc-$n.expected; next=0
-      else
-        # nach einem Update zählt jeder Absturz von afterpartyd, auch nach mehr als 2 Minuten: sonst bliebe die neue Version,
-        # obwohl sie alle paar Minuten stirbt (update_watch)
-        if [ $((now - started)) -lt 120 ] || [ -e $R/afterparty-svc-$n.hung ] || { [ $n = afterpartyd ] && [ -e $D/update-pending ]; }; then fails=$((fails + 1)); else fails=0; fi
-        rm -f $R/afterparty-svc-$n.hung
-        delay=0
-        [ "$fails" -ge 2 ] && { delay=30; i=2; while [ $i -lt "$fails" ] && [ $delay -lt 1800 ]; do delay=$((delay * 2)); i=$((i + 1)); done; }
-        [ $delay -gt 1800 ] && delay=1800
-        next=$((now + delay))
-        if [ $delay -gt 0 ]; then log "Service $n keeps dying ($fails x): next attempt in $delay s"
-        else log "Service $n exited"; fi
-      fi
-      started=0
-    fi
-    if [ "$now" -lt "$next" ]; then echo "$fails $next 0 $restarts" > $sf; continue; fi
-    mkdir -p $D/log; [ $n != afterpartyd ] || rm -f $R/afterparty-tick.seen   # time without it is no hang
-    setsid "$s" >>$lf 2>&1 </dev/null &
-    echo $! > $pf
-    [ -f $sf ] && restarts=$((restarts + 1))
-    echo "$fails 0 $now $restarts" > $sf
-    log "Service $n started (pid $!)"
-  done
+    log "keeper: no sign of life for $((now - ${a:-0})) s - stopping it"; kill -9 "$kpid" 2>/dev/null
+  fi
+  [ -x $D/bin/keeper ] || { once keeper-missing "ERROR: bin/keeper is missing, no services"; return 1; }
+  [ -z "$kpid" ] || { kf=$((kf + 1)); log "keeper ended ($kf x), starting it again"; }
+  # removed first, so root never writes into something another program put there meanwhile
+  rm -f $R/afterparty-svc-keeper.state $R/afterparty-keeper.alive $R/afterparty-keeper.pid
+  echo "$kf 0 0 0" > $R/afterparty-svc-keeper.state; echo "$now" > $R/afterparty-keeper.alive; kstart=$now
+  $D/bin/keeper </dev/null >>$D/hook.log 2>&1 &
+  kpid=$!; echo $kpid > $R/afterparty-keeper.pid
 }
 
 # update_busy: läuft gerade ein Update oder Rückfall (Sperre von apply-update.sh mit lebendem Prozess)?

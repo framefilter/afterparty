@@ -514,6 +514,7 @@ func readEraseResult(dir string) eraseResult {
 func (r *eraseRunner) stopOthers() {
 	r.stopPID(filepath.Join(r.run, "afterparty-watchdog.pid"))
 	r.stopPID(filepath.Join(r.run, "afterparty-hook.pid"))
+	r.stopPID(filepath.Join(r.run, "afterparty-keeper.pid")) // ends with the hook; it must not start the services again
 	pfs, _ := filepath.Glob(filepath.Join(r.run, "afterparty-svc-*.pid"))
 	for _, pf := range pfs {
 		os.WriteFile(strings.TrimSuffix(pf, ".pid")+".expected", nil, 0o644)

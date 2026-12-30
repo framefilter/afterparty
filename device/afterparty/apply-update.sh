@@ -179,6 +179,9 @@ confirm_back(){
 stop_all(){
   pid=; { read -r pid < $R/afterparty-hook.pid; } 2>/dev/null || :
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  # it ends with the hook by itself; asked as well, because it must not start again what is stopped below
+  p=; { read -r p < $R/afterparty-keeper.pid; } 2>/dev/null || :
+  [ -n "$p" ] && kill "$p" 2>/dev/null || true
   sleep 1 || :
   pids=
   for pf in $R/afterparty-svc-*.pid; do

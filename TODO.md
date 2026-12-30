@@ -8,6 +8,9 @@ in the commit that finishes it, and what was done goes to `CHANGELOG.md` or `FOR
 
 In this order, before anything else.
 
+- [ ] **K1** Replace the 30-second shell check (`hook.sh`) with a small program that stays running, separate from afterpartyd,
+  so a dead service is noticed at once and hardly any processes start. One beta per step; going back to the version before
+  must work at each. Done, not yet on a speaker: 1. services (`src/keeper`). Open: 2. vendor software and settings, 3. firewall and the rollback of updates, then the loop goes.
 - [ ] **I15** See on a speaker that Tidal Connect still plays (it uses the same default device as Sendspin). Sendspin music starts
   about a second after the command now, seen on a speaker.
 - [ ] **I18** One volume with Music Assistant: slider, knob and pause seen on a speaker. Still to see: titles in Home Assistant,

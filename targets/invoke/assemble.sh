@@ -8,7 +8,7 @@ cp build/dropbear/dropbearmulti "$S/"
 [ -s build/shairport/alac.commit ] || { echo "build/shairport/alac.commit missing (run tools/build-shairport.sh)" >&2; exit 1; }
 cp build/shairport/alac.commit "$S/lib/licenses/alac.commit"
 cp build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli \
-   build/castrecv/castrecv build/btagent/btagent build/afterpartyd/afterpartyd build/shairport/shairport-sync \
+   build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd build/shairport/shairport-sync \
    build/snapclient/snapclient "$S/bin/"
 cp build/bluez/{bluetoothd,bluealsa,bluealsa-aplay,hciconfig,hcitool} "$S/bluez/bin/"
 cp build/bluez/lib/libsbc.so.1 "$S/bluez/lib/"
