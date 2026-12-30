@@ -47,6 +47,21 @@ func (s *speaker) put(name, kind, text string) {
 	os.WriteFile(s.file(name, kind), []byte(text+"\n"), 0o644)
 }
 
+func TestStuckWatcherIsNoSignOfLife(t *testing.T) {
+	s := newSpeaker(t)
+	alive := filepath.Join(s.run, "afterparty-keeper.alive")
+	for _, c := range []struct {
+		at, since int
+		want      string
+	}{{1000, 0, "1000"}, {1200, 1000, "1200"}, {1301, 1000, "1200"}, {1310, 0, "1310"}} {
+		s.at(c.at)
+		s.watching.Store(int64(c.since))
+		if s.pass(); readWord(alive) != c.want {
+			t.Errorf("at %d, busy since %d: %s, want %s", c.at, c.since, readWord(alive), c.want)
+		}
+	}
+}
+
 // end waits until the kernel has reported the end of pid.
 func (s *speaker) end(pid int) {
 	s.t.Helper()

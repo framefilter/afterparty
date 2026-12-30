@@ -255,7 +255,8 @@ check "langsamer Schritt protokolliert, Rückgabewert bleibt" 'grep -q "Hook: sl
 check "schneller Schritt nicht protokolliert" '! grep -q fast_step $T/d/hook.log'
 echo "1009.08 5.00" > $T/uptime; mono_cs
 check "Hundertstel mit führender Null" '[ "$mono" = 100908 ]'
-check "Schleife: jeder Schritt über phase" '(for f in target_tick harden firewall sounds_mount services update_watch watchdog_ctl target_net time_sync rotate_logs; do
+check "Schleife: jeder Schritt über phase" '(for f in data_guard target_tick harden sounds_mount; do sed -n "/^mend(){/,/^}/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done
+  for f in firewall services update_watch watchdog_ctl target_net time_sync rotate_logs; do
   sed -n "/^while :; do/,/^done/p" "$ROOT/device/afterparty/hook.sh" | grep -q "phase $f" || exit 1; done)'
 
 

@@ -59,6 +59,18 @@ check "SSH aus: alte PID-Datei trifft keinen fremden Prozess" 'alive $OTHER && [
 check "SSH aus: startet nicht neu, auch nicht das des Herstellers" '! grep -q "^dropbear\|start sshd" "$T/calls"'
 SSHSW=on; target_tick
 check "SSH wieder an: dropbear gestartet" 'grep -q "^dropbear" "$T/calls"'
+
+# target_settled: only true when everything is really in place; otherwise keeper tries again in 30 s
+touch "$T/vsshd" "$T/vreset"; VENDOR_SSHD=$T/vsshd; VENDOR_RESET=$T/vreset; MOUNTS=$T/mounts
+printf 'x %s y\nx %s y\n' "$T/vsshd" "$T/vreset" > $MOUNTS; pidof(){ return 1; }; echo $OTHER > "$PIDF"
+check "settled: everything in place" target_settled
+pidof(){ return 0; }; check "adbd still runs: not settled" '! target_settled'; pidof(){ return 1; }
+for b in vsshd vreset; do
+  grep -v "/$b " $MOUNTS > $T/m2; check "$b not covered: not settled" '! MOUNTS=$T/m2 target_settled'
+done
+rm "$PIDF"; check "SSH on, server down: not settled" '! target_settled'
+SSHSW=off; check "SSH off, nothing runs: settled" target_settled
+drop; check "SSH off, one of ours still runs: not settled" '! target_settled'; kill $NEW
 kill $OTHER 2>/dev/null
 
 rm "$D/disable-adb"; : > "$T/calls"

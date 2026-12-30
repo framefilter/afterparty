@@ -409,6 +409,15 @@ target_tick(){
   dns_user
 }
 
+# target_settled: is everything that closes a way in really in place, and SSH as set? If a step failed, nothing may change
+# afterwards, so keeper would not notice: false makes it try again in 30 s.
+target_settled(){
+  if ssh_on; then ours_up || return 1
+  else ! grep -q "^$D/dropbearmulti" /proc/[0-9]*/cmdline 2>/dev/null || return 1; fi
+  [ ! -e $D/disable-adb ] || ! pidof adbd >/dev/null 2>&1 || return 1
+  for b in $VENDOR_SSHD $VENDOR_RESET; do [ ! -f "$b" ] || bound "$b" || return 1; done
+}
+
 target_net(){ dhcp_name; }
 
 # Update: podium.conf geändert (oder Rückfall)? Dann nach dem Neustart der Dienste "podium" neu starten.

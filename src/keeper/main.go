@@ -44,12 +44,15 @@ func main() {
 		<-stop
 		k.quit() // at once, also in the middle of a round: an updater is stopping everything
 	}()
+	w := newWatcher(k, "")
+	go w.loop() // apart from the services: a step that hangs must not keep music from starting again
 	k.pass()
 	second := time.NewTicker(time.Second)
 	defer second.Stop()
 	for n := 1; ; {
 		select {
 		case <-wake:
+			w.poke()
 			k.pass()
 		case pid := <-k.ended:
 			delete(k.children, pid)

@@ -13,6 +13,9 @@ cp $T/keeper $T/d/bin/
 printf '#!/bin/sh\nexec sleep 300\n' > $T/d/services/a.sh; chmod 755 $T/d/services/a.sh
 export AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r
 # the hook's part that matters here: start keeper, then its loop
+cp "$ROOT/device/afterparty/hook.sh" $T/d/
+printf 'target_tick(){ echo x >> %s/ticks; [ ! -e %s/slow ] || { echo x >> %s/began; sleep 2; echo x >> %s/late; }; }\n' $T $T $T $T > $T/d/target.sh
+ticks(){ wc -l < $T/ticks; }
 cat > $T/hook <<S
 #!/bin/sh
 HOOK_LIB=1; . "$ROOT/device/afterparty/hook.sh"
@@ -25,13 +28,24 @@ start(){ setsid sh $T/hook >/dev/null 2>&1 & sleep 0.7; up; hp=$(cat $T/r/afterp
 
 start; a1=$a
 check "hook starts keeper, keeper the service" 'kill -0 $kp && kill -0 $a1'
+sleep 1; n=$(ticks); kill -USR1 $kp; sleep 1
+check "the other steps ran at the start, and not again without a change" '[ $n -ge 1 ] && [ "$(ticks)" = $n ]'
+echo 'SSH="off"' > $T/d/config; kill -USR1 $kp; sleep 1.5
+check "settings changed: they run at once" '[ "$(ticks)" -gt $n ]'
+# going back to an older version: its hook.sh is in place while keeper still runs, and does not know --mend
+mv $T/d/hook.sh $T/new; echo "echo x >> $T/second" > $T/d/hook.sh; kill -USR1 $kp; sleep 1
+check "an older hook.sh is not started as a second hook" '[ ! -e $T/second ]'
+mv $T/new $T/d/hook.sh
 kill -9 $a1; sleep 0.5
 check "ended service is noticed at once" 'grep -q "Service a keeps dying (1 x)" $T/d/hook.log'
 printf '0 0 0 0\n' > $T/r/afterparty-svc-a.state; kill -USR1 $kp; sleep 0.3; up; a2=$(cat $T/r/afterparty-svc-a.pid)
 check "SIGUSR1: a round at once" '[ "$a2" != "$a1" ] && kill -0 $a2'
+touch $T/slow; echo 'SSH="on"' > $T/d/config; kill -USR1 $kp; sleep 1
 kill -9 $hp
 check "hook killed: keeper ends, the service plays on" 'gone $kp && kill -0 $a2'
-start
+sleep 2.5
+check "and a step in progress does not go on" '[ -e $T/began ] && [ ! -e $T/late ]'
+rm $T/slow; start
 check "next hook: a new keeper takes the service over" '[ "$a" = "$a2" ] && [ "$(grep -c "Service a started" $T/d/hook.log)" = 2 ]'
 kill -9 $kp; sleep 0.8; k2=$(cat $T/r/afterparty-keeper.pid)
 check "keeper killed: the hook starts another, the service plays on" '[ $k2 != $kp ] && kill -0 $k2 && kill -0 $a2'

@@ -54,10 +54,11 @@ TARGET_FIREWALL=on             # default of FIREWALL (chain AFTERPARTY)
 TARGET_IFACE=wlan0             # default of WIFI_IFACE ("" = interface of the default route)
 TARGET_DBUS=unix:path=/run/dbus/system_bus_socket   # DBUS_SYSTEM_BUS_ADDRESS for the services
 TARGET_FW_CLOSE="5555 7777 9998 9999"   # vendor TCP ports dropped even for established connections unless opened
-TARGET_DATA_ROOT=/data         # writable data root the vendor resets; its TARGET_DATA_DIRS are made 1777 every pass
+TARGET_DATA_ROOT=/data         # writable data root the vendor resets; its TARGET_DATA_DIRS are kept at 1777
 TARGET_BOOT_CHAIN=…            # paths that must stay root-owned and not symlinks; logged once per boot otherwise
 target_init(){ …; }            # once at start (bind mounts, restart vendor services)
-target_tick(){ …; }            # every 30 s (keep SSH up, switch things off again)
+target_tick(){ …; }            # at the start and when something it looks at has changed (src/keeper/watch.go)
+target_settled(){ …; }         # false: call target_tick again in 30 s although nothing changed
 target_fw_rules(){ …; }        # extra iptables rules, one per line (the setup AP on p2p0)
 target_net(){ …; }             # network ready? Called until it succeeds, then every 6 h; the clock is set after it
 target_update_note(){ …; }     # apply-update.sh: "apply" (in the stage directory, before replacing) or "rollback"; note whether podium must restart

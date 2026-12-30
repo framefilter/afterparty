@@ -21,6 +21,7 @@ const (
 	firstWait = 30   // pause after the first failure; doubles up to maxWait
 	maxWait   = 1800 // the update watch in the hook goes back to the previous version at three failures
 	killAfter = 5 * time.Second
+	stuck     = 300 // the watcher at one run for longer: no sign of life, so the hook starts a new keeper
 )
 
 // state is /run/afterparty-svc-<name>.state: "<failures> <next attempt> <started, 0 = not running> <restarts>", times in
@@ -28,8 +29,9 @@ const (
 type state struct{ fails, next, started, restarts int }
 
 type keeper struct {
-	starting             sync.Mutex  // held from starting a service until its pid is written
-	quitting             atomic.Bool // nothing starts any more
+	starting             sync.Mutex   // held from starting a service until its pid is written
+	quitting             atomic.Bool  // nothing starts any more
+	watching             atomic.Int64 // since when (uptime) the watcher has been at it, 0 = not now
 	dir, run, uptimeFile string
 	ended                chan int     // pid of a child that ended
 	children             map[int]bool // started by this keeper and not reaped yet
@@ -133,7 +135,9 @@ func (k *keeper) pass() {
 	for _, s := range readServices(filepath.Join(k.dir, "services")) {
 		k.tend(s, cfg)
 	}
-	write(filepath.Join(k.run, "afterparty-keeper.alive"), strconv.Itoa(k.uptime()))
+	if since := int(k.watching.Load()); since == 0 || k.uptime()-since <= stuck {
+		write(filepath.Join(k.run, "afterparty-keeper.alive"), strconv.Itoa(k.uptime()))
+	}
 }
 
 func (k *keeper) reap() {
