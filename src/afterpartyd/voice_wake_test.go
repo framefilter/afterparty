@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,6 +215,89 @@ func (l *fakeHA) close()                        {}
 func (l *fakeHA) String() string                { return "test" }
 func (l *fakeHA) count() int                    { l.mu.Lock(); defer l.mu.Unlock(); return l.chunks }
 func (l *fakeHA) sent() []string                { l.mu.Lock(); defer l.mu.Unlock(); return slices.Clone(l.events) }
+
+// A recorder that runs but delivers nothing (sound hardware stalled) is replaced, and then the wake word works again.
+func TestCaptureHangs(t *testing.T) {
+	fastMic(t)
+	_, v, l, _ := localWakeSetup(t)
+	works, starts := v.arecord, atomic.Int32{}
+	v.arecord = func(dev string) *exec.Cmd {
+		if starts.Add(1) <= 2 {
+			return exec.Command("sh", "-c", "head -c 2048 /dev/zero; sleep 60")
+		}
+		return works(dev)
+	}
+	connectHA(v, l)
+	if !waitFor(func() bool { return slices.Contains(l.sent(), "audio") }) {
+		t.Fatalf("still deaf after %d starts: %v", starts.Load(), l.sent())
+	}
+	if !waitFor(func() bool { return v.Status().ErrorEn == "" }) {
+		t.Fatalf("error stays: %s", v.Status().ErrorEn)
+	}
+}
+
+// While a recorder that cannot be ended is still there, no other one starts.
+func TestCaptureStuckRecorder(t *testing.T) {
+	stuck := make(chan struct{})
+	v := &voiceSat{micStuck: stuck}
+	if !v.micPause() {
+		t.Fatal("starts another one")
+	}
+	close(stuck)
+	if v.micPause() || v.micStuck != nil {
+		t.Fatal("does not go on after its end")
+	}
+}
+
+// fastMic: the limits for a hanging microphone in fractions of a second; before the setup, so that they outlive it.
+func fastMic(t *testing.T) {
+	s, r, m := micSilence, micRetry, micSteady
+	micSilence, micRetry, micSteady = 300*time.Millisecond, 50*time.Millisecond, 500*time.Millisecond
+	t.Cleanup(func() { micSilence, micRetry, micSteady = s, r, m })
+}
+
+// A microphone that hangs again after a block at every start: tries get rarer, a request still ends at its deadline, and
+// off means off at once, also in the pause.
+func TestCaptureHangsForGood(t *testing.T) {
+	fastMic(t)
+	ta, v, l, _ := localWakeSetup(t)
+	starts := atomic.Int32{}
+	v.arecord = func(string) *exec.Cmd {
+		starts.Add(1)
+		return exec.Command("sh", "-c", "head -c 2048 /dev/zero; sleep 60")
+	}
+	connectHA(v, l)
+	if !waitFor(func() bool { return starts.Load() >= 2 }) {
+		t.Fatal("not started again")
+	}
+	if err := v.PushToTalk(); err != nil {
+		t.Fatal(err)
+	}
+	v.mu.Lock()
+	v.ptt, v.until = time.Now(), time.Now().Add(200*time.Millisecond)
+	v.mu.Unlock()
+	if !waitFor(func() bool { return v.Status().State == "idle" }) {
+		t.Fatalf("request does not end: %s", v.Status().State)
+	}
+	time.Sleep(3 * time.Second)
+	if n := starts.Load(); n > 9 {
+		t.Fatalf("%d starts, tries do not get rarer", n)
+	}
+	ta.st.Update(func(s *Settings) { s.Voice.Muted = true })
+	v.wake()
+	time.Sleep(500 * time.Millisecond) // one running try may still wait for its block
+	n := starts.Load()
+	v.mu.Lock()
+	on := v.micOn
+	v.mu.Unlock()
+	if on {
+		t.Fatal("recorder still there after switching the microphone off")
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if starts.Load() != n {
+		t.Fatal("started again although off")
+	}
+}
 
 // Wechsel von "button" auf "local" während einer Aufnahme: Danach geht kein Ton mehr an Home Assistant, bis das
 // Aktivierungswort fällt (die Aufnahme startet mit Erkenner neu).

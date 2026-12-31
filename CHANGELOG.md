@@ -77,6 +77,9 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Google Cast: a device that asks but never reads the answers is dropped after two seconds. Before, it could block Cast for everyone.
 - Music Assistant (Sendspin): after a restart or an update a speaker could keep searching for the server and stay unavailable. It now finds it with the first answer.
 - Home Assistant's option "Subscribe to logs from the device" works: the speaker's log appears in Home Assistant's log, without passwords, keys and names. Before, the speaker accepted the request and sent nothing.
+- Unusual messages of the Linux kernel are kept in the speaker's logs and sent to Home Assistant as warnings. After a crash they can be the only trace of the cause.
+- A microphone that stops delivering sound is noticed within ten seconds, reported and started again. Before, the speaker stayed deaf to the wake word until a restart, without a word in the log.
+- A second program that uses the voice assistant for a while and disconnects no longer leaves the speaker deaf: Home Assistant gets the voice assistant back.
 - An update now also renews the hardware watchdog, once it is confirmed. Before, the old version kept running until the next restart.
 - The web page opens in a second browser window or on a second device behind the same address. Before, the first window could hold so many connections that the second one stayed empty.
 - Music Assistant (Sendspin) and the speaker share one volume: the slider there moves the speaker's volume, and turning the knob or changing it in Home Assistant shows there. Before, it showed 100 % and was a second volume on top. `SENDSPIN_VOLUME="own"` brings that back. If you had turned Music Assistant down, music is louder after the update: set the speaker's volume first.
@@ -165,6 +168,9 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Der Lautsprecher tut im Hintergrund viel weniger.** Bisher startete er alle 30 Sekunden über hundert kleine Programme, nur um festzustellen, dass sich nichts geändert hat. Jetzt sieht ein kleines, ständig laufendes Programm nach, ohne eines zu starten, und handelt nur bei einer Änderung. Eine entfernte Firewall-Regel fällt nach etwa 10 Sekunden auf, von Hand über SSH gespeicherte Einstellungen ebenso.
 - Die Prüfung im Hintergrund alle 30 Sekunden startet viel weniger Programme. Sie konnte den Lautsprecher mehrere Sekunden lang bremsen.
 - Ein hängendes Hauptprogramm wird jetzt wirklich beendet und neu gestartet. Bisher stand es nur im Protokoll, und der Lautsprecher lief ohne es weiter.
+- Die Home-Assistant-Option „Subscribe to logs from the device“ funktioniert: Das Protokoll des Lautsprechers erscheint in dem von Home Assistant, ohne Passwörter, Schlüssel und Namen. Ungewöhnliche Meldungen des Linux-Kernels sind als Warnungen dabei; nach einem Absturz können sie die einzige Spur der Ursache sein.
+- Liefert das Mikrofon keinen Ton mehr, fällt das binnen zehn Sekunden auf, wird gemeldet und die Aufnahme neu gestartet. Bisher blieb der Lautsprecher bis zu einem Neustart taub für das Aktivierungswort, ohne ein Wort im Protokoll.
+- Nutzt ein zweites Programm den Sprachassistenten eine Weile und trennt sich wieder, bleibt der Lautsprecher nicht mehr taub: Home Assistant bekommt den Sprachassistenten zurück.
 - Ein von Hand ohne Rücknahme-Kopie eingespieltes Update, das mittendrin scheitert, sagt das und hinterlässt keine Sperre mehr. Andere Programme auf dem Lautsprecher können Updates nicht mehr blockieren, indem sie den Platz der Sperre belegen.
 - Snapcast: Fehlgeschlagene Starts hinterlassen nicht mehr immer mehr wartende Programme.
 - Installer: Ein Benutzerordner mit Leerzeichen im Pfad und ein Name des Lautsprechers mit `/` oder `&` funktionieren; die letzte Prüfung nimmt den eigenen Port der Weboberfläche.

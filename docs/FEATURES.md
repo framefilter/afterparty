@@ -36,7 +36,8 @@ The sound can also go out to a Bluetooth speaker instead of the built-in one (Sp
   Until the wake word, the sound stays on the speaker. The speaker can also listen only after a button press.
 - **Logs in Home Assistant:** turn on "Subscribe to logs from the device" in the options of the ESPHome integration. By
   default Home Assistant takes only warnings and errors; for everything, set the log level of
-  `homeassistant.components.esphome` to `info`. Passwords, keys, names and what was said are removed first.
+  `homeassistant.components.esphome` to `info`. Passwords, keys, names and what was said are removed first. Unusual messages of the Linux kernel are
+  included as warnings: after a crash they can be the only trace.
 - **ESPHome port** 6053: encrypted, with the key Home Assistant sets when it adds the speaker.
 
 Setup: [README](../README.md#connect-to-home-assistant).

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -95,6 +96,11 @@ type voiceSat struct {
 	lvlAt    time.Time
 	kick     chan struct{}
 	applyMu  sync.Mutex
+
+	// failed recordings in a row, when the last one failed, when the running one began (only the loop of Run)
+	micFails          int
+	micFailed, micGot time.Time
+	micStuck          <-chan struct{} // a recorder that could not be ended; no other one before it is gone
 
 	pausedTimers map[string]string // Timer per Sprache, gerade angehalten: Kennung -> Name (voice_ha.go)
 
@@ -223,8 +229,8 @@ func setPgid(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: tr
 
 // stopRecorder beendet arecord oder aplay samt Prozessgruppe. Erst die Pipe schließen: Ein Recorder, der in die volle
 // Pipe schreibt, bekäme sonst nie mit, dass niemand mehr liest (SIGTERM unterbricht das Schreiben nicht, es läuft
-// danach weiter), und Wait wartete ewig. Endet er nicht binnen 2 s, SIGKILL.
-func stopRecorder(cmd *exec.Cmd, pipe io.Closer) {
+// danach weiter), und Wait wartete ewig. Endet er nicht binnen 2 s, SIGKILL. stuck: not even then, closed at its end.
+func stopRecorder(cmd *exec.Cmd, pipe io.Closer) (stuck <-chan struct{}) {
 	if pipe != nil {
 		pipe.Close()
 	}
@@ -238,8 +244,14 @@ func stopRecorder(cmd *exec.Cmd, pipe io.Closer) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		<-done
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second): // stuck in the kernel: it must not take the voice assistant with it
+			logf("Voice assistant: %s cannot be ended (timeout)", cmd.Path)
+			return done
+		}
 	}
+	return nil
 }
 
 // PushToTalk: zuhören ab der Spracherkennung (Taste, Oberfläche).
@@ -305,7 +317,7 @@ func (v *voiceSat) Run() {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
-		if w, want := v.micWanted(); want {
+		if w, want := v.micWanted(); want && !v.micPause() {
 			v.capture(w)
 			continue
 		}
@@ -326,7 +338,7 @@ func (v *voiceSat) Run() {
 func (v *voiceSat) capture(w voiceLink) {
 	set := v.settings()
 	cmd := v.arecord(set.Mic)
-	setPgid(cmd)
+	childProc(cmd) // ends with us, also when it hangs: it would hold the sound hardware
 	out, err := cmd.StdoutPipe()
 	cmd.Stderr = &alsaTraceFilter{w: os.Stderr}
 	if err == nil {
@@ -337,12 +349,9 @@ func (v *voiceSat) capture(w voiceLink) {
 		time.Sleep(5 * time.Second)
 		return
 	}
-	v.mu.Lock()
-	v.micOn = true
-	v.mu.Unlock()
-	v.a.emit("voice", nil)
+	v.micStarted(set)
 	defer func() {
-		stopRecorder(cmd, out)
+		v.micStuck = stopRecorder(cmd, out)
 		v.mu.Lock()
 		v.micOn, v.local = false, false
 		v.mu.Unlock()
@@ -362,15 +371,14 @@ func (v *voiceSat) capture(w voiceLink) {
 			return
 		}
 		grp = wakeword.NewGroup(dets...)
+		grp.Reset() // not what the models heard while loading
 	}
 	buf := make([]byte, micChunk)
 	zero := make([]byte, micChunk)
 	samples := make([]int16, micChunk/2)
 	start := time.Now()
 	for {
-		if _, err := io.ReadFull(out, buf); err != nil {
-			v.setErr(uiErrorf("microphone %s stopped delivering audio", "Mikrofon %s liefert nichts mehr", set.Mic))
-			time.Sleep(3 * time.Second)
+		if !v.readMic(out, buf, set.Mic) {
 			return
 		}
 		rms, peak := levelS16(buf)
@@ -378,6 +386,7 @@ func (v *voiceSat) capture(w voiceLink) {
 		v.lvlRMS, v.lvlPeak, v.lvlAt = rms, peak, time.Now()
 		v.mu.Unlock()
 		if !v.stillWanted(w, words) {
+			v.micWorks(set.Mic, micSteady/12) // the button records for some seconds only
 			return
 		}
 		v.mu.Lock()
@@ -402,6 +411,75 @@ func (v *voiceSat) capture(w voiceLink) {
 			return
 		}
 	}
+}
+
+// micStarted: the recorder runs. Before its first block the light already says whether sound leaves the speaker.
+func (v *voiceSat) micStarted(set VoiceSettings) {
+	v.mu.Lock()
+	v.micOn, v.local = true, set.Mode == "local" && !time.Now().Before(v.ptt)
+	v.mu.Unlock()
+	v.micGot = time.Now()
+	v.a.emit("voice", nil)
+}
+
+// micSilence: a running recorder delivers a block every 64 ms, also in a quiet room. Nothing at all for this long means it
+// hangs (sound hardware stalled); without a limit the speaker would be deaf from then on and nobody would know.
+var micSilence = 10 * time.Second
+
+// micRetry: pause before the recorder starts again, doubled with every failure up to a minute. micSteady: sound for this
+// long ends the count; a stalled device may still deliver a block or two at every start.
+var micRetry, micSteady = 3 * time.Second, time.Minute
+
+// readMic fills buf with the next block. false: the recording ended or hangs.
+func (v *voiceSat) readMic(out io.ReadCloser, buf []byte, mic string) bool {
+	if d, ok := out.(interface{ SetReadDeadline(time.Time) error }); ok {
+		d.SetReadDeadline(time.Now().Add(micSilence))
+	}
+	_, err := io.ReadFull(out, buf)
+	if err == nil {
+		v.micWorks(mic, micSteady)
+		return true
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		v.setErr(uiErrorf("microphone %s hangs (timeout), starting it again", "Mikrofon %s hängt (Zeitüberschreitung), es wird neu gestartet", mic))
+	} else {
+		v.setErr(uiErrorf("microphone %s stopped delivering audio", "Mikrofon %s liefert nichts mehr", mic))
+	}
+	v.micFails, v.micFailed = v.micFails+1, time.Now()
+	return false
+}
+
+// micWorks: after a failure, sound for this long means the microphone is back.
+func (v *voiceSat) micWorks(mic string, long time.Duration) {
+	if v.micFails == 0 || time.Since(v.micGot) <= long {
+		return
+	}
+	v.micFails = 0
+	logf("Voice assistant: microphone %s works again", mic)
+	v.mu.Lock()
+	v.errText, v.errEn = "", ""
+	v.mu.Unlock()
+	v.a.emit("voice", nil)
+}
+
+// micPause: too soon after a failed recording for the next one. Who pressed the button waits only the shortest pause.
+func (v *voiceSat) micPause() bool {
+	if v.micStuck != nil {
+		select {
+		case <-v.micStuck:
+			v.micStuck = nil
+		default:
+			return true
+		}
+	}
+	if v.micFails == 0 {
+		return false
+	}
+	pause := micRetry
+	if !v.sendNow() {
+		pause = min(micRetry<<min(v.micFails-1, 5), 20*micRetry)
+	}
+	return time.Since(v.micFailed) < pause
 }
 
 // stillWanted: die Aufnahme für w, die auf words hört, soll weiterlaufen.

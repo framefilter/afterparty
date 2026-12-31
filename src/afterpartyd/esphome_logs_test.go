@@ -153,6 +153,23 @@ func TestESPHomeLogsLimit(t *testing.T) {
 	}
 }
 
+// What the kernel said before Home Assistant was back comes along once, not at every connection.
+func TestESPHomeLogsEarlierKernel(t *testing.T) {
+	_, c, say, ask := logSpeaker(t)
+	say("hook", "2026-12-31 10:00:00 ERROR: old")
+	say(kernelService, "2026/12/31 10:00:01 Killed process x (up 5 s)")
+	c.Send(&esphomeapi.SubscribeLogsRequest{Level: 2})
+	if m := nextLog(t, c); m.Level != espLogWarn || m.Message != "kernel: Killed process x (up 5 s)" {
+		t.Fatalf("%+v", m)
+	}
+	ask(0)
+	ask(2)
+	say("hook", "2026-12-31 10:00:02 ERROR: new")
+	if m := nextLog(t, c); m.Message != "hook: ERROR: new" {
+		t.Fatalf("%+v", m)
+	}
+}
+
 // Before a key is set nothing but pairing is answered, the log neither.
 func TestESPHomeLogsNeedKey(t *testing.T) {
 	start, _ := newSpeaker(t)

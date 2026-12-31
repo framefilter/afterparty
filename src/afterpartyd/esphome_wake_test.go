@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +45,63 @@ func TestESPHomeTwoWakeWords(t *testing.T) {
 	c.Send(&esphomeapi.SubscribeVoiceAssistantRequest{Subscribe: true, Flags: esphomeapi.VoiceSubscribeAPIAudio})
 	if req := awaitRequest(t, c); req.WakeWordPhrase != "Hey Jarvis" {
 		t.Fatalf("Anfrage nennt %q, nicht das gefallene zweite Wort", req.WakeWordPhrase)
+	}
+}
+
+// A second client that takes the voice assistant and leaves gives it back to Home Assistant, which is still connected.
+func TestESPHomeVoiceGoesBack(t *testing.T) {
+	ta, s := esphomeSetup(t, "")
+	sub := &esphomeapi.SubscribeVoiceAssistantRequest{Subscribe: true, Flags: esphomeapi.VoiceSubscribeAPIAudio}
+	owner := func() voiceLink { ta.voice.mu.Lock(); defer ta.voice.mu.Unlock(); return ta.voice.active }
+	c := esphomeDial(t, s)
+	c.Send(sub)
+	if !waitFor(func() bool { return owner() != nil }) {
+		t.Fatal("not subscribed")
+	}
+	first := owner()
+	other := esphomeDial(t, s)
+	other.Send(sub)
+	if !waitFor(func() bool { return owner() != first }) {
+		t.Fatal("the newest does not get it")
+	}
+	other.Close()
+	if !waitFor(func() bool { l, ok := owner().(*esphomeLink); return ok && l.c == first.(*esphomeLink).c }) {
+		t.Fatal("deaf although Home Assistant is connected")
+	}
+	c.Close()
+	if !waitFor(func() bool { return owner() == nil }) {
+		t.Fatal("still connected")
+	}
+}
+
+// Both leave at the same moment: nobody is left, and no closed connection may get the voice assistant back.
+func TestESPHomeVoiceBothLeave(t *testing.T) {
+	ta, s := esphomeSetup(t, "")
+	v := ta.voice
+	for i := range 300 {
+		a, b := &esphomeapi.Conn{}, &esphomeapi.Conn{}
+		s.voice.mu.Lock()
+		s.voice.link, s.voice.others = &esphomeLink{s: s, c: b}, []*esphomeLink{{s: s, c: a}}
+		l := s.voice.link
+		s.voice.mu.Unlock()
+		v.mu.Lock()
+		v.active = l
+		v.mu.Unlock()
+		var wg sync.WaitGroup
+		for _, c := range []*esphomeapi.Conn{a, b} {
+			wg.Add(1)
+			go func() { defer wg.Done(); s.voiceClosed(c) }()
+		}
+		wg.Wait()
+		s.voice.mu.Lock()
+		left := s.voice.link != nil || len(s.voice.others) > 0
+		s.voice.mu.Unlock()
+		v.mu.Lock()
+		left = left || v.active != nil
+		v.mu.Unlock()
+		if left {
+			t.Fatalf("round %d: a closed connection has the voice assistant", i)
+		}
 	}
 }
 

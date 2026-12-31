@@ -47,6 +47,7 @@ type esphomeSvc struct {
 	unzc    func()
 	name    string                             // zuletzt gemeldeter Name
 	logs    map[*esphomeapi.Conn]chan struct{} // connections that get the log (esphome_logs.go), under mu
+	earlier bool                               // earlier kernel messages were handed on (once), under mu
 	started time.Time                          // für volUnknownWait
 	zcMu    sync.Mutex                         // Anmeldung im Netz nacheinander
 	media   mediaState

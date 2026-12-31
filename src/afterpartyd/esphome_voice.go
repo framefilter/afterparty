@@ -23,14 +23,16 @@ import (
 // Den Kern (Mikrofon, Erkennung, Absenken, Leuchtring) hat voice.go.
 
 type espVoice struct {
+	turn   sync.Mutex // taking over and closing, one after the other; before mu
 	mu     sync.Mutex
-	link   *esphomeLink // die Verbindung, die den Sprachassistenten abonniert hat
-	run    bool         // Anfrage läuft (RUN_END steht aus)
-	cont   bool         // Home Assistant erwartet eine Antwort (continue_conversation)
-	tts    bool         // diese Anfrage hat eine Antwort (TTS_START)
-	spoke  bool         // ihre Antwort spielt oder hat gespielt
-	anns   int          // Durchsagen von Home Assistant, deren Ende noch nicht gemeldet ist
-	convID string       // Unterhaltung, für Rückfragen 5 Minuten lang dieselbe
+	link   *esphomeLink   // die Verbindung, die den Sprachassistenten abonniert hat
+	others []*esphomeLink // subscribed before link and still connected: they get it back
+	run    bool           // Anfrage läuft (RUN_END steht aus)
+	cont   bool           // Home Assistant erwartet eine Antwort (continue_conversation)
+	tts    bool           // diese Anfrage hat eine Antwort (TTS_START)
+	spoke  bool           // ihre Antwort spielt oder hat gespielt
+	anns   int            // Durchsagen von Home Assistant, deren Ende noch nicht gemeldet ist
+	convID string         // Unterhaltung, für Rückfragen 5 Minuten lang dieselbe
 	convAt time.Time
 	phrase string    // Wortform der laufenden Unterhaltung: wählt in Home Assistant den Assistenten
 	runAt  time.Time // Beginn der letzten Anfrage
@@ -135,7 +137,24 @@ func (s *esphomeSvc) subscribeVoice(c *esphomeapi.Conn, m *esphomeapi.SubscribeV
 	}
 	// Ton geht immer über die API (Merkmal API_AUDIO). Die Bits der Anfrage zählen nicht: aioesphomeapi setzt für
 	// API-Ton 4, api.proto nennt 1; Home Assistant wählt den Weg nach den Merkmalen des Geräts.
-	l := &esphomeLink{s: s, c: c}
+	s.voice.turn.Lock()
+	defer s.voice.turn.Unlock()
+	s.voice.mu.Lock()
+	s.dropLink(c)
+	if old := s.voice.link; old != nil && old.c != c {
+		s.voice.others = append(s.voice.others, old)
+	}
+	s.voice.mu.Unlock()
+	s.voiceReady(&esphomeLink{s: s, c: c})
+}
+
+// dropLink takes c out of the waiting connections (nil: all); under voice.mu.
+func (s *esphomeSvc) dropLink(c *esphomeapi.Conn) {
+	s.voice.others = slices.DeleteFunc(s.voice.others, func(l *esphomeLink) bool { return c == nil || l.c == c })
+}
+
+// voiceReady: from now on the voice assistant belongs to l; under voice.turn.
+func (s *esphomeSvc) voiceReady(l *esphomeLink) {
 	s.voice.mu.Lock()
 	s.voice.link, s.voice.run, s.voice.cont = l, false, false
 	s.voice.mu.Unlock()
@@ -148,15 +167,23 @@ func (s *esphomeSvc) subscribeVoice(c *esphomeapi.Conn, m *esphomeapi.SubscribeV
 	v.wake()
 }
 
-// voiceClosed: Verbindung c getrennt (nil: alle); der Satellit hat dann keinen Home Assistant mehr.
+// voiceClosed: Verbindung c getrennt (nil: alle). The voice assistant goes back to the connection that had it before, if
+// that is still there; sonst hat der Satellit keinen Home Assistant mehr.
 func (s *esphomeSvc) voiceClosed(c *esphomeapi.Conn) {
+	s.voice.turn.Lock()
+	defer s.voice.turn.Unlock()
 	s.voice.mu.Lock()
+	s.dropLink(c)
 	l := s.voice.link
 	if l == nil || (c != nil && l.c != c) {
 		s.voice.mu.Unlock()
 		return
 	}
 	s.voice.link, s.voice.run, s.voice.cont = nil, false, false
+	var back *esphomeLink
+	if n := len(s.voice.others); n > 0 {
+		back, s.voice.others = s.voice.others[n-1], s.voice.others[:n-1]
+	}
 	s.voice.mu.Unlock()
 	v := s.a.voice
 	v.mu.Lock()
@@ -169,6 +196,9 @@ func (s *esphomeSvc) voiceClosed(c *esphomeapi.Conn) {
 		logf("ESPHome API: voice assistant disconnected")
 		v.endInteraction()
 		v.a.emit("voice", nil)
+	}
+	if back != nil {
+		s.voiceReady(back)
 	}
 }
 

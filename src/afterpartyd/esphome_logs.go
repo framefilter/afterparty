@@ -48,6 +48,14 @@ func espLogLevel(line string) uint32 {
 	return espLogInfo
 }
 
+// espLineLevel: the kernel's log holds only what is out of the ordinary (kernlog.go), so that is a warning at least.
+func espLineLevel(service, line string) uint32 {
+	if lv := espLogLevel(line); service != kernelService || lv < espLogWarn {
+		return lv
+	}
+	return espLogWarn
+}
+
 // logCleaner removes what the diagnostics package removes too.
 func (s *esphomeSvc) logCleaner() *diagCleaner {
 	set := s.a.st.Redacted()
@@ -73,6 +81,15 @@ func (s *esphomeSvc) subscribeLogs(c *esphomeapi.Conn, level uint32) {
 	stop := make(chan struct{})
 	s.logs[c] = stop
 	lines, unsubscribe := s.a.logs.subscribe()
+	if !s.earlier { // what the kernel said before Home Assistant was back, possibly why afterpartyd had to start again
+		s.earlier = true
+		for _, l := range s.a.logs.Recent(kernelService, cap(lines)/2) {
+			select {
+			case lines <- l:
+			default:
+			}
+		}
+	}
 	go func() {
 		defer unsubscribe()
 		s.sendLogs(c, level, lines, stop)
@@ -94,7 +111,7 @@ func (s *esphomeSvc) sendLogs(c *esphomeapi.Conn, level uint32, lines <-chan log
 			l.Text = l.Text[:espLogRead]
 		}
 		text := logTime.ReplaceAllString(pairingTokenRE.ReplaceAllString(l.Text, "SP:"+removed), "")
-		lv := espLogLevel(text)
+		lv := espLineLevel(l.Service, text)
 		if lv > level {
 			continue
 		}

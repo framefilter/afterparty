@@ -55,7 +55,7 @@ func newLogHub(a *app) *logHub {
 	return &logHub{a: a, pos: map[string]int64{}, subs: map[int]chan logLine{}, xruns: map[string]int{}, lines: map[string]int{}}
 }
 
-var xrunRe = regexp.MustCompile(`(?i)underrun|xrun`)
+var xrunRe = regexp.MustCompile(`(?i)underrun|overrun|xrun`)
 
 func logFiles() map[string]string {
 	m := map[string]string{"hook": hookLog}
@@ -66,13 +66,19 @@ func logFiles() map[string]string {
 	return m
 }
 
-// Run liest beim Start nur das Ende (nichts Altes erneut verschicken) und danach jede Sekunde weiter.
-func (h *logHub) Run() {
+// skipOld: what is in the files by now is not sent again. Before Run and before anything new may be written.
+func (h *logHub) skipOld() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for name, f := range logFiles() {
 		if st, err := os.Stat(f); err == nil {
 			h.pos[name] = st.Size()
 		}
 	}
+}
+
+// Run reads on every second, from where skipOld left off.
+func (h *logHub) Run() {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for range t.C {
@@ -258,7 +264,11 @@ func syslogSeverity(text string) int {
 }
 
 func syslogMessage(host string, l logLine) string {
-	pri := 16*8 + syslogSeverity(l.Text)
+	sev := syslogSeverity(l.Text)
+	if l.Service == kernelService {
+		sev = min(sev, 4) // only what is out of the ordinary (kernlog.go)
+	}
+	pri := 16*8 + sev
 	app := strings.Map(func(r rune) rune {
 		if r <= 32 || r > 126 {
 			return '-'
