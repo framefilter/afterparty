@@ -108,6 +108,12 @@ Open items, this list's and all others, are in [TODO.md](TODO.md). Done so far:
   installer, and whoever chose it expects it to work.*
 - **B7** (part): own tones, replaced sounds, wake words and a restored backup leave the 8 MB reserve of `/data` free, so
   settings and state still have room (`checkDataReserve`, test `TestUploadsKeepDataReserve`; release 8).
+- **B5** and the rest of **B8** (2026-12-30): `nightBlocked` (update_night.go) keeps night installs away from timers and
+  from alarms due within 30 minutes, asked again right before applying (`errPostponed`: the night is not used up). REL-12:
+  the second line of `update-pending` names the services that were off, not installed or failing before; `update_watch` leaves them
+  out. Cost if wrong: a new version that breaks a service which was failing before is not taken back; afterpartyd itself
+  always counts. REL-13: `applyEnded`. REL-18: `disable-hook` at the start closes the watchdog too. REL-11 and REL-17 were
+  already done (keeper.go; uptime instead of the clock), as was trimming logs sooner (keeper looks every 10 s).
 - **B8** (part): REL-16, an alarm in the skipped hour of the summer-time change rings at the first minute after it
   (`alarmAt`: ringing, next alarm and the make-up after a restart agree; test `TestAlarmInSkippedHourRingsAfterIt`;
   release 8).

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -175,4 +177,68 @@ func TestUpdateStartupStatus(t *testing.T) {
 	if s := u.startupStatus(); s != "rolled back from v1.0.5 to v1.0.4: service sendspin failed" {
 		t.Fatalf("nach Rückfall: %q", s)
 	}
+}
+
+// Nachts nie kurz vor einem Wecker (samt Sonnenaufgang) und nie, während ein Timer läuft; danach noch in derselben Nacht.
+func TestAutoInstallAroundAlarmsAndTimers(t *testing.T) {
+	ta, u, n := autoSetup(t) // 03:00, Tuesday
+	try := func(what string, want int) {
+		t.Helper()
+		*n, u.night = 0, ""
+		u.autoTick(ta.sch.Now())
+		if *n != want {
+			t.Errorf("%s: %d installs, want %d", what, *n, want)
+		}
+	}
+	alarm := func(al Alarm) { ta.st.Update(func(s *Settings) { s.Alarms = []Alarm{al} }) }
+	alarm(Alarm{ID: "a", Time: "03:20", Enabled: true})
+	try("alarm in 20 minutes", 0)
+	alarm(Alarm{ID: "a", Time: "03:20"})
+	try("the same one switched off", 1)
+	alarm(Alarm{ID: "a", Time: "03:45", Enabled: true})
+	try("alarm in 45 minutes", 1)
+	alarm(Alarm{ID: "a", Time: "03:45", Enabled: true, Sunrise: 30})
+	try("alarm in 45 minutes, its light in 15", 0)
+	ta.st.Update(func(s *Settings) { s.Alarms = nil })
+	tm := ta.sch.AddTimer("tea", 300)
+	try("timer running", 0)
+	ta.sch.CancelTimer(tm.ID)
+	try("timer cancelled", 1)
+}
+
+// Während des Ladens dazugekommen: verschoben, nicht gescheitert, und die Nacht ist nicht verbraucht.
+func TestAutoInstallLooksAgainBeforeApplying(t *testing.T) {
+	ta, u, _ := autoSetup(t)
+	u.autoTick(ta.sch.Now())
+	stage := t.TempDir()
+	if err := u.autoRefuses(stage, "v1.0.5"); err != nil {
+		t.Fatalf("nothing in the way: %v", err)
+	}
+	ta.sch.AddTimer("tea", 300)
+	var later errPostponed
+	if err := u.autoRefuses(stage, "v1.0.5"); !errors.As(err, &later) {
+		t.Fatalf("timer started meanwhile: %v", err)
+	}
+	u.postpone("v1.0.5", string(later))
+	if u.night != "" || !strings.Contains(u.Status(), "waiting: a timer") {
+		t.Errorf("night %q, status %q", u.night, u.Status())
+	}
+}
+
+// apply-update.sh gives up before it restarts anything: not busy for ever, no leftovers.
+func TestApplyGaveUp(t *testing.T) {
+	_, u, _ := autoSetup(t)
+	stage := filepath.Join(dataDir, ".stage-web")
+	os.MkdirAll(stage, 0o755)
+	setUpdateMsg(true, "installing", "")
+	cmd := exec.Command("sh", "-c", "exit 1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	u.a.updates = u
+	u.a.applyEnded(cmd, stage, "v1.0.5")
+	if _, err := os.Stat(stage); err == nil || u.a.updateStatus().Busy || !strings.Contains(u.Status(), "failed") {
+		t.Errorf("stage %v, busy %v, status %q", err, u.a.updateStatus().Busy, u.Status())
+	}
+	setUpdateMsg(false, "", "")
 }

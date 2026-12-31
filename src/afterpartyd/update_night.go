@@ -34,6 +34,45 @@ func (a *app) busyForUpdate() string {
 	return ""
 }
 
+// alarmMargin: an update takes a minute or two and is then watched for ten, with a possible way back. An alarm that is due
+// within this time (its sunrise light included) goes first.
+const alarmMargin = 30 * time.Minute
+
+// nightBlocked: why nothing may be installed at night right now ("" = nothing in the way).
+func (a *app) nightBlocked() string {
+	if why := a.busyForUpdate(); why != "" {
+		return why
+	}
+	set := a.st.Snapshot()
+	if len(set.Timers) > 0 {
+		return "a timer is running"
+	}
+	now := a.sch.Now()
+	for _, al := range set.Alarms {
+		if !al.Enabled {
+			continue
+		}
+		t := a.sch.nextOccurrence(al, now)
+		if !t.IsZero() && t.Sub(now) <= alarmMargin+time.Duration(al.Sunrise)*time.Minute {
+			return "an alarm is due soon"
+		}
+	}
+	return ""
+}
+
+// errPostponed: something came up while the package was being fetched. No failure: the next free moment tonight will do.
+type errPostponed string
+
+func (e errPostponed) Error() string { return "postponed: " + string(e) }
+
+// postpone: this night is not used up yet.
+func (u *updater) postpone(version, why string) {
+	u.mu.Lock()
+	u.night = ""
+	u.mu.Unlock()
+	u.setStatus("auto-install of " + version + " waiting: " + why)
+}
+
 // inWindow: liegt local im Nachtfenster dieser Nacht (Beginn um offset verschoben)? night: Datum des Fensterbeginns.
 func inWindow(local time.Time, from, to int, offset time.Duration) (bool, string) {
 	m := local.Hour()*60 + local.Minute()
@@ -93,7 +132,7 @@ func (u *updater) autoTick(local time.Time) {
 	case !orZero(u.a.clkFn).Synced || u.a.clock().Year() < 2025:
 		// noch nicht bestätigt (nach einem Neustart misst der Dienst erst): später in dieser Nacht noch einmal
 		u.setStatus("auto-install of " + offer.Latest + " waiting for the clock to be confirmed")
-	case u.a.busyForUpdate() != "":
+	case u.a.nightBlocked() != "":
 		return // später in dieser Nacht noch einmal
 	default:
 		u.mu.Lock()
@@ -117,10 +156,14 @@ func vendorFilesStaged(stage string) string {
 	return ""
 }
 
-// autoRefuses: nachts nichts in Kraft setzen, was die Hersteller-Software neu startet (Ton, Ring).
+// autoRefuses: nachts nichts in Kraft setzen, was die Hersteller-Software neu startet (Ton, Ring), und nichts, solange
+// etwas dagegen spricht (nightBlocked).
 func (u *updater) autoRefuses(stage, version string) error {
 	f := vendorFilesStaged(stage)
 	if f == "" {
+		if why := u.a.nightBlocked(); why != "" { // fetching took a while: look once more, just before it starts
+			return errPostponed(why)
+		}
 		return nil
 	}
 	u.mu.Lock()

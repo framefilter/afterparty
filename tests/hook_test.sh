@@ -306,6 +306,8 @@ echo "9 0 0 0" > $T/planted; ln -s $T/planted $T/r/afterparty-svc-zz.state; upda
 check "a failure somebody else claims in /run brings no older version back" '[ ! -e $T/forced ]'
 rm $T/r/afterparty-svc-zz.state; echo "9 0 0 0" > $T/r/afterparty-svc-zz.state; update_watch; sleep 0.3
 check "our own does" 'grep -q "rollback zz" $T/forced'
+rm -f $T/forced; printf '1800000900\n yy zz \n' > $T/d/update-pending; update_watch; sleep 0.3
+check "down before the update already: no reason to go back" '[ ! -e $T/forced ]'
 rm -f $T/r/afterparty-svc-zz.state $T/d/apply-update.sh
 echo "1241.00 1.00" > $T/up2; kf=1; update_watch; kf=0
 check "keeper failed lately: not confirmed yet" '[ -e $T/d/update-pending ]'

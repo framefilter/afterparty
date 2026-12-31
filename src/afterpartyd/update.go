@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -437,6 +438,12 @@ func (a *app) startUpdateMode(auto bool) error {
 			a.updateOutcome("installing " + info.Latest)
 			err = a.installURL(info.asset, sig, key)
 		}
+		var later errPostponed
+		if errors.As(err, &later) && a.updates != nil {
+			setUpdateMsg(false, "", "")
+			a.updates.postpone(info.Latest, string(later))
+			return
+		}
 		if err != nil {
 			logf("Update: %v", err)
 			setUpdateMsg(false, "Error: "+english(err), "Fehler: "+err.Error())
@@ -536,8 +543,23 @@ func (a *app) installPackageMode(pkg io.Reader, sig []byte, key string, withoutR
 	// Sperre an apply-update.sh übergeben (es schreibt seine Nummer auch selbst und gibt sie am Ende frei)
 	os.WriteFile(filepath.Join(updateLockDir(), "pid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
 	handed = true
-	go cmd.Wait()
+	go a.applyEnded(cmd, stage, m.Version)
 	return nil
+}
+
+// applyEnded: apply-update.sh restarts this daemon. If it fails and we are still here, it gave up before that: say so, free
+// the space and allow another try.
+func (a *app) applyEnded(cmd *exec.Cmd, stage, version string) {
+	err := cmd.Wait()
+	if err == nil {
+		setUpdateMsg(false, "", "")
+		return
+	}
+	os.RemoveAll(stage)
+	why := "nothing was installed, see the log hook.log (" + err.Error() + ")"
+	logf("Update: %s", why)
+	setUpdateMsg(false, "Error: "+why, "Fehler: nichts installiert, siehe Protokoll hook.log ("+err.Error()+")")
+	a.updateOutcome("installing " + version + " failed: " + why)
 }
 
 // checkStagedVersion: VERSION im Paket ist die signierte Version.

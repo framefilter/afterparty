@@ -41,7 +41,7 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
   Home Assistant, over Bluetooth. Done in the installer: only known host keys (all speakers share that address), a hint to rejoin after each restart, checks that
   fit a speaker without Wi-Fi, the right last screen. Open: run it on a speaker (update, then a first install over adb),
   then make it the way README and INVOKE describe.
-- [ ] **I8** Trim logs more often than every 5 minutes (a loop once wrote 6.7 MB in 86 s); the Bluetooth card after an erase.
+- [ ] **I8** The Bluetooth card after an erase.
   Test on a speaker: the Wi-Fi drops while Sendspin is connected (the player now pauses between failed searches).
 - [ ] **I10** Installed with Home Assistant, only Sendspin should play at first; Spotify and AirPlay on request. A first
   try had faults: it overrode the settings file and the answer to the AirPlay question, "Erase all settings" turned both back
@@ -70,10 +70,7 @@ is missing, the speaker or Home Assistant says what. Order: I4, I3, I2, I1.
 
 - [ ] **L3** Room correction filters: edit them from Home Assistant. Not now.
 - [ ] **L4** Volume limits per source: set them from Home Assistant. Not now.
-- [ ] **B5** Night install: refuse while a timer runs or an alarm is due within 30 minutes, and check again just before
-  applying. Automatic installs stay off until then.
 - [ ] **B7** Remove the vendor's OTA and first-setup logs from `/data` once.
-- [ ] **B8** Low findings of the review still open: REL-11, -12, -13, -17, -18.
 - [ ] **B18** `disable-hook` should leave a way in (adb or vendor SSH). Matters to developers only.
 - [ ] **C11** On the switch to ESPHome, revoke the API keys nobody uses any more, or warn about them (code half).
 - [ ] **L1** Wake word labels in Home Assistant: an own model shows the phrase as written in its description ("my_word");

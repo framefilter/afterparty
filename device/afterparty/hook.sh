@@ -49,10 +49,17 @@ log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> $D/hook.log; }
 # ohne Unterprozess. Ein gestartetes cat hing auf einem Lautsprecher minutenlang (Seitenfehler-Schleife im Kernel, CPU
 # voll, kein Systemaufruf); Lesen ohne neuen Prozess umgeht das.
 rdv(){ eval "$1="; { read -r "$1" < "$2"; } 2>/dev/null || :; }
+# Watchdog ordentlich schließen (Notbremse): SIGTERM -> "V" -> kein Neustart
+watchdog_stop(){
+  f=$R/afterparty-watchdog.pid; p=
+  [ -f $f ] && [ ! -L $f ] && [ -O $f ] && rdv p $f   # only our own: in /run any program could name another process
+  case $p in ''|*[!0-9]*) ;; *) kill "$p" 2>/dev/null && log "Watchdog closed" ;; esac
+  rm -f $R/afterparty-watchdog.pid
+}
 if [ $MODE = run ]; then
   # über eine neue Datei und Umbenennen: ein untergeschobener Verweis oder eine fremde Datei wird ersetzt, nie beschrieben
   pt=$(mktemp $R/.afterparty-hook.pid.XXXXXX) && echo $$ > "$pt" && chmod 644 "$pt" && mv -f "$pt" $R/afterparty-hook.pid
-  [ -e $D/disable-hook ] && { log "disable-hook set – nothing to do"; exit 0; }
+  [ -e $D/disable-hook ] && { watchdog_stop; log "disable-hook set – nothing to do"; exit 0; }   # else it restarts the speaker
   log "hook started (pid $$)"
 fi
 
@@ -619,12 +626,13 @@ update_watch(){
     case $t in ''|*[!0-9]*) t=; seen= ;; esac
     if [ "$seen" != "$id" ] || [ "$t" -gt "$now" ]; then t=$now; echo "$id $t" > $RL/update.seen; fi
   else t=$now; fi   # ohne sicheren Ort nie bestätigen; der Rückfall unten geht weiter
+  leave=$(sed -n 2p $D/update-pending 2>/dev/null)   # down or off before the update (apply-update.sh): says nothing about it
   for sf in $R/afterparty-svc-*.state; do
     # only our own: in /run any program could claim a failure and so bring back an older version
     [ -f "$sf" ] && [ ! -L "$sf" ] && [ -O "$sf" ] || continue
     read -r fails _ < "$sf"
+    n=${sf#$R/afterparty-svc-}; n=${n%.state}; case $leave in *" $n "*) continue ;; esac
     if [ "${fails:-0}" -ge 3 ]; then
-      n=${sf#$R/afterparty-svc-}; n=${n%.state}
       log "Update: service $n keeps failing after the update – restoring the previous version"
       [ -x $D/apply-update.sh ] && setsid sh $D/apply-update.sh rollback "$n" </dev/null >>$D/hook.log 2>&1 &
       return 0
@@ -725,13 +733,6 @@ quiet_boot(){
   rm -f $D/quiet-boot
   target_quiet_on 600 boot
   log "Quiet start (restart by the firmware): start sound and animation off for 10 minutes"
-}
-
-# Watchdog ordentlich schließen (Notbremse): SIGTERM -> "V" -> kein Neustart
-watchdog_stop(){
-  rdv p $R/afterparty-watchdog.pid
-  [ -n "$p" ] && kill "$p" 2>/dev/null && log "Watchdog closed"
-  rm -f $R/afterparty-watchdog.pid
 }
 
 # ---- Zielgerät ----

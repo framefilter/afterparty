@@ -55,6 +55,10 @@ kill -9 $kp; changed afterparty-keeper.pid $kp; sleep 0.5
 check "a service keeps failing after an update: taken back" 'grep -q "rollback x" $T/rolled'
 rm -f $T/d/update-pending $T/r/afterparty-svc-x.state $T/d/apply-update.sh
 again; touch $T/d/disable-hook; check "emergency brake: script and keeper end, the service plays on" 'gone $hp && ! kill -0 $(cat $T/r/afterparty-keeper.pid) 2>/dev/null && kill -0 $a2'
+sleep 300 & wd=$!; echo $wd > $T/r/afterparty-watchdog.pid; sh "$ROOT/device/afterparty/hook.sh" >/dev/null 2>&1
+check "emergency brake set, the script starts: closes the watchdog, or the speaker would restart" '! kill -0 $wd 2>/dev/null || gone $wd'
+sleep 300 & wd=$!; echo $wd > $T/planted; ln -s $T/planted $T/r/afterparty-watchdog.pid; sh "$ROOT/device/afterparty/hook.sh" >/dev/null 2>&1; sleep 0.3
+check "a process somebody else names there stays alive" 'kill -0 $wd'; kill $wd
 rm $T/d/disable-hook; start
 
 # stop_all of the updater: this version's, and one that does not know keeper

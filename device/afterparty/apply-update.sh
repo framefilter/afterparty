@@ -241,6 +241,21 @@ backup(){
   [ -e $D/update-applying ] || cat $D/VERSION > "$P/VERSION" 2>/dev/null || true
 }
 
+# not_judged: services that were switched off, not installed or failing (3 times or more) before the update. If one of them
+# fails afterwards, that says nothing about the new version, so the watch in hook.sh leaves it out. One that is only down for
+# a moment is judged. In $R any program could claim such a thing: only files of our own count.
+ours(){ [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]; }
+not_judged(){
+  for f in $D/services/*.sh; do
+    s=${f##*/}; s=${s%.sh}; [ "$s" != afterpartyd ] && [ -f "$f" ] || continue
+    m=; x=0
+    ! ours $R/afterparty-svc-$s.mode || { read -r m < $R/afterparty-svc-$s.mode; } 2>/dev/null || :
+    ! ours $R/afterparty-svc-$s.state || { read -r x _ < $R/afterparty-svc-$s.state; } 2>/dev/null || :
+    case $m in off|missing) printf ' %s' "$s"; continue ;; esac
+    [ "${x:-0}" -lt 3 ] 2>/dev/null || printf ' %s' "$s"
+  done
+}
+
 # watchdog_default_on: from this version on the hardware watchdog is on by default. Speakers installed before have the
 # old default "off" written in their settings; the first update to such a version switches it on once. If the installed
 # version already has this function, "off" is the owner's choice and stays.
@@ -261,6 +276,7 @@ apply(){
   # Speicher, auch für restart_all und einen späteren Rückfall
   # shellcheck disable=SC1091
   [ -f target.sh ] && . ./target.sh
+  leave=$(not_judged) || leave=
   rm -rf "$P"
   RM=; [ -f .remove ] && RM=$(removelist)
   # Starter des Umzugs: nach dem Umzug (state done) unbenutzt
@@ -289,7 +305,7 @@ apply(){
   # Vorher keine vollständige Version da (Erstinstallation, auch eine fortgesetzte): .prev enthielte nur "alles löschen",
   # und ein Rückfall nähme dem Lautsprecher jeden Zugang
   [ -s "$P/VERSION" ] || rm -rf "$P"
-  if [ "${WATCH:-1}" = 1 ]; then date +%s > $D/update-pending || log "update-pending not written: no watch"; fi
+  if [ "${WATCH:-1}" = 1 ]; then { date +%s && echo "$leave "; } > $D/update-pending || log "update-pending not written: no watch"; fi
   rm -f $D/update-rolledback || true
   [ $wdnew = 0 ] || watchdog_default_on || log "switching the hardware watchdog on failed, it stays off"
   scrub_logs || log "removing pairing tokens from the logs failed"

@@ -78,4 +78,15 @@ run rollback Test
 check "Rückfall mit gescheiterter Datei: Rest zurück, Dienste neu" '[ "$(cat $T/d/podium.conf)" = pod1 ] && [ "$(cat $T/d/VERSION)" = v1 ] && [ "$(grep -c "^boot" $T/calls)" = 1 ]'
 check "Rückfall mit gescheiterter Datei: protokolliert" 'grep -q "not restored: ./a" $T/d/hook.log'
 rm -f $T/bin/mv
+# What was off, not installed or failing before says nothing about the new version (second line of update-pending, for hook.sh)
+svcs(){ setup; mkdir -p $T/d/services; for s in "$@"; do : > $T/d/services/$s.sh; done; }
+svcs afterpartyd good off missing failing paused
+echo off > $T/r/afterparty-svc-off.mode; echo missing > $T/r/afterparty-svc-missing.mode; echo on > $T/r/afterparty-svc-good.mode
+echo "4 0 0 0" > $T/r/afterparty-svc-failing.state; echo "1 900 0 0" > $T/r/afterparty-svc-paused.state; echo "9 0 0 0" > $T/r/afterparty-svc-afterpartyd.state
+run apply $T/s norestart
+check "off, missing or failing before the update: noted; down for a moment: judged" '[ "$(sed -n 2p $T/d/update-pending)" = " failing missing off " ] && [ "$(head -n 1 $T/d/update-pending)" -gt 0 ]'
+svcs afterpartyd link linkmode; echo "9 0 0 0" > $T/planted; echo off > $T/planted2
+ln -s $T/planted $T/r/afterparty-svc-link.state; ln -s $T/planted2 $T/r/afterparty-svc-linkmode.mode
+run apply $T/s norestart
+check "a failure somebody else claims in /run exempts nothing" '[ -z "$(sed -n 2p $T/d/update-pending | tr -d " ")" ]'
 exit $fail
