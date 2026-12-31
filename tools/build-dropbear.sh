@@ -5,11 +5,11 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
-tag=${1:-DROPBEAR_2026.94}
+tag=${1:-DROPBEAR_2026.95}
 # SHA-256 des GitHub-Archivs zum Tag; bei einem anderen Tag als zweites Argument angeben
-sha=${2:-827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84}
+sha=${2:-cf7de5b2e250a95046db6b2881a4220db7ca574bce2a9f8224dbcea79bec304b}
 out=$here/build/dropbear
-mkdir -p "$out"
+mkdir -p "$out"; rm -f "$out/recipe"
 docker image inspect invoke-armv7-musl >/dev/null 2>&1 || \
   docker build -q -t invoke-armv7-musl -f "$here/tools/docker/armv7-musl.Dockerfile" "$here/tools/docker"
 drun -v "$out:/out" -e TAG="$tag" -e SHA="$sha" invoke-armv7-musl sh -euc '
@@ -40,3 +40,4 @@ EOF
 '
 file "$out/dropbearmulti"
 cat "$out/source.sha256"
+sh "$here/tools/recipe.sh" dropbear > "$out/recipe" # last: only a finished build has it

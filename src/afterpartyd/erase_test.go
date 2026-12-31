@@ -38,7 +38,7 @@ func newEraseFixture(t *testing.T) *eraseFixture {
 		"host_ecdsa", "disable-adb", "dnsmasq.conf.orig"} {
 		f.put(t, "afterparty/"+p, "bleibt "+p, true)
 	}
-	for _, p := range []string{"afterpartyd.json", "afterpartyd.json.prev", "sessions.json", "tokens.json", "secret.key",
+	for _, p := range []string{"afterpartyd.json", ".prev/config", ".prev/authorized_keys", ".prev/esphome.key", "afterpartyd.json.prev", "sessions.json", "tokens.json", "secret.key",
 		"esphome.key", "web-tls.crt", "web-tls.key", "acme/certificates/x.crt", "initial-password", "wake-custom/hey.tflite",
 		"sounds/vendor.map", "sounds/tone-alarm.wav", "librespot-cache/credentials.json", "sendspin/.config/id",
 		"sendspin-cli/key", "hostname", "output.conf", "ports.local", "ports.afterpartyd", "firewall-from.confirmed",

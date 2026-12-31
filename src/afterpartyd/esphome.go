@@ -242,7 +242,7 @@ func (s *esphomeSvc) saveKey(key []byte) error {
 	if added {
 		s.voiceOn()
 		if s.a.haAdded != nil {
-			go s.a.haAdded()
+			s.a.haAdded() // before the new client can ask for anything
 		}
 	}
 	go s.advertise()
@@ -294,11 +294,12 @@ type esphomeStatus struct {
 
 func (s *esphomeSvc) Status() esphomeStatus {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	st := esphomeStatus{On: s.ln != nil, Paired: s.key != nil, Port: esphomePort, Node: s.node(), Error: s.errText, ErrorEn: s.errEn,
 		Off: homeAssistantOff(s.a.cfg)}
-	if s.srv != nil {
-		st.Connected = len(s.srv.Conns()) > 0
+	srv := s.srv
+	s.mu.Unlock()
+	if srv != nil { // without our lock: saveKey takes it while the server holds its own
+		st.Connected = len(srv.Conns()) > 0
 	}
 	return st
 }

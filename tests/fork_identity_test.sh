@@ -110,5 +110,5 @@ for readme, head, must in (("README.md", "## Install", "https://github.com/frame
                 for opt in re.findall(r"(?<![\w-])--[a-z][a-z-]*", cmd.split(scripts[0], 1)[1]):
                     assert opt in src, (readme, s + " kennt " + opt + " nicht")
 P2'
-check "README: says what has not been run on a speaker, and that there are only test versions" 'grep -q "Not yet run on a speaker:" "$ROOT/README.md" && grep -q "only test versions so far" "$ROOT/README.md"'
+check "README: says what has not been run on a speaker, and which version to take" 'grep -q "Not yet run on a speaker:" "$ROOT/README.md" && grep -q "newest finished version" "$ROOT/README.md" && ! grep -q "only test versions so far" "$ROOT/README.md"'
 exit $fail

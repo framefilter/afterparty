@@ -193,7 +193,8 @@ func (w *watcher) paths() []string {
 		"afterparty-dns", "afterparty-dns/dnsmasq-resolv.conf", "afterparty-dns/dnsmasq-hosts")...)
 	p = append(p, in(w.root+"/home/root", "", ".ssh", ".ssh/authorized_keys")...)
 	for _, g := range []string{filepath.Join(w.dir, "sounds", "*"), filepath.Join(w.dir, "*.bak"), filepath.Join(w.dir, "services", "*"),
-		filepath.Join(w.dir, "bin", "*")} {
+		filepath.Join(w.dir, "bin", "*"),
+		w.root + "/dev/snd/pcmC*D*c"} { // microphones, also one plugged in later: for root only
 		m, _ := filepath.Glob(g)
 		p = append(p, m...)
 	}

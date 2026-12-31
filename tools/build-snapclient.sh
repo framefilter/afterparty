@@ -20,7 +20,7 @@ ALSA_VER=1.2.16.1
 ALSA_SHA=f740db7f488255944ffd4428416ee3390a96742856916433df468c281436480e
 SSL_VER=3.5.9   # LTS-Linie; 3.0.x läuft im Sicherheitsunterhalt aus
 SSL_SHA=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
-mkdir -p "$out"
+mkdir -p "$out"; rm -f "$out/recipe"
 # downloads.xiph.org: Zertifikat im Container unbekannt, darum auf dem Host laden und prüfen
 fetch_verified "https://downloads.xiph.org/releases/flac/flac-$FLAC_VER.tar.xz" $FLAC_SHA "$here/build/dl/flac-$FLAC_VER.tar.xz"
 docker image inspect invoke-armv7-musl >/dev/null 2>&1 || \
@@ -65,3 +65,4 @@ drun -v "$out:/out" -v "$here/build/dl:/dl:ro" -e TAG="$tag" -e COMMIT="$commit"
   /opt/tc/bin/strip "$f" && cp "$f" /out/snapclient
 '
 file "$out/snapclient"; ls -la "$out/snapclient"; cat "$out/source.commit"
+sh "$here/tools/recipe.sh" snapclient > "$out/recipe" # last: only a finished build has it

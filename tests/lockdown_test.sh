@@ -55,6 +55,8 @@ check "HARDEN_SYSCTL fehlt: nichts geändert" '[ "$(val kernel/kptr_restrict)" =
 echo 'HARDEN_SYSCTL="on"' > $T/d/config
 harden
 check "Umleitungen aus, auch je Schnittstelle" '[ "$(val net/ipv4/conf/wlan0/accept_redirects)" = 0 ] && [ "$(val net/ipv4/conf/all/send_redirects)" = 0 ] && [ "$(val net/ipv4/conf/wlan0/secure_redirects)" = 0 ]'
+check "Kernel-Adressen, dmesg und SysRq sind nicht Sache von HARDEN_SYSCTL" '[ "$(val kernel/kptr_restrict)" = 0 ]'
+data_guard
 check "Kernel-Adressen und dmesg verborgen, SysRq aus" '[ "$(val kernel/kptr_restrict)" = 2 ] && [ "$(val kernel/dmesg_restrict)" = 1 ] && [ "$(val kernel/sysrq)" = 0 ]'
 check "CVE-2016-5696: Challenge-ACK-Grenze hoch" '[ "$(val net/ipv4/tcp_challenge_ack_limit)" = 999999999 ]'
 check "CVE-2019-11477: SACK aus (Kernel ohne tcp_min_snd_mss)" '[ "$(val net/ipv4/tcp_sack)" = 0 ]'
@@ -63,7 +65,7 @@ harden
 check "zweiter Durchlauf: Originale bleiben die ersten Werte" '[ "$(grep -c "^net/ipv4/tcp_sack " $T/r/afterparty/sysctl.orig)" = 1 ] && grep -q "^net/ipv4/tcp_sack 1$" $T/r/afterparty/sysctl.orig'
 : > $T/d/config
 harden
-check "aus: Originale zurück" '[ "$(val net/ipv4/tcp_sack)" = 1 ] && [ "$(val kernel/kptr_restrict)" = 0 ] && [ "$(val net/ipv4/tcp_challenge_ack_limit)" = 100 ] && [ ! -e $T/r/afterparty/sysctl.orig ]'
+check "aus: Originale zurück" '[ "$(val net/ipv4/tcp_sack)" = 1 ] && [ "$(val kernel/kptr_restrict)" = 2 ] && [ "$(val net/ipv4/tcp_challenge_ack_limit)" = 100 ] && [ ! -e $T/r/afterparty/sysctl.orig ]'
 echo 1 > $T/sys/net/ipv4/tcp_min_snd_mss; echo 'HARDEN_SYSCTL="on"' > $T/d/config
 harden
 check "Kernel mit SACK-Korrektur: SACK bleibt an" '[ "$(val net/ipv4/tcp_sack)" = 1 ]'
@@ -135,7 +137,7 @@ check "disable-adb geht vor adb-install" closed
 rm -f $T/d/adb-install
 r=$(fw_rules | fw_restrict)
 check "Hersteller-Ports gesperrt, vor der ESTABLISHED-Regel" 'echo "$r" | awk "/--dport 7777 -j DROP/{d=NR} /--dport 5555 -j DROP/{a=NR} /ESTABLISHED/{e=NR} END{exit !(d && a && d<e && a<e)}"'
-check "lo zuerst" '[ "$(echo "$r" | head -n 1)" = "-i lo -j RETURN" ]'
+check "lo zuerst, davor nur adb zu" '[ "$(echo "$r" | sed -n 2p)" = "-i lo -j RETURN" ] && [ "$(echo "$r" | head -n 1)" = "-i lo -p tcp --dport 5555 -j DROP" ]'
 printf 'tcp 7777 hersteller-app\n' > $T/d/ports.local
 check "selbst geöffneter Hersteller-Port bleibt offen" '! echo "$(fw_rules)" | grep -q -- "--dport 7777 -j DROP" && echo "$(fw_rules)" | grep -qx -- "-p tcp --dport 7777 -j RETURN"'
 rm $T/d/ports.local
@@ -186,8 +188,10 @@ printf 'resolv-file=/etc/dnsmasq-resolv.conf\nuser=root\ngroup=root\naddn-hosts=
 cp $T/dnsmasq.conf $T/d/dnsmasq.conf.orig
 printf 'nameserver 192.168.1.1\n' > $T/vendor/dnsmasq-resolv.conf; printf '127.0.0.1 localhost\n' > $T/vendor/dnsmasq-hosts
 chmod 600 $T/vendor/*
-dns_user
-check "DNSMASQ_USER fehlt: unverändert" 'cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig'
+echo 'DNSMASQ_USER="root"' > $T/d/config; dns_user
+check "DNSMASQ_USER=root: unverändert" 'cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig'
+: > $T/d/config; dns_user
+check "DNSMASQ_USER fehlt: shell" 'grep -qx "user=shell" $T/dnsmasq.conf'
 echo 'DNSMASQ_USER="shell"' > $T/d/config
 dns_user
 check "dnsmasq läuft als shell, liest Kopien" 'grep -qx "user=shell" $T/dnsmasq.conf && grep -qx "group=shell" $T/dnsmasq.conf && grep -qx "resolv-file=$T/data/afterparty-dns/dnsmasq-resolv.conf" $T/dnsmasq.conf && grep -qx "addn-hosts=$T/data/afterparty-dns/dnsmasq-hosts" $T/dnsmasq.conf'
@@ -200,9 +204,9 @@ echo 'DNSMASQ_USER="nobody"' > $T/d/config
 cp $T/d/dnsmasq.conf.orig $T/dnsmasq.conf
 dns_user
 check "Name, den dnsmasq nicht kennt (nobody): unverändert" 'cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig && grep -q "does not know user/group nobody" $T/d/hook.log'
-echo 'DNSMASQ_USER="shell"' > $T/d/config; dns_user; : > $T/d/config
+echo 'DNSMASQ_USER="shell"' > $T/d/config; dns_user; echo 'DNSMASQ_USER="root"' > $T/d/config
 dns_user
-check "wieder leer: Werte des Herstellers zurück" 'cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig'
+check "wieder root: Werte des Herstellers zurück" 'cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig'
 
 # ---- /data und die Startkette (der Hersteller setzt /data bei jedem Start auf 0777) ----
 mkdir -p $T/data/misc $T/data/crash; chmod 777 $T/data $T/data/misc; echo 0 > $T/sys/fs/protected_symlinks
@@ -293,7 +297,14 @@ if [ "\$a" = tausch ] && [ ! -e $T/swapped ]; then : > $T/swapped; mv tausch $T/
 echo "\$out"
 S
 chmod 755 $T/bin/stat
+chmod 777 $T/d $T/d/log; echo 'SSH="on"' > $T/d/config; echo tcp > $T/d/ports.local; chmod 666 $T/d/config $T/d/ports.local $T/d/dnsmasq.conf.orig   # as after an install over adb
 rm -f $RL/owners-checked; data_guard; rm $T/bin/stat
+check "\$D offen für alle (Installation über adb): nur noch für root, config, Ports und Log bleiben" '[ "$(stat -c %a $T/d)" = 700 ] && [ "$(stat -c %a $T/d/log)" = 700 ] && [ "$(cat $T/d/config)" = "SSH=\"on\"" ] && [ "$(stat -c %a $T/d/config)" = 644 ] && [ "$(cat $T/d/ports.local)" = tcp ] && [ -s $T/d/dnsmasq.conf.orig ]'
+rm $T/d/ports.local; : > $T/d/config
+mkdir -p $T/snd; : > $T/snd/pcmC1D0c; : > $T/snd/pcmC1D0p; chmod 777 $T/snd/pcm*
+AFTERPARTY_SND=$T/snd; mic_private; unset AFTERPARTY_SND
+check "Mikrofon nur für root, Wiedergabe bleibt offen" '[ "$(stat -c %a $T/snd/pcmC1D0c)" = 600 ] && [ "$(stat -c %a $T/snd/pcmC1D0p)" = 777 ]'
+check "adb auch für Programme auf dem Lautsprecher zu, vor der Regel für lo" 'fw_rules | head -n 1 | grep -qx -- "-i lo -p tcp --dport 5555 -j DROP"'
 check "\$D: fremde Datei mit Paketinhalt durch eigene Kopie ersetzt (neue Inode, 644)" '[ "$(cat $T/d/podium.conf)" = pod ] && [ "$(stat -c %a $T/d/podium.conf)" = 644 ] && [ "$(stat -c %i $T/d/podium.conf)" != "$ino" ]'
 check "\$D: fremde Datei ohne Paketinhalt beiseitegelegt" '[ ! -e $T/d/bin/unbekannt ] && ls $T/d/bin/.afterparty-refused.*/unbekannt >/dev/null 2>&1'
 check "\$D: eigene, für die Gruppe schreibbare Datei: Kopie 755" '[ "$(cat $T/d/bin/gruppe)" = gruppe ] && [ "$(stat -c %a $T/d/bin/gruppe)" = 755 ]'
@@ -340,7 +351,7 @@ rm -rf $T/data/afterparty-dns; ln -s $T/d $T/data/afterparty-dns
 dns_user
 check "Kopien-Verzeichnis als Verweis: neu angelegt" '[ -d $T/data/afterparty-dns ] && [ ! -L $T/data/afterparty-dns ] && [ ! -e $T/d/dnsmasq-resolv.conf ] && grep -q 192.168.1.3 $T/data/afterparty-dns/dnsmasq-resolv.conf'
 # untergeschobene feste Zwischendatei neben dnsmasq.conf wird nicht beschrieben
-echo opfer > $T/opfer; ln -s $T/opfer $T/dnsmasq.conf.new; : > $T/d/config
+echo opfer > $T/opfer; ln -s $T/opfer $T/dnsmasq.conf.new; echo 'DNSMASQ_USER="root"' > $T/d/config
 dns_user
 check "dnsmasq.conf ohne feste Zwischendatei daneben" '[ "$(cat $T/opfer)" = opfer ] && cmp -s $T/dnsmasq.conf $T/d/dnsmasq.conf.orig'
 rm -f $T/dnsmasq.conf.new

@@ -48,7 +48,7 @@ func TestICSRecurrence(t *testing.T) {
 		}
 		e := icsEvent{start: day(c.start).Add(10 * time.Hour), dur: time.Hour, rrule: rule, exdates: map[int64]bool{}}
 		var got []string
-		for _, o := range e.occurrences(day(c.from), day(c.to)) {
+		for _, o := range e.occurrences(t.Context(), day(c.from), day(c.to)) {
 			got = append(got, o.Format("2006-01-02"))
 		}
 		if g := strings.Join(got, " "); g != c.want {
@@ -118,7 +118,7 @@ func TestEventsOnManyOldSeries(t *testing.T) {
 	}
 
 	t0 := time.Now()
-	got := eventsOn(evs, time.Date(2026, 3, 1, 0, 0, 0, 0, loc), loc)
+	got := eventsOn(t.Context(), evs, time.Date(2026, 3, 1, 0, 0, 0, 0, loc), loc)
 	if len(got) != series {
 		t.Fatalf("%d Termine, erwartet %d", len(got), series)
 	}
@@ -139,7 +139,7 @@ func TestYearlyDuplicateLists(t *testing.T) {
 		rrule: rule, exdates: map[int64]bool{}}
 
 	t0 := time.Now()
-	got := eventsOn([]icsEvent{ev}, time.Date(2026, 1, 12, 0, 0, 0, 0, loc), loc)
+	got := eventsOn(t.Context(), []icsEvent{ev}, time.Date(2026, 1, 12, 0, 0, 0, 0, loc), loc)
 	if len(got) != 1 {
 		t.Errorf("%d Termine, erwartet 1", len(got))
 	}
@@ -155,7 +155,7 @@ func TestDuplicateDatesOnce(t *testing.T) {
 		rrule:   map[string]string{"FREQ": "MONTHLY", "BYMONTHDAY": "1,-31,1", "COUNT": "2"},
 		exdates: map[int64]bool{}}
 
-	got := ev.occurrences(time.Date(2026, 1, 1, 0, 0, 0, 0, loc), time.Date(2027, 1, 1, 0, 0, 0, 0, loc))
+	got := ev.occurrences(t.Context(), time.Date(2026, 1, 1, 0, 0, 0, 0, loc), time.Date(2027, 1, 1, 0, 0, 0, 0, loc))
 	if len(got) != 2 || got[1].Month() != time.February {
 		t.Errorf("%v, erwartet 1. Januar und 1. Februar", got)
 	}
@@ -200,7 +200,7 @@ func TestEventsOnManyOldMonthly(t *testing.T) {
 	}
 
 	t0 := time.Now()
-	got := eventsOn(evs, time.Date(2027, 1, 1, 0, 0, 0, 0, loc), loc)
+	got := eventsOn(t.Context(), evs, time.Date(2027, 1, 1, 0, 0, 0, 0, loc), loc)
 	if len(got) != series {
 		t.Fatalf("%d Termine, erwartet %d", len(got), series)
 	}
@@ -228,7 +228,7 @@ func TestDailyKeepsClockAfterDST(t *testing.T) {
 			for freq == "WEEKLY" && day.Weekday() != time.Sunday { // Start war ein Sonntag
 				day = day.AddDate(0, 0, 1)
 			}
-			got := eventsOn([]icsEvent{ev}, day, loc)
+			got := eventsOn(t.Context(), []icsEvent{ev}, day, loc)
 			if len(got) != 1 {
 				t.Errorf("%s %s: %d Termine, erwartet 1", freq, day.Format("2006-01-02"), len(got))
 				continue

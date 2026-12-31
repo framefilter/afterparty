@@ -753,8 +753,8 @@
    "Sucht im freien Verzeichnis radio-browser.info (nur Sender, die bei der letzten Prüfung liefen). Erst anhören, dann hinzufügen."
   ],
   [
-   "Send all logs to a syslog server (RFC 5424):",
-   "Alle Protokolle an einen Syslog-Server schicken (RFC 5424):"
+   "Send all logs to a syslog server (RFC 5424). They travel unencrypted and include the text of announcements:",
+   "Alle Protokolle an einen Syslog-Server schicken (RFC 5424). Sie gehen unverschlüsselt hinaus und enthalten auch den Text von Durchsagen:"
   ],
   [
    "Sendspin is how Music Assistant streams to speakers. Leave empty to find it automatically; if that fails (router blocks multicast), pick it here.",

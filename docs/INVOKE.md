@@ -72,12 +72,12 @@ blocked through `/etc/hosts`.
 **What that means for running it:** only put the speaker on a network you trust. Do not expose it to the
 internet (no port forwarding, no DMZ), and prefer a guest or IoT network.
 
-**Further hardening, per speaker** (all off until set in the config; see `config.example`): `HARDEN_SYSCTL="on"`
-(no ICMP redirects, hidden kernel addresses, the sysctl mitigations for CVE-2016-5696 and CVE-2019-11477),
+**Further hardening, per speaker** (see `config.example`). Always on: hidden kernel addresses and messages, SysRq off, the vendor's DNS forwarder without
+root (from the next restart; `DNSMASQ_USER="root"` undoes it), and only root may open the microphone. Off until set in the config:
+`HARDEN_SYSCTL="on"` (no ICMP redirects, the sysctl mitigations for CVE-2016-5696 and CVE-2019-11477),
 `FIREWALL_FROM` (ports only from given addresses; a new entry is on trial for 5 minutes and reverts unless confirmed
 over a new SSH session with `sh /data/afterparty/hook.sh --confirm-firewall`; it takes single ports only, so AirPlay's
-UDP range 6001 to 6011 stays open to all addresses), `DNSMASQ_USER="shell"` (the
-vendor's DNS forwarder without root, from the next reboot), and `SERVICE_BLUETOOTH="off"`, which also blocks the Bluetooth radio. Programs that
+UDP range 6001 to 6011 stays open to all addresses), and `SERVICE_BLUETOOTH="off"`, which also blocks the Bluetooth radio. Programs that
 read media from the network run without root: `CAST_PLAYER_UID` (Cast), `MEDIA_UID` (radio, podcasts, alarm streams,
 announcements, uploaded sounds), `SENDSPIN_UID` (Music Assistant; its keys are copied to `/data/afterparty-sendspin`),
 `UPNP_UID` (UPnP/DLNA), `SPOTIFY_UID`, `AIRPLAY_UID` and `SNAPCAST_UID` are empty for the default numbers 10951 to
@@ -179,9 +179,8 @@ default "HK Invoke"). The DHCP host name may contain letters, digits and hyphens
 **Without building:** `./install.sh --prebuilt [TAG]` takes the release package from GitHub (latest release or the given
 tag) instead of building: no Docker, a few minutes. It is checked against its `.sha256` and its signature
 (`scripts/verify-release.sh`: key from `docs/release-key.pub` or `--update-key FILE`); without a key the install stops.
-Without `build/` the installer does this by itself once a release exists. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
-way. Afterparty has published no releases yet, so `--prebuilt` finds nothing until it does; until then build, or
-use `--package` with a signed package you were given. The package does not contain Tidal Connect (proprietary, not
+Without `build/` the installer does this by itself. `--package FILE` installs a release package from a file (its `.sig` next to it), checked the same
+way. The package does not contain Tidal Connect (proprietary, not
 ours to hand out); build it yourself if you want it.
 
 After the reboot the services come up within about 90 s.
@@ -315,8 +314,8 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 - **Erase all settings** (reset button held, or System > Backup & update): every setting and the Wi-Fi go,
   the installed Afterparty stays. Read the warning and the steps afterwards in the
   [README](../README.md#erase-all-settings) first. How it works: [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
-- **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (removes the autostart hook, restores
-  `dnsmasq.conf`, reboots; `--purge` also deletes `/data/afterparty`).
+- **Uninstall:** `./uninstall.sh --ip <ip> --key <pub> [--keep]` (removes the autostart hook, restores
+  `dnsmasq.conf`, deletes `/data/afterparty`, reboots; `--keep` leaves the folder, readable for anyone in your network).
 
 ## 7. Troubleshooting
 

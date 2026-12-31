@@ -17,8 +17,8 @@ import (
 // finden, teilen sich den Eintrag overflowKey. Er wird gezählt und protokolliert, sperrt aber nie, sondern bremst nur:
 // zusammen eine Prüfung je 10 s (strictBrake), höchstens 3 in der Warteschlange; wer darüber kommt, bekommt sofort 429
 // mit Retry-After und versucht es gleich wieder. Ein richtiges Passwort kommt so durch, sobald die Flut nachlässt. Eine harte Sperre dort hätte jeder mit vielen Adressen gegen den Besitzer auslösen können; die
-// Bremse begrenzt Rateversuche auf 6 je Minute. Auf dem Invoke lässt die Firewall nur das eigene /24 herein (höchstens
-// rund 254 Adressen, weniger als maxFailEntries): dort läuft die Liste gar nicht voll.
+// Bremse begrenzt Rateversuche auf 6 je Minute. In einem üblichen Heimnetz (/24, rund
+// 254 Adressen, weniger als maxFailEntries) läuft die Liste nicht voll. Die Firewall begrenzt die Absender nur mit FIREWALL_FROM.
 const (
 	maxFailEntries = 1024
 	overflowKey    = "overflow" // gemeinsamer Eintrag, wenn die Liste voller Sperren ist; nie verdrängt, nie gesperrt

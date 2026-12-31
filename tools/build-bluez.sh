@@ -19,8 +19,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/tools/docker-run.sh"
 out=$here/build/bluez
-BLUEZ_VER=5.87
-BLUEZ_SHA=26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f
+BLUEZ_VER=5.88
+BLUEZ_SHA=6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3
 BA_TAG=v3.1.0
 BA_COMMIT=b09f373ea7dbc6e3ecbcb74d7299f5230cdc6e59    # Commits der Tags (git ls-remote)
 FDK_COMMIT=716f4394641d53f0d79c9ddac3fa93b03a49f278   # fdk-aac v2.0.3
@@ -36,7 +36,7 @@ aac_on='AACFLAGS=(--enable-aac "FDKAAC_CFLAGS=-I$P/include/fdk-aac" "FDKAAC_LIBS
 '
 aac=$aac_off
 [ "${BLUEALSA_AAC:-0}" = 1 ] && aac=$aac_on
-mkdir -p "$out"
+mkdir -p "$out"; rm -f "$out/recipe"
 docker image inspect invoke-xenial-armhf >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf -f "$here/tools/docker/xenial-armhf.Dockerfile" "$here/tools/docker"
 docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 || \
@@ -96,3 +96,4 @@ PC
 mkdir -p "$out/lib"
 drun -v "$out/lib:/out" invoke-xenial-armhf-bt cp -L /usr/lib/arm-linux-gnueabihf/libsbc.so.1 /out/libsbc.so.1
 ls -l "$out"; cat "$out/needed.txt"
+sh "$here/tools/recipe.sh" bluez > "$out/recipe" # last: only a finished build has it

@@ -86,13 +86,13 @@ END:VCALENDAR
 func calOn(t *testing.T, day string) []string {
 	t.Helper()
 	loc, _ := time.LoadLocation("Europe/Berlin")
-	evs, err := parseICS(strings.ReplaceAll(testICS, "\n", "\r\n"), loc)
+	evs, err := parseICS(t.Context(), strings.ReplaceAll(testICS, "\n", "\r\n"), loc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d, _ := time.ParseInLocation("2006-01-02", day, loc)
 	var out []string
-	for _, e := range eventsOn(evs, d, loc) {
+	for _, e := range eventsOn(t.Context(), evs, d, loc) {
 		if e.AllDay {
 			out = append(out, "ganz:"+e.Summary)
 		} else {
@@ -126,7 +126,7 @@ func TestICSDuration(t *testing.T) {
 	if parseICSDuration("PT1H30M") != 90*time.Minute || parseICSDuration("P1D") != 24*time.Hour || parseICSDuration("-PT15M") != -15*time.Minute {
 		t.Fatal("Dauer")
 	}
-	if _, err := parseICS("<html>", time.UTC); err == nil {
+	if _, err := parseICS(t.Context(), "<html>", time.UTC); err == nil {
 		t.Fatal("HTML angenommen")
 	}
 }
@@ -142,7 +142,7 @@ func TestICSManyFoldedLines(t *testing.T) {
 	b.WriteString("END:VEVENT\r\nEND:VCALENDAR\r\n")
 
 	start := time.Now()
-	evs, err := parseICS(b.String(), time.UTC)
+	evs, err := parseICS(t.Context(), b.String(), time.UTC)
 	if err != nil || len(evs) != 1 {
 		t.Fatalf("%v, %d Termine", err, len(evs))
 	}

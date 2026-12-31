@@ -177,15 +177,16 @@ confirm_back(){
 # (höchstens 10 s: afterpartyd schreibt beim Beenden seine Einstellungen). PID-Dateien liest die Shell selbst (read, ohne Unterprozess): ein hängendes Programm beim Lesen hielte
 # sonst das Update auf, mit beendetem Hook und Dienst (auf einem Lautsprecher beobachtet)
 stop_all(){
-  pid=; { read -r pid < $R/afterparty-hook.pid; } 2>/dev/null || :
+  # in $R any program could name another process: only pid files of our own count
+  pid=; ! ours $R/afterparty-hook.pid || { read -r pid < $R/afterparty-hook.pid; } 2>/dev/null || :
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   # it ends with the hook by itself; asked as well, because it must not start again what is stopped below
-  p=; { read -r p < $R/afterparty-keeper.pid; } 2>/dev/null || :
+  p=; ! ours $R/afterparty-keeper.pid || { read -r p < $R/afterparty-keeper.pid; } 2>/dev/null || :
   [ -n "$p" ] && kill "$p" 2>/dev/null || true
   sleep 1 || :
   pids=
   for pf in $R/afterparty-svc-*.pid; do
-    [ -f "$pf" ] || continue
+    ours "$pf" || continue
     touch "${pf%.pid}.expected" 2>/dev/null || true
     p=; { read -r p < "$pf"; } 2>/dev/null || :
     [ -n "$p" ] && kill "$p" 2>/dev/null && pids="$pids $p"
@@ -316,6 +317,7 @@ rollback(){
   [ -d "$P" ] || { log "no previous version (.prev)"; rm -f $D/update-pending $D/update-applying; exit 1; }
   cd "$P"
   PHASE=rolling
+  echo rollback > $D/update-applying && sync || true   # a power cut from here on: the next start goes on with this
   # Version, von der zurückgefallen wird: die nächtliche Installation nimmt sie nicht wieder (update_night.go)
   cat $D/VERSION > $D/update-heldback 2>/dev/null || true
   # Vor dem Zurücklegen: nur wenn sich die Dateien der Hersteller-Software dabei ändern, startet sie neu (hörbar)

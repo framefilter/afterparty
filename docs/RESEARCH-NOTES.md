@@ -187,7 +187,7 @@ Am 2026-09-30 erfolgreich benutzt (siehe unten).
 ## SSH nur mit Schlüssel, adb aus (2026-09-30, erledigt)
 
 - Das mitgelieferte dropbear 2016.72 kann kein ed25519 -> eigenes statisches dropbear
-  2026.94 (armv7 musl, Passwort-Login einkompiliert aus): `tools/build-dropbear.sh`
+  2026.95 (armv7 musl, Passwort-Login einkompiliert aus): `tools/build-dropbear.sh`
   (Toolchain `tools/docker/armv7-musl.Dockerfile`), Ergebnis `build/dropbear/dropbearmulti`.
 - Auf dem Gerät `/data/afterparty/` (= /lsync/data1/afterparty; bis Oktober 2026 hieß das Verzeichnis `invoke`): `dropbearmulti`, `host_ed25519`,
   `host_ecdsa` (eigene Host-Schlüssel), `authorized_keys` (öffentlicher Schlüssel des Nutzers), `boot.sh`, `hook.sh` (Quelle: `device/afterparty/`), `disable-adb`,

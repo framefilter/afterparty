@@ -8,7 +8,7 @@ corresponding source, available from the maintainer on request for three years a
 
 | Component | Licence | In the package | Source |
 |---|---|---|---|
-| dropbear | MIT | `dropbearmulti` | https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.94.tar.gz |
+| dropbear | MIT | `dropbearmulti` | https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.95.tar.gz |
 | librespot | MIT | `bin/librespot` | https://github.com/librespot-org/librespot.git |
 | shairport-sync | MIT | `bin/shairport-sync` | https://github.com/mikebrady/shairport-sync.git |
 | mbedtls | Apache-2.0 | `bin/shairport-sync` | https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 |
@@ -37,7 +37,7 @@ corresponding source, available from the maintainer on request for three years a
 | IXWebSocket | BSD-3-Clause | `bin/sendspin-cli` | tools/sendspin-cpp.versions (IXWebSocket) |
 | noise_c | MIT | `bin/sendspin-cli` | tools/sendspin-cpp.versions (noise_c) |
 | gcc-runtime | GPL-3.0-with-GCC-exception | `bin/sendspin-cli` | tools/sendspin-cpp.versions (gcc) |
-| bluez | GPL-2.0-or-later | `bluez/bin/bluetoothd`, `bluez/bin/hciconfig`, `bluez/bin/hcitool`, `bluez/bin/bluealsa` | https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz |
+| bluez | GPL-2.0-or-later | `bluez/bin/bluetoothd`, `bluez/bin/hciconfig`, `bluez/bin/hcitool`, `bluez/bin/bluealsa` | https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz |
 | bluez-alsa | MIT | `bluez/bin/bluealsa`, `bluez/bin/bluealsa-aplay`, `bluez/lib/libasound_module_pcm_bluealsa.so` | https://github.com/arkq/bluez-alsa.git |
 | sbc | LGPL-2.1-or-later | `bluez/lib/libsbc.so.1`, `bluez/bin/bluealsa` | https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3.orig.tar.gz |
 | sbc-packaging | LGPL-2.1-or-later | `bluez/lib/libsbc.so.1` | https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3-1.debian.tar.xz |

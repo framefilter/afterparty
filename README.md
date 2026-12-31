@@ -55,7 +55,8 @@ Every receiver and setting in detail: [docs/FEATURES.md](docs/FEATURES.md).
 Use the [Afterparty flasher](https://github.com/framefilter/afterparty-flasher). It leads you through all of it: backup,
 flash, Wi-Fi and Afterparty itself. There is nothing to build.
 
-There are only test versions so far, on the [releases page](https://github.com/framefilter/afterparty/releases).
+The package is on the [releases page](https://github.com/framefilter/afterparty/releases): take the newest finished version.
+The one called *beta* is for testing.
 
 Already running Afterparty? See [Updates](#updates).
 
@@ -171,8 +172,8 @@ SSH must be on (see [Connect to Home Assistant](#connect-to-home-assistant)).
 ./uninstall.sh --ip <speaker-ip> --key ~/.ssh/id_ed25519.pub
 ```
 
-It removes the autostart and restarts the speaker; `--purge` also deletes `/data/afterparty` (programs, settings,
-pairings, logs). The speaker then runs plain StockRoot again, **with its open root shell (adb) on port 5555 and
+It removes the autostart, deletes `/data/afterparty` (programs, settings, passwords, pairings, logs; `--keep` leaves it) and
+restarts the speaker. The speaker then runs plain StockRoot again, **with its open root shell (adb) on port 5555 and
 Harman's services back on**. This script has not been run on a speaker yet. It does not bring back the
 factory firmware.
 
@@ -181,6 +182,8 @@ factory firmware.
 - **The old system underneath stays.** Harman's 2018 Linux gets no security fixes, and Afterparty can't replace it. Keep
   the speaker on a network you trust and never open it to the internet
   ([details](docs/INVOKE.md#the-devices-old-system-software-important)).
+- **Security has limits too:** who can control the speaker, what *Mute* does, and what it connects to on the internet is in
+  [SECURITY.md](SECURITY.md).
 - **Voice needs Home Assistant.** The speaker hears the wake word itself; everything after it is Home Assistant's work.
 - **AirPlay is AirPlay 1**, so no AirPlay multiroom. For multiroom use Snapcast or Music Assistant.
 - **Cast works with Music Assistant, Home Assistant and VLC**, not with apps that check for a Google-certified device.

@@ -272,10 +272,11 @@ func (a *app) checkUpdate() (updateInfo, error) {
 	}
 	if u, ok := manifestURL(updateURL(a), a.channel()); ok {
 		info, missing, err := a.checkManifest(info, u)
-		// Releases ohne Manifest (ältere): stable fällt auf die Release-API zurück
-		if !missing || a.channel() != "stable" || !strings.HasPrefix(updateURL(a), "https://api.github.com/") {
-			return info, err
+		// no way around the signed manifest: without it, whoever holds the GitHub account could offer anything
+		if missing && a.channel() == "stable" && updateURL(a) == defaultUpdateURL {
+			err = errNoRelease
 		}
+		return info, err
 	}
 	return a.checkReleaseAPI(info)
 }
@@ -284,7 +285,7 @@ func (a *app) checkUpdate() (updateInfo, error) {
 var errNoRelease = uiErrorf(`no finished release found (test versions: update channel "beta")`,
 	`keine fertige Version gefunden (Testfassungen: Kanal „beta“)`)
 
-// checkReleaseAPI: alte Release-API (GitHub-Format) für eigene Release-Adressen und Releases ohne Manifest.
+// checkReleaseAPI: alte Release-API (GitHub-Format), nur für eigene Release-Adressen.
 func (a *app) checkReleaseAPI(info updateInfo) (updateInfo, error) {
 	req, err := http.NewRequest("GET", updateURL(a), nil)
 	if err != nil { // an address saved before check() looked at the whole of it
@@ -431,6 +432,9 @@ func (a *app) startUpdateMode(auto bool) error {
 			m, err = checkSignature(sig, key, currentVersion(), hw.Package)
 			if err == nil && info.sha != "" && m.SHA256 != info.sha {
 				err = uiErrorf("manifest and package signature disagree", "Manifest und Paket-Signatur passen nicht zusammen")
+			}
+			if err == nil && strings.TrimPrefix(m.Version, "v") != strings.TrimPrefix(info.Latest, "v") {
+				err = uiErrorf("version %s was offered, but the package is signed as %s", "Version %s war angeboten, das Paket ist aber als %s signiert", info.Latest, m.Version)
 			}
 		}
 		if err == nil {

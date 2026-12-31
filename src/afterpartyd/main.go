@@ -65,6 +65,7 @@ func main() {
 	noRollback := flag.Bool("without-rollback", false, "mit -update-file: auch ohne Platz für die Rücknahme-Kopie installieren (dann ohne Rückfall)")
 	webTLS := flag.Bool("web-tls", false, "HTTPS-Art und -Port der Weboberfläche ausgeben, wie der Dienst sie liest (\"off 443\", \"on 443\"), und beenden")
 	flag.Parse()
+	noNewPrivs()
 	log.SetOutput(redactingWriter{os.Stderr}) // vor allem anderen: kein Pairing-Token im Protokoll (log_redact.go)
 	if *webTLS {
 		if err := printWebTLS(*cfgPath); err != nil {

@@ -1,5 +1,5 @@
 // btagent: BlueZ-Agent für den Invoke als reinen Lautsprecher ohne Bedienelemente.
-//   - nimmt jede Kopplung an (NoInputNoOutput / Just Works) und jede Dienstautorisierung,
+//   - nimmt Kopplungen an (NoInputNoOutput / Just Works), solange das Fenster offen ist oder wir selbst koppeln,
 //   - markiert gekoppelte Geräte als vertraut, damit sie sich selbst wieder verbinden dürfen,
 //   - hält den Adapter eingeschaltet, sichtbar und koppelbereit (nach Knopfdruck oder dauerhaft),
 //   - gleicht die Handy-Lautstärke mit dem Drehrad ab (volume.go),
@@ -35,27 +35,60 @@ var (
 
 type agent struct{}
 
+var errRejected = dbus.NewError("org.bluez.Error.Rejected", []any{"no pairing now"})
+
+// refuse: pairing only while the window is open, or with a speaker this program is just pairing with. The kernel asks us even
+// while the adapter is not pairable, if the other side wants no lasting bond.
+func refuse(d dbus.ObjectPath) *dbus.Error {
+	if pw.isOpen() || sinks.pairingWith(d) {
+		return nil
+	}
+	log.Printf("Pairing refused, the window is closed: %s", d)
+	return errRejected
+}
+
+// isPaired: replaceable for tests
+var isPaired = func(d dbus.ObjectPath) bool {
+	v, err := bus.Object(bluez, d).GetProperty("org.bluez.Device1.Paired")
+	paired, _ := v.Value().(bool)
+	return err == nil && paired
+}
+
 func (agent) Release() *dbus.Error { return nil }
 func (agent) RequestPinCode(d dbus.ObjectPath) (string, *dbus.Error) {
+	if err := refuse(d); err != nil {
+		return "", err
+	}
 	log.Printf("PIN requested by %s", d)
 	return "0000", nil
 }
 func (agent) DisplayPinCode(d dbus.ObjectPath, pin string) *dbus.Error { return nil }
-func (agent) RequestPasskey(d dbus.ObjectPath) (uint32, *dbus.Error)   { return 0, nil }
+func (agent) RequestPasskey(d dbus.ObjectPath) (uint32, *dbus.Error)   { return 0, refuse(d) }
 func (agent) DisplayPasskey(d dbus.ObjectPath, p uint32, e uint16) *dbus.Error {
 	return nil
 }
 func (agent) RequestConfirmation(d dbus.ObjectPath, p uint32) *dbus.Error {
+	if err := refuse(d); err != nil {
+		return err
+	}
 	log.Printf("Pairing confirmed: %s", d)
 	trust(d)
 	return nil
 }
 func (agent) RequestAuthorization(d dbus.ObjectPath) *dbus.Error {
+	if err := refuse(d); err != nil {
+		return err
+	}
 	log.Printf("Pairing authorized: %s", d)
 	trust(d)
 	return nil
 }
 func (agent) AuthorizeService(d dbus.ObjectPath, uuid string) *dbus.Error {
+	if !isPaired(d) {
+		if err := refuse(d); err != nil {
+			return err
+		}
+	}
 	log.Printf("Service %s allowed for %s", uuid, d)
 	return nil
 }
@@ -65,7 +98,8 @@ func setProp(path dbus.ObjectPath, iface, prop string, v any) error {
 	return bus.Object(bluez, path).Call("org.freedesktop.DBus.Properties.Set", 0, iface, prop, dbus.MakeVariant(v)).Err
 }
 
-func trust(dev dbus.ObjectPath) {
+// trust: replaceable for tests
+var trust = func(dev dbus.ObjectPath) {
 	if err := setProp(dev, "org.bluez.Device1", "Trusted", true); err != nil {
 		log.Printf("Trusted %s: %v", dev, err)
 	}

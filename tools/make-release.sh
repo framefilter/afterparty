@@ -50,6 +50,12 @@ if [ "$TARGET" = invoke ]; then
   gm_time=$(git log -1 --format=%ct -- tools/build-gmrender.sh 'tools/patches/gmrender-*' 2>/dev/null || echo 0)
   [ -f "$b" ] && [ "$(stat -c %Y "$b")" -lt "${gm_time:-0}" ] \
     && { echo "$b is older than its patch or build script: run tools/build-gmrender.sh" >&2; exit 1; }
+  # the programs of others, among them SSH and Bluetooth: built the way the build script says now
+  for p in dropbear/dropbearmulti bluez/bluetoothd shairport/shairport-sync librespot/librespot snapclient/snapclient; do
+    m=${p%/*}; [ -f "build/$p" ] || continue
+    [ "$(cat "build/$m/recipe" 2>/dev/null)" = "$(sh tools/recipe.sh "$m")" ] \
+      || { echo "build/$p was built from another version of its build script or patches: run tools/build-$m.sh" >&2; exit 1; }
+  done
 fi
 scripts/assemble.sh "$stage/data" --target "$TARGET"
 # A program built before the project was renamed looks for its settings in a folder that does not exist: bluetoothd then

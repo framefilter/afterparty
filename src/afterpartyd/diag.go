@@ -38,6 +38,7 @@ var (
 	diagSSHKey = regexp.MustCompile(`(SSH key \S+ )\([^)]*\)`)                     // its comment is mostly name@computer
 	diagSSID   = regexp.MustCompile(`(?i)((?:^|[^b])ssid[=: ]+)("[^"]*"|'[^']*')`) // also of an earlier Wi-Fi
 	diagQuery  = regexp.MustCompile(`(https?://[^\s"'<>?#]+[?#])[^\s"'<>]*`)
+	diagLink   = regexp.MustCompile(`https?://[^\s"'<>?#]+`)
 	diagLogin  = regexp.MustCompile(`(://)[^/?#\s"]*@`)
 	diagSecret = regexp.MustCompile(`(?i)((?:[\w-]*(?:token|credential|secret|passw|blob|api_?key)[\w-]*|authorization)"?\s*[:=]\s*(?:bearer )?)("(?:[^"\\]|\\.)*"|[^\s,}]+)`)
 	// Briefing: links that are no longer in the settings, and what a service answered (it may repeat the text)
@@ -48,6 +49,7 @@ var (
 // diagCleaner removes private values from a text; the same hardware address gets the same number everywhere, so that a
 // change of access point stays visible.
 type diagCleaner struct {
+	zone  string            // domain above the name of this speaker
 	tts   *regexp.Regexp    // address of the text-to-speech service, with whatever text was filled in; nil: none
 	long  *strings.Replacer // links, domain, own addresses without colons: removed wherever they stand
 	names []*regexp.Regexp  // Wi-Fi and headphones: may be an everyday word, so only as a whole word and never in JSON
@@ -105,6 +107,10 @@ func (c *diagCleaner) values(s string) string {
 	}
 	s = c.long.Replace(s)
 	s = diagQuery.ReplaceAllString(s, "${1}"+removed)
+	s = diagLink.ReplaceAllStringFunc(s, linkWithoutKeys)
+	if c.zone != "" { // last: the patterns above need whole names
+		s = strings.ReplaceAll(s, c.zone, removed)
+	}
 	return diagMAC.ReplaceAllStringFunc(s, func(m string) string {
 		k := strings.NewReplacer("-", ":", "_", ":").Replace(strings.ToLower(m))
 		if c.macs[k] == "" {
@@ -112,6 +118,29 @@ func (c *diagCleaner) values(s string) string {
 		}
 		return c.macs[k]
 	})
+}
+
+// linkWithoutKeys: paid and private streams have a key in the path. A part that looks like one goes, the rest tells which
+// station it is. GitHub's addresses name versions only.
+func linkWithoutKeys(link string) string {
+	parts := strings.Split(link, "/")
+	if parts[2] == "github.com" || parts[2] == "api.github.com" {
+		return link
+	}
+	for i := 3; i < len(parts); i++ {
+		if len(parts[i]) >= 10 && strings.ContainsAny(parts[i], "0123456789") || len(parts[i]) > 40 {
+			parts[i] = removed
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// parentZone: "speaker.example.org" -> "example.org": certificate errors name only the zone.
+func parentZone(domain string) string {
+	if _, zone, _ := strings.Cut(domain, "."); strings.Contains(zone, ".") {
+		return zone
+	}
+	return ""
 }
 
 // ownAddresses: hardware addresses of the speaker without colons, as Cast and the setup network write them.
@@ -179,7 +208,22 @@ func diagSettings(s Settings) Settings {
 	for i := range b.Items {
 		b.Items[i].Name, b.Items[i].URL, b.Items[i].Text = "", "", ""
 	}
+	s.Timers = append([]Timer(nil), s.Timers...) // named by voice, like the alarms
+	for i := range s.Timers {
+		s.Timers[i].Name = hidden(s.Timers[i].Name)
+	}
+	s.Alarms = append([]Alarm(nil), s.Alarms...)
+	for i := range s.Alarms {
+		s.Alarms[i].Name = hidden(s.Alarms[i].Name)
+	}
 	return s
+}
+
+func hidden(name string) string {
+	if name == "" {
+		return ""
+	}
+	return removed
 }
 
 func diagStatus(s statusResp, c *diagCleaner) statusResp {
@@ -204,6 +248,11 @@ func diagStatus(s statusResp, c *diagCleaner) statusResp {
 	if s.Player["kind"] == "announce" {
 		s.Player = map[string]any{"kind": "announce", "state": s.Player["state"]}
 	}
+	s.Timers = append([]timerView(nil), s.Timers...)
+	for i := range s.Timers {
+		s.Timers[i].Name = hidden(s.Timers[i].Name)
+	}
+	s.Alarm.Name, s.NextName = hidden(s.Alarm.Name), hidden(s.NextName)
 	if s.Voice.LastHeard != "" {
 		s.Voice.LastHeard = removed
 	}
@@ -248,7 +297,7 @@ func (w *webServer) writeDiag(out io.Writer) error {
 	tw := tar.NewWriter(gz)
 	st, set := w.status(), w.app.st.Redacted()
 	c := newDiagCleaner(w.diagWords(st, set))
-	c.tts = ttsPattern(set.Briefing.TTSURL)
+	c.tts, c.zone = ttsPattern(set.Briefing.TTSURL), parentZone(w.app.cfg.Get("ACME_DOMAIN", ""))
 	add := func(name string, b []byte) { tarFile(tw, name, []byte(c.text(string(b))), 0o644) }
 	tarFile(tw, "status.json", c.json(diagStatus(st, c)), 0o644)
 	tarFile(tw, "afterpartyd.json", c.json(diagSettings(set)), 0o644)

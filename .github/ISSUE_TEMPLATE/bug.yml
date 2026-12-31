@@ -48,7 +48,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics package
-      description: "This usually saves a round of questions. On the speaker's web page: System > Backup & update > Diagnostics package. Download it soon after the problem and drag the file in here. **Only from version v1.0.4-155 or newer:** passwords, location, calendar links and Wi-Fi name are taken out there. Names (speaker, alarms, stations), what is playing and addresses in your home network stay in. This is done automatically and can miss something, so have a quick look first if that worries you. With an older version, or if you'd rather not, copy the lines from around that time from System > Services > Log and take private details out yourself."
+      description: "This usually saves a round of questions. On the speaker's web page: System > Backup & update > Diagnostics package. Download it soon after the problem and drag the file in here. **Only from version v1.0.4-155 or newer:** passwords, location, calendar links and Wi-Fi name are taken out there. Names (speaker, stations), what is playing and addresses in your home network stay in. So do the web addresses of stations; for a paid one they can contain your key. This is done automatically and can miss something, so have a quick look first if that worries you. With an older version, or if you'd rather not, copy the lines from around that time from System > Services > Log and take private details out yourself."
   - type: textarea
     id: setup
     attributes:

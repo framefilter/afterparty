@@ -95,6 +95,9 @@ var eraseResetPaths = map[string]string{
 	"bluez/etc/bluetooth/main.conf": "Bluetooth name back to the default",
 }
 
+// erasePrev: an update with install.sh (--config, a new key) keeps the ones from before in the rollback copy.
+var erasePrev = []string{".prev/config", ".prev/authorized_keys", ".prev/esphome.key", ".prev/ports.local"}
+
 // Verzeichnisse, deren Inhalt gelöscht wird, die aber bleiben (Dienste erwarten sie).
 var eraseKeepDirs = map[string]bool{"log": true, "bluez/var": true}
 
@@ -142,6 +145,11 @@ func buildErasePlan(dir string, spec *eraseSpec) erasePlan {
 		addParents(dirs, f)
 	}
 	p.walkOwn(dir, "", pkg, dirs)
+	for _, n := range erasePrev { // the rest of the rollback copy stays; going back would bring these back
+		if _, err := os.Lstat(filepath.Join(dir, n)); err == nil {
+			p.Own = append(p.Own, eraseEntry{Path: n, Act: actDelete, Why: "older settings and keys in the rollback copy"})
+		}
+	}
 	if spec != nil {
 		p.Network = spec.Network
 		p.NetFound = len(spec.Network) > 0 && programExists(spec.Network[0])

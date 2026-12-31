@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.0] — 2026-12-31
 
 ### English
 
@@ -30,6 +30,16 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Erase all settings:** hold the reset button for about 10 seconds (the light ring turns red and runs down; any button cancels), or use System > Backup & update, which asks for the web password. It erases every setting, login, pairing and key, and the Wi-Fi, and keeps the installed Afterparty; the speaker restarts in setup mode. Then put it on the Wi-Fi, choose a new web password and add it to Home Assistant again. Home Assistant cannot trigger it.
 
 #### Improved
+- **A security review before this release, with its findings fixed** (what is and isn't protected: [SECURITY.md](SECURITY.md)):
+  - Only root on the speaker can open the microphone. Before, any program there could, even while it was muted.
+  - Bluetooth: nobody can pair while the pairing window is closed, not even a phone that was paired before. BlueZ is now 5.88 and the SSH server Dropbear 2026.95, both with security fixes.
+  - Adding the speaker to Home Assistant again makes a generated web password invalid and turns the page off; the next time needs a press on the speaker. A password you set yourself stays.
+  - Updates come only through the signed list of releases, and the version must be the one that was offered.
+  - The vendor's DNS service no longer runs as root, and programs on the speaker cannot reach the open adb shell or see kernel addresses.
+  - *Erase all settings* also deletes older settings and keys in the rollback copy. The settings folder is closed to other programs.
+  - A made-up calendar can no longer keep the speaker busy, and a briefing goes on without a part that is late.
+  - The diagnostics package also leaves out names of alarms and timers, your own domain, and keys in station addresses.
+- **Uninstalling deletes your settings, passwords and pairings.** `--keep` leaves them; the open system would then show them to anyone in your network.
 - **Automatic updates at night keep clear of alarms and timers.** None starts while a timer runs or within 30 minutes of an alarm and its sunrise light, also when one was set while the update was loading; it follows later that night.
 - **An update is no longer taken back because of a service that was off or failing before it.** An update that could not start says so and can be tried again.
 - **The installer's last check says what it is waiting for,** and stops with a hint if the computer has left the speaker's setup network. The experimental setup over Bluetooth no longer counts as a missing part.
@@ -126,6 +136,16 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Klang und Wecker auch in Home Assistant:** Bass, Höhen, Loudness, Nachtmodus, Raumkorrektur (sobald gemessen), höchste Lautstärke, Absenkung bei Durchsagen und deren Lautstärke, ob nur die neueste Quelle spielt, Timer auf dem Leuchtring, Wechsel zu einem besseren Access Point und ein Schalter je Wecker.
 
 #### Verbessert
+- **Eine Sicherheitsprüfung vor dieser Version, die Funde sind behoben** (was geschützt ist und was nicht, auf Englisch: [SECURITY.md](SECURITY.md)):
+  - Nur root kann auf dem Lautsprecher das Mikrofon öffnen. Vorher konnte es jedes Programm dort, auch bei stummem Mikrofon.
+  - Bluetooth: Bei geschlossenem Kopplungsfenster kann sich niemand koppeln, auch kein schon einmal gekoppeltes Handy. BlueZ ist jetzt 5.88 und der SSH-Server Dropbear 2026.95, beide mit Sicherheitskorrekturen.
+  - Wird der Lautsprecher neu zu Home Assistant hinzugefügt, gilt ein erzeugtes Web-Passwort nicht mehr und die Seite geht aus; das nächste Einschalten braucht einen Tastendruck am Lautsprecher. Ein selbst gesetztes Passwort bleibt.
+  - Updates kommen nur noch über die signierte Liste der Versionen, und die Version muss die angebotene sein.
+  - Der DNS-Dienst des Herstellers läuft nicht mehr als root, und Programme auf dem Lautsprecher erreichen die offene adb-Shell nicht und sehen keine Kernel-Adressen.
+  - *Alle Einstellungen löschen* löscht auch ältere Einstellungen und Schlüssel in der Rücknahme-Kopie. Der Ordner mit den Einstellungen ist für andere Programme zu.
+  - Ein böswilliger Kalender kann den Lautsprecher nicht mehr beschäftigen, und ein Briefing geht ohne einen Teil weiter, der zu spät kommt.
+  - Das Diagnosepaket lässt auch Namen von Weckern und Timern, die eigene Domain und Schlüssel in Senderadressen weg.
+- **Die Deinstallation löscht Einstellungen, Passwörter und Kopplungen.** `--keep` lässt sie stehen; das offene System zeigt sie dann jedem im Netz.
 - **Automatische Updates nachts gehen Weckern und Timern aus dem Weg.** Keines beginnt, während ein Timer läuft oder in den 30 Minuten vor einem Wecker samt Sonnenaufgangslicht, auch wenn er erst beim Laden gestellt wurde; es folgt später in derselben Nacht.
 - **Ein Update wird nicht mehr wegen eines Dienstes zurückgenommen, der schon vorher aus war oder ausfiel.** Ein Update, das nicht beginnen konnte, sagt das und lässt sich noch einmal versuchen.
 - Kalender aus Outlook und Exchange werden in jeder Windows-Zeitzone zur richtigen Zeit gelesen; bisher kannte der Lautsprecher nur neun europäische und nordamerikanische Zonen.

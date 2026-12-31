@@ -135,13 +135,22 @@ func (p *webPage) takesPress(name string) bool {
 
 // closeOpen: der Lautsprecher kam nach Home Assistant, bevor jemand ein Passwort für die Seite gesetzt hat. Sie geht aus,
 // statt dem Ersten zu gehören, der sie öffnet; Home Assistant schaltet sie mit einem erzeugten Passwort wieder ein.
+// A generated password goes as well: Home Assistant shows it, and whoever adds the speaker first (also one that was removed
+// from its Home Assistant before) could read it. Switching the page on then needs a press on the speaker again.
 func (p *webPage) closeOpen() {
-	if !passwordOpen(p.a.cfg) {
+	generated := generatedPasswordActive(p.a.cfg)
+	if !passwordOpen(p.a.cfg) && !generated {
 		return
 	}
-	if err := p.Set(false); err != nil {
-		logf("Web interface: %v", err)
+	if generated {
+		firstPasswordMu.Lock()
+		p.a.cfg.Delete("WEB_PASSWORD_HASH")
+		p.base.login.setHash("")
+		os.Remove(initialPasswordFile(p.a.cfg))
+		firstPasswordMu.Unlock()
+		logf("Web interface: the speaker was added, its generated password is no longer valid")
 	}
+	go func() { logErr("Web interface", p.Set(false)) }() // the caller holds the lock of the Home Assistant connection
 }
 
 // ownPassword: der Besitzer hat selbst eines gesetzt.

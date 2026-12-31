@@ -41,7 +41,7 @@ calls the script once with `init` at start and never hands out leases. `boot.sh`
 
 - mounts a tmpfs on `/home/root` and places `authorized_keys` there (dropbear checks the permissions of all parent
   directories; `/data` is 777),
-- stops the vendor `sshd` and starts its own **dropbear 2026.94** (ed25519/ecdsa host keys generated per device,
+- stops the vendor `sshd` and starts its own **dropbear 2026.95** (ed25519/ecdsa host keys generated per device,
   password login compiled out),
 - builds an **iptables chain `AFTERPARTY`** (`FIREWALL`, on by default on the Invoke; SSH, mDNS, DHCP replies, ICMP, established, the web port, the ports of the
   **switched-on** services from their `# ports:` header line, and own extra ports from `ports.local`). When something that
@@ -142,14 +142,15 @@ interface shows "not connected" and switching back to the built-in output restor
 
 ## Bluetooth
 
-Invoke: the vendor stack (Bluedroid) forgot pairings and was unreliable. It is replaced by **BlueZ 5.87**
+Invoke: the vendor stack (Bluedroid) forgot pairings and was unreliable. It is replaced by **BlueZ 5.88**
 (`tools/build-bluez.sh`; state under `/data/afterparty/bluez/var` so pairings persist):
 
 1. `bluetooth-1`: loads the kernel module `bt8xxx` (Marvell SD8887) with its firmware, brings `hci0` up (the chip
    needs longer on a cold start than bluetoothd waits), starts `bluetoothd -n`. Kernel 3.8 has HCI/L2CAP/SCO/RFCOMM;
    the chip supplies its own BD address. `main.conf`: class *speaker*, BR/EDR only, no discoverable/pairable timeout.
-2. `bluetooth-2`: **`btagent`** (`src/btagent`): BlueZ agent `NoInputNoOutput`, accepts every pairing and service
-   authorization, marks paired devices *Trusted*, keeps the adapter powered. By default (`BLUETOOTH_PAIRING="button"`)
+2. `bluetooth-2`: **`btagent`** (`src/btagent`): BlueZ agent `NoInputNoOutput`, accepts a pairing only while
+   its window is open (or when it pairs with a Bluetooth speaker itself) and services only for paired devices, marks paired
+   devices *Trusted*, keeps the adapter powered. By default (`BLUETOOTH_PAIRING="button"`)
    the adapter is neither discoverable nor pairable; a short press on the Bluetooth button (afterpartyd forwards it as
    bus event `button`) or the web interface / Home Assistant (`bt-pairing`) opens a 5-minute pairing window, a second
    press or a successful new pairing closes it, the light ring answers (`POST /ring` `bt_open`/`bt_closed`, which the
@@ -316,7 +317,8 @@ Outputs go to `build/` (not in git).
   SHA-256 of the cookie value; expired sessions and old failed logins are cleared every 10 minutes.
 - Updates from the web interface need a valid Ed25519 signature (`UPDATE_PUBKEY`); without a key the feature is off.
 - Bluetooth pairing needs no PIN, but is only possible during the 5-minute window after a press on the speaker's
-  Bluetooth button (default). `BLUETOOTH_PAIRING="always"` makes it permanently open to anyone in range.
+  Bluetooth button, or when it is opened on the web page or in Home Assistant (default). `btagent` refuses everything else,
+  also a paired phone that wants to pair again. `BLUETOOTH_PAIRING="always"` makes it permanently open to anyone in range.
 - mDNS announcements come from avahi (Tidal), librespot (libmdns), shairport-sync, castrecv and afterpartyd (`_afterparty._tcp`, `_esphomelib._tcp`).
   The vendor's host name is "podium" on every speaker, so none of ours use it: afterpartyd and castrecv name their own, and
   librespot and shairport-sync start through `afterpartyd -own-host` (own UTS namespace, after the Wi-Fi has an address).

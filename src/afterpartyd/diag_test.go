@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The diagnostics package goes into public issues: nothing private in any of its files, and still what a fault needs.
@@ -19,10 +20,12 @@ func TestDiagPackage(t *testing.T) {
 	logDir = t.TempDir()
 	hookLog = filepath.Join(logDir, "hook-main")
 	t.Cleanup(func() { logDir, hookLog = oldL, oldH })
-	ta.cfg.Set(map[string]string{"ACME_DOMAIN": "speaker.example.org", "AIRPLAY_PASSWORD": "geheim1", "FIREWALL_FROM": "22=192.0.2.0/24"})
+	ta.cfg.Set(map[string]string{"ACME_DOMAIN": "speaker.home.example.net", "AIRPLAY_PASSWORD": "geheim1", "FIREWALL_FROM": "22=192.0.2.0/24"})
 	ta.wifiFn = func() wifiStatus { return wifiStatus{SSID: "Example & Net", BSSID: "02:00:00:aa:bb:01", RSSI: -61} }
 	ta.st.S.HA.Token, ta.st.S.HA.URL = "geheim2", "https://ha-robin.example.org:8123"
-	ta.st.S.Alarms = []Alarm{{Name: "Early", Time: "06:30"}}
+	ta.st.S.Alarms = []Alarm{{Name: "Wake Mia", Time: "06:30"}}
+	ta.st.S.Timers = []Timer{{ID: "1", Name: "Pills for Mia", End: ta.clock().Add(time.Hour), Total: 3600}}
+	ta.st.S.Radio = []Preset{{Name: "Paid", URL: "https://listen.example.com/s/abc123def456ghi/high"}}
 	b := &ta.st.S.Briefing
 	b.TTSURL = "https://speech.example.org/k-abc/say?t={text}"
 	ta.st.S.Output = OutputSettings{ID: "bt:02:00:00:AA:BB:03", Name: "Robin's headphones"}
@@ -36,7 +39,7 @@ func TestDiagPackage(t *testing.T) {
 		"2026/12/27 11:00:03 Web radio https://user:pw@radio.example.org/live.mp3?token=geheim3: 503",
 		"2026/12/27 11:00:04 bluetooth dev_02_00_00_AA_BB_02 from 192.0.2.10",
 		"[2026-12-27T11:00:05Z INFO librespot_core::session] Authenticated as 'listener77' !",
-		"2026/12/27 11:00:06 https://speaker.example.org: certificate failed; connected to Robin's headphones",
+		"2026/12/27 11:00:06 https://speaker.home.example.net: certificate for *.home.example.net: certificate failed; connected to Robin's headphones",
 		"2026/12/27 11:00:07 SSH key SHA256:abc (robin@laptop) added; wpa: SSID 'Old Net' gone",
 		"2026/12/27 11:00:08 Paired with Mika's phone (02:00:00:AA:BB:04)",
 		"2026/12/27 11:00:09 Output speaker Mika's (old) box disconnected: reconnecting",
@@ -73,13 +76,13 @@ func TestDiagPackage(t *testing.T) {
 			t.Errorf("%s is not valid JSON", f)
 		}
 	}
-	for _, no := range []string{"geheim", "speaker.example.org", "Example & Net", `Example \u0026 Net`, "Exampletown", "12.3456", "65.4321",
-		"Family", "Secret dinner", "private-abc", "k-abc", "listener77", "Mika", "diary", "ha-robin", "Robin", "robin@", "Old Net", "under the mat", "user:pw", "00:00:aa", "00:00:AA", "00_00_AA"} {
+	for _, no := range []string{"geheim", "speaker.home", "home.example", "Example & Net", `Example \u0026 Net`, "Exampletown", "12.3456", "65.4321",
+		"Family", "Mia", "abc123def456ghi", "Secret dinner", "private-abc", "k-abc", "listener77", "Mika", "diary", "ha-robin", "Robin", "robin@", "Old Net", "under the mat", "user:pw", "00:00:aa", "00:00:AA", "00_00_AA"} {
 		if strings.Contains(s, no) {
 			t.Errorf("in the package: %q", no)
 		}
 	}
-	for _, yes := range []string{"192.0.2.0/24", "192.0.2.10", "06:30", `"calendar"`, "https://radio.example.org/live.mp3", "503", "-61",
+	for _, yes := range []string{"192.0.2.0/24", "192.0.2.10", "06:30", `"calendar"`, "https://radio.example.org/live.mp3", "https://listen.example.com/s/(removed)/high", "503", "-61",
 		"poor at (address ", "dev_(address ", "certificate failed", "SHA256:abc", "Paired with (removed) ((address ", "disconnected: reconnecting", "artwork@v1", "== afterpartyd.json", "== status.json", "== config"} {
 		if !strings.Contains(s, yes) {
 			t.Errorf("missing in the package: %q", yes)

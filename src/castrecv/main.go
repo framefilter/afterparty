@@ -22,6 +22,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -71,6 +72,13 @@ func (c *conn) send(src, dst, ns string, payload any) {
 	c.c.SetWriteDeadline(time.Now().Add(writeWait))
 	if err := writeFrame(c.c, &castMessage{Source: src, Dest: dst, Namespace: ns, Payload: b}); err != nil {
 		c.drop()
+	}
+}
+
+// join: a sender joins two at most (the receiver and its app); more, or endless names, would only fill the memory. mu held.
+func (c *conn) join(dest string) {
+	if len(dest) <= 64 && (len(c.joined) < 8 || c.joined[dest]) {
+		c.joined[dest], c.connected = true, true
 	}
 }
 
@@ -193,7 +201,7 @@ func (c *conn) handle(m *castMessage) {
 		c.mu.Lock()
 		c.sender = m.Source
 		if typ == "CONNECT" {
-			c.joined[m.Dest], c.connected = true, true
+			c.join(m.Dest)
 		} else if typ == "CLOSE" {
 			delete(c.joined, m.Dest)
 		}
@@ -394,6 +402,10 @@ func deviceID() string {
 
 func main() {
 	flag.Parse()
+	// The player can never gain rights through one of the stock software's setuid programs.
+	if _, _, e := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, 38 /* PR_SET_NO_NEW_PRIVS */, 1, 0); e != 0 {
+		log.Printf("no_new_privs: %v", e)
+	}
 	devID = deviceID()
 	pl = newPlayer(*sink, broadcastMedia)
 	pl.uid, pl.home = *pUID, *pHome

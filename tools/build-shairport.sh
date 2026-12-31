@@ -18,10 +18,11 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 tag=${1:-5.6.3}
 # Commit des Tags (git ls-remote), bei einem anderen Tag als zweites Argument angeben
 commit=${2:-7ce90d89529dd760488f20592a7cbff626672f6c}
+ALAC=5d8c5db0dfcadd5872f28e665cf4f4303447352a
 out=$here/build/shairport
 MBED_VER=3.6.7
 MBED_SHA=a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
-mkdir -p "$out"
+mkdir -p "$out"; rm -f "$out/recipe"
 docker image inspect invoke-xenial-armhf >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf -f "$here/tools/docker/xenial-armhf.Dockerfile" "$here/tools/docker"
 # das bt-Image bringt popt/libconfig-Header: bei Änderung der Dockerfile neu bauen
@@ -29,7 +30,7 @@ docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 && \
   ! drun invoke-xenial-armhf-bt test -e /usr/include/popt.h 2>/dev/null && docker rmi invoke-xenial-armhf-bt >/dev/null
 docker image inspect invoke-xenial-armhf-bt >/dev/null 2>&1 || \
   docker build -q -t invoke-xenial-armhf-bt -f "$here/tools/docker/xenial-armhf-bt.Dockerfile" "$here/tools/docker"
-drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA invoke-xenial-armhf-bt bash -euc '
+drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e ALAC=$ALAC -e MBED_VER=$MBED_VER -e MBED_SHA=$MBED_SHA invoke-xenial-armhf-bt bash -euc '
   H=arm-linux-gnueabihf; M=/opt/mbed
   export PKG_CONFIG_LIBDIR=/usr/lib/$H/pkgconfig:/usr/share/pkgconfig
   cd /tmp
@@ -41,10 +42,10 @@ drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e M
   make -s -C library CC=$H-gcc AR=$H-ar CFLAGS="-O2 -fPIC -DMBEDTLS_PLATFORM_DEV_RANDOM=\\\"/dev/urandom\\\"" static >/dev/null
   mkdir -p $M/lib && cp library/*.a $M/lib/ && cp -r include $M/
   cd /tmp
-  # Apple-ALAC-Dekoder (der eingebaute von shairport-sync stürzt bei manchen Strömen ab). alac hat keine Tags: folgt HEAD
-  # (festnageln ist eine offene Entscheidung, FORK_NOTES.md); der gebaute Commit steht in alac.commit.
-  git clone -q --depth 1 https://github.com/mikebrady/alac.git # folgt HEAD
+  # Apple-ALAC-Dekoder (der eingebaute von shairport-sync stürzt bei manchen Strömen ab). alac has no tags: one fixed commit.
+  git init -q alac && git -C alac fetch -q --depth 1 https://github.com/mikebrady/alac.git "$ALAC" && git -C alac checkout -q FETCH_HEAD
   git -C alac rev-parse HEAD > /out/alac.commit
+  [ "$(cat /out/alac.commit)" = "$ALAC" ] || { echo "ERROR: alac is not commit $ALAC" >&2; exit 1; }
   (cd alac && autoreconf -fi >/dev/null 2>&1 \
      && ./configure -q --host=$H --prefix=/opt/alac --enable-static --disable-shared >/dev/null && make -s -j$(nproc) >/dev/null && make -s install >/dev/null)
   export PKG_CONFIG_PATH=/opt/alac/lib/pkgconfig
@@ -76,3 +77,4 @@ drun -v "$out:/out" -e TAG="$tag" -e COMMIT="$commit" -e MBED_VER=$MBED_VER -e M
   fi
 '
 file "$out/shairport-sync"; ls -la "$out/shairport-sync"; cat "$out/needed.txt"
+sh "$here/tools/recipe.sh" shairport > "$out/recipe" # last: only a finished build has it

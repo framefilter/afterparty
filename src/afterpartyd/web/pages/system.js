@@ -77,7 +77,7 @@ function viewSystem() {
   - job_name: afterparty
     authorization: { credentials: lf_… }
     static_configs: [{ targets: ["${esc(location.host)}"] }]</div>
-    <div class="lab"><span class="field-label">Syslog</span>${hp(['Send all logs to a syslog server (RFC 5424):', 'Alle Protokolle an einen Syslog-Server schicken (RFC 5424):'], 'Syslog')}</div>
+    <div class="lab"><span class="field-label">Syslog</span>${hp(['Send all logs to a syslog server (RFC 5424). They travel unencrypted and include the text of announcements:', 'Alle Protokolle an einen Syslog-Server schicken (RFC 5424). Sie gehen unverschlüsselt hinaus und enthalten auch den Text von Durchsagen:'], 'Syslog')}</div>
     ${sw('sl-en', sl.enabled, 'Enabled', 'Aktiv')}
     <div class="alarm">${fld('sl-host', 'Server', 'Server', sl.host || '', 'placeholder="192.0.2.10"')}${fld('sl-port', 'Port', 'Port', sl.port || 514, 'type="number" min="1" max="65535"')}</div>
     ${seg('sl-proto', [['udp', 'UDP', 'UDP'], ['tcp', 'TCP', 'TCP']], sl.proto || 'udp')}

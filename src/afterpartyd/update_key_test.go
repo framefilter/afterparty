@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -70,6 +71,34 @@ func TestUpdateCheckKeyMismatch(t *testing.T) {
 		t.Fatalf("eigener Schlüssel: %+v %v", info, err)
 	}
 }
+
+// GitHub's own address without a signed manifest: no way around it through the unsigned list of releases.
+func TestUpdateNoWayAroundTheManifest(t *testing.T) {
+	ta := newTestApp(t, "2026-10-05 07:00:00")
+	old, oldT := dataDir, updateHTTP.Transport
+	dataDir = t.TempDir()
+	t.Cleanup(func() { dataDir, updateHTTP.Transport = old, oldT })
+	os.WriteFile(filepath.Join(dataDir, "VERSION"), []byte("v1.0.4\n"), 0o644)
+	var asked []string
+	updateHTTP.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		asked = append(asked, r.URL.String())
+		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: http.NoBody, Header: http.Header{}, Request: r}, nil
+	})
+	ta.cfg.Set(map[string]string{"UPDATE_CHECK": "on"})
+	info, err := ta.checkUpdate()
+	if info.Available || !errors.Is(err, errNoRelease) {
+		t.Fatalf("%+v %v", info, err)
+	}
+	for _, u := range asked {
+		if strings.Contains(u, "api.github.com") {
+			t.Errorf("asked the unsigned list: %s", u)
+		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // Update aus einer Datei (über SSH): nur mit dem Schlüssel des Geräts, sonst bleibt alles, wie es ist.
 func TestUpdateFromFileChecksKey(t *testing.T) {

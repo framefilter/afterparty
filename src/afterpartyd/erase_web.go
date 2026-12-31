@@ -65,6 +65,10 @@ func (w *webServer) firstPassword(rw http.ResponseWriter, r *http.Request) {
 		fail(rw, http.StatusForbidden, uiErrorf("open the speaker by its IP address or as http://%s.local/ to set the password",
 			"Den Lautsprecher über seine IP-Adresse oder als http://%s.local/ öffnen, um das Passwort zu setzen", hostName(cfg)))
 		return
+	case fromSpeaker(r):
+		fail(rw, http.StatusForbidden, uiErrorf("set the password from another device, not from the speaker itself",
+			"Das Passwort von einem anderen Gerät aus setzen, nicht vom Lautsprecher selbst"))
+		return
 	case fromSetupNet(r):
 		fail(rw, http.StatusForbidden, uiErrorf("set the password from your own network, not from the speaker's setup network",
 			"Das Passwort aus dem eigenen Netz setzen, nicht aus dem Einrichtungsnetz des Lautsprechers"))
@@ -73,7 +77,7 @@ func (w *webServer) firstPassword(rw http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Password string `json:"password"`
 	}
-	if err := decode(r, &v); err != nil {
+	if err := decodeMax(r, &v, maxSignIn); err != nil {
 		fail(rw, http.StatusBadRequest, err)
 		return
 	}
@@ -102,6 +106,20 @@ func (w *webServer) firstPassword(rw http.ResponseWriter, r *http.Request) {
 
 // fromSetupNet: kam die Anfrage über den Einrichtungs-Zugangspunkt? Geprüft werden die eigene Adresse der Verbindung
 // und die Gegenstelle; was sich nicht lesen lässt, gilt als von dort (für das erste Passwort).
+// fromSpeaker: a program on the speaker itself. It could also fake the press of a button that the first password needs.
+var fromSpeaker = func(r *http.Request) bool {
+	ap, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || ap.Addr().Unmap().IsLoopback() {
+		return true
+	}
+	la, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if la == nil {
+		return false
+	}
+	own, err := netip.ParseAddrPort(la.String())
+	return err == nil && own.Addr().Unmap() == ap.Addr().Unmap()
+}
+
 func fromSetupNet(r *http.Request) bool { return setupNetAddr(r, true) }
 
 // setupNetAddr: strict = auch Unlesbares zählt als aus dem Einrichtungsnetz.

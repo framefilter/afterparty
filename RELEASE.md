@@ -1,9 +1,8 @@
 # Release steps
 
 How Afterparty releases are made. The signing key stays offline: CI never holds it and never signs (FORK_NOTES.md,
-"No signing in CI"). The fork's repository (`https://github.com/framefilter/afterparty`) is private and has no
-releases yet, so packages go to the speakers with `scripts/rollout.sh`; steps 7 and 8 apply once it publishes
-releases there.
+"No signing in CI"). Finished versions are releases with a tag `vX.Y.Z` in `https://github.com/framefilter/afterparty`; test
+versions replace each other in the release `beta`. Speakers fetch both by themselves.
 
 1. **Version.** Packages take their version from `git describe` (`tools/make-release.sh`); a speaker installs only a
    higher version. For a named release, tag the commit (`git tag vX.Y.Z`).
@@ -24,10 +23,11 @@ releases there.
 6. **Install.** `scripts/rollout.sh --package <absolute path> --key <ssh key> <speaker>`: it installs, then waits up to
    15 minutes for the speaker's confirmation (10 minutes without a failing service; otherwise it rolls back by
    itself). Write down how to go back before installing.
-7. **Channel** (once published): `tools/make-channel.sh --channel stable|beta --base-url <package address> --key
+7. **Channel**: `tools/make-channel.sh --channel stable|beta --base-url <package address> --key
    <secret key file> --after <published manifest.json> <packages>`, then upload `manifest.json` and its `.sig`. The
-   channel only moves forward and only across the bridge release (FORK_NOTES.md, "Signature header").
-8. **CI** (once published): a tag `v*` starts `.github/workflows/release.yml`, which runs the checks, builds and
+   channel only moves forward and only across the bridge release (FORK_NOTES.md, "Signature header"). A finished version
+   goes to both channels (`tools/publish-beta.sh` without `--upload` for beta), so speakers on beta get it too.
+8. **CI**, if Actions are switched on for the repository (they are not at present): a tag `v*` starts `.github/workflows/release.yml`, which runs the checks, builds and
    creates a draft release without `.sig` files. Sign the downloaded packages offline (`tools/sign-release.sh --key
    <secret key file> <packages>`), upload the `.sig` files (`gh release upload`) and publish the draft.
 
@@ -56,5 +56,4 @@ extended: no squash, no force push, no rewritten commits.
 
 **Versions.** Packages take their version from `git describe` (release step 1), which counts the commits since the last
 `v*` tag. The releases up to release 8 were built from a longer working history (`v1.0.4-2xx`), so an untagged build
-from the published history counts lower and installed speakers refuse it as older. Tag the first release from the
-published history above `v1.0.4` (for example `v1.1.0`).
+from the published history counted lower and speakers with those builds refuse it as older. `v1.1.0` is above all of them.

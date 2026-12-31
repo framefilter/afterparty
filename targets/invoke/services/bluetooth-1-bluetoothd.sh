@@ -20,4 +20,8 @@ i=0; while [ $i -lt 10 ]; do
   $B/bin/hciconfig hci0 | grep -q "UP RUNNING" && break
   sleep 2; i=$((i + 1))
 done
+# main.conf comes only with install.sh, an update leaves the old one: with "always", bluetoothd would let anybody take the place
+# of a paired phone without asking btagent
+C=$B/etc/bluetooth/main.conf
+! grep -q '^JustWorksRepairing *= *always' $C 2>/dev/null || sed -i 's/^JustWorksRepairing *= *always.*/JustWorksRepairing = confirm/' $C
 exec $B/bin/bluetoothd -n

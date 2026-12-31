@@ -235,7 +235,7 @@ else
     cur=$OLDCFG
     if [ -n "$cur" ]; then
       info "Current settings on the speaker:" "Aktuelle Einstellungen auf dem Lautsprecher:"
-      printf '%s\n' "$cur" | sed 's/^/    /'
+      printf '%s\n' "$cur" | sed -E 's/^([A-Z_]*(PASS|HASH|SECRET|TOKEN|_KEY)[A-Z_]*=).+/\1(hidden)/; s/^/    /'
       d_name=$(cfgval DEVICE_NAME "$cur"); d_name=${d_name:-HK Invoke}
       d_srv=$(cfgval SENDSPIN_SERVER "$cur")
       d_host=$(cfgval DHCP_HOSTNAME "$cur"); d_host=${d_host:-invoke}
@@ -526,18 +526,18 @@ alle Dienste startet und beobachtet. Auf dem Lautsprecher wird ein Host-Schlüss
 ich mit dem richtigen Gerät spreche. Danach startet der Lautsprecher einmal neu und damit all das; das dauert ein bis
 zwei Minuten."
   if [ $DRY = 0 ]; then
-    adbsh 'mkdir -p /data/afterparty/log'
+    adbsh 'mkdir -p /data/afterparty/log && chmod 700 /data/afterparty /data/afterparty/log'   # adb's umask is 0
     # target.sh gehört dazu: der Hook startet SSH erst damit (ssh_up)
     for f in dropbearmulti boot.sh hook.sh target.sh apply-update.sh authorized_keys config ports.local; do
       adb -s "$A" push "$STAGE/data/$f" "/data/afterparty/$f" >/dev/null
     done
-    adbsh 'chmod 755 /data/afterparty/dropbearmulti /data/afterparty/boot.sh /data/afterparty/hook.sh /data/afterparty/apply-update.sh; chmod 600 /data/afterparty/authorized_keys'
+    adbsh 'chmod 755 /data/afterparty/dropbearmulti /data/afterparty/boot.sh /data/afterparty/hook.sh /data/afterparty/target.sh /data/afterparty/apply-update.sh; cd /data/afterparty && chmod 600 authorized_keys config ports.local'
     for k in ed25519 ecdsa; do
       adbsh "[ -s /data/afterparty/host_$k ] || /data/afterparty/dropbearmulti dropbearkey -t $k -f /data/afterparty/host_$k >/dev/null 2>&1"
     done
     HOSTPUB=$(adbsh '/data/afterparty/dropbearmulti dropbearkey -y -f /data/afterparty/host_ed25519' | awk '/^ssh-ed25519/{print $1" "$2}')
     [ -n "$HOSTPUB" ] || die "could not read the host key" "Host-Schlüssel konnte nicht gelesen werden"
-    adbsh '[ -f /data/afterparty/dnsmasq.conf.orig ] || cp /data/dnsmasq.conf /data/afterparty/dnsmasq.conf.orig'
+    adbsh '[ -f /data/afterparty/dnsmasq.conf.orig ] || cp /data/dnsmasq.conf /data/afterparty/dnsmasq.conf.orig; chmod 600 /data/afterparty/dnsmasq.conf.orig'
     if ! adbsh 'grep -q "Autostart-Haken (/data/afterparty/boot.sh)" /data/dnsmasq.conf && echo yes' | grep -q yes; then
       adbsh "printf '\n# --- Afterparty: Autostart-Haken (/data/afterparty/boot.sh) ---\n# dhcp-script wird wegen leasefile-ro beim Start mit \"init\" aufgerufen. Die dhcp-range liegt\n# in keinem vorhandenen Netz, dnsmasq verteilt dadurch nirgends Adressen.\ndhcp-script=/data/afterparty/boot.sh\nleasefile-ro\ndhcp-range=10.254.254.10,10.254.254.20,1h\n' >> /data/dnsmasq.conf"
     fi

@@ -39,6 +39,17 @@ echo c > device/src/afterparty-viz-tap.c; git add device && git commit -q -m tap
 bash tools/make-release.sh > out 2>&1; rc=$?
 check "old sound plugin refused" '[ $rc = 1 ] && grep -q "build/viztap/afterparty-viz-tap.so is older than its source" out && ! grep -q ASSEMBLE out'
 touch build/viztap/afterparty-viz-tap.so
+cp "$ROOT/tools/recipe.sh" tools/; mkdir -p build/dropbear; echo b > build/dropbear/dropbearmulti
+printf '# note\nmake\n' > tools/build-dropbear.sh
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "SSH program of unknown origin refused" '[ $rc = 1 ] && grep -q "build/dropbear/dropbearmulti was built from another version" out && ! grep -q ASSEMBLE out'
+sh tools/recipe.sh dropbear > build/dropbear/recipe; printf '# another note\nmake\n' > tools/build-dropbear.sh
+bash tools/make-release.sh > out 2>&1
+check "SSH program built the present way passes, comments do not count" 'grep -q ASSEMBLE out'
+printf 'make newer\n' > tools/build-dropbear.sh
+bash tools/make-release.sh > out 2>&1; rc=$?
+check "build script changed since: refused" '[ $rc = 1 ] && grep -q "run tools/build-dropbear.sh" out'
+rm build/dropbear/dropbearmulti
 printf '#!/bin/sh\nmkdir -p "$1/bluez/bin" && echo /data/leuchtfeuer/bluez > "$1/bluez/bin/bluetoothd"\n' > scripts/assemble.sh
 bash tools/make-release.sh > out 2>&1; rc=$?
 check "program with the folder from before the rename refused" '[ $rc = 1 ] && grep -q "old folder name, build again: bluez/bin/bluetoothd" out && [ ! -d dist ]'

@@ -21,5 +21,5 @@ func (b *briefing) loadCalendar(ctx context.Context, u string, loc *time.Locatio
 	if err != nil {
 		return nil, err
 	}
-	return parseICS(string(body), loc)
+	return parseICS(ctx, string(body), loc)
 }

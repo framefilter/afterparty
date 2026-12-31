@@ -328,7 +328,7 @@ func (l *loginState) login(rw http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Password string `json:"password"`
 	}
-	if err := decode(r, &v); err != nil {
+	if err := decodeMax(r, &v, maxSignIn); err != nil {
 		fail(rw, 400, err)
 		return
 	}

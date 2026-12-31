@@ -65,7 +65,7 @@ rm $T/d/disable-hook; start
 kill $hp; gone $hp
 for v in this older; do
   start 2>/dev/null; a=$(cat $T/r/afterparty-svc-a.pid)
-  { echo "R=$T/r"; sed -n '/^stop_all(){/,/^}/p' "$ROOT/device/afterparty/apply-update.sh"; echo stop_all; } > $T/stop.sh
+  { echo "R=$T/r"; sed -n '/^ours(){/p; /^stop_all(){/,/^}/p' "$ROOT/device/afterparty/apply-update.sh"; echo stop_all; } > $T/stop.sh
   [ $v = this ] || sed -i '/keeper/d; /because it must not start/d; /\[ -n "\$p" \] && kill "\$p" 2>\/dev\/null || true/d' $T/stop.sh
   sh $T/stop.sh; sleep 1.5
   check "updater ($v version) stops everything, nothing comes back" 'gone $a && ! kill -0 "$(cat $T/r/afterparty-svc-a.pid)" 2>/dev/null && ! kill -0 "$(cat $T/r/afterparty-keeper.pid)" 2>/dev/null'

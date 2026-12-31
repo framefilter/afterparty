@@ -76,12 +76,12 @@ Herstellers sind über `/etc/hosts` gesperrt.
 **Daraus folgt für den Betrieb:** Stell den Lautsprecher nur in ein Netz, dem du traust. Gib ihn nicht aus
 dem Internet frei (keine Portweiterleitung, kein DMZ), und hänge ihn möglichst in ein Gäste- oder IoT-Netz.
 
-**Weitere Härtung je Lautsprecher** (alles aus, bis es in der config steht; siehe `config.example`):
-`HARDEN_SYSCTL="on"` (keine ICMP-Umleitungen, verborgene Kernel-Adressen, die sysctl-Abhilfen für CVE-2016-5696 und
+**Weitere Härtung je Lautsprecher** (siehe `config.example`). Immer an: Kernel-Adressen und -Meldungen verborgen, SysRq aus, die
+DNS-Weiterleitung des Herstellers ohne root (ab dem nächsten Neustart; `DNSMASQ_USER="root"` nimmt das zurück), und das Mikrofon
+darf nur root öffnen. Aus, bis es in der config steht: `HARDEN_SYSCTL="on"` (keine ICMP-Umleitungen, die sysctl-Abhilfen für CVE-2016-5696 und
 CVE-2019-11477), `FIREWALL_FROM` (Ports nur von bestimmten Adressen; Neues gilt 5 Minuten auf Probe und wird
 zurückgenommen, wenn es niemand über eine neue SSH-Sitzung mit `sh /data/afterparty/hook.sh --confirm-firewall`
-bestätigt; nur einzelne Ports, der UDP-Bereich 6001 bis 6011 von AirPlay bleibt also für alle Adressen offen),
-`DNSMASQ_USER="shell"` (DNS-Weiterleitung des Herstellers ohne root, ab dem nächsten Neustart),
+bestätigt; nur einzelne Ports, der UDP-Bereich 6001 bis 6011 von AirPlay bleibt also für alle Adressen offen)
 und `SERVICE_BLUETOOTH="off"`, das auch den Bluetooth-Funk
 sperrt. Programme, die Medien aus dem Netz auswerten, laufen ohne root: `CAST_PLAYER_UID` (Cast), `MEDIA_UID` (Radio, Podcasts,
 Weck-Streams, Ansagen, hochgeladene Klänge), `SENDSPIN_UID` (Music Assistant; die Schlüssel werden nach
@@ -189,9 +189,8 @@ Bindestriche enthalten.
 **Ohne Bauen:** `./install.sh --prebuilt [TAG]` nimmt das Release-Paket von GitHub (neuestes Release oder der angegebene Tag),
 statt zu bauen: kein Docker, wenige Minuten. Es wird gegen seine `.sha256` und seine Signatur geprüft
 (`scripts/verify-release.sh`: Schlüssel aus `docs/release-key.pub` oder `--update-key DATEI`); ohne Schlüssel
-bricht die Installation ab. Ohne `build/` macht der Installer das von selbst, sobald es ein Release gibt. `--package DATEI` installiert ein Release-Paket aus einer Datei (seine `.sig`
-daneben), genauso geprüft. Afterparty hat noch keine Releases veröffentlicht, `--prebuilt` findet also nichts, bis es
-welche gibt; bis dahin selbst bauen oder `--package` mit einem signierten Paket nehmen, das man bekommen hat. Tidal
+bricht die Installation ab. Ohne `build/` macht der Installer das von selbst. `--package DATEI` installiert ein Release-Paket aus einer Datei (seine `.sig`
+daneben), genauso geprüft. Tidal
 Connect ist nicht enthalten (proprietär, nicht unseres zum Weitergeben); wer es will, baut selbst.
 
 Nach dem Neustart kommen die Dienste binnen etwa 90 s hoch.
@@ -352,8 +351,8 @@ Lautsprecher dann nicht per mDNS, obwohl Handys im WLAN ihn sehen. Auswege: die 
   das alte Gerät löschen und neu hinzufügen (es hat einen neuen Schlüssel). Ließ sich etwas nicht löschen oder blieb
   das WLAN, bleibt der Lautsprecher in seinem Netz und die Weboberfläche zeigt das nach der Anmeldung. Wie es arbeitet:
   [FORK_NOTES.md](../FORK_NOTES.md#erase-all-settings).
-- **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--purge]` (entfernt den Autostart-Haken, stellt
-  `dnsmasq.conf` wieder her, startet neu; `--purge` löscht auch `/data/afterparty`).
+- **Deinstallieren:** `./uninstall.sh --ip <ip> --key <pub> [--keep]` (entfernt den Autostart-Haken, stellt
+  `dnsmasq.conf` wieder her, löscht `/data/afterparty`, startet neu; `--keep` lässt den Ordner da, lesbar für jeden im Netz).
 
 ## 7. Fehlersuche
 

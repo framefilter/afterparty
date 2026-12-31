@@ -109,6 +109,7 @@ svc_ready(){
 # Verbindung, die beim Start vor der Kette aufging, bleibt sonst offen
 fw_rules(){
   open=$(fw_open)
+  case " $TARGET_FW_CLOSE " in *" 5555 "*) echo "-i lo -p tcp --dport 5555 -j DROP" ;; esac   # adb is a root shell, for programs on the speaker too
   echo "-i lo -j RETURN"
   for p in $TARGET_FW_CLOSE; do
     case $open in *"--dport $p -j RETURN"*) ;; *) echo "-p tcp --dport $p -j DROP" ;; esac
@@ -376,6 +377,9 @@ own_entry(){
   elif [ "$3" = "$ME" ]; then
     case $5 in ????????w?|?????w????) ;; *) [ -d "$2" ] && own_tree "$1/$2"; return 0 ;; esac
   fi
+  # what an install over adb brings and no list names: kept, as an own copy
+  case $3:$1/$2 in "$ME:$DR/config"|"$ME:$DR/ports.local"|"$ME:$DR/authorized_keys"|"$ME:$DR/dnsmasq.conf.orig") [ ! -f "$2" ] || { own_copy "$@"; return 0; } ;;
+    "$ME:$DR/log") (cd -P "$1/$2" && [ "$(pwd -P)" = "$1/$2" ] && chmod 700 .); return 0 ;; esac
   # fremd oder für andere schreibbar: nur eine Datei mit dem Inhalt des Pakets wird ersetzt
   [ -f "$2" ] && own_copy "$@" manifest && return 0
   quarantine "$1/$2"
@@ -442,9 +446,9 @@ data_sticky(){
 }
 
 data_guard(){
-  for k in protected_symlinks protected_hardlinks; do
-    f=$SYSCTL/fs/$k
-    rdv v $f; [ -e $f ] && [ "$v" != 1 ] && echo 1 > $f 2>/dev/null
+  for k in "fs/protected_symlinks 1" "fs/protected_hardlinks 1" "kernel/kptr_restrict 2" "kernel/dmesg_restrict 1" "kernel/sysrq 0"; do
+    f=$SYSCTL/${k% *}
+    rdv v $f; [ -e $f ] && [ "$v" != "${k#* }" ] && echo "${k#* }" > $f 2>/dev/null
   done
   data_sticky
   own_dir $RL 700
@@ -455,8 +459,10 @@ data_guard(){
   done
   # $D gehört root und ist für niemanden sonst schreibbar (ältere install.sh entpackten mit der Nummer des
   # Installationsrechners): einmal je Start, außer während eines Updates
-  if [ ! -e $RL/owners-checked ] && ! update_busy; then
-    DR=$(cd -P $D 2>/dev/null && pwd -P) && own_tree "$DR"
+  # Only root gets into $D at all: an install over adb (umask 0) leaves it open to everybody.
+  DR=$(cd -P $D 2>/dev/null && [ "$(stat -c %u .)" = "$ME" ] && { [ "$(stat -c %a .)" = 700 ] || chmod 700 .; } && pwd -P) || DR=
+  if [ -n "$DR" ] && [ ! -e $RL/owners-checked ] && ! update_busy; then
+    own_tree "$DR"
     : > $RL/owners-checked
   fi
   # liegengebliebene Kopien (etwa der config samt Passwort-Hash): melden, löschen entscheidet ein Mensch
@@ -476,9 +482,7 @@ sysctl_want(){
   for c in $SYSCTL/net/ipv4/conf/*; do
     for k in accept_redirects secure_redirects send_redirects; do echo "net/ipv4/conf/${c##*/}/$k 0"; done
   done
-  printf '%s\n' "net/ipv4/icmp_echo_ignore_broadcasts 1" "net/ipv4/icmp_ignore_bogus_error_responses 1" \
-    "kernel/kptr_restrict 2" "kernel/dmesg_restrict 1" "kernel/sysrq 0" "fs/protected_symlinks 1" "fs/protected_hardlinks 1"
-
+  printf '%s\n' "net/ipv4/icmp_echo_ignore_broadcasts 1" "net/ipv4/icmp_ignore_bogus_error_responses 1"
   # Kernel ohne die TCP-Korrekturen: Abhilfen aus den Meldungen (CVE-2016-5696: Grenze 100, CVE-2019-11477/78: SACK aus)
   rdv v $SYSCTL/net/ipv4/tcp_challenge_ack_limit; [ "$v" = 100 ] && echo "net/ipv4/tcp_challenge_ack_limit 999999999"
   [ -e $SYSCTL/net/ipv4/tcp_sack ] && [ ! -e $SYSCTL/net/ipv4/tcp_min_snd_mss ] && echo "net/ipv4/tcp_sack 0"
@@ -489,9 +493,9 @@ harden(){
   own_dir $RL 700 || return 0
   if [ "$(cfg HARDEN_SYSCTL)" != on ]; then
     [ -f $SYSCTL_ORIG ] || return 0
-    # Verweis-Schutz bleibt immer an (data_guard); nur Namen unter /proc/sys
+    # what data_guard sets stays, whatever an older version noted here; only names below /proc/sys
     while read -r k v; do
-      case $k in fs/protected_*|*..*|/*|"") continue ;; esac
+      case $k in fs/*|kernel/*|*..*|/*|"") continue ;; esac
       echo "$v" > "$SYSCTL/$k" 2>/dev/null
     done < $SYSCTL_ORIG
     rm -f $SYSCTL_ORIG; log "Kernel settings restored"
@@ -738,6 +742,7 @@ quiet_boot(){
 # ---- Zielgerät ----
 TARGET_ID='' TARGET_NAME=Afterparty TARGET_FIREWALL=off TARGET_IFACE='' TARGET_DBUS=''
 target_init(){ :; }
+target_early(){ :; }
 target_tick(){ :; }
 target_settled(){ :; }
 target_quiet_on(){ :; }
@@ -757,7 +762,7 @@ export AFTERPARTY_DIR=$D AFTERPARTY_RUN=$R AFTERPARTY_TARGET=$TARGET_ID AFTERPAR
 [ $MODE = confirm ] && { fw_confirm; exit $?; }
 [ $MODE = mend ] && { [ -e $D/disable-hook ] || mend; exit $?; }
 [ $MODE = net ] && { [ -e $D/disable-hook ] || net; exit $?; }
-[ $MODE = firewall ] && { [ -e $D/disable-hook ] || firewall; exit 0; }
+[ $MODE = firewall ] && { [ -e $D/disable-hook ] || { target_early; firewall; }; exit 0; }
 
 # Nur beim Laden als Bibliothek (Tests: HOOK_LIB=1) hier aufhören
 [ -n "${HOOK_LIB:-}" ] && return 0 2>/dev/null

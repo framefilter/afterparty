@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
+	"iter"
 	"slices"
 	"sort"
 	"strconv"
@@ -36,9 +38,24 @@ type icsEvent struct {
 
 // windowsTZ (Windows-Zeitzonen von Outlook/Exchange -> IANA): ical_windowszones.go, erzeugt aus CLDR.
 
+// Limits against a calendar made to keep the speaker busy: length of a time zone's name (each "/" in it means another
+// lookup), and the time (whileLive).
+const maxTZID = 100
+
+// whileLive goes through list until ctx ends.
+func whileLive[T any](ctx context.Context, list []T) iter.Seq[T] {
+	return func(yield func(T) bool) {
+		for _, x := range list {
+			if ctx.Err() != nil || !yield(x) {
+				return
+			}
+		}
+	}
+}
+
 func icsLocation(tzid string, def *time.Location) *time.Location {
 	tzid = strings.Trim(tzid, `"`)
-	if tzid == "" {
+	if tzid == "" || len(tzid) > maxTZID {
 		return def
 	}
 	if w, ok := windowsTZ[tzid]; ok {
@@ -142,7 +159,7 @@ func unfoldICS(data string) []string {
 }
 
 // parseICS liest alle VEVENTs.
-func parseICS(data string, def *time.Location) ([]icsEvent, error) {
+func parseICS(ctx context.Context, data string, def *time.Location) ([]icsEvent, error) {
 	lines := unfoldICS(data)
 	if !strings.Contains(data, "BEGIN:VCALENDAR") {
 		return nil, uiErrorf("not an iCalendar file (BEGIN:VCALENDAR missing)", "kein iCalendar (BEGIN:VCALENDAR fehlt)")
@@ -150,7 +167,7 @@ func parseICS(data string, def *time.Location) ([]icsEvent, error) {
 	var out []icsEvent
 	var ev *icsEvent
 	depth := 0 // VALARM u. Ä. in VEVENT überspringen
-	for _, l := range lines {
+	for l := range whileLive(ctx, lines) {
 		name, val, ok := strings.Cut(l, ":")
 		if !ok {
 			continue
@@ -221,7 +238,7 @@ func parseICS(data string, def *time.Location) ([]icsEvent, error) {
 			}
 		}
 	}
-	return out, nil
+	return out, ctx.Err()
 }
 
 // exKey: Ausnahme vergleichen (ganztägig nur nach Datum).
@@ -538,7 +555,8 @@ func (e icsEvent) overlapIn(from, to time.Time) func(time.Time) bool {
 }
 
 // occurrences liefert die Anfangszeiten eines Termins im Zeitraum [from, to).
-func (e icsEvent) occurrences(from, to time.Time) []time.Time {
+// It ends early when ctx does.
+func (e icsEvent) occurrences(ctx context.Context, from, to time.Time) []time.Time {
 	overlaps := e.overlapIn(from, to)
 	if e.rrule == nil {
 		if overlaps(e.start) {
@@ -555,7 +573,7 @@ func (e icsEvent) occurrences(from, to time.Time) []time.Time {
 	if count == 0 {
 		p = c.skipTo(p, from)
 	}
-	for i := 0; i < 5000 && p.Before(to); i++ {
+	for i := 0; i < 5000 && p.Before(to) && ctx.Err() == nil; i++ {
 		for _, t := range c.period(p) {
 			if t.Before(e.start) {
 				continue
@@ -574,7 +592,7 @@ func (e icsEvent) occurrences(from, to time.Time) []time.Time {
 }
 
 // eventsOn liefert die Termine eines Tages (Zeitzone loc), sortiert: ganztägige zuerst, dann nach Uhrzeit.
-func eventsOn(evs []icsEvent, day time.Time, loc *time.Location) []calEvent {
+func eventsOn(ctx context.Context, evs []icsEvent, day time.Time, loc *time.Location) []calEvent {
 	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
 	to := from.AddDate(0, 0, 1)
 	// geänderte Einzeltermine: UID + ursprünglicher Zeitpunkt
@@ -585,7 +603,7 @@ func eventsOn(evs []icsEvent, day time.Time, loc *time.Location) []calEvent {
 		}
 	}
 	var out []calEvent
-	for _, e := range evs {
+	for e := range whileLive(ctx, evs) {
 		if e.status == "CANCELLED" && !e.hasRecur {
 			continue
 		}
@@ -595,7 +613,7 @@ func eventsOn(evs []icsEvent, day time.Time, loc *time.Location) []calEvent {
 		}
 		if e.allDay {
 			// ganztägig: Datum in der Zeitzone des Tages (unabhängig von der Zeitzone der Datei)
-			for _, t := range e.occurrences(from.AddDate(0, 0, -1), to.AddDate(0, 0, 1)) {
+			for _, t := range e.occurrences(ctx, from.AddDate(0, 0, -1), to.AddDate(0, 0, 1)) {
 				s := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 				d := dur
 				if d <= 0 {
@@ -607,7 +625,7 @@ func eventsOn(evs []icsEvent, day time.Time, loc *time.Location) []calEvent {
 			}
 			continue
 		}
-		for _, t := range e.occurrences(from, to) {
+		for _, t := range e.occurrences(ctx, from, to) {
 			if e.rrule != nil && moved[e.uid+"|"+fmt.Sprint(t.Unix())] {
 				continue
 			}

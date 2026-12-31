@@ -243,7 +243,7 @@ The rows below that are not pinned by `tools/pins` stay as described until you d
 | Base image `alpine:3.24` (+ `apk add` packages) | Pinned by digest (`tools/pins`). `apk add` always follows the 3.24 repo | Frozen base; packages still follow the repo | As above; fully freezing apk packages would need version pins per package |
 | Base image `rust:1-bookworm` (+ `rustup target add`) | Pinned by digest (`tools/pins`) (follows Rust 1.x) | Fixed Rust version | Rust updates can break or fix the librespot build; `--locked` keeps the crates fixed either way |
 | Base image `ubuntu:16.04` (+ `apt-get install` cross toolchain) | Pinned by digest (`tools/pins`). Xenial is end of life, so it hardly changes | Little in practice | Pin costs nothing here; mainly protects against a swapped image |
-| `alac` (Apple ALAC decoder for shairport-sync) | Follows HEAD; the built commit is recorded in `alac.commit` | A fixed commit | Upstream has no tags; pinning means checking new commits by hand |
+| `alac` (Apple ALAC decoder for shairport-sync) | Fixed to one commit (`tools/build-shairport.sh`), recorded in `alac.commit` | Following HEAD | Upstream has no tags; new commits are checked by hand before the pin moves |
 | Tidal bundle `.deb` packages (Debian archive, incl. OpenSSL 1.0.2) | Whatever the archive serves; checksums recorded in `SHA256SUMS` after download | Compare against known checksums | Old archive rarely changes; pinning would stop a swapped package |
 | Already named by upstream (dropbear, librespot, sendspin, shairport-sync, snapcast, bluez-alsa, fdk-aac, pupnp, gmrender, BlueZ, mbedTLS, curl, FLAC, alsa-lib, OpenSSL, opus, Go, ffmpeg, Tidal binary) | Fixed versions; the fork only added integrity checks (checksum or tag-commit comparison) | Nothing | Updating one means changing version and checksum/commit together |
 | sendspin-cli (sendspin-cpp-cli) with sendspin-cpp and its libraries, gcc/binutils/cmake for its build | **Not decided.** `tools/sendspin-cpp.versions` holds every tag with its commit and every tool archive with its checksum; see *sendspin-cpp-cli: build and versions* | Option A: stay on the recorded release until someone bumps it | Option A is reproducible and every update is a deliberate step; option B (bump to the newest release before each release) gets fixes sooner but can break the build on a new upstream release, which then stops the build until the patches are updated |
@@ -1682,8 +1682,8 @@ that take network input) could rename those away and put its own in their place.
   locked one. If all are locked, new addresses share one entry ("overflow"): counted and logged, never locked, braked
   to one check per 10 s with at most 3 queued (30 s ahead); beyond that an immediate 429 with Retry-After, so a
   flood cannot push the queue hours ahead and the owner gets in within seconds once it pauses. This is a deliberate
-  trade-off (owner availability over a hard stop; 6 guesses a minute bound brute force); on the Invoke the firewall
-  admits only the LAN /24, fewer addresses than the list holds, so the list cannot fill there.
+  trade-off (owner availability over a hard stop; 6 guesses a minute bound brute force). In a usual home
+  network (/24) there are fewer addresses than the list holds. The firewall itself limits senders only with `FIREWALL_FROM`.
   The web servers got read and idle timeouts (no write timeout: the event stream stays open). Connections are capped at 8 per
   address and 64 in all; when all are taken, the oldest idle or not-signed-in connection is closed for the new one,
   and connections that never signed in are closed after 10 s idle. Tests: `TestLoginConcurrentGuessesCounted`,
@@ -2532,3 +2532,28 @@ dial and reset); the password is made only then. Once there is a password, the s
 - Ours is saved and survives a restart. Muted on the speaker when we start, or when the connection to `audio-ui` comes back,
   turns ours off (at the start before the first recording); not muted never turns it on. Saving the voice settings or
   restoring a backup can turn the microphone off, never on.
+
+## Protecting the speaker, as of v1.1.0
+
+The changes are in the changelog. Why some things are the way they are now:
+
+- **The microphone is protected by the device node** (`mic_private` in `targets/invoke/target.sh`): the vendor's udev rules make
+  everything in `/dev/snd` 0777. Only the capture nodes become 0600 root; `dsnoop` opens the node again in every program that
+  joins, so this covers the shared input too. Only programs of ours that run as root record.
+- **The Bluetooth agent decides, not only the adapter's "pairable".** A device that asks for no lasting bond reaches the agent
+  even while the adapter is not pairable. `JustWorksRepairing = confirm` leaves pairing again to the agent too.
+- **`no_new_privs` for afterpartyd and castrecv as a whole**, set for every thread at the start. The vendor's system has setuid
+  programs; root itself loses nothing by it.
+- **No unsigned way to an update for the project's own address.** A custom release address in GitHub's format still works; the
+  package there needs the signature as well.
+- **`tools/recipe.sh`**: programs built from other projects are checked by the content of their build script, not by date: a
+  fresh clone gives every file a new date.
+
+Known and left, with the reason:
+
+- *First come, first served* when adding to Home Assistant: a button press there would break the one-click setup. `--solo` closes it.
+- Players run as root while the output is a Bluetooth speaker: changing that needs a test with one.
+- The web page speaks plain HTTP by default: a self-made certificate warns in every browser. HTTPS is one switch away.
+- A page on the internet could keep the login locked through the owner's own browser (DNS rebinding); it learns nothing by it.
+- Mute can be lifted by the owner's web page or an API key with full access, and by a press that snoozes an alarm: the press
+  belongs to the vendor's software.

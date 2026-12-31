@@ -5,7 +5,7 @@
 #    über dem ro-SquashFS). Der Original-sshd startet nie wieder: boot.sh hält ihn sofort an, sein Programm wird durch
 #    eine Sperre ersetzt; startet das eigene nicht, versucht der Hook es mit einem frischen Host-Schlüssel.
 #  - Bluetooth-Funk per rfkill gesperrt, solange SERVICE_BLUETOOTH="off" (sonst bliebe der Controller verbindbar)
-#  - dnsmasq ohne root (DNSMASQ_USER, z. B. "shell"), ab seinem nächsten Start
+#  - dnsmasq ohne root (DNSMASQ_USER, Vorgabe "shell"), ab seinem nächsten Start
 #  - adbd (Port 5555, root ohne Anmeldung) aus, sobald $D/disable-adb existiert: schon in boot.sh, dann zuerst in
 #    target_init und in jedem Durchlauf; nie wieder an, auch nicht, wenn das eigene dropbear ausfällt (Rettung dann
 #    über ein Update aus der Weboberfläche, docs/INVOKE.md)
@@ -145,6 +145,19 @@ ipv6_off(){
   done
 }
 
+# mic_private: only root may record. The stock software opens every sound device to everybody, so a player that was taken
+# over could listen, also while the microphone is muted. Playing needs only the other nodes. Who shares a running recording
+# (dsnoop) opens the device once more, so this closes that way as well.
+mic_private(){
+  for f in ${AFTERPARTY_SND:-/dev/snd}/pcmC*D*c; do
+    [ -c "$f" ] || [ -n "${AFTERPARTY_SND:-}" ] || continue
+    [ "$(stat -c '%u %a' "$f" 2>/dev/null)" = "$(id -u) 600" ] || { chown "$(id -u):$(id -g)" "$f" && chmod 600 "$f"; } 2>/dev/null || log "ERROR: $f stays open to every program"
+  done
+}
+
+# target_early: what cannot wait for the first round (boot.sh, right after the start)
+target_early(){ ipv6_off; mic_private; }
+
 adb_off(){
   [ -e $D/disable-adb ] || return 0
   # getprop braucht ANDROID_PROPERTY_WORKSPACE (fehlt hier), stop geht über den init-Socket
@@ -243,7 +256,7 @@ dns_strict(){
     log "dnsmasq: strict-order added (takes effect at the next start)"
 }
 
-# dnsmasq ohne root (DNSMASQ_USER): der DNS-Teil, der Antworten aus dem Netz auswertet, läuft dann als dieser Benutzer.
+# dnsmasq ohne root (DNSMASQ_USER, Vorgabe "shell"; "root" = wie vom Hersteller): der DNS-Teil, der Antworten aus dem Netz auswertet, läuft dann als dieser Benutzer.
 # Der Autostart-Haken (dhcp-script) bleibt root: dnsmasq startet ihn aus einem Hilfsprozess mit root-Rechten
 # (dhcp-scriptuser, Vorgabe root). Die Nameserver- und Hosts-Datei des Herstellers sind nur für ihren Besitzer lesbar:
 # der Hook hält lesbare Kopien in DNSQ_DIR aktuell. Nicht in $D: das ist nur für root zugänglich, und dnsmasq liest
@@ -255,8 +268,8 @@ DNSQ_OWNERS=${AFTERPARTY_DNS_OWNERS:-0 1013}   # root und dhcp (dhcpcd schreibt 
 dns_user(){
   f=${AFTERPARTY_DNSMASQ:-/data/dnsmasq.conf}
   [ -f "$f" ] || return 0
-  u=$(cfg DNSMASQ_USER)
-  if [ -z "$u" ] || [ "$u" = root ]; then
+  u=$(cfg DNSMASQ_USER); u=${u:-shell}
+  if [ "$u" = root ]; then
     grep -q "^resolv-file=$DNSQ_DIR/" "$f" || return 0
     o=$D/dnsmasq.conf.orig
     dns_set "$f" "$(dns_orig $o user root)" "$(dns_orig $o group root)" "$(dns_orig $o resolv-file /etc/dnsmasq-resolv.conf)" \
@@ -403,6 +416,7 @@ target_quiet_tick(){
 target_tick(){
   target_quiet_tick
   setup_home
+  mic_private
   adb_off
   vendor_sshd_off
   vendor_reset_off

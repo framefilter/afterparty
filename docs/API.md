@@ -18,7 +18,7 @@ over the ESPHome native API instead (`haLink` below).
   (`PUT /api/settings/device`), backup and restore.
 - Credentials for other services, the microphone and updates need a session too: `PUT /api/settings/homeAssistant`,
   `.../haLink`, `.../voice`, `.../update`, `GET /api/esphome/key`, `POST /api/ha/test`, `/api/update/upload` and `/api/update/rollback`. A stolen
-  key can then neither redirect the Home Assistant token, nor read the ESPHome key, nor send the microphone elsewhere,
+  key can then neither redirect the Home Assistant token, nor read the ESPHome key, nor point the voice assistant at another microphone or room,
   nor roll back an update. Copying settings to other speakers leaves out `homeAssistant` for the same reason.
 - Also session only, because they reveal addresses, names or private content, search the network or use the
   microphone: `PUT /api/settings/https`, `PUT /api/settings/syslog`, `GET /api/diag`, the logs (`/api/logs*`),
@@ -164,7 +164,7 @@ The metrics, all prefixed `afterparty_`:
 | `chime` | play the chime |
 | `briefing` | play the briefing |
 | `voice` | voice assistant: listen now |
-| `voice_mute` | voice assistant: toggle the microphone (to set a state, use `POST /api/voice/mute`) |
+| `voice_mute` | voice assistant: toggle the microphone (to set a state, use `POST /api/voice/mute`). A key with full access can do this too |
 
 **Buttons:** a button can also have the press types `double` and `triple`. Once one of them is mapped, a short press
 waits 450 ms for more presses.

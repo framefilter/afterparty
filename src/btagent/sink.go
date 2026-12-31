@@ -47,6 +47,7 @@ type sinkState struct {
 	mu        sync.Mutex
 	scanUntil time.Time
 	busy      string
+	pairing   string // the speaker Pair is running for right now; reconnecting a paired one never allows a new pairing
 	err       string
 	errEn     string // err auf Englisch (Oberfläche)
 	want      string
@@ -128,6 +129,18 @@ func (s *sinkState) setErr(en, de string) {
 	}
 }
 
+func (s *sinkState) pairingWith(d dbus.ObjectPath) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pairing != "" && devPath(s.pairing) == d
+}
+
+func (s *sinkState) setPairing(addr string) {
+	s.mu.Lock()
+	s.pairing = addr
+	s.mu.Unlock()
+}
+
 func adapterCall(method string, args ...any) error {
 	return bus.Object(bluez, dbus.ObjectPath("/org/bluez/"+*adapter)).Call("org.bluez.Adapter1."+method, 0, args...).Err
 }
@@ -181,7 +194,9 @@ func (s *sinkState) connect(addr string) {
 		}
 		if !d.Paired {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			s.setPairing(addr)
 			err := devCall(ctx, addr, "Pair")
+			s.setPairing("")
 			cancel()
 			if err != nil && !strings.Contains(err.Error(), "AlreadyExists") {
 				s.setErr(fmt.Sprintf("pairing with %s: %v", d.Name, err), fmt.Sprintf("Koppeln mit %s: %v", d.Name, err))

@@ -24,6 +24,9 @@ func eraseWebServer(t *testing.T) (*webServer, *httptest.Server, string, *int) {
 	spawned := 0
 	eraseSpawn = func() error { spawned++; return nil }
 	sleepFn = func(time.Duration) {}
+	oldSelf := fromSpeaker
+	fromSpeaker = func(*http.Request) bool { return false } // the tests run on one computer
+	t.Cleanup(func() { fromSpeaker = oldSelf })
 	t.Cleanup(func() { dataDir, eraseSpawn, sleepFn = oldDir, oldSpawn, oldSleep })
 	os.MkdirAll(filepath.Join(dataDir, "lib"), 0o755)
 	os.WriteFile(filepath.Join(dataDir, manifestRel), []byte("0 755 ./bin/afterpartyd\n0 755 ./hook.sh\n"), 0o644)
@@ -198,6 +201,42 @@ func TestFirstPasswordNotFromTheSetupNetwork(t *testing.T) {
 	} {
 		if got := fromSetupNet(at(c.local, c.remote)); got != c.setup {
 			t.Errorf("%s von %s: %v", c.local, c.remote, got)
+		}
+	}
+}
+
+// The first password never comes from a program on the speaker, by whatever address it calls.
+func TestFirstPasswordNotFromTheSpeaker(t *testing.T) {
+	for _, c := range []struct {
+		local, remote string
+		self          bool
+	}{
+		{"127.0.0.1:80", "127.0.0.1:4000", true},
+		{"[::1]:80", "[::1]:4000", true},
+		{"10.0.0.3:80", "10.0.0.3:4000", true},
+		{"10.0.0.3:80", "[::ffff:10.0.0.3]:4000", true},
+		{"10.0.0.3:80", "10.0.0.9:4000", false},
+		{"10.0.0.3:80", "kaputt", true},
+	} {
+		req := httptest.NewRequest("POST", "/api/first-password", nil)
+		req.RemoteAddr = c.remote
+		a, _ := net.ResolveTCPAddr("tcp", c.local)
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, net.Addr(a)))
+		if got := fromSpeaker(req); got != c.self {
+			t.Errorf("%s from %s: %v", c.local, c.remote, got)
+		}
+	}
+	w, srv, _, _ := eraseWebServer(t)
+	os.WriteFile(passwordOpenFile(w.app.cfg), nil, 0o600)
+	w.login.setHash("")
+	fromSpeaker = func(*http.Request) bool { return true }
+	if code, _, _ := postJSON(t, srv, "/api/first-password", `{"password":"neu12345"}`, nil); code != 403 {
+		t.Fatalf("from the speaker itself: %d", code)
+	}
+	fromSpeaker = func(*http.Request) bool { return false }
+	for _, p := range []string{"/api/first-password", "/api/login"} {
+		if code, _, _ := postJSON(t, srv, p, `{"password":"`+strings.Repeat("x", 5000)+`"}`, nil); code != 400 && code != 413 {
+			t.Errorf("%s: 5 KB before signing in: %d", p, code)
 		}
 	}
 }

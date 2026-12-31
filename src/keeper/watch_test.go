@@ -34,6 +34,7 @@ func newRoom(t *testing.T) *room {
 	r.set("proc/sys/kernel/sysrq", "0\n")
 	r.set("proc/sys/net/ipv6/conf/wlan0/disable_ipv6", "1\n")
 	r.set("sys/class/rfkill/rfkill0/soft", "0\n")
+	r.set("dev/snd/pcmC0D0c", "")
 	r.set("r/afterparty-dropbear.pid", "50\n")
 	r.program("50", r.path("d/dropbearmulti"), "dropbear", "-p", "22")
 	r.look(0, 1, "the first look always runs the steps")
@@ -100,11 +101,13 @@ func TestEveryChangeIsSeen(t *testing.T) {
 			r.round()
 			os.RemoveAll(r.path("proc/80"))
 		},
-		"link under our name": func() { os.Symlink("/nowhere", r.path("r/afterparty-svc-x.state")) },
-		"log too long":        func() { r.set("d/log/a.log", string(make([]byte, logLimit+1))) },
-		"adb runs":            func() { r.program("60", "/sbin/adbd") },
-		"vendor SSH runs":     func() { r.program("61", "/bin/logwrapper", "/usr/sbin/dropbear", "-B") },
-		"own SSH ended":       func() { os.RemoveAll(r.path("proc/50")) },
+		"link under our name":          func() { os.Symlink("/nowhere", r.path("r/afterparty-svc-x.state")) },
+		"log too long":                 func() { r.set("d/log/a.log", string(make([]byte, logLimit+1))) },
+		"sound card plugged in":        func() { r.set("dev/snd/pcmC3D0c", "") },
+		"microphone open to everybody": func() { os.Chmod(r.path("dev/snd/pcmC0D0c"), 0o666) },
+		"adb runs":                     func() { r.program("60", "/sbin/adbd") },
+		"vendor SSH runs":              func() { r.program("61", "/bin/logwrapper", "/usr/sbin/dropbear", "-B") },
+		"own SSH ended":                func() { os.RemoveAll(r.path("proc/50")) },
 	} {
 		change()
 		r.look(10, 1, what)

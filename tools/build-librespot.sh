@@ -13,7 +13,7 @@ tag=${1:-v0.8.0}
 # Commit des Tags (git ls-remote), bei einem anderen Tag als zweites Argument angeben
 commit=${2:-d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d}
 out=$here/build/librespot
-mkdir -p "$out" "$here/build/cargo-cache"
+mkdir -p "$out" "$here/build/cargo-cache"; rm -f "$out/recipe"
 docker image inspect invoke-rust-armv7 >/dev/null 2>&1 || \
   docker build -q -t invoke-rust-armv7 -f "$here/tools/docker/rust-armv7.Dockerfile" "$here/tools/docker"
 drun -v "$out:/out" -v "$here/build/cargo-cache:/usr/local/cargo/registry" -v "$here/tools/patches:/patches:ro" \
@@ -36,3 +36,4 @@ drun -v "$out:/out" -v "$here/build/cargo-cache:/usr/local/cargo/registry" -v "$
   /opt/tc/bin/strip /out/librespot
 '
 file "$out/librespot"; ls -la "$out/librespot"; cat "$out/source.commit"
+sh "$here/tools/recipe.sh" librespot > "$out/recipe" # last: only a finished build has it

@@ -91,8 +91,8 @@ UPDATE_CHECK=""
 # minutes of stable running it stays off until the speaker has run for 30 minutes. "off": a speaker that hangs stays that way until someone unplugs it.
 WATCHDOG="on"
 
-# Härtung (alles aus, solange leer; Hintergrund: docs/INVOKE.md, "The device's old system software"):
-# Kernel-Einstellungen: keine ICMP-Umleitungen, Kernel-Adressen und dmesg verborgen, SysRq aus; auf Kerneln ohne die
+# Härtung (Hintergrund: docs/INVOKE.md, "The device's old system software"). Immer an: Kernel-Adressen und dmesg verborgen,
+# SysRq aus. Mit "on" dazu: keine ICMP-Umleitungen; auf Kerneln ohne die
 # Korrekturen die Abhilfen für CVE-2016-5696 und CVE-2019-11477 (SACK aus). "off"/leer stellt die Originale wieder her.
 HARDEN_SYSCTL=""
 # Ports nur von bestimmten Adressen: "<ports>=<adressen>", durch Leerzeichen getrennt, z. B.
@@ -101,8 +101,8 @@ HARDEN_SYSCTL=""
 # Single ports only: AirPlay's UDP range 6001 to 6011 stays open to all addresses.
 FIREWALL_FROM=""
 # Nur Invoke: dnsmasq des Herstellers (wertet DNS-Antworten aus dem Netz aus) ohne root, ab dem nächsten Neustart.
-# Benutzer und Gruppe gleichen Namens aus der Android-Tabelle des Geräts, z. B. "shell" (2000; "nobody" kennt es nicht,
-# der Hook prüft das vorher). Der Autostart über dnsmasq bleibt root.
+# Benutzer und Gruppe gleichen Namens aus der Android-Tabelle des Geräts; leer = "shell" (2000; "nobody" kennt es nicht,
+# der Hook prüft das vorher), "root" = als root, wie vom Hersteller. Der Autostart über dnsmasq bleibt root.
 DNSMASQ_USER=""
 # Programs that read media from the network run as a user of their own instead of root: Cast's player, the player for radio,
 # podcasts, alarm streams, announcements and uploaded sounds, Music Assistant's player (its keys are copied once to

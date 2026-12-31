@@ -8,7 +8,7 @@
 #   (STAND = ihr Pfad), für Quellen, die dem neuesten Stand folgen.
 #   LIZENZDATEIEN: Pfade in der Quelle, mit "," getrennt. IM-PAKET: Dateien im Paket, mit "," getrennt.
 #   Zusätzlich: Rust-Crates von librespot (Cargo.lock) und Go-Module (go.sum), aufgelöst von tools/third-party.py.
-dropbear      MIT                   tar https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.94.tar.gz 827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84 LICENSE dropbearmulti
+dropbear      MIT                   tar https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.95.tar.gz cf7de5b2e250a95046db6b2881a4220db7ca574bce2a9f8224dbcea79bec304b LICENSE dropbearmulti
 librespot     MIT                   git https://github.com/librespot-org/librespot.git d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d LICENSE bin/librespot
 shairport-sync MIT                  git https://github.com/mikebrady/shairport-sync.git 7ce90d89529dd760488f20592a7cbff626672f6c LICENSES bin/shairport-sync
 mbedtls       Apache-2.0            tar https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6 LICENSE bin/shairport-sync
@@ -37,7 +37,7 @@ micro_opus    Apache-2.0            cpp micro_opus - LICENSE bin/sendspin-cli
 IXWebSocket   BSD-3-Clause          cpp IXWebSocket - LICENSE.txt bin/sendspin-cli
 noise_c       MIT                   cpp noise_c - LICENSE bin/sendspin-cli
 gcc-runtime   GPL-3.0-with-GCC-exception cpp gcc - COPYING3,COPYING.RUNTIME bin/sendspin-cli
-bluez         GPL-2.0-or-later      tar https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz 26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f COPYING,COPYING.LIB bluez/bin/bluetoothd,bluez/bin/hciconfig,bluez/bin/hcitool,bluez/bin/bluealsa
+bluez         GPL-2.0-or-later      tar https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz 6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3 COPYING,COPYING.LIB bluez/bin/bluetoothd,bluez/bin/hciconfig,bluez/bin/hcitool,bluez/bin/bluealsa
 bluez-alsa    MIT                   git https://github.com/arkq/bluez-alsa.git b09f373ea7dbc6e3ecbcb74d7299f5230cdc6e59 LICENSE bluez/bin/bluealsa,bluez/bin/bluealsa-aplay,bluez/lib/libasound_module_pcm_bluealsa.so
 sbc           LGPL-2.1-or-later     tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3.orig.tar.gz 4a358581fb57b98e0c1c34606a35343f31f908f57c26659e51495f75e283785d COPYING.LIB bluez/lib/libsbc.so.1,bluez/bin/bluealsa
 sbc-packaging    LGPL-2.1-or-later     tar https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/sbc/1.3-1/sbc_1.3-1.debian.tar.xz ecaa8a689308c56a6334fcb7b4166967ec41ddfdcb01d063027e2c9c924342e0 copyright bluez/lib/libsbc.so.1

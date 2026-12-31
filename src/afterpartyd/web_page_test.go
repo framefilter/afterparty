@@ -116,6 +116,10 @@ func TestWebPagePasswordInHomeAssistant(t *testing.T) {
 	if shown() != "" {
 		t.Fatal("Passwort bei ausgeschalteter Seite")
 	}
+	pairedESPHome(t, s)
+	if !waitFor(func() bool { return !p.On() }) {
+		t.Fatal("hinzugefügt: Seite noch an")
+	}
 	p.Set(true)
 	first := shown()
 	if !valid(first) || passwordOpen(s.a.cfg) {
@@ -127,7 +131,8 @@ func TestWebPagePasswordInHomeAssistant(t *testing.T) {
 		t.Fatal("jedes Einschalten ändert das Passwort")
 	}
 	p.base.login.sessions["x"] = time.Now().Add(time.Hour)
-	pairedESPHome(t, s).Send(&esphomeapi.ButtonCommandRequest{Key: esphomeKey("web_page_new_password")})
+	ha := dialESPHome(t, s, s.key) // switching the page made Home Assistant reconnect
+	ha.Send(&esphomeapi.ButtonCommandRequest{Key: esphomeKey("web_page_new_password")})
 	if !waitFor(func() bool { return shown() != first }) || !valid(shown()) || valid(first) || len(p.base.login.sessions) != 0 {
 		t.Fatal("Knopf: kein neues gültiges Passwort, oder noch jemand angemeldet")
 	}
@@ -148,6 +153,36 @@ func TestWebPageKeepsOwnPassword(t *testing.T) {
 		if b, ok := e.info.(*esphomeapi.ListEntitiesButtonResponse); ok && b.ObjectID == "web_page_new_password" {
 			t.Fatal("Knopf ohne Wirkung angeboten")
 		}
+	}
+}
+
+// Whoever adds the speaker (again) must not find a password that Home Assistant showed before: page off, password void, and
+// the next time needs a press on the speaker. A password the owner set stays.
+func TestWebPageGeneratedPasswordEndsWithANewKey(t *testing.T) {
+	s, p, shown, valid := passwordPage(t)
+	p.Set(true)
+	old := shown()
+	if err := s.saveKey(nil); err != nil || !valid(old) {
+		t.Fatalf("removed: %v", err)
+	}
+	if err := s.saveKey(bytes.Repeat([]byte{7}, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if shown() != "" || valid(old) || p.base.login.currentHash() != "" || s.a.cfg.Get("WEB_PASSWORD_HASH", "") != "" {
+		t.Fatal("the old generated password is still there")
+	}
+	if !waitFor(func() bool { return !p.On() }) {
+		t.Fatal("page still on")
+	}
+	if p.Switch(true); p.On() || !p.needsPress() {
+		t.Fatal("on again without a press on the speaker")
+	}
+	h, _ := storePassword(s.a.cfg, "eigenes-1")
+	p.base.login.setHash(h)
+	p.Set(true)
+	s.saveKey(nil)
+	if s.saveKey(bytes.Repeat([]byte{8}, 32)); !valid("eigenes-1") || !p.On() {
+		t.Fatal("the owner's own password must stay")
 	}
 }
 
@@ -231,5 +266,28 @@ func TestWebPageFirstTimeNeedsPress(t *testing.T) {
 	turn(false)
 	if turn(true); !p.On() {
 		t.Fatal("beim zweiten Mal wieder ein Tastendruck")
+	}
+}
+
+// A status request (an open web page asks all the time) while Home Assistant's key is being saved: neither waits for the other.
+func TestStatusWhileTheKeyIsSaved(t *testing.T) {
+	start, _ := newSpeaker(t)
+	s := start()
+	saving, asked := make(chan struct{}), make(chan struct{})
+	s.srv.SaveKey = func(key []byte) error { // the server holds its lock here
+		close(saving)
+		time.Sleep(100 * time.Millisecond) // by now the request below waits for that lock
+		return s.saveKey(key)
+	}
+	go func() {
+		<-saving
+		s.Status()
+		close(asked)
+	}()
+	dialESPHome(t, s, make([]byte, 32)).Send(&esphomeapi.NoiseEncryptionSetKeyRequest{Key: []byte(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))})
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("both wait for each other")
 	}
 }

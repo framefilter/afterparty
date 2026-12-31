@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -163,7 +162,10 @@ func (b *briefing) calendar(ctx context.Context, it BriefItem, at time.Time, lan
 		return "", err
 	}
 	day := at.AddDate(0, 0, clamp(it.Days, 0, briefMaxDays))
-	list := eventsOn(evs, day, at.Location())
+	list := eventsOn(ctx, evs, day, at.Location())
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if it.Days == 0 { // heute: was schon vorbei ist, nicht mehr
 		var keep []calEvent
 		for _, e := range list {
@@ -293,20 +295,36 @@ func (b *briefing) Geocode(q, lang string) ([]geoPlace, error) {
 	return out, nil
 }
 
+// fetchMax: how long one part may take
+var fetchMax = 8 * time.Second
+
 // fetchAll holt alle Abschnitte gleichzeitig, je höchstens 8 s; Reihenfolge wie items.
 func (b *briefing) fetchAll(items []BriefItem, set BriefingSettings, ha HASettings, at time.Time) []briefSegment {
 	segs := make([]briefSegment, len(items))
-	var wg sync.WaitGroup
+	type part struct {
+		i   int
+		seg briefSegment
+	}
+	done := make(chan part, len(items))
 	for i, it := range items {
-		wg.Add(1)
+		segs[i] = briefSegment{Type: it.Type}
+		segs[i].setErr(context.DeadlineExceeded)
 		go func(i int, it BriefItem) {
-			defer wg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), fetchMax)
 			defer cancel()
-			segs[i] = b.fetchItem(ctx, it, set, ha, at)
+			done <- part{i, b.fetchItem(ctx, it, set, ha, at)}
 		}(i, it)
 	}
-	wg.Wait()
+	late := time.After(fetchMax + time.Second) // whatever keeps one of them busy: the briefing (an alarm) goes on without it
+	for range items {
+		select {
+		case p := <-done:
+			segs[p.i] = p.seg
+		case <-late:
+			logf("Briefing: not everything was ready in time, going on without it")
+			return segs
+		}
+	}
 	return segs
 }
 

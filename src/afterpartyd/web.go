@@ -43,8 +43,13 @@ func fail(rw http.ResponseWriter, code int, err error) {
 	json.NewEncoder(rw).Encode(map[string]string{"error": err.Error(), "errorEn": english(err)})
 }
 
-func decode(r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+func decode(r *http.Request, v any) error { return decodeMax(r, v, 1<<20) }
+
+// maxSignIn: enough for any password. Before signing in, nobody may make the speaker keep more.
+const maxSignIn = 4 << 10
+
+func decodeMax(r *http.Request, v any, max int64) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, max)
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
