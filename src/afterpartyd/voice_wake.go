@@ -144,27 +144,31 @@ func (v *voiceSat) wakeInfo(set VoiceSettings) []any {
 // detectors: je Wort ein Erkenner (zwischengespeichert, bis sich die Wörter ändern). Ein Wort, das sich nicht
 // laden lässt, steht als Fehler da; die übrigen hören trotzdem.
 func (v *voiceSat) detectors(words []string) []*wakeword.Detector {
+	sens := v.settings().WakeSens
 	v.mu.Lock()
 	cached := v.dets
+	if v.detSens != sens {
+		cached = nil
+	}
 	v.mu.Unlock()
 	var out []*wakeword.Detector
 	for _, name := range words {
 		if i := slices.IndexFunc(cached, func(d *wakeword.Detector) bool { return d.Name == name }); i >= 0 {
 			cached[i].Reset()
 			out = append(out, cached[i])
-		} else if d := v.loadDetector(name); d != nil {
+		} else if d := v.loadDetector(name, sens); d != nil {
 			out = append(out, d)
 		}
 	}
 	v.mu.Lock()
-	v.dets = out
+	v.dets, v.detSens = out, sens
 	v.mu.Unlock()
 	return out
 }
 
 // loadDetector: Modell laden (eigene mit Prüfsumme und Absturzschutz) und eine Sekunde Stille durchrechnen, bevor
 // der Merker fällt: auch ein Fehler beim ersten Lauf trifft so nur dieses Modell.
-func (v *voiceSat) loadDetector(name string) *wakeword.Detector {
+func (v *voiceSat) loadDetector(name, sens string) *wakeword.Detector {
 	set := v.settings()
 	models := wakeModels(set.HiddenWakeWords, v.a.version)
 	i := slices.IndexFunc(models, byName(name))
@@ -177,7 +181,7 @@ func (v *voiceSat) loadDetector(name string) *wakeword.Detector {
 	var d *wakeword.Detector
 	if err == nil {
 		done := loadingGuard(m)
-		if d, err = wakeword.NewDetector(name, b, m.Cutoff, m.Window); err == nil {
+		if d, err = wakeword.NewDetector(name, b, m.cutoffAt(sens), m.Window); err == nil {
 			_, err = d.Feed(make([]int16, wakeword.SampleRate))
 		}
 		done()
@@ -189,10 +193,39 @@ func (v *voiceSat) loadDetector(name string) *wakeword.Detector {
 	return d
 }
 
+// wakeSensitivities: select "Wake word sensitivity" in Home Assistant, names and limits as on Home Assistant Voice (there
+// for Hey Jarvis, the same model). The lower the limit, the easier the word gets through, also by mistake.
+var wakeSensitivities = []struct {
+	id, name string
+	cutoff   float64
+}{{"", "Slightly sensitive", 1}, {"moderate", "Moderately sensitive", wakeword.CutoffModerate}, {"very", "Very sensitive", wakeword.CutoffVery}}
+
+// wakeSensitivity: place in wakeSensitivities, -1 if unknown.
+func wakeSensitivity(id string) int {
+	for i, l := range wakeSensitivities {
+		if l.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// cutoffAt: the limit at this sensitivity. Only for the built-in words; an owner's own model keeps the limit it came with.
+func (m wakeModel) cutoffAt(sens string) float64 {
+	if i := wakeSensitivity(sens); i >= 0 && m.Source == "builtin" {
+		return min(m.Cutoff, wakeSensitivities[i].cutoff)
+	}
+	return m.Cutoff
+}
+
 // stale: Modus oder Aktivierungswörter haben sich seit dem Start der Aufnahme geändert (neu starten). Sonst schickte
 // eine Aufnahme ohne Erkenner nach dem Wechsel auf local dauernd Ton an Home Assistant.
 func (v *voiceSat) stale(words []string) bool {
-	return !slices.Equal(words, v.listenWords(v.settings()))
+	set := v.settings()
+	v.mu.Lock()
+	sens := v.detSens
+	v.mu.Unlock()
+	return !slices.Equal(words, v.listenWords(set)) || len(words) > 0 && sens != set.WakeSens
 }
 
 // keepLocal: Modus local und gerade kein Ton an Home Assistant: der Block bleibt auf dem Gerät. Beim Wechsel zurück

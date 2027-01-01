@@ -415,6 +415,17 @@ voice gets. Each detection is logged with the window mean at the hit and the set
 (hey_jarvis, p=0.99, cutoff 0.97, window 5)"), so a false wake can be judged from the log. Tests `TestWakeHitInfo`,
 `TestWakeLooseSettingWarns`, `TestDetectorHeyJarvis`, `TestDecisionLikeESPHome`.
 
+Wake word over music: the word has to get through at full music volume (music drops only after it), and many
+hits sit just above 0.97. *Wake word sensitivity* (`wakeSens`, `wakeSensitivities`) offers the levels of Home Assistant
+Voice, 0.97/0.92/0.83: measured there for the same Hey Jarvis model with 0.56/0.94/1.5 false wakes per hour on the
+Dinner Party Corpus. Okay Nabu is an older model here than there, so it gets the same steps, not their values (own
+measurement above: one false accept in 21.6 h at 0.90/5). The default stays 0.97. A change loads the detectors again
+(`stale`). `wakeword-check` also tries every model at 0.83. While listening and answering, music drops by 40 dB instead
+of 20 (settings schema 4 moves a stored 20, the old default, once). The mixer keeps the voice
+assistant's lowering apart from the announcements' (`DuckVoice`, `Duck`): before, an announcement ending during a
+conversation brought the music back to full volume. Tests `TestWakeSensitivity`,
+`TestWakeSensitivityLimits`, `TestListeningDuckingMigrates`.
+
 Wake words from Home Assistant (ESPHome link), as linux-voice-assistant does it: microWakeWord models in Home
 Assistant's `config/custom_wake_words` (a `.json` with the `.tflite` next to it; Home Assistant reads the folder at
 start) come with every configuration request. Usable offers (type micro, size up to 512 KB, a SHA-256, an http(s) URL;
@@ -2423,8 +2434,8 @@ sessions and closes port 22; the vendor's sshd stays blocked. It cannot lock any
 settings* turns it on again, a missing config counts as on, disconnecting Home Assistant turns it on, it is on while
 `afterpartyd` keeps failing (switch, web page and erase all live in it), and `install.sh`
 always writes "on": with "off" in a settings file a first install would have cut its own connection with no way back.
-`setting_entities.go`: one table each for switches and numbers (sound, highest volume, ducking, timer on the ring, access point
-guard), a select for the source rule and one switch per alarm. No limit is stored as 0 and shown as 100 %. Room correction has
+`setting_entities.go`: one table each for switches, numbers and selects (sound, highest volume, ducking, timer on the ring, access
+point guard, source rule, wake word sensitivity) and one switch per alarm. No limit is stored as 0 and shown as 100 %. Room correction has
 a switch only when there are filters. An unchanged value is not saved again. Decisions from the review:
 - *Alarm names:* Home Assistant (2026.12) builds the unique ID from the entity's name, not from our object ID. Two alarms with
   the same time and name therefore get the end of the alarm's own ID in the name; a position would let them swap.

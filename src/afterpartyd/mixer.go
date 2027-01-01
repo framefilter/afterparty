@@ -69,18 +69,19 @@ func softvolForDB(db int) int {
 }
 
 type mixSync struct {
-	m       mixerCtl
-	mu      sync.Mutex
-	kick    chan struct{}
-	muted   map[string]bool
-	duck    int            // dB, 0 = aus
-	annPct  int            // Lautstärke der Durchsage in % des Reglerbereichs, 0 = wie "system"
-	trim    map[string]int // dauerhafte Absenkung je Quelle in dB
-	written map[string]int
-	lastAll time.Time
-	ready   map[string]bool
-	step    time.Duration // Pause zwischen den Überblend-Schritten (0 = ohne Überblenden)
-	mirror  string        // Regler der Hersteller-Software, der gespiegelt wird ("" = keiner: nichts abzugleichen)
+	m         mixerCtl
+	mu        sync.Mutex
+	kick      chan struct{}
+	muted     map[string]bool
+	duck      int            // dB, 0 = aus
+	duckVoice int            // the same for the voice assistant (DuckVoice)
+	annPct    int            // Lautstärke der Durchsage in % des Reglerbereichs, 0 = wie "system"
+	trim      map[string]int // dauerhafte Absenkung je Quelle in dB
+	written   map[string]int
+	lastAll   time.Time
+	ready     map[string]bool
+	step      time.Duration // Pause zwischen den Überblend-Schritten (0 = ohne Überblenden)
+	mirror    string        // Regler der Hersteller-Software, der gespiegelt wird ("" = keiner: nichts abzugleichen)
 }
 
 const (
@@ -144,10 +145,19 @@ func (x *mixSync) MutedList() []string {
 	return out
 }
 
-// Duck senkt alle Quellen um db dB ab (0 = wieder normal).
+// Duck senkt alle Quellen für eine Durchsage um db dB ab (0 = wieder normal).
 func (x *mixSync) Duck(db int) {
 	x.mu.Lock()
 	x.duck = db
+	x.mu.Unlock()
+	x.Kick()
+}
+
+// DuckVoice does the same while the voice assistant listens and answers. Apart from Duck, so that an announcement ending
+// meanwhile does not bring the music back; the larger of the two counts.
+func (x *mixSync) DuckVoice(db int) {
+	x.mu.Lock()
+	x.duckVoice = db
 	x.mu.Unlock()
 	x.Kick()
 }
@@ -167,7 +177,7 @@ func (x *mixSync) target(src string) int {
 	if x.muted[src] {
 		return 0
 	}
-	return softvolForDB(x.duck + x.trim[src])
+	return softvolForDB(max(x.duck, x.duckVoice) + x.trim[src])
 }
 
 // ensure legt die Softvol-Regler an: ALSA erzeugt sie erst beim ersten Öffnen des PCM.

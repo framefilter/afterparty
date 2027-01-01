@@ -65,6 +65,8 @@ func TestSettingNumbers(t *testing.T) {
 	number(s, "treble", -20)
 	number(s, "max_volume", 60)
 	number(s, "announcement_ducking", 22.4)
+	number(s, "listening_ducking", 99)
+	number(s, "listening_ducking", 30)
 	s.command(&esphomeapi.SelectCommandRequest{Key: esphomeKey("second_source"), State: "All play together"})
 	number(s, "bass", float32(math.NaN()))
 	s.command(&esphomeapi.SelectCommandRequest{Key: esphomeKey("second_source"), State: "something else"})
@@ -76,6 +78,9 @@ func TestSettingNumbers(t *testing.T) {
 		t.Errorf("Klang: %+v", st.Eq)
 	}
 	e := entityStates(s)
+	if st.Voice.DuckDB != 30 || e["listening_ducking"] != float32(30) {
+		t.Errorf("listening: %d, %v", st.Voice.DuckDB, e["listening_ducking"])
+	}
 	if e["bass"] != float32(5) || e["treble"] != float32(-12) || e["max_volume"] != float32(60) || e["second_source"] != "All play together" {
 		t.Errorf("gemeldet: %v", e)
 	}

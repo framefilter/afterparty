@@ -12,6 +12,8 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Spotify finds the speaker in busy networks.** With many Spotify devices around, apps ask in several packets, and librespot ignored those, so the speaker could disappear from the list after a minute.
 - **The installer asks how you use the speaker:** with Home Assistant (`--ha`: its own web page stays off until you turn it on in Home Assistant) or on its own (`--solo`: web page on, not offered to Home Assistant, Music Assistant off until you switch it on). A scripted first install needs one of the two; updates keep the choice.
 - **Sounds: one short list with real names** (*Speaker > Sounds*): start-up, Bluetooth, wake word, alarm, timer, chime, door bell and beep, each replaceable with your own file. The many leftover files of the original software are folded away below.
+- **Wake word over music:** *Wake word sensitivity* in Home Assistant has the three levels of Home Assistant Voice, for Hey Jarvis and Okay Nabu. A higher level hears you more easily, and wakes by mistake more often: at the highest level about three times as often as before (measured for Hey Jarvis). Your own wake words keep the limit they came with.
+- **Music is almost silent while the speaker listens and answers** (40 dB down, before 20), so that less of it ends up in your question. *Lower music while listening* in Home Assistant changes that; a value you had set yourself stays.
 - **The sound after the wake word can be replaced or turned off,** the latter also in Home Assistant (*Wake sound*).
 - **The mute button works:** it turns the microphone off and on, and one red light on the ring shows that it is off. Before, only the speaker's own software reacted: the ring showed "muted" while the voice assistant kept listening. While an alarm or timer rings, a press also snoozes or ends that.
 - **Setup over Bluetooth (experimental) needs no button press,** and Home Assistant lists the speaker again after a closed or failed try.
@@ -54,6 +56,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Programs that play media from the network no longer have full system rights:** radio, podcasts, alarm streams, announcements, uploaded sounds, Google Cast, UPnP/DLNA, Music Assistant (Sendspin), Spotify, AirPlay and Snapcast. A flaw in one of them no longer opens the whole speaker. Pairings, the Spotify login and the player in Music Assistant stay. While the sound goes to a Bluetooth speaker they still run with full rights.
 
 #### Fixed
+- An announcement that played while you talked to the voice assistant brought the music back to full volume before the conversation was over.
 - **Many half-open connections no longer block Home Assistant's port.** Clients that have not shown the speaker's key get few places; Home Assistant's connections are never closed for them.
 - **Two phones on Bluetooth:** the volume stays with one phone, and the other takes over with the first press of its volume buttons, without a jump in volume. Before, the speaker could keep switching between them.
 - Login: under a flood of wrong passwords, attempts beyond a short queue are turned away at once and not counted against you. At most 64 browsers stay signed in.
@@ -126,6 +129,8 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 #### Neu
 - **Home Assistant fügt den Lautsprecher mit einem Klick hinzu.** Es findet ihn von selbst, setzt den Schlüssel und fragt nach dem Raum; keine Adresse, kein Schlüssel, kein Token einzutragen. Der Sprachassistent ist nach dem Hinzufügen an.
 - **Home Assistant: Der Schalter *Microphone* heißt jetzt *Mute* und wirkt umgekehrt,** wie bei Home Assistant Voice. Automationen mit `switch.…_microphone` brauchen den neuen Schalter.
+- **Aktivierungswort bei Musik:** *Wake word sensitivity* in Home Assistant hat die drei Stufen von Home Assistant Voice, für Hey Jarvis und Okay Nabu. Eine höhere Stufe hört dich leichter und reagiert öfter aus Versehen: auf der höchsten etwa dreimal so oft wie bisher (gemessen für Hey Jarvis). Eigene Aktivierungswörter behalten ihre Schwelle.
+- **Musik ist fast stumm, solange der Lautsprecher zuhört und antwortet** (40 dB leiser, bisher 20), damit weniger davon in deiner Frage landet. *Lower music while listening* in Home Assistant ändert das; ein selbst eingestellter Wert bleibt.
 - **Spotify findet den Lautsprecher auch in vollen Netzen.** Bei vielen Spotify-Geräten fragen Apps in mehreren Paketen, und die überging librespot; so konnte der Lautsprecher nach einer Minute aus der Liste verschwinden.
 - **Der Installer fragt, wie du den Lautsprecher nutzt:** mit Home Assistant (`--ha`: die eigene Weboberfläche bleibt aus, bis du sie in Home Assistant einschaltest) oder für sich (`--solo`: Weboberfläche an, kein Angebot an Home Assistant, Music Assistant aus, bis du es einschaltest). Eine Erstinstallation per Skript braucht eines von beiden; Updates behalten die Wahl.
 - **Installieren ohne Docker und Go.** Ist auf deinem Rechner nichts gebaut, nimmt der Installer das veröffentlichte Paket und prüft die Signatur allein mit Python. Tidal Connect braucht weiter einen Bau.
@@ -162,6 +167,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Programme, die Medien aus dem Netz abspielen, haben keine vollen Systemrechte mehr:** Radio, Podcasts, Weck-Streams, Ansagen, hochgeladene Klänge, Google Cast, UPnP/DLNA, Music Assistant (Sendspin), Spotify, AirPlay und Snapcast. Eine Lücke in einem davon öffnet nicht mehr den ganzen Lautsprecher. Kopplungen, die Spotify-Anmeldung und der Player in Music Assistant bleiben. Geht der Ton an einen Bluetooth-Lautsprecher, laufen sie weiter mit vollen Rechten.
 
 #### Behoben
+- Eine Durchsage während eines Gesprächs mit dem Sprachassistenten stellte die Musik vor dessen Ende wieder auf volle Lautstärke.
 - **Viele halb offene Verbindungen blockieren den Anschluss von Home Assistant nicht mehr.** Wer den Schlüssel des Lautsprechers nicht gezeigt hat, bekommt nur wenige Plätze; Verbindungen von Home Assistant werden dafür nie getrennt.
 - **Zwei Handys per Bluetooth:** Die Lautstärke bleibt bei einem Handy, das andere übernimmt mit dem ersten Druck auf seine Lautstärketasten, ohne Sprung in der Lautstärke. Bisher konnte der Lautsprecher ständig zwischen beiden wechseln.
 - Anmeldung: Bei einer Flut falscher Passwörter werden Versuche über eine kurze Warteschlange hinaus sofort abgewiesen und zählen nicht gegen dich. Höchstens 64 Browser bleiben angemeldet.

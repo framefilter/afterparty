@@ -107,8 +107,8 @@ func defaultSettings() Settings {
 	}
 }
 
-// settingsSchema: Stand der Einstellungsdatei. 3: button names (migrateButtons). 2: nur noch ESPHome als Anbindung (ohne Feld: ältere Versionen).
-const settingsSchema = 3
+// settingsSchema: Stand der Einstellungsdatei. 4: music 40 dB down while listening, before 20. 3: button names (migrateButtons). 2: nur noch ESPHome als Anbindung (ohne Feld: ältere Versionen).
+const settingsSchema = 4
 
 // defaultTimezone: Zeitzone einer neuen Installation, bis der Installer (TIMEZONE) oder die Oberfläche eine setzt
 const defaultTimezone = "UTC"
@@ -209,6 +209,19 @@ func (st *store) copyPrev(b []byte) {
 	st.prevSave = st.now()
 }
 
+// moveSchema: what changed its meaning since the file was written (settingsSchema).
+func (s *Settings) moveSchema() {
+	if s.Schema < 2 && s.HA.Link == "esphome" {
+		s.APIKeysPurge = true // migrateAPIKeys
+	}
+	if s.Schema < 3 {
+		s.Buttons = migrateButtons(s.Buttons)
+	}
+	if s.Schema < 4 && s.Voice.DuckDB == 20 { // the old default; any other value is the owner's
+		s.Voice.DuckDB = defaultVoice().DuckDB
+	}
+}
+
 // mergeDefaults füllt Lücken einer älteren Datei mit Standardwerten.
 func mergeDefaults(s Settings) Settings {
 	d := defaultSettings()
@@ -249,12 +262,7 @@ func mergeDefaults(s Settings) Settings {
 	if s.Voice.Mode != "button" {
 		s.Voice.Mode = "local" // "wake" (Wort in Home Assistant) ging nur über Wyoming
 	}
-	if s.Schema < 2 && s.HA.Link == "esphome" {
-		s.APIKeysPurge = true // migrateAPIKeys
-	}
-	if s.Schema < 3 {
-		s.Buttons = migrateButtons(s.Buttons)
-	}
+	s.moveSchema()
 	s.HA.Link = "esphome" // die einzige Anbindung; auch "legacy" und leer älterer Versionen
 	s.Schema = settingsSchema
 	return s

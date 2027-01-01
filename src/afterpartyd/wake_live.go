@@ -133,7 +133,7 @@ func (v *voiceSat) wakeTestStatus() *wakeTestStatus {
 		PerWord: maps.Clone(t.perWord), Chime: t.chime, Left: int(time.Until(t.until).Seconds() + 0.5)}
 	set := v.settings()
 	if i := slices.IndexFunc(wakeModels(set.HiddenWakeWords, v.a.version), byName(t.names[0])); i >= 0 {
-		st.Cutoff = wakeModels(set.HiddenWakeWords, v.a.version)[i].Cutoff
+		st.Cutoff = wakeModels(set.HiddenWakeWords, v.a.version)[i].cutoffAt(set.WakeSens)
 	}
 	return st
 }

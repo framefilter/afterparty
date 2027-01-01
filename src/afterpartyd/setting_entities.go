@@ -53,14 +53,36 @@ var numberSettings = []numberSetting{
 		}
 		return s.Sources.Max
 	}, func(s *Settings, v int) { s.Sources.Max = v % 100 }},
+	{"listening_ducking", "Lower music while listening", "mdi:microphone-message", "dB", 0, 40,
+		func(s *Settings) int { return s.Voice.DuckDB }, func(s *Settings, v int) { s.Voice.DuckDB = v }},
 	{"announcement_ducking", "Lower music during announcements", "mdi:volume-minus", "dB", 0, 40,
 		func(s *Settings) int { return s.Sources.DuckDB }, func(s *Settings, v int) { s.Sources.DuckDB = v }},
 	{"announcement_volume", "Announcement volume (0 = same as music)", "mdi:bullhorn-variant-outline", "%", 0, 100,
 		func(s *Settings) int { return s.Sources.AnnounceVol }, func(s *Settings, v int) { s.Sources.AnnounceVol = v }},
 }
 
-// sourcePolicies: Auswahl "When a second source starts" -> Settings.Sources.Policy
-var sourcePolicies = []struct{ policy, name string }{{"last", "Newest plays"}, {"mix", "All play together"}}
+type selectSetting struct {
+	id, name, icon string
+	options        []selectOption // the first one also stands for an unknown stored value
+	get            func(*Settings) string
+	set            func(*Settings, string)
+}
+
+type selectOption struct{ value, name string }
+
+var selectSettings = []selectSetting{
+	{"second_source", "When a second source starts", "mdi:playlist-music", []selectOption{{"last", "Newest plays"}, {"mix", "All play together"}},
+		func(s *Settings) string { return s.Sources.Policy }, func(s *Settings, v string) { s.Sources.Policy = v }},
+	{"wake_sensitivity", "Wake word sensitivity", "mdi:tune-vertical", sensitivityOptions(),
+		func(s *Settings) string { return s.Voice.WakeSens }, func(s *Settings, v string) { s.Voice.WakeSens = v }},
+}
+
+func sensitivityOptions() (out []selectOption) {
+	for _, l := range wakeSensitivities {
+		out = append(out, selectOption{l.id, l.name})
+	}
+	return out
+}
 
 func alarmEntityID(a Alarm) string { return "alarm_" + a.ID }
 
@@ -109,16 +131,9 @@ func (s *esphomeSvc) settingEntities() []espEntity {
 			return &esphomeapi.NumberStateResponse{Key: key, State: float32(d.get(&st))}
 		}})
 	}
-	key, names, cur := esphomeKey("second_source"), []string{}, sourcePolicies[0].name
-	for _, p := range sourcePolicies {
-		names = append(names, p.name)
-		if p.policy == st.Sources.Policy {
-			cur = p.name
-		}
+	for _, d := range selectSettings {
+		out = append(out, d.entity(&st))
 	}
-	out = append(out, espEntity{info: &esphomeapi.ListEntitiesSelectResponse{ObjectID: "second_source", Key: key,
-		Name: "When a second source starts", Icon: "mdi:playlist-music", Options: names, EntityCategory: esphomeapi.CategoryConfig},
-		state: func() esphomeapi.Message { return &esphomeapi.SelectStateResponse{Key: key, State: cur} }})
 	for i, name := range alarmEntityNames(st.Alarms) {
 		a := st.Alarms[i]
 		out = append(out, configSwitch(alarmEntityID(a), name, "mdi:alarm", func() bool { return a.Enabled }))
@@ -138,7 +153,7 @@ func (s *esphomeSvc) settingCommand(m esphomeapi.Message) bool {
 	case *esphomeapi.NumberCommandRequest:
 		set = numberChange(m)
 	case *esphomeapi.SelectCommandRequest:
-		set = policyChange(m)
+		set = selectChange(m)
 	}
 	if set == nil {
 		return false
@@ -177,10 +192,25 @@ func numberChange(m *esphomeapi.NumberCommandRequest) func(*Settings) {
 	return nil
 }
 
-func policyChange(m *esphomeapi.SelectCommandRequest) func(*Settings) {
-	for _, p := range sourcePolicies {
-		if m.Key == esphomeKey("second_source") && m.State == p.name {
-			return func(st *Settings) { st.Sources.Policy = p.policy }
+func (d selectSetting) entity(st *Settings) espEntity {
+	key, names, cur := esphomeKey(d.id), []string{}, d.options[0].name
+	for _, o := range d.options {
+		names = append(names, o.name)
+		if o.value == d.get(st) {
+			cur = o.name
+		}
+	}
+	return espEntity{info: &esphomeapi.ListEntitiesSelectResponse{ObjectID: d.id, Key: key, Name: d.name, Icon: d.icon,
+		Options: names, EntityCategory: esphomeapi.CategoryConfig},
+		state: func() esphomeapi.Message { return &esphomeapi.SelectStateResponse{Key: key, State: cur} }}
+}
+
+func selectChange(m *esphomeapi.SelectCommandRequest) func(*Settings) {
+	for _, d := range selectSettings {
+		for _, o := range d.options {
+			if m.Key == esphomeKey(d.id) && m.State == o.name {
+				return func(st *Settings) { d.set(st, o.value) }
+			}
 		}
 	}
 	return nil

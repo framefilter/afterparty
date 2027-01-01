@@ -68,6 +68,13 @@ type Detector struct {
 	HitP    float64 // Mittel (0..1) beim letzten Treffer, fürs Protokoll
 }
 
+// Limits for a more sensitive wake word, as Home Assistant Voice sets them for Hey Jarvis (false wakes per hour on the
+// Dinner Party Corpus, measured there: 0.94 and 1.5; 0.56 at the model's own 0.97). wakeword-check tries the lowest one.
+const (
+	CutoffModerate = 0.92
+	CutoffVery     = 0.83
+)
+
 // minSlices: Pause in Merkmalsschritten (MIN_SLICES_BEFORE_DETECTION in ESPHome).
 const minSlices = 100
 

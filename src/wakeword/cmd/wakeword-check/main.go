@@ -48,24 +48,32 @@ func check(dir, name, clips string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	det, err := wakeword.NewDetector(name, raw, m.Micro.Cutoff, m.Micro.Window)
-	if err != nil {
-		return "", fmt.Errorf("Modell: %w", err)
+	// zuletzt mit der eigenen Schwelle; davor mit der niedrigsten, die sich in Home Assistant wählen lässt
+	if _, _, err := try(raw, name, clips, min(m.Micro.Cutoff, wakeword.CutoffVery), m.Micro.Window); err != nil {
+		return "", fmt.Errorf("empfindlichste Stufe: %w", err)
 	}
-	quiet := make([]int16, 2*wakeword.SampleRate)
-	hit, err := det.Feed(quiet)
-	if err != nil {
-		return "", fmt.Errorf("Modell läuft nicht: %w", err)
-	}
-	if hit {
-		return "", fmt.Errorf("Modell meldet in Stille einen Treffer")
-	}
-	pos, neg, err := checkClips(det, name, clips)
+	pos, neg, err := try(raw, name, clips, m.Micro.Cutoff, m.Micro.Window)
 	if err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%s: %q, Version %d, Schwelle %.2f, Fenster %d, erkannt %d von %d eigenen Beispielen, "+
 		"0 von %d fremden", name, m.WakeWord, m.Version, m.Micro.Cutoff, m.Micro.Window, pos, pos, neg), nil
+}
+
+// try: ein Modell mit dieser Schwelle: lädt, läuft, schweigt in Stille und besteht die Beispiele.
+func try(raw []byte, name, clips string, cutoff float64, window int) (int, int, error) {
+	det, err := wakeword.NewDetector(name, raw, cutoff, window)
+	if err != nil {
+		return 0, 0, fmt.Errorf("Modell: %w", err)
+	}
+	hit, err := det.Feed(make([]int16, 2*wakeword.SampleRate))
+	if err != nil {
+		return 0, 0, fmt.Errorf("Modell läuft nicht: %w", err)
+	}
+	if hit {
+		return 0, 0, fmt.Errorf("Modell meldet in Stille einen Treffer")
+	}
+	return checkClips(det, name, clips)
 }
 
 // checkClips: eigene Beispiele müssen erkannt werden, fremde nie. Jedes Beispiel läuft nach 1 s Ruhe in den drei

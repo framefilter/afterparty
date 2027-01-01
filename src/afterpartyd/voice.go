@@ -46,10 +46,11 @@ type VoiceSettings struct {
 	WakeOff         bool     `json:"wakeOff,omitempty"`
 	HiddenWakeWords []string `json:"hiddenWakeWords,omitempty"`
 	WakeSilent      bool     `json:"wakeSilent,omitempty"` // no tone after the wake word (switch "Wake sound")
+	WakeSens        string   `json:"wakeSens,omitempty"`   // wakeSensitivities: "" (each model's own limit) | moderate | very
 }
 
 func defaultVoice() VoiceSettings {
-	return VoiceSettings{Enabled: true, Mic: "afterparty_mic", Mode: "local", DuckDB: 20}
+	return VoiceSettings{Enabled: true, Mic: "afterparty_mic", Mode: "local", DuckDB: 40}
 }
 
 const (
@@ -79,6 +80,7 @@ type voiceSat struct {
 	active   voiceLink
 	local    bool // Modus local: Mikrofon läuft, Ton bleibt auf dem Gerät (keine LED)
 	dets     []*wakeword.Detector
+	detSens  string                   // WakeSens that dets were loaded with
 	test     atomic.Pointer[wakeTest] // Probe eines Aktivierungsworts (eigene Sperre: micWanted hält v.mu)
 	ptt      time.Time                // Taste: bis dahin schicken
 	pttRun   bool                     // die laufende Pipeline kam von der Taste
@@ -203,7 +205,7 @@ func (v *voiceSat) beginInteraction() {
 	v.ducked = v.ducked || duck
 	v.mu.Unlock()
 	if duck && v.a.mix != nil {
-		v.a.mix.Duck(set.DuckDB)
+		v.a.mix.DuckVoice(set.DuckDB)
 	}
 }
 
@@ -214,7 +216,7 @@ func (v *voiceSat) endInteraction() {
 	v.ducked, v.pttRun, v.ptt, v.until, v.speaking = false, false, time.Time{}, time.Time{}, false
 	v.mu.Unlock()
 	if ducked && v.a.mix != nil {
-		v.a.mix.Duck(0)
+		v.a.mix.DuckVoice(0)
 	}
 	if w != nil {
 		w.endRun()
@@ -590,6 +592,9 @@ func (v *VoiceSettings) check() error {
 	v.DuckDB = clamp(v.DuckDB, 0, 40)
 	if v.Mode != "button" {
 		v.Mode = "local" // auch "wake" älterer Versionen (Aktivierungswort in Home Assistant, nur über Wyoming)
+	}
+	if wakeSensitivity(v.WakeSens) < 0 {
+		v.WakeSens = ""
 	}
 	if err := v.checkWake(); err != nil {
 		return err
