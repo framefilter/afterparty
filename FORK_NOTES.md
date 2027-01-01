@@ -426,6 +426,14 @@ assistant's lowering apart from the announcements' (`DuckVoice`, `Duck`): before
 conversation brought the music back to full volume. Tests `TestWakeSensitivity`,
 `TestWakeSensitivityLimits`, `TestListeningDuckingMigrates`.
 
+What the speaker did not react to (`voice_hear.go`): "wake word almost heard" with the highest window mean (from 0.5 on;
+at or above the limit if it fell into the second after a start or a detection, which does not count), "only digital silence" after 10 s of zeros (both together 30
+lines an hour at most), and with every line about the word the loudest block of
+each of the last ten minutes. So a stretch without an answer shows afterwards whether the word was too weak or there was no
+sound. The p of a detection says nothing about that: it is taken when the limit is crossed, so it is always just above it.
+Numbers only, never sound. Silence is only written down, the recorder is not started again for it: whether the sound
+processor also sends zeros when all is well has not been measured. Tests `TestHearing*`.
+
 Wake words from Home Assistant (ESPHome link), as linux-voice-assistant does it: microWakeWord models in Home
 Assistant's `config/custom_wake_words` (a `.json` with the `.tflite` next to it; Home Assistant reads the folder at
 start) come with every configuration request. Usable offers (type micro, size up to 512 KB, a SHA-256, an http(s) URL;

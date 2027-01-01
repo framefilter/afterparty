@@ -66,6 +66,7 @@ type Detector struct {
 	ignore  int     // < 0: Pause nach Start oder Treffer
 	Last    float64 // letztes Mittel (0..1), für Messungen
 	HitP    float64 // Mittel (0..1) beim letzten Treffer, fürs Protokoll
+	peak    float64 // highest mean since TakePeak
 }
 
 // Limits for a more sensitive wake word, as Home Assistant Voice sets them for Hey Jarvis (false wakes per hour on the
@@ -93,6 +94,13 @@ func NewDetector(name string, model []byte, cutoff float64, window int) (*Detect
 
 // Setting: Schwelle und Fenster, mit denen der Erkenner entscheidet.
 func (d *Detector) Setting() (cutoff float64, window int) { return d.cutoff, d.window }
+
+// TakePeak: the highest window mean (0..1) since the last call, for the log.
+func (d *Detector) TakePeak() float64 {
+	p := d.peak
+	d.peak = 0
+	return p
+}
 
 // Reset: alles von vorn (Frontend, Zustand des Modells, Fenster, Pause).
 func (d *Detector) Reset() {
@@ -216,6 +224,7 @@ func (d *Detector) decide(p uint8, fresh bool) bool {
 		sum += int(q)
 	}
 	d.Last = float64(sum) / float64(d.window) / 255
+	d.peak = max(d.peak, d.Last)
 	if d.ignore < 0 || sum <= int(d.cutoffQ)*d.window {
 		return false
 	}

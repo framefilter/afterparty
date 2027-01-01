@@ -257,12 +257,14 @@ func (v *voiceSat) hearWake(w voiceLink, grp *wakeword.Group, buf []byte, s []in
 	}
 	if t := v.testing(); t != nil {
 		v.testHeard(t, grp, hit)
+		v.hear.skip(grp.Dets)
 		return
 	}
+	v.hear.words(time.Now(), grp.Dets, hit)
 	if hit == nil {
 		return
 	}
-	logf("Voice assistant: wake word detected (%s)", wakeHitInfo(hit))
+	logf("Voice assistant: wake word detected (%s; %s)", wakeHitInfo(hit), v.hear.levels())
 	if v.wakeStops() {
 		return
 	}

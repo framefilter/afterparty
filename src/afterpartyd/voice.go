@@ -80,6 +80,7 @@ type voiceSat struct {
 	active   voiceLink
 	local    bool // Modus local: Mikrofon läuft, Ton bleibt auf dem Gerät (keine LED)
 	dets     []*wakeword.Detector
+	hear     hearing                  // what was heard, for the log (voice_hear.go)
 	detSens  string                   // WakeSens that dets were loaded with
 	test     atomic.Pointer[wakeTest] // Probe eines Aktivierungsworts (eigene Sperre: micWanted hält v.mu)
 	ptt      time.Time                // Taste: bis dahin schicken
@@ -375,6 +376,7 @@ func (v *voiceSat) capture(w voiceLink) {
 		grp = wakeword.NewGroup(dets...)
 		grp.Reset() // not what the models heard while loading
 	}
+	v.hear.start()
 	buf := make([]byte, micChunk)
 	zero := make([]byte, micChunk)
 	samples := make([]int16, micChunk/2)
@@ -384,6 +386,7 @@ func (v *voiceSat) capture(w voiceLink) {
 			return
 		}
 		rms, peak := levelS16(buf)
+		v.hear.block(time.Now(), rms, peak)
 		v.mu.Lock()
 		v.lvlRMS, v.lvlPeak, v.lvlAt = rms, peak, time.Now()
 		v.mu.Unlock()

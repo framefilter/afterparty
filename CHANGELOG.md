@@ -32,6 +32,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Erase all settings:** hold the reset button for about 10 seconds (the light ring turns red and runs down; any button cancels), or use System > Backup & update, which asks for the web password. It erases every setting, login, pairing and key, and the Wi-Fi, and keeps the installed Afterparty; the speaker restarts in setup mode. Then put it on the Wi-Fi, choose a new web password and add it to Home Assistant again. Home Assistant cannot trigger it.
 
 #### Improved
+- **The log helps to see why the speaker did not react to its wake word:** how close the word came, if it came close at all, and how loud it was at the microphone in the last ten minutes. Numbers only, never sound.
 - **A security review before this release, with its findings fixed** (what is and isn't protected: [SECURITY.md](SECURITY.md)):
   - Only root on the speaker can open the microphone. Before, any program there could, even while it was muted.
   - Bluetooth: nobody can pair while the pairing window is closed, not even a phone that was paired before. BlueZ is now 5.88 and the SSH server Dropbear 2026.95, both with security fixes.
@@ -148,6 +149,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Klang und Wecker auch in Home Assistant:** Bass, Höhen, Loudness, Nachtmodus, Raumkorrektur (sobald gemessen), höchste Lautstärke, Absenkung bei Durchsagen und deren Lautstärke, ob nur die neueste Quelle spielt, Timer auf dem Leuchtring, Wechsel zu einem besseren Access Point und ein Schalter je Wecker.
 
 #### Verbessert
+- **Das Protokoll hilft zu sehen, warum der Lautsprecher nicht auf sein Aktivierungswort reagiert hat:** wie nah es dran war, falls überhaupt, und wie laut es am Mikrofon in den letzten zehn Minuten war. Nur Zahlen, nie Ton.
 - **Eine Sicherheitsprüfung vor dieser Version, die Funde sind behoben** (was geschützt ist und was nicht, auf Englisch: [SECURITY.md](SECURITY.md)):
   - Nur root kann auf dem Lautsprecher das Mikrofon öffnen. Vorher konnte es jedes Programm dort, auch bei stummem Mikrofon.
   - Bluetooth: Bei geschlossenem Kopplungsfenster kann sich niemand koppeln, auch kein schon einmal gekoppeltes Handy. BlueZ ist jetzt 5.88 und der SSH-Server Dropbear 2026.95, beide mit Sicherheitskorrekturen.
