@@ -28,7 +28,6 @@ step(){ # step <Name> <Ergebnisdatei> <Skript>
 step "dropbear (SSH)"         build/dropbear/dropbearmulti    tools/build-dropbear.sh
 step "librespot (Spotify)"    build/librespot/librespot       tools/build-librespot.sh
 step "gmrender (UPnP/DLNA)"   build/gmrender/gmediarender     tools/build-gmrender.sh
-step "sendspin-go"            build/sendspin/sendspin-player  tools/build-sendspin.sh
 # sendspin-cli: eigener Cross-gcc (gcc 14, erster Bau dauert lange), Versionen in tools/sendspin-cpp.versions
 step "sendspin-cli (sendspin-cpp)" build/sendspin-cpp/sendspin-cli tools/build-sendspin-cpp.sh
 step "castrecv (Cast)"        build/castrecv/castrecv         tools/build-castrecv.sh

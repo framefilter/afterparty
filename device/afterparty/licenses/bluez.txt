@@ -1,6 +1,6 @@
 bluez
 Licence: GPL-2.0-or-later
-Source: https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz (sha256 26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f)
+Source: https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz (sha256 6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3)
 In the package: bluez/bin/bluetoothd, bluez/bin/hciconfig, bluez/bin/hcitool, bluez/bin/bluealsa
 
 ===== COPYING =====

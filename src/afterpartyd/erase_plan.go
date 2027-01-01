@@ -209,7 +209,7 @@ func ownWhy(r string) string {
 		"esphome.key": "Home Assistant (ESPHome) encryption key", "web-tls.crt": "own HTTPS certificate",
 		"web-tls.key": "own HTTPS certificate", "acme": "Let's Encrypt account and certificates",
 		"initial-password": "generated web password", "wake-custom": "own wake words", "sounds": "own sounds",
-		"librespot-cache": "Spotify login", "sendspin": "Sendspin identity", "sendspin-cli": "Sendspin identity and pairings",
+		"librespot-cache": "Spotify login", "sendspin": "Sendspin identity", "sendspin-cli": "Sendspin identity and pairings", "sendspin-server": "address of Music Assistant",
 		"hostname": "network name", "output.conf": "chosen output", "ports.local": "own firewall ports",
 		"ports.afterpartyd": "ports opened for Home Assistant", "firewall-from.confirmed": "firewall sources",
 		"hook.log": "log", "hook.log.1": "log", "updates": "update files put here by hand", "tidal": "Tidal state",

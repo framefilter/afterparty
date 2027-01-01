@@ -20,9 +20,8 @@ import (
 )
 
 var (
-	sendspinCLI    = filepath.Join(dataDir, "bin", "sendspin-cli")
-	sendspinSock   = filepath.Join(runDir, "sendspin-cli", "control.sock")
-	sendspinGoSock = filepath.Join(runDir, "sendspin-player", "control.sock") // sendspin-go
+	sendspinCLI  = filepath.Join(dataDir, "bin", "sendspin-cli")
+	sendspinSock = filepath.Join(runDir, "sendspin-cli", "control.sock")
 )
 
 // sendspinUIDFn: Benutzer von sendspin-cli (SENDSPIN_UID, services/sendspin.sh); 0 = root. main setzt es auf die config.
@@ -84,9 +83,9 @@ func ctlSockOK(sock string) error {
 	return nil
 }
 
-// sendspinPairs: spielt sendspin-cli (koppelt mit Token)? Dieselbe Wahl wie services/sendspin.sh.
+// sendspinPairs: is the player there (it pairs with a token)?
 func (s *esphomeSvc) sendspinPairs() bool {
-	if !sendspinCLIConfigured(s.a.cfg) {
+	if !sendspinOn(s.a.cfg) {
 		return false
 	}
 	s.mu.Lock()

@@ -1,9 +1,9 @@
 package main
 
-// Eine Lautstärke überall (Vorgabe; services/sendspin.sh startet sendspin-cli und sendspin-go dann mit
+// Eine Lautstärke überall (Vorgabe; services/sendspin.sh startet sendspin-cli dann mit
 // --external-volume): was Music Assistant über Sendspin an Lautstärke und Stumm setzt, stellt afterpartyd am Gerät
 // ein, und jede Änderung am Gerät (Drehrad, Home Assistant, Sprache) meldet es sendspin-cli (player-vol, player-mute),
-// das sie dem Server meldet (sendspin-go versteht dieselben Befehle). Der Player selbst spielt mit voller Verstärkung (keine doppelte Dämpfung). Abgleich
+// das sie dem Server meldet. Der Player selbst spielt mit voller Verstärkung (keine doppelte Dämpfung). Abgleich
 // alle 500 ms über den Steuer-Socket (status-kv); welche Seite sich geändert hat, entscheidet die Richtung.
 // Mit SENDSPIN_VOLUME="own" ist es wie bei Upstream: die Lautstärke von Music Assistant ist eine eigene Verstärkung im
 // Player, unabhängig von der des Geräts.
@@ -13,7 +13,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"syscall"
@@ -33,6 +32,7 @@ type ssStatus struct {
 	external bool
 	meta     map[string]string // Titel, Interpret, Album; nil: der Player nennt keine
 	young    bool              // der Player sagt: kein Strom, oder erst seit weniger als 3 s
+	online   bool              // connected to a server
 }
 
 type ssVolume struct {
@@ -65,22 +65,13 @@ const ssZeroHold = 1500 * time.Millisecond
 
 func newSsVolume(a *app) *ssVolume {
 	return &ssVolume{a: a, now: time.Now,
-		query: func() (ssStatus, error) { return ssQuery(ssSock()) },
-		send:  func(cmd string) error { return ssSend(ssSock(), cmd) }}
+		query: func() (ssStatus, error) { return ssQuery(sendspinSock) },
+		send:  func(cmd string) error { return ssSend(sendspinSock, cmd) }}
 }
 
-// ssSock: Steuer-Socket des Players, der läuft (services/sendspin.sh räumt den des anderen weg).
-func ssSock() string {
-	if _, err := os.Lstat(sendspinGoSock); err == nil {
-		return sendspinGoSock
-	}
-	return sendspinSock
-}
-
-// sendspinCLIConfigured: spielt sendspin-cli (nicht sendspin-go)? Dieselbe Wahl wie services/sendspin.sh.
-func sendspinCLIConfigured(c *shellConfig) bool {
-	return c.Get("SENDSPIN_SERVER", "") != "" && c.Get("SENDSPIN_CLIENT", "") != "go" &&
-		groupEnabled(c, serviceDef{Group: "sendspin", Default: "on"})
+// sendspinOn: is the player switched on?
+func sendspinOn(c *shellConfig) bool {
+	return groupEnabled(c, serviceDef{Group: "sendspin", Default: "on"})
 }
 
 func (b *ssVolume) enabled() bool {
@@ -88,17 +79,18 @@ func (b *ssVolume) enabled() bool {
 }
 
 func (b *ssVolume) running() bool {
-	return groupEnabled(b.a.cfg, serviceDef{Group: "sendspin", Default: "on"})
+	return sendspinOn(b.a.cfg)
 }
 
 var errSendspinOff = errors.New("Sendspin is off")
 
-// sendspinControl: "play" oder "pause" an den Server (Music Assistant), über den Player, der läuft.
-var sendspinControl = func(cmd string) error { return ssSend(ssSock(), cmd) }
+// sendspinControl: "play" oder "pause" an den Server (Music Assistant), über den Player.
+var sendspinControl = func(cmd string) error { return ssSend(sendspinSock, cmd) }
 
 // Run: Abgleich alle 500 ms, die Einstellung alle 5 s neu gelesen.
 func (b *ssVolume) Run() {
 	on, running := false, false
+	moved := newSendspinMoved(b.a.cfg)
 	for i := 0; ; i++ {
 		if i%10 == 0 {
 			running = b.running()
@@ -119,6 +111,7 @@ func (b *ssVolume) Run() {
 		}
 		if err == nil {
 			b.a.src.sendspinMeta(st.meta)
+			moved.seen(st.online)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -316,6 +309,8 @@ func ssQuery(sock string) (ssStatus, error) {
 		case "playing_ms":
 			ms, err := strconv.Atoi(v)
 			st.young = err == nil && ms < 3000
+		case "connected":
+			st.online = v == "1"
 		case "player_volume_external":
 			st.external = v == "1"
 		}

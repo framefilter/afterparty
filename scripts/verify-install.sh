@@ -35,6 +35,8 @@ while read -r p state; do
   if [ "$state" = off ]; then info "  --    $p switched off" "  --    $p ausgeschaltet"; continue; fi
   if echo "$ps" | grep -qE "[/ ]($p)"; then ok "process $p" "Prozess $p"
   elif [ $nowifi = 1 ] && [ "$p" != afterpartyd ]; then info "  --    $p starts once the speaker is on the Wi-Fi" "  --    $p startet, sobald der Lautsprecher im WLAN ist"
+  elif [[ $p == *sendspin-cli* ]] && echo "$ps" | grep -q -- "-find-sendspin"; then
+    info "  --    $p starts once Music Assistant is found in the network" "  --    $p startet, sobald Music Assistant im Netz gefunden ist"
   else bad "process $p is not running" "Prozess $p läuft nicht"; fi
 done <<< "$svc"
 if [ $nowifi = 1 ]; then

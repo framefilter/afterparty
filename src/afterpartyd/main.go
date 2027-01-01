@@ -14,6 +14,9 @@ import (
 
 var version = "dev"
 
+// longCalls: calls of their own that need the settings and run for as long as it takes; the result is the exit code.
+var longCalls = map[string]func() int{"-ble-setup": improvCommand, "-find-sendspin": findSendspinCommand}
+
 // helperCall: Aufrufe, die keinen Dienst starten. Aus librespot (--onevent) und shairport-sync: Ereignis weitergeben
 // und sofort enden (events.go). -wake-check: Prüfung eines fremden Modells für das Aktivierungswort im eigenen Prozess
 // (wake_check.go). -erase-dry-run, -erase-now, -erase-resume: "Alle Einstellungen löschen" (erase_run.go).
@@ -34,9 +37,9 @@ func helperCall(args []string) bool {
 		err := startNamed(args, deviceMAC(), 2*time.Second, announceIPs, waitStart[args[1]]) // kehrt nur bei einem Fehler zurück
 		fmt.Fprintln(os.Stderr, "afterpartyd "+args[1]+":", err)
 		os.Exit(1)
-	case len(args) >= 2 && args[1] == "-ble-setup":
+	case len(args) >= 2 && longCalls[args[1]] != nil:
 		configureTarget(&shellConfig{path: filepath.Join(dataDir, "config")})
-		os.Exit(improvCommand())
+		os.Exit(longCalls[args[1]]())
 	}
 	return false
 }

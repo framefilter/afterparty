@@ -160,7 +160,7 @@
   "services_running": [
    "librespot",
    "gmediarender",
-   "sendspin-player",
+   "sendspin-cli",
    "castrecv",
    "shairport-sync",
    "bluetoothd",

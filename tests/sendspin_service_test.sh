@@ -1,8 +1,6 @@
 #!/bin/sh
-# device/afterparty/services/sendspin.sh: Sendspin-Player sendspin-cli (sendspin-cpp), sendspin-go nur noch auf Wunsch
-# (SENDSPIN_CLIENT="go"), ohne festen Server (nur sendspin-go sucht per mDNS) oder wenn sendspin-cli fehlt. Ein
-# Wechsel des Players wartet nicht: Music Assistant macht aus der neuen Kennung so oder so einen zweiten Player
-# (FORK_NOTES.md, Zusammenführen von Hand), Warten hielte nur den Ton auf.
+# device/afterparty/services/sendspin.sh: the Sendspin player sendspin-cli (sendspin-cpp), with the server from
+# SENDSPIN_SERVER or the one afterpartyd finds, and what the former player sendspin-go left behind.
 # Das Kopplungs-Token von sendspin-cli darf nie im Protokoll landen.
 #   sh tests/sendspin_service_test.sh
 set -u
@@ -14,13 +12,13 @@ check(){ if eval "$2"; then echo "ok    $1"; else echo "FEHLER $1"; fail=1; fi; 
 # setup: frisches Installationsverzeichnis mit nachgebildeten Playern und sleep
 setup(){
   rm -rf "$T/d" "$T/out"; mkdir -p "$T/d/bin" "$T/out"
-  for p in sendspin-cli sendspin-player; do
-    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\necho "${SENDSPIN_PLAYER_VOLUME_FILE:-}" > "%s/volfile"; echo "${SENDSPIN_PLAYER_EXTERNAL_VOLUME:-} ${SENDSPIN_PLAYER_CONTROL_SOCKET:-}" > "%s/ext"\nfor a; do echo "$a"; done > "%s/args"\n' \
-      "$p" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
+  for p in sendspin-cli; do
+    printf '#!/bin/sh\necho %s > "%s/ran"; echo "$HOME" > "%s/home"; echo "$ALSA_CONFIG" > "%s/alsa"\nfor a; do echo "$a"; done > "%s/args"\n' \
+      "$p" "$T/out" "$T/out" "$T/out" "$T/out" > "$T/d/bin/$p"
   done
   # afterpartyd -run-as <uid> <programm>: Aufruf merken, Programm starten (Rechte abgeben kann der Test nicht)
   # -on-wifi <programm>: ohne WLAN ($T/nowifi) startet nichts
-  printf '#!/bin/sh\n[ "$1" != -read-state ] || exec cat "$3"\nif [ "$1" = -on-wifi ]; then echo x >> "%s/waited"; [ ! -e "%s/nowifi" ] || exit 0; shift; exec "$@"; fi\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T/out" "$T" "$T/out" > "$T/d/bin/afterpartyd"
+  printf '#!/bin/sh\n[ "$1" != -read-state ] || exec cat "$3"\nif [ "$1" = -find-sendspin ]; then cat "%s/server" 2>/dev/null; exit; fi\nif [ "$1" = -on-wifi ]; then echo x >> "%s/waited"; [ ! -e "%s/nowifi" ] || exit 0; shift; exec "$@"; fi\necho "$*" > "%s/runas"\nshift 2\nexec "$@"\n' "$T" "$T/out" "$T" "$T/out" > "$T/d/bin/afterpartyd"
   # chown nur für die FIFO von alsa-quiet nachgebildet (ein Test ohne root kann keinen anderen Besitzer setzen)
   printf '#!/bin/sh\ncase "$2" in /proc/*/fd/*) echo "$*" > "%s/fifo-chown"; exit 0 ;; esac\nexec %s "$@"\n' "$T/out" "$(command -v chown)" > "$T/d/bin/chown"
   rm -rf "$T/ss"
@@ -33,7 +31,7 @@ run(){ AFTERPARTY_DIR=$T/d AFTERPARTY_RUN=$T/r AFTERPARTY_SENDSPIN_HOME=$T/ss sh
 ran(){ cat "$T/out/ran" 2>/dev/null; }
 arg(){ grep -qx -- "$1" "$T/out/args"; }
 
-# Ohne WLAN startet kein Player: sendspin-go suchte sonst ohne Pause nach einem Server und lastete den Lautsprecher aus
+# Ohne WLAN startet kein Player
 touch "$T/nowifi"
 for s in '' 'SENDSPIN_SERVER="ma.local:8927"'; do
   setup; echo "$s" > "$T/d/config"; run
@@ -119,9 +117,6 @@ rm "$T/ss/.synced"; echo user > "$T/ss/home/$K/state"; echo 'SENDSPIN_UID="10952
 check "first start, number set by hand: the user's keys" '[ "$(cat "$T/ss/home/$K/state")" = user ] && [ "$(cat "$T/d/sendspin-cli/$K/state")" = user ]'
 setup; printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UID="root"\n' > "$T/d/config"; run
 check "SENDSPIN_UID=root: as root" '[ ! -e "$T/out/runas" ] && [ "$(cat "$T/out/home")" = "$T/d/sendspin-cli" ]'
-setup; mkdir -p "$T/d/sendspin/.config/sendspin"; echo 'client_id: old' > "$T/d/sendspin/.config/sendspin/player.yaml"; run 2>/dev/null
-check "sendspin-go: without root as well, its folder goes along" 'grep -q "^-run-as 10952 $T/r/afterparty-players/sendspin/bin/sendspin-player" "$T/out/runas" && [ "$(cat "$T/out/home")" = "$T/ss/go" ] && grep -q old "$T/ss/go/.config/sendspin/player.yaml" && ! arg --client-id'
-check "sendspin-go: control folder belongs to root" '[ "$(stat -c "%u %a" "$T/r/sendspin-player")" = "$(id -u) 1730" ]'
 unset AFTERPARTY_SENDSPIN_UID
 setup
 printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UID="0; rm -rf /"\n' > "$T/d/config"
@@ -142,50 +137,31 @@ printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UNPAIRED="off"\n' > "$T/d/conf
 run
 check "SENDSPIN_UNPAIRED=off: kein Gastzugang" 'arg --release-device && ! arg --allow-unpaired'
 
-setup
-echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
-mkdir -p "$T/d/sendspin"   # sendspin-go lief hier schon (HOME des alten Dienstes)
-run
-check "Wechsel von sendspin-go: sofort, ohne Warten" '[ ! -e "$T/out/sleep" ] && [ "$(ran)" = sendspin-cli ]'
-
-printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_CLIENT="go"\n' > "$T/d/config"
-rm -f "$T/out/sleep"; run
-check "SENDSPIN_CLIENT=go: zurück zu sendspin-go" '[ "$(ran)" = sendspin-player ] && [ "$(cat "$T/out/home")" = "$T/d/sendspin" ]'
-check "sendspin-go wie bisher (48 kHz/24 bit)" 'arg --daemon && arg --max-sample-rate && arg 48000 && arg --max-bit-depth'
-check "Wechsel zurück: sofort" '[ ! -e "$T/out/sleep" ]'
-# Kennung: immer die Adresse des WLANs. Selbst nähme sendspin-go die der ersten aktiven Schnittstelle, beim Einrichten die
-# des Einrichtungsnetzes (p2p0), nach dem Neustart eine andere: Music Assistant behielte einen toten zweiten Player
-WIFI_IFACE=lo; export WIFI_IFACE; run
-check "sendspin-go: Kennung ist die Adresse des WLANs" 'arg --client-id && arg "$(cat /sys/class/net/lo/address)"'
-mkdir -p "$T/d/sendspin/.config/sendspin"; echo 'client_id: 0b1f-alt' > "$T/d/sendspin/.config/sendspin/player.yaml"; run
-check "sendspin-go: gespeicherte Kennung bleibt" '[ "$(ran)" = sendspin-player ] && ! arg --client-id'
-rm -r "$T/d/sendspin/.config"
-WIFI_IFACE=nicht-da; run; unset WIFI_IFACE
-check "ohne lesbare Adresse: Start ohne Kennung" '[ "$(ran)" = sendspin-player ] && ! arg --client-id && ! arg ""'
-# Lautstärke über einen Neustart merken; als Umgebungsvariable, ältere Player übergehen sie
-check "sendspin-go: Lautstärke im eigenen Verzeichnis gemerkt" '[ "$(cat "$T/out/volfile")" = "$T/d/sendspin/volume" ]'
-check "sendspin-go: Lautstärke des Geräts, Steuer-Socket nur für root" '[ "$(cat "$T/out/ext")" = "true $T/r/sendspin-player/control.sock" ] && [ "$(stat -c %a "$T/r/sendspin-player")" = 700 ]'
-: > "$T/r/sendspin-player/control.sock"; echo 'SENDSPIN_VOLUME="own"' >> "$T/d/config"; run
-check "sendspin-go mit SENDSPIN_VOLUME=own: eigene Verstärkung, alter Socket weg" '[ "$(cat "$T/out/ext")" = " $T/r/sendspin-player/control.sock" ] && [ ! -e "$T/r/sendspin-player/control.sock" ]'
+# What sendspin-go left goes, but not while the version to go back to still plays with it
+setup; echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
+mkdir -p "$T/d/sendspin/.config" "$T/d/.prev/bin" "$T/ss/go/.config" "$T/elsewhere2"; : > "$T/d/.prev/bin/sendspin-player"; : > "$T/elsewhere2/keep"
+ln -s "$T/elsewhere2" "$T/ss/go/link"; chmod 711 "$T/ss"; run 2>/dev/null
+check "sendspin-go: its files stay while the version before needs them" '[ -d "$T/d/sendspin" ] && [ -d "$T/ss/go" ] && [ "$(ran)" = sendspin-cli ]'
+rm "$T/d/.prev/bin/sendspin-player"; chmod 755 "$T/ss"; run 2>/dev/null
+check "sendspin-go: nothing is deleted in a folder that is not as root makes it" '[ -d "$T/ss/go/.config" ]'
+chmod 711 "$T/ss"; run 2>/dev/null
+check "sendspin-go: then they go, links are not followed" '[ ! -e "$T/d/sendspin" ] && [ ! -e "$T/ss/go" ] && [ -e "$T/elsewhere2/keep" ] && [ "$(ran)" = sendspin-cli ]'
 # Standardgerät ohne eigene Wandlerstufe (plug): jede weitere macht das Öffnen etwa achtmal so langsam, Sendspin
 # verlor so die ersten Sekunden Musik
 check "Tonkette: Standardgerät reicht nur durch" 'sed -n "/^pcm.!default {/,/^}/p" "$ROOT/device/afterparty/asound-music.conf" | grep -qx "    type empty"'
 
-setup
-echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
-rm -f "$T/d/bin/sendspin-cli"
-run
-check "ohne sendspin-cli: sendspin-go" '[ "$(ran)" = sendspin-player ]'
-
-setup
-run
-check "ohne SENDSPIN_SERVER: sendspin-go (sucht per mDNS, sendspin-cli ist ohne gebaut)" '[ "$(ran)" = sendspin-player ] && ! arg --server'
-# Ein Pairing-Token, den ein Player ausgibt (ältere Fassung ohne -f, sendspin-go, Fehlermeldung), landet weder über
+echo 192.0.2.1:8927 > "$T/server"; setup; run
+check "without SENDSPIN_SERVER: the server that was found" '[ "$(ran)" = sendspin-cli ] && arg -s && arg 192.0.2.1:8927'
+echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"; run
+check "with SENDSPIN_SERVER: that one" 'arg ma.local:8927 && ! arg 192.0.2.1:8927'
+rm "$T/server"; setup; mkdir -p "$T/r/afterparty-players/sendspin/bin"; : > "$T/r/afterparty-players/sendspin/bin/sendspin-player"; run
+check "the old player's copy in memory goes before the search" '[ ! -e "$T/r/afterparty-players/sendspin/bin/sendspin-player" ]'
+check "search ended without a server: no player" '[ -z "$(ran)" ]'
+# Ein Pairing-Token, den ein Player ausgibt (ältere Fassung ohne -f, Fehlermeldung), landet weder über
 # die Standard- noch über die Fehlerausgabe im Protokoll des Dienstes ($D/log/sendspin.log, vom Hook umgeleitet)
-for c in sendspin-cli sendspin-player; do
+for c in sendspin-cli; do
   setup
-  [ $c = sendspin-player ] && printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_CLIENT="go"\n' > "$T/d/config" \
-    || echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
+  echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
   printf '#!/bin/sh\necho "I cli: token SP:0ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGH"\necho "E: SP:1ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGH" >&2\necho "SP:09ZX8100ABCDEFGHIJ8899KLMNOPQRSTUVWXYZ01"\necho weiter\n' > "$T/d/bin/$c"
   run > "$T/log" 2>&1; sleep 0.3
   check "$c: kein Pairing-Token im Protokoll" '! grep -q "SP:[0-9A-Za-z]\{32,\}" "$T/log" && grep -q weiter "$T/log"'

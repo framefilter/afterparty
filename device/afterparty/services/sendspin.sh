@@ -4,31 +4,27 @@
 # group: sendspin
 # process: sendspin-cli
 # ports:
-# requires: sendspin-cli|sendspin-player
+# requires: sendspin-cli
 # default: on
-# uses: DEVICE_NAME SENDSPIN_SERVER SENDSPIN_CLIENT SENDSPIN_UNPAIRED SENDSPIN_VOLUME SENDSPIN_UID
-# Sendspin-Player für Music Assistant: sendspin-cli (sendspin-cpp, aktuelle Spezifikation). sendspin-go nur mit
-# SENDSPIN_CLIENT="go" in $AFTERPARTY_DIR/config (Rückweg), wenn sendspin-cli fehlt oder
-# ohne SENDSPIN_SERVER: sendspin-cli ist ohne mDNS gebaut und findet den Server nur über die feste Angabe "host:8927"
-# (mDNS-Suche klappt über manche Router zwischen WLAN und LAN ohnehin nicht). Der Player verbindet sich selbst.
+# uses: DEVICE_NAME SENDSPIN_SERVER SENDSPIN_UNPAIRED SENDSPIN_VOLUME SENDSPIN_UID
+# Sendspin-Player für Music Assistant: sendspin-cli (sendspin-cpp, aktuelle Spezifikation), ohne mDNS gebaut: Die Adresse
+# des Servers kommt aus SENDSPIN_SERVER ("host:8927"), sonst sucht afterpartyd ihn. Eine feste Angabe braucht, wessen
+# Router mDNS zwischen WLAN und LAN nicht durchlässt. Der Player verbindet sich selbst.
 # Ausgabe über das ALSA-Standardgerät, das asound-music.conf mit AFTERPARTY_SRC=sendspin auf "afterparty_sendspin"
 # (Quellen-Regler) legt; höchstens 48 kHz/24 bit (DSP läuft mit 48 kHz, spart Resampling).
 D=${AFTERPARTY_DIR:-/data/afterparty}; PATH=$D/bin:$PATH
-# erst mit einer Adresse im WLAN: ohne Netz sucht sendspin-go ohne Pause nach einem Server und lastet den Lautsprecher aus
+# erst mit einer Adresse im WLAN
 [ "${1:-}" = online ] || exec afterpartyd -on-wifi sh "$0" online
 . $D/config 2>/dev/null
 NAME=${DEVICE_NAME:-${AFTERPARTY_NAME:-Afterparty}}
 export ALSA_CONFIG=$D/asound-music.conf AFTERPARTY_SRC=sendspin
-client=cpp
-if [ "${SENDSPIN_CLIENT:-}" = go ] || [ -z "$SENDSPIN_SERVER" ] || ! command -v sendspin-cli >/dev/null 2>&1; then
-  client=go
-fi
-# Wechsel des Players: sendspin-cli meldet sich mit einer anderen Kennung (aus dem eigenen Schlüssel). Music Assistant
-# 2.11 macht daraus einen zweiten Player, auch nach Warten; zusammenführen einmal von Hand (FORK_NOTES.md).
+R=${AFTERPARTY_RUN:-/run}
+# the former player's copy in memory (9 MB); before the search, which never ends in a home without Music Assistant
+rm -f "$R/afterparty-players/sendspin/bin/sendspin-player"
+# Without SENDSPIN_SERVER: look for the server in the network and wait until there is one (sendspin_find.go)
+[ -n "${SENDSPIN_SERVER:-}" ] || SENDSPIN_SERVER=$(afterpartyd -find-sendspin) || exit 1
 # Eine Lautstärke (Vorgabe): die von Music Assistant ist die des Geräts, der Player spielt voll und afterpartyd gleicht
 # über den Steuer-Socket ab (sendspin_volume.go). SENDSPIN_VOLUME="own": eine eigene Verstärkung im Player wie bei Upstream
-R=${AFTERPARTY_RUN:-/run}
-GOCTL=$R/sendspin-player
 U=$(player-user SENDSPIN_UID)
 AS=""; ME=$(id -u)
 SSP=${AFTERPARTY_SENDSPIN_HOME:-$(dirname "$D")/afterparty-sendspin}
@@ -47,6 +43,15 @@ ctl_dir(){
 # root: sound to a Bluetooth speaker, SENDSPIN_UID="root", an older version after going back. Both are kept the same, so
 # the player in Music Assistant stays the same. $SSP/.synced: the file as it was when both were last the same.
 ssp_ours(){ [ ! -L "$SSP" ] && [ -d "$SSP" ] && [ "$(stat -c '%u %a' "$SSP")" = "$ME 711" ]; }
+# What sendspin-go left (the player until v1.0.4-175), as soon as no version to go back to needs it. Its folder without root
+# is emptied as its owner: root deletes nothing where another user can put links
+if [ ! -e "$D/.prev/bin/sendspin-player" ]; then
+  rm -rf "${D:?}/sendspin"
+  if ssp_ours && [ -d "$SSP/go" ] && [ ! -L "$SSP/go" ]; then
+    # shellcheck disable=SC2016
+    afterpartyd -run-as "$(stat -c %u "$SSP/go")" sh -c 'cd "$1" && rm -rf ./* ./.[!.]*' sh "$SSP/go"; rmdir "$SSP/go"
+  fi
+fi
 K=.local/state/sendspin-cli; UST=$SSP/home/$K/state; DST=$D/sendspin-cli/$K/state
 # root_newer: did root play last? Its file has changed since then, or there was never a user (SENDSPIN_UID not set by hand)
 root_newer(){
@@ -111,32 +116,9 @@ as_user(){
   AS="afterpartyd -run-as $U"; BIN=$R/afterparty-players/sendspin/bin/$BIN
   export ALSA_QUIET_UID=$U   # -f /proc/self/fd/2 öffnet die FIFO von alsa-quiet als dieser Benutzer neu
 }
-rm -f "$GOCTL/control.sock"
-if [ $client = go ]; then
-  export HOME=$D/sendspin
-  BIN=sendspin-player; CTL=$GOCTL
-  if [ -n "$U" ]; then as_user go sendspin; else ctl_dir 700; fi
-  # keine Albumbilder anfordern (kein Bildschirm); ältere Player ohne diese Option übergehen die Variable
-  export SENDSPIN_PLAYER_NO_ARTWORK=true
-  mkdir -p "$HOME"; cd "$HOME" || exit 1
-  # Lautstärke (eigene Verstärkung, von Music Assistant) über Neustarts merken; ältere Player übergehen auch das
-  export SENDSPIN_PLAYER_VOLUME_FILE=$HOME/volume
-  # Umgebungsvariablen: ältere Player ohne diese Optionen übergehen sie
-  export SENDSPIN_PLAYER_CONTROL_SOCKET=$GOCTL/control.sock # auch für Pause und Titel
-  [ "${SENDSPIN_VOLUME:-}" = own ] || export SENDSPIN_PLAYER_EXTERNAL_VOLUME=true
-  # Kennung: immer die Adresse des WLANs. Selbst nimmt der Player die der ersten aktiven Schnittstelle, beim Einrichten
-  # die des Einrichtungsnetzes (p2p0), nach dem Neustart wlan0: Music Assistant behielte einen toten zweiten Player
-  # Eine schon gespeicherte Kennung bleibt: eine andere machte wieder einen zweiten Player
-  MAC=""
-  # Gelesen wird die Datei von root in $D: im Verzeichnis des Benutzers könnte dort eine FIFO liegen
-  grep -q '^client_id: *[^ ]' "$D/sendspin/.config/sendspin/player.yaml" 2>/dev/null ||
-    MAC=$(cat "/sys/class/net/${WIFI_IFACE:-wlan0}/address" 2>/dev/null)
-  # shellcheck disable=SC2086
-  exec alsa-quiet -a $AS "$BIN" --daemon --name "$NAME" ${MAC:+--client-id "$MAC"} ${SENDSPIN_SERVER:+--server "$SENDSPIN_SERVER"} --max-sample-rate 48000 --max-bit-depth 24
-fi
 # Schlüssel und Kopplungen in $D/sendspin-cli. Gerät nach jedem Strom freigeben (Afterparty erkennt "spielt" am
 # offenen Gerät). --allow-unpaired: Music Assistant lässt den Player ohne Kopplung als Gast spielen (verschlüsselt,
-# nicht authentifiziert, wie sendspin-go); SENDSPIN_UNPAIRED="off": nur gekoppelte Server (Kopplung über Home
+# nicht authentifiziert); SENDSPIN_UNPAIRED="off": nur gekoppelte Server (Kopplung über Home
 # Assistant), Vorgabe an, damit Server ohne Home Assistant weiter spielen. -f /proc/self/fd/2: ohne Protokolldatei schriebe sendspin-cli das
 # Kopplungs-Token (ein Geheimnis) ins Protokoll; so nicht, mit Zeitstempeln und weiter durch den Filter von alsa-quiet.
 # Nicht /dev/stderr: das fehlt auf dem Invoke, sendspin-cli legte dort eine Datei an (tmpfs) statt zu protokollieren.
@@ -156,5 +138,5 @@ mkdir -p "$HOME"; cd "$HOME" || exit 1
 UNPAIRED=--allow-unpaired; [ "${SENDSPIN_UNPAIRED:-on}" = off ] && UNPAIRED=""
 VOLUME=--external-volume; [ "${SENDSPIN_VOLUME:-}" = own ] && VOLUME=""
 # shellcheck disable=SC2086
-exec alsa-quiet -a $AS "$BIN" --name "$NAME" ${SENDSPIN_SERVER:+-s "$SENDSPIN_SERVER"} --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
+exec alsa-quiet -a $AS "$BIN" --name "$NAME" -s "$SENDSPIN_SERVER" --release-device $UNPAIRED $VOLUME --control-socket "$CTL/control.sock" \
   -f /proc/self/fd/2 --audio-format flac:48000:24:2,pcm:48000:24:2

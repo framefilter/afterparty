@@ -192,7 +192,7 @@ After the reboot the services come up within about 90 s.
 | Bluetooth | press the speaker's **Bluetooth button briefly** (the light ring reacts; pressing again closes the window), then pair "HK Invoke" on the phone within 5 minutes (no PIN). It stays paired and reconnects by itself, also while the speaker is not visible. Setting `BLUETOOTH_PAIRING="always"` keeps it permanently visible |
 | Spotify | "HK Invoke" appears in the Spotify app's device list (same Wi-Fi; Premium) once switched on under System > Services; many accounts are blocked by Spotify, see [FEATURES.md](FEATURES.md) |
 | UPnP/DLNA | off by default: switch it on under System > Services, then pick "HK Invoke" as renderer in your UPnP app; https:// streams work (current CA bundle) |
-| Music Assistant | the player appears via Sendspin (set `SENDSPIN_SERVER`) and, if the Cast provider finds it, as a Chromecast; add it by IP in the Google Cast provider's known hosts if mDNS does not cross your Wi-Fi/LAN |
+| Music Assistant | the player appears via Sendspin (set `SENDSPIN_SERVER` if it does not find the server) and, if the Cast provider finds it, as a Chromecast; add it by IP in the Google Cast provider's known hosts if mDNS does not cross your Wi-Fi/LAN |
 | AirPlay | "HK Invoke" appears in the AirPlay menu of iPhone, iPad and Mac (AirPlay 1, audio only) |
 | Web interface | `http://<speaker-ip>/` (port 80): login page, password set by `install.sh` (or a random one shown once at the end of a first install). The speaker stores only a salted PBKDF2 hash. Change it under System > Access & logs, or later with `scripts/set-web-password.sh` |
 | Tidal | "HK Invoke" appears in the Tidal app's Tidal Connect list |
@@ -328,7 +328,7 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 | Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
 | Wi-Fi setup over Bluetooth fails or hangs | It is experimental: [what to do](../README.md#wi-fi-setup-over-bluetooth-experimental) |
 | Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
-| Music Assistant says "legacy mode" for Sendspin | Expected only with sendspin-go, which speaks the unencrypted dialect: it runs when `SENDSPIN_SERVER` is empty or `SENDSPIN_CLIENT="go"`, and is accepted while "Allow legacy clients" is on. With `SENDSPIN_SERVER="host:8927"` the speaker uses sendspin-cli (current protocol) |
+| Music Assistant shows the speaker twice | Once, after the update that brought the new Sendspin player: it has an identity of its own. Remove the old, unavailable entry in Music Assistant's player settings |
 | No sound, "audio-ui not reachable" | `scripts/verify-install.sh` (plugins, `audio-ui`, source controls); a reboot of the speaker usually fixes it. If `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` or `afterparty-eq.so` is missing, run `install.sh` again (the audio chain needs both) |
 | One source is silent | Home: is it marked *paused (other source)*? It comes back 5 s after the other source stops, or switch to *All play together* (Speaker > Sound). `amixer -c 0 sget "Quelle spotify"` should be 255 |
 | A service keeps failing | Home shows it under *Problems*; System > Services, Log. After an update the speaker rolls back by itself; otherwise switch the service off |

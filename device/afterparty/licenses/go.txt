@@ -1,7 +1,7 @@
 go
 Licence: BSD-3-Clause
 Source: https://go.dev/dl/go1.26.12.src.tar.gz (sha256 7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01)
-In the package: bin/afterpartyd, bin/btagent, bin/castrecv
+In the package: bin/afterpartyd, bin/btagent, bin/castrecv, bin/keeper
 
 ===== LICENSE =====
 

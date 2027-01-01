@@ -75,6 +75,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - Bluetooth: with a phone and a Bluetooth speaker as the output connected at once, a volume change of that speaker could move the volume, up to full. Only the phone's changes count now.
 - A mistyped release address is refused when it is saved. Before, the speaker's main program crashed on it again and again. A bad server name from the radio directory can no longer crash it either.
 - Google Cast: a device that asks but never reads the answers is dropped after two seconds. Before, it could block Cast for everyone.
+- Music Assistant (Sendspin): a new player on every speaker, with encryption and a third of the memory, in place of two different ones. It finds Music Assistant by itself. Before, speakers without a server set used an older player that lost sound when the station changed.
 - Music Assistant (Sendspin): after a restart or an update a speaker could keep searching for the server and stay unavailable. It now finds it with the first answer.
 - Home Assistant's option "Subscribe to logs from the device" works: the speaker's log appears in Home Assistant's log, without passwords, keys and names. Before, the speaker accepted the request and sent nothing.
 - Unusual messages of the Linux kernel are kept in the speaker's logs and sent to Home Assistant as warnings. After a crash they can be the only trace of the cause.
@@ -106,6 +107,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - SSH switched off now stays off. Before, it opened again by itself when Afterparty's main program kept failing.
 
 #### Note
+- **Music Assistant may show the speaker a second time, once.** That happens if no Sendspin server was set on the speaker: the new player has an identity of its own. Remove the old, unavailable entry in Music Assistant's player settings.
 - **Spotify Connect is off on new installs and after *Erase all settings*.** Spotify blocks the player used here (librespot) for more and more accounts: the app connects, then every track is skipped. Nobody has a fix. If your account still works, switch it on under *System > Services* or in Home Assistant; otherwise play Spotify through AirPlay or Music Assistant. Speakers in use keep their setting.
 - **Google Cast is off unless it was switched on in the settings file;** switch it on under *System > Services* or in Home Assistant.
 - **Bluetooth uses the SBC codec only.** AAC is left out for license reasons; phones pick SBC by themselves.
@@ -174,6 +176,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Ein von Hand ohne Rücknahme-Kopie eingespieltes Update, das mittendrin scheitert, sagt das und hinterlässt keine Sperre mehr. Andere Programme auf dem Lautsprecher können Updates nicht mehr blockieren, indem sie den Platz der Sperre belegen.
 - Snapcast: Fehlgeschlagene Starts hinterlassen nicht mehr immer mehr wartende Programme.
 - Installer: Ein Benutzerordner mit Leerzeichen im Pfad und ein Name des Lautsprechers mit `/` oder `&` funktionieren; die letzte Prüfung nimmt den eigenen Port der Weboberfläche.
+- Music Assistant (Sendspin): auf jedem Lautsprecher derselbe neue Player, mit Verschlüsselung und einem Drittel des Speicherbedarfs, statt zweier verschiedener. Er findet Music Assistant von selbst. Bisher nutzten Lautsprecher ohne eingetragenen Server einen älteren Player, der beim Senderwechsel Ton verlor.
 - Music Assistant (Sendspin) und der Lautsprecher haben eine gemeinsame Lautstärke: Der Regler dort stellt die des Lautsprechers, und was am Drehrad oder in Home Assistant geändert wird, erscheint dort. Bisher zeigte er 100 % und war eine zweite Lautstärke obendrauf. `SENDSPIN_VOLUME="own"` bringt das zurück. Wer Music Assistant leiser gestellt hatte, hört Musik nach dem Update lauter: vorher die Lautstärke des Lautsprechers einstellen.
 - Music Assistant (Sendspin): Pause in Home Assistant hält die Musik wirklich an; bisher wurde sie nur stumm und lief weiter. Der Schlummertimer ebenso, für alle Räume, die zusammen spielen; so kommt Musik nicht mehr nach dem nächsten Wecker zurück. Titel und Interpret erscheinen wieder.
 - Spotify: Stand der Regler der App höher als der Lautsprecher, konnte ein Schritt nach unten ihn sehr laut machen. Er folgt dem Regler jetzt schrittweise.
@@ -198,6 +201,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Ausgeschaltetes SSH bleibt jetzt aus. Bisher ging es von selbst wieder auf, wenn das Hauptprogramm von Afterparty immer wieder scheiterte.
 
 #### Hinweis
+- **Music Assistant zeigt den Lautsprecher vielleicht einmal doppelt,** und zwar wenn am Lautsprecher kein Sendspin-Server eingetragen war: Der neue Player hat eine eigene Kennung. Den alten, nicht verfügbaren Eintrag in den Player-Einstellungen von Music Assistant entfernen.
 - **Spotify Connect ist nach einer Neuinstallation und nach *Alle Einstellungen löschen* aus.** Spotify sperrt den Player, den Afterparty nutzt (librespot), für immer mehr Konten: Die App verbindet sich, dann wird jeder Titel übersprungen. Eine Lösung gibt es nicht. Geht dein Konto noch, schalte es unter *System > Dienste* oder in Home Assistant ein; sonst spiel Spotify über AirPlay oder Music Assistant. Lautsprecher in Gebrauch behalten ihre Einstellung.
 - **Google Cast ist aus, wenn es in der Einstellungsdatei nicht eingeschaltet war;** einschalten unter *System > Dienste* oder in Home Assistant.
 - **Bluetooth nutzt nur noch den Codec SBC.** AAC fehlt aus Lizenzgründen; Telefone wählen SBC von selbst.

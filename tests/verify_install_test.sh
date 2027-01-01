@@ -44,10 +44,12 @@ check "Adapter aus: Fehler" 'grep -q "MISSING.*hci0 is not up" "$T/out"'
 echo 'SERVICE_BLUETOOTH="off"' > "$T/config"; v
 check "Bluetooth ausgeschaltet: kein Fehler" '! grep -q "MISSING.*Bluetooth" "$T/out" && grep -q "Bluetooth switched off" "$T/out"'
 # Dienst mit zwei möglichen Programmen (# requires: a|b): jedes zählt; Ports nur aus RETURN-Regeln für das Heimnetz
-printf '#!/bin/sh\n# group: sendspin\n# process: sendspin-cli\n# requires: sendspin-cli|sendspin-player\n# default: on\n' > "$T/services/sendspin.sh"
+printf '#!/bin/sh\n# group: sendspin\n# process: sendspin-cli\n# requires: sendspin-cli|sendspin-alt\n# default: on\n' > "$T/services/sendspin.sh"
 chmod +x "$T/services/sendspin.sh"; : > "$T/config"
-echo '  99 root /data/afterparty/bin/sendspin-player --daemon' > "$T/ps"; v
+echo '  99 root /data/afterparty/bin/sendspin-alt' > "$T/ps"; v
 check "Sendspin: der andere Player zählt auch" '! grep -q "MISSING.*sendspin" "$T/out" && grep -q "OK.*sendspin" "$T/out"'
+echo '  99 root afterpartyd -find-sendspin' > "$T/ps"; v
+check "Sendspin: still looking for Music Assistant is not an error" '! grep -q "MISSING.*sendspin" "$T/out" && grep -q "once Music Assistant is found" "$T/out"'
 : > "$T/ps"; v
 check "Sendspin: keiner läuft, Fehler" 'grep -q "MISSING.*sendspin" "$T/out"'
 cat > "$T/chain" <<S

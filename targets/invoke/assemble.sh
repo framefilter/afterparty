@@ -7,7 +7,7 @@ cp build/dropbear/dropbearmulti "$S/"
 # sources) genau diese Quelle enthält
 [ -s build/shairport/alac.commit ] || { echo "build/shairport/alac.commit missing (run tools/build-shairport.sh)" >&2; exit 1; }
 cp build/shairport/alac.commit "$S/lib/licenses/alac.commit"
-cp build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli \
+cp build/librespot/librespot build/gmrender/gmediarender build/sendspin-cpp/sendspin-cli \
    build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd build/shairport/shairport-sync \
    build/snapclient/snapclient "$S/bin/"
 cp build/bluez/{bluetoothd,bluealsa,bluealsa-aplay,hciconfig,hcitool} "$S/bluez/bin/"
@@ -24,6 +24,8 @@ for l in libssl.so.1.0.0 libcrypto.so.1.0.0 libgnutls-deb0.so.28 libnettle.so.4 
   libk5crypto.so.3 libkrb5.so.3 libkrb5support.so.0 libkeyutils.so.1 libcom_err.so.2 libldap_r-2.4.so.2 liblber-2.4.so.2 \
   libsasl2.so.2 librtmp.so.1 libssh2.so.1 libp11-kit.so.0 libtasn1.so.6 libavcodec.so.57.107.100 \
   libavformat.so.57.83.100 libavutil.so.55.78.100 libswresample.so.2.9.100; do echo "tidal/lib/$l"; done >> "$S/.remove"
+# The Sendspin player until v1.0.4-175; sendspin-cli took over
+echo bin/sendspin-player >> "$S/.remove"
 # D-Bus war bis Oktober 2026 Teil des Tidal-Moduls (jetzt services/dbus.sh, für Bluetooth auch ohne Tidal)
 printf '%s\n' services/tidal-1-dbus.sh tidal/dbus-system.conf >> "$S/.remove"
 if [ "$TIDAL" = 1 ]; then

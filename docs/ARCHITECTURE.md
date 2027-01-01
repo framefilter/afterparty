@@ -89,9 +89,9 @@ alarm/timer tones -> "afterparty_music" directly         announcements -> "after
 `asound-music.conf` (loaded through the `ALSA_CONFIG` hook of the Invoke's `/etc/asound.conf`) defines these PCMs. Every source has its
 own PCM with its own softvol control `Quelle <source>` (spotify, upnp, cast, airplay, bluetooth, sendspin, tidal, snapcast,
 radio): normally at 255 (0 dB), so it does not change the volume; afterpartyd uses it to mute one source (source rule) or to
-lower all of them during an announcement. Programs that only use the ALSA default device (Sendspin/miniaudio,
+lower all of them during an announcement. Programs that only use the ALSA default device (Sendspin,
 Tidal/PortAudio) get their source PCM through `AFTERPARTY_SRC` (`default` = `afterparty_${AFTERPARTY_SRC:-music}`, ALSA `@func getenv`),
-with a `hint` block, otherwise miniaudio picks the ALSA `null` device.
+with a `hint` block, otherwise such programs pick the ALSA `null` device.
 
 Invoke: the vendor service `audio-ui` ducks the ALSA control `music` to 0 at every click of the volume knob, which made
 music drop out. The services therefore use their **own** control `Afterparty Music`, which `audio-ui` does not know.
@@ -130,7 +130,7 @@ interface shows "not connected" and switching back to the built-in output restor
 |---|---|---|---|
 | `librespot.sh` | librespot 0.8.0 (static musl, patched: `--volume-ctrl fixed` does not attenuate) | 57500/tcp (zeroconf) | output via `aplay -D afterparty_spotify`; `--onevent` reports playing, track and volume to afterpartyd |
 | `gmrender.sh` | gmrender-resurrect + libupnp (static), GStreamer of the device | 49494/tcp, 1900/udp | UUID derived from the Wi-Fi MAC |
-| `sendspin.sh` | sendspin-cli 1.0.1 (sendspin-cpp 0.10.0), with `SENDSPIN_SERVER` set; otherwise, or with `SENDSPIN_CLIENT="go"`, sendspin-go 1.8.2 | outgoing 8927 | sendspin-cli: `tools/build-sendspin-cpp.sh` (versions and checksums in `tools/sendspin-cpp.versions`), patches `sendspin-cpp-stop-reason`, `sendspin-cli-goodbye-restart`, `sendspin-cli-native-rates` (only rates the device plays without alsa-lib's resampler, so Music Assistant resamples); keys in `$D/sendspin-cli`, log through `-f /proc/self/fd/2` so the pairing token is never written; control socket `/run/sendspin-cli/control.sock` (directory 0700), through which afterpartyd reads the client ID and the pairing token for Home Assistant (ESPHome API 1.15, `esphome_sendspin.go`); a switch between the two players gives a second player in Music Assistant once, to merge by hand (FORK_NOTES.md). sendspin-go: `Alsa.NoMMap = 1` (mmap on dmix/softvol spun a core; upstream since 1.8.2); `tools/patches/sendspin-release-output.patch`: the ALSA device is released at stream end and on connection loss, so source detection sees the end and the next start; `tools/patches/sendspin-discovery-stop.patch`: mDNS browsing stops once a server is found (before, it queried every 3 s for the player's whole life and left a blocked goroutine per answer); `tools/patches/sendspin-goodbye-restart.patch`: SIGTERM says goodbye "restart", so Music Assistant keeps the player in its group and goes on playing after a restart; `tools/patches/sendspin-spec-state.patch`: client/state per current spec (volume 0 and unmuted are reported, real volume after reconnect), artwork role off; `SENDSPIN_SERVER` |
+| `sendspin.sh` | sendspin-cli 1.0.1 (sendspin-cpp 0.10.0); the server from `SENDSPIN_SERVER`, otherwise the one `afterpartyd -find-sendspin` finds by mDNS (`sendspin_find.go`) | outgoing 8927 | sendspin-cli: `tools/build-sendspin-cpp.sh` (versions and checksums in `tools/sendspin-cpp.versions`), patches `sendspin-cpp-stop-reason`, `sendspin-cli-goodbye-restart`, `sendspin-cli-native-rates` (only rates the device plays without alsa-lib's resampler, so Music Assistant resamples); keys in `$D/sendspin-cli`, log through `-f /proc/self/fd/2` so the pairing token is never written; control socket `/run/sendspin-cli/control.sock` (directory 0700), through which afterpartyd reads the client ID and the pairing token for Home Assistant (ESPHome API 1.15, `esphome_sendspin.go`) | `SENDSPIN_SERVER` |
 | `castrecv.sh` | `src/castrecv` (Go) | 8009/tcp (TLS), 8008, 8443 | Cast receiver emulation, plays with `gst-launch-1.0` |
 | `tidal-2/3-*.sh` | iFi `tidal_connect_application` + bundled libs, avahi 0.6.32 (LD_PRELOAD shim for the missing `avahi` user) | 2019/tcp | optional |
 | `shairport.sh` | shairport-sync 5.6.3 (AirPlay 1, Apple ALAC decoder), tinysvcmdns | 5000/tcp, 6001-6011/udp | does not attenuate; volume, play begin/end and metadata pipe go to afterpartyd |
@@ -292,7 +292,7 @@ reconnecting `Hub`) only by afterpartyd's Invoke target; both through `replace` 
 
 `build.sh` runs `tools/build-*.sh`. Toolchains are Docker images: `tools/docker/xenial-armhf*.Dockerfile` (Ubuntu
 16.04 cross, glibc 2.23 like the speaker; GStreamer/GLib headers), `armv7-musl.Dockerfile` (static dropbear and
-librespot), `rust-armv7.Dockerfile`. The Go programs are pure Go (`CGO_ENABLED=0`) except sendspin-go (cgo, miniaudio).
+librespot), `rust-armv7.Dockerfile`. The Go programs are pure Go (`CGO_ENABLED=0`).
 Outputs go to `build/` (not in git).
 
 ## Security notes

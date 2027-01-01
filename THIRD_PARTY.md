@@ -24,9 +24,6 @@ corresponding source, available from the maintainer on request for three years a
 | boost | BSL-1.0 | `bin/snapclient` | https://archives.boost.io/release/1.84.0/source/boost_1_84_0.tar.bz2 |
 | gmrender-resurrect | GPL-2.0-or-later | `bin/gmediarender` | https://github.com/hzeller/gmrender-resurrect.git |
 | pupnp | BSD-3-Clause | `bin/gmediarender` | https://github.com/pupnp/pupnp.git |
-| sendspin-go | Apache-2.0 | `bin/sendspin-player` | https://github.com/Sendspin/sendspin-go.git |
-| opus | BSD-3-Clause | `bin/sendspin-player` | https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz |
-| go-1.27 | BSD-3-Clause | `bin/sendspin-player` | https://go.dev/dl/go1.27.1.src.tar.gz |
 | go | BSD-3-Clause | `bin/afterpartyd`, `bin/btagent`, `bin/castrecv`, `bin/keeper` | https://go.dev/dl/go1.26.12.src.tar.gz |
 | cldr | Unicode-3.0 | `bin/afterpartyd` | https://github.com/unicode-org/cldr/releases/download/release-49-1/cldr-common-49.1.zip |
 | sendspin-cli | Apache-2.0 | `bin/sendspin-cli` | tools/sendspin-cpp.versions (sendspin-cli) |

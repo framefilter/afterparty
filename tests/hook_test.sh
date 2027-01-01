@@ -130,7 +130,7 @@ check "somebody else's sign of life does not count: the start does" '! silent &&
 sign_of_life; check "own sign of life" '! silent && [ "$(cat $T/r/afterparty-hook.alive)" = 1130 ]'
 eval "$(sed -n '/^hook_sleep(){/,/^}/p' "$ROOT/device/afterparty/hook.sh")"
 rm $T/d/update-pending; echo 1000 > $T/now; kf=0; kp 'exit 1'
-# Wahl zwischen Programmen ("a|b"): eines davon genügt (Sendspin: sendspin-cli oder sendspin-player)
+# Wahl zwischen Programmen ("a|b"): eines davon genügt
 printf '# requires: gibtsnicht-lf|sh cat\n' > $T/alt1.sh   # nur Programme, die jedes System hat (kein aplay: CI)
 printf '# requires: gibtsnicht-lf|gibtsauchnicht-lf\n' > $T/alt2.sh
 check "requires: eines von a|b genügt" 'svc_ready $T/alt1.sh'

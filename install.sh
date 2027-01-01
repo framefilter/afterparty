@@ -394,7 +394,7 @@ if [ -n "$PREBUILT" ]; then
   TIDAL=0
 fi
 need=(build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender
-      build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper
+      build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper
       build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig
       build/bluez/hcitool build/bluez/lib/libsbc.so.1 build/shim/avahi-user-shim.so build/afterpartyd/afterpartyd build/shairport/shairport-sync build/viztap/afterparty-viz-tap.so
       build/viztap/afterparty-eq.so build/snapclient/snapclient)
@@ -622,7 +622,7 @@ REMOTE
   # ports.local älterer Versionen enthielt die Ports aller Dienste: durch die leere Vorlage ersetzen (der Hook öffnet
   # die Ports jetzt je nach eingeschalteten Diensten). Eigene Änderungen bleiben.
   sshd 'f=/data/afterparty/ports.local; [ -f $f ] && [ "$(md5sum < $f | cut -d" " -f1)" = 10189e266e2db551527e95196cce327b ] && cat > $f' < device/afterparty/ports.local || true
-  sshd 'rm -f /data/afterparty/bin/sendspin-player.old /data/afterparty/podium.conf.vor-bluez'
+  sshd 'rm -f /data/afterparty/bin/sendspin-player /data/afterparty/bin/sendspin-player.old /data/afterparty/podium.conf.vor-bluez'
   sshd 'sh -s' <<'REMOTE'
 pid=$(cat /run/afterparty-hook.pid 2>/dev/null); [ -n "$pid" ] && kill "$pid" 2>/dev/null
 sleep 1

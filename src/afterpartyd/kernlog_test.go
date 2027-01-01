@@ -16,7 +16,7 @@ func TestKernelLog(t *testing.T) {
 	k.file, k.now = filepath.Join(t.TempDir(), "kernel.log"), func() time.Time { return now }
 	read := func() string { b, _ := os.ReadFile(k.file); return string(b) }
 	for _, chatter := range []string{"4,1,18246900068,-;Libresnd  snd_open\n", "4,2,18246900068,-;ADDBA RSP: Failed(02:00:00:00:00:01 tid=6)\n",
-		"4,3,18246900068,-;BERLIN_DEBUGFS: rec buf full\n", "4,4,1,-;\n", "broken"} {
+		"4,3,18246900068,-;BERLIN_DEBUGFS: rec buf full\n", "14,5,1,-;init: waitpid returned pid 2083, status = 00000000\n", "4,6,1,-;arun: mgmt.c - init_hdev\n", "4,4,1,-;\n", "broken"} {
 		k.record(chatter)
 	}
 	if read() != "" {

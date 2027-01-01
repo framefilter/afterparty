@@ -27,8 +27,8 @@ const (
 )
 
 var (
-	// all of these come many times an hour on a healthy speaker: sound opened, Wi-Fi block acknowledgment refused, vendor's debug buffer
-	kernChatter = regexp.MustCompile(`^(?:Libresnd\b|ADDBA RSP: Failed|BERLIN_DEBUGFS: rec buf full)`)
+	// what a healthy speaker says: sound opened, Wi-Fi block acknowledgment refused, vendor's debug buffer, a program ended, Bluetooth set up
+	kernChatter = regexp.MustCompile(`^(?:Libresnd\b|ADDBA RSP: Failed|BERLIN_DEBUGFS: rec buf full|init: (?:waitpid returned|untracked) pid|arun: |hci_setup_link_policy|RSSI dropped|Selected Antenna)`)
 	kernNumbers = regexp.MustCompile(`0x[0-9a-fA-F]+|\b[0-9a-fA-F]{8,}\b|\d+`)
 	kernEscape  = regexp.MustCompile(`\\x[89a-f][0-9a-f]`) // the kernel's way to write letters beyond ASCII; control characters stay escaped
 )

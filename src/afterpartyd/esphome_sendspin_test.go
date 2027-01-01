@@ -38,14 +38,6 @@ func TestESPHomeSendspinPairing(t *testing.T) {
 	ta, s := esphomeSetup(t, "")
 	calls := sendspinFake(t, s, "version=1\nname=Test\nclient_id=rhLx_9\nconnected=1\n", "tok-123\n", nil)
 
-	// ohne festen Server spielt sendspin-go: keine Fähigkeit, Token abgeschaltet
-	if c := s.Capabilities(); c.Sendspin.FeatureFlags != 0 || c.Sendspin.ClientID != "" {
-		t.Fatalf("ohne SENDSPIN_SERVER: %+v", c)
-	}
-	if r := s.SendspinPairingToken(); r.Status != esphomeapi.SendspinTokenDisabled || r.Token != "" {
-		t.Fatalf("ohne SENDSPIN_SERVER: %+v", r)
-	}
-	ta.cfg.Set(map[string]string{"SENDSPIN_SERVER": "ma.local:8927"})
 	c := s.Capabilities()
 	if c.Sendspin.FeatureFlags != esphomeapi.SendspinFeaturePairingToken || c.Sendspin.ClientID != "rhLx_9" {
 		t.Fatalf("%+v", c)
@@ -59,7 +51,7 @@ func TestESPHomeSendspinPairing(t *testing.T) {
 	if strings.Join(*calls, " ") != "status-kv pair-token" {
 		t.Fatalf("Aufrufe %q", *calls)
 	}
-	for _, kv := range []map[string]string{{"SENDSPIN_CLIENT": "go"}, {"SENDSPIN_CLIENT": "", "SERVICE_SENDSPIN": "off"}} {
+	for _, kv := range []map[string]string{{"SERVICE_SENDSPIN": "off"}} {
 		ta.cfg.Set(kv)
 		if c := s.Capabilities(); c.Sendspin.FeatureFlags != 0 {
 			t.Fatalf("%v: %+v", kv, c)

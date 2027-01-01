@@ -209,8 +209,7 @@ when green; the next weekly run ticks it off the issue. To bump one:
 
 - **Go**: pick the newest 1.26.x from https://go.dev/dl/, change the `go` line, `sh tools/pins.sh apply`, then run
   the Go tests (`sh tests/run.sh`). CI takes the version from `src/afterpartyd/go.mod`. The `go` lines in go.mod
-  (language version) stay as they are. sendspin's own build has its own Go download with checksum
-  (`GO_VER`/`GO_SHA` in `tools/build-sendspin.sh`); that predates the fork and is bumped there.
+  (language version) stay as they are.
 - **An action**: look up the release on the action's GitHub page, take the full commit SHA of its tag
   (`git ls-remote https://github.com/actions/checkout refs/tags/v4.4.0`; for an annotated tag the line ending in `^{}`),
   change the `action` line (name, SHA, tag), `sh tools/pins.sh apply`. A new action in a workflow needs its own line
@@ -261,7 +260,7 @@ The rows below that are not pinned by `tools/pins` stay as described until you d
 | Ring voice timers, set the mic, let HA reconnect | See the voice review below. |
 | Set the microphone state from Home Assistant | The integration's mic switch sets the state (`POST /api/voice/mute`) instead of toggling, so it cannot end up inverted; older speakers still get the toggle. |
 
-### Sendspin review (sendspin-go 1.8.2, read against its source)
+### Sendspin review (sendspin-go 1.8.2, read against its source; removed in January 2027)
 
 - **Fixed: Sendspin counted as playing forever after the first song.** sendspin-go kept the ALSA device open after
   `stream/end` and across reconnects; Afterparty detects Sendspin by the open device. Effects: "Now playing" and
@@ -498,7 +497,7 @@ done
 exec podman "$@"
 W
 chmod +x <wrapper-dir>/docker
-PATH=<wrapper-dir>:$PATH DRUN_COPY=0 tools/build-sendspin.sh   # likewise the other tools/build-*.sh
+PATH=<wrapper-dir>:$PATH DRUN_COPY=0 tools/build-sendspin-cpp.sh   # likewise the other tools/build-*.sh
 bash tools/build-afterpartyd.sh
 bash scripts/assemble.sh <out>/data --target invoke
 ```
@@ -1042,11 +1041,14 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
 | Music Assistant log | transition-mode warning at each connect, one slow send | no warning or error for the player |
 | Wi-Fi, SSH, HA entities | -48 to -52 dBm, 0 SSH failures, 0 unavailable | -48 to -50 dBm, 0 SSH failures, 0 unavailable |
 
-- **Service:** `services/sendspin.sh` starts sendspin-cli when `SENDSPIN_SERVER` is set; with
-  `SENDSPIN_CLIENT="go"` in the config, without `SENDSPIN_SERVER` (sendspin-cli is built without mDNS, sendspin-go
-  finds the server itself) or without the binary it starts sendspin-go as before. Both binaries ship in the
-  package, so going back is one config line. `# requires:` accepts `a|b` for this (one of them is enough; test in
-  `tests/hook_test.sh`). sendspin-cli keeps its keys in `$D/sendspin-cli` (new on every device, nothing of the
+- **The only player since January 2027; sendspin-go is gone** (9 MB on the flash, 9 MB more memory, unmaintained, errors when
+  a station changes). sendspin-cli is built without mDNS, so afterpartyd looks for the server when `SENDSPIN_SERVER` is
+  empty: `services/sendspin.sh` waits for `afterpartyd -find-sendspin` (`sendspin_find.go`). The address found is kept in
+  `$D/sendspin-server`: it wins among several servers, and is used when three searches find nothing. Two minutes without a
+  connection: afterpartyd searches again and restarts the player if the server is somewhere else. What sendspin-go left
+  (`$D/sendspin`, `afterparty-sendspin/go`) goes with the first start after no version to go back to has the old player.
+  The sections on sendspin-go below and above are history.
+- **Service:** sendspin-cli keeps its keys in `$D/sendspin-cli` (new on every device, nothing of the
   trial), logs with `-f /proc/self/fd/2` (UTC timestamps; without a log file it would print the pairing token, a secret,
   to stdout and so into `log/sendspin.log`; through stderr the dmix filter of `alsa-quiet` still applies), runs at
   log level info, `--no-control`, `--release-device`, `--allow-unpaired`. Test `tests/sendspin_service_test.sh`.
@@ -1191,8 +1193,7 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
   `hass_auto_pair` asks for the token and pairs the unpaired client without approval. afterpartyd gets both
   values from sendspin-cli over its control socket (`status-kv`, `pair-token`; `/run/sendspin-cli`, mode 0700,
   so only root reaches it); the ESPHome API is Noise-only, so the token never travels in clear, and it is never
-  logged. Offered only while sendspin-cli is the player (`SENDSPIN_SERVER` set, not `SENDSPIN_CLIENT="go"`,
-  Sendspin service on); otherwise the status is "disabled". While sendspin-cli is not up the client ID is empty
+  logged. Offered only while the Sendspin service is on; otherwise the status is "disabled". While sendspin-cli is not up the client ID is empty
   and the token "not ready"; Home Assistant asks again with backoff. Tests `TestCapabilitiesAndPairingToken`,
   `TestESPHomeSendspinPairing`, `TestESPHomeSendspinNotRunning` and the aioesphomeapi run
   (`tests/esphome/device_client.py`) failed before. `--allow-unpaired` stays the default (servers without Home
@@ -1205,7 +1206,7 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
 
 ## Sendspin volume is the speaker's volume
 
-- **Default since December 2026, with both players.** It was an option for sendspin-cli only. Speakers without a fixed
+- **Default since December 2026, then with both players.** It was an option for sendspin-cli only. Speakers without a fixed
   `SENDSPIN_SERVER` run sendspin-go, so Music Assistant showed 100 % whatever the speaker played at, and its slider was a second
   volume on top. `tools/patches/sendspin-external-volume.patch` gives sendspin-go the same `--external-volume` and a control
   socket with sendspin-cli's words (`status-kv`, `player-vol`, `player-mute`), in `/run/sendspin-player`, root only. An older

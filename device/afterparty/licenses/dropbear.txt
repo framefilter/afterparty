@@ -1,6 +1,6 @@
 dropbear
 Licence: MIT
-Source: https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.94.tar.gz (sha256 827d3f6e510e7554ee18d5c6a00dfee1a6a555559495e65e2e8f8d41c79eed84)
+Source: https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_2026.95.tar.gz (sha256 cf7de5b2e250a95046db6b2881a4220db7ca574bce2a9f8224dbcea79bec304b)
 In the package: dropbearmulti
 
 ===== LICENSE =====

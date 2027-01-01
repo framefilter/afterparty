@@ -10,7 +10,7 @@ cp -r "$ROOT/scripts" "$ROOT/device" "$ROOT/targets" "$ROOT/THIRD_PARTY.md" "$T/
 cd "$T/repo"
 touch_x(){ for f in "$@"; do mkdir -p "$(dirname "$f")"; echo x > "$f"; done; }
 touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender \
-  build/sendspin/sendspin-player build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd \
+  build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd \
   build/shairport/shairport-sync build/shairport/alac.commit build/snapclient/snapclient build/wake/SOURCE build/wake/hey_jarvis.json build/wake/hey_jarvis.tflite \
   build/bluez/bluetoothd build/bluez/bluealsa build/bluez/bluealsa-aplay build/bluez/hciconfig build/bluez/hcitool \
   build/bluez/lib/libsbc.so.1 build/bluez/libasound_module_pcm_bluealsa.so \

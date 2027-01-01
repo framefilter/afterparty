@@ -16,11 +16,10 @@ L=$ROOT/tools/third-party.list
 field(){ awk -v n="$1" -v f="$2" '$1==n {print $f}' "$L"; }
 # Festgelegter Stand (Prüfsumme oder Commit) steht im Bauskript
 for n in dropbear librespot shairport-sync mbedtls snapcast flac alsa-lib openssl gmrender-resurrect pupnp \
-         sendspin-go opus bluez bluez-alsa; do
+         bluez bluez-alsa; do
   check "Liste = Bauskript: $n" 'ref=$(field "$n" 5); [ -n "$ref" ] && grep -q "$ref" "$ROOT"/tools/build-*.sh'
 done
 check "Liste = go.mod: Go-Toolchain" 'grep -q "go$(grep -h "^toolchain go" "$ROOT/src/afterpartyd/go.mod" | sed "s/toolchain go//").src.tar.gz" "$L"'
-check "Liste = build-sendspin.sh: Go für sendspin-player" 'grep -q "go$(sed -n "s/^GO_VER=//p" "$ROOT/tools/build-sendspin.sh").src.tar.gz" "$L"'
 check "kein fdk-aac in der Liste" '! grep -q -i fdk "$L"'
 for n in $(grep -v "^#" "$L" | awk "NF {print \$1}"); do
   check "Lizenztext und THIRD_PARTY.md: $n" 'f=$ROOT/device/afterparty/licenses/$n.txt; [ -s "$f" ] && grep -q "^Licence: $(field "$n" 2)$" "$f" && grep -q "^| $n |" "$ROOT/THIRD_PARTY.md"'
@@ -48,7 +47,7 @@ check "check-stage: Programm ohne Eintrag abgelehnt" '! python3 "$ROOT/tools/thi
 R=$T/repo; mkdir -p "$R/tools"
 cp -r "$ROOT/scripts" "$ROOT/device" "$ROOT/targets" "$ROOT/THIRD_PARTY.md" "$R/" && cp "$ROOT/tools/version.sh" "$R/tools/"
 touch_x(){ for f in "$@"; do mkdir -p "$(dirname "$R/$f")"; echo x > "$R/$f"; done; }
-touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender build/sendspin/sendspin-player \
+touch_x build/dropbear/dropbearmulti build/librespot/librespot build/gmrender/gmediarender \
   build/sendspin-cpp/sendspin-cli build/castrecv/castrecv build/btagent/btagent build/keeper/keeper build/afterpartyd/afterpartyd \
   build/shairport/shairport-sync build/snapclient/snapclient build/wake/SOURCE build/bluez/bluetoothd build/bluez/bluealsa \
   build/bluez/bluealsa-aplay build/bluez/hciconfig build/bluez/hcitool build/bluez/lib/libsbc.so.1 \

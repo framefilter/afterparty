@@ -30,7 +30,7 @@ OWN = {"bin/afterpartyd", "bin/btagent", "bin/castrecv", "bin/keeper", "lib/lads
        "lib/ladspa/afterparty-viz-tap.so", "lib/afterparty-ssl3compat.so", "lib/avahi-user-shim.so"}
 LICENSE_NAMES = re.compile(r"(?i)^(licen[cs]e|copying|notice|patents|unlicense|copyright)([-._].*)?$")
 # Rust-Crates und Go-Module: welches Programm sie enthält, welcher Eintrag ihren Stand nennt
-ECOSYSTEMS = {"librespot": ("crates", "bin/librespot"), "sendspin-go": ("gomod", "bin/sendspin-player")}
+ECOSYSTEMS = {"librespot": ("crates", "bin/librespot")}
 OWN_GO = {"src/afterpartyd": "bin/afterpartyd", "src/btagent": "bin/btagent", "src/castrecv": "bin/castrecv",
           "src/keeper": "bin/keeper"}
 
