@@ -62,9 +62,9 @@ func (s *setupShow) running(now time.Time) bool {
 	return !s.at.IsZero() && now.Sub(s.at) < 4*time.Second
 }
 
-// setupScene: Einrichtung über Bluetooth läuft, oder die Weboberfläche wartet auf ihre erste Freigabe: warmweißes Funkeln (Farbe und Helligkeit wie beim Voice PE).
+// setupScene: Einrichtung über Bluetooth läuft, oder das erste Web-Passwort wartet auf einen Tastendruck: warmweißes Funkeln (Farbe und Helligkeit wie beim Voice PE).
 func (a *app) setupScene(now time.Time, fr *ringFrame) bool {
-	if !a.setup.running(now) && (a.page == nil || !a.page.needsPress()) && !a.first.waiting(time.Now()) {
+	if !a.setup.running(now) && !a.first.waiting(time.Now()) {
 		return false
 	}
 	t := float64(now.UnixMilli()%60000) / 1000

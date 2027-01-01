@@ -278,7 +278,7 @@ func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 		logErr("ESPHome: pairing", s.a.Pair(act))
 	case esphomeKey("web_page"):
 		if s.a.page != nil {
-			logErr("ESPHome: web page", s.a.page.Switch(m.State))
+			logErr("ESPHome: web page", s.a.page.Set(m.State))
 			s.a.emit("settings", nil)
 		}
 	case esphomeKey("bluetooth"):
@@ -290,7 +290,7 @@ func (s *esphomeSvc) switchCommand(m *esphomeapi.SwitchCommandRequest) {
 
 func (s *esphomeSvc) button(key uint32) {
 	if key == esphomeKey("web_page_new_password") && s.a.page != nil {
-		s.a.page.NewPassword()
+		logErr("ESPHome: web page", s.a.page.NewPassword())
 		s.a.emit("settings", nil)
 	}
 	for _, b := range espButtons {

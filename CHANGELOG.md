@@ -18,7 +18,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **The mute button works:** it turns the microphone off and on, and one red light on the ring shows that it is off. Before, only the speaker's own software reacted: the ring showed "muted" while the voice assistant kept listening. While an alarm or timer rings, a press also snoozes or ends that.
 - **Setup over Bluetooth (experimental) needs no button press,** and Home Assistant lists the speaker again after a closed or failed try.
 - **Installing without Docker and Go.** If nothing is built on your computer, the installer takes the published package and checks its signature with Python alone. Tidal Connect still needs a build.
-- **The web page can be switched on and off in Home Assistant** (*Web page*), without a restart. While it is on with a generated password, Home Assistant shows that password (*Web page password*); *New web page password* makes a new one and signs everyone out. The first time, press a button on the speaker to confirm.
+- **The web page can be switched on and off in Home Assistant** (*Web page*), without a restart. While it is on with a generated password, Home Assistant shows that password (*Web page password*); *New web page password* makes a new one and signs everyone out.
 - **Switches in Home Assistant for the music services and for SSH.** Spotify Connect, AirPlay, DLNA, Google Cast, Sendspin, Tidal Connect and Snapcast, as far as installed. *SSH* off closes the port and ends open sessions.
 - **SSH is off after a new install.** The installer turns it off when it is done; switch it on in Home Assistant or, new, on the web page (*System > Access & logs*) when you need it. It never turns on by itself any more. Speakers in use keep their setting.
 - **Back to the previous version with the reset button:** five short presses within 10 seconds, even when Afterparty's own program is dead. Wait at least 3 minutes after plugging in.
@@ -35,7 +35,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **A security review before this release, with its findings fixed** (what is and isn't protected: [SECURITY.md](SECURITY.md)):
   - Only root on the speaker can open the microphone. Before, any program there could, even while it was muted.
   - Bluetooth: nobody can pair while the pairing window is closed, not even a phone that was paired before. BlueZ is now 5.88 and the SSH server Dropbear 2026.95, both with security fixes.
-  - Adding the speaker to Home Assistant again makes a generated web password invalid and turns the page off; the next time needs a press on the speaker. A password you set yourself stays.
+  - Adding the speaker to Home Assistant again makes a generated web password invalid and turns the page off; the next time it gets a new one. A password you set yourself stays.
   - Updates come only through the signed list of releases, and the version must be the one that was offered.
   - The vendor's DNS service no longer runs as root, and programs on the speaker cannot reach the open adb shell or see kernel addresses.
   - *Erase all settings* also deletes older settings and keys in the rollback copy. The settings folder is closed to other programs.
@@ -56,6 +56,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - **Programs that play media from the network no longer have full system rights:** radio, podcasts, alarm streams, announcements, uploaded sounds, Google Cast, UPnP/DLNA, Music Assistant (Sendspin), Spotify, AirPlay and Snapcast. A flaw in one of them no longer opens the whole speaker. Pairings, the Spotify login and the player in Music Assistant stay. While the sound goes to a Bluetooth speaker they still run with full rights.
 
 #### Fixed
+- *New web page password* in Home Assistant did nothing, without a word, before the web page had been on once. It now turns the page on and shows the new password at once, and no button press on the speaker is needed any more.
 - An announcement that played while you talked to the voice assistant brought the music back to full volume before the conversation was over.
 - **Many half-open connections no longer block Home Assistant's port.** Clients that have not shown the speaker's key get few places; Home Assistant's connections are never closed for them.
 - **Two phones on Bluetooth:** the volume stays with one phone, and the other takes over with the first press of its volume buttons, without a jump in volume. Before, the speaker could keep switching between them.
@@ -134,7 +135,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Spotify findet den Lautsprecher auch in vollen Netzen.** Bei vielen Spotify-Geräten fragen Apps in mehreren Paketen, und die überging librespot; so konnte der Lautsprecher nach einer Minute aus der Liste verschwinden.
 - **Der Installer fragt, wie du den Lautsprecher nutzt:** mit Home Assistant (`--ha`: die eigene Weboberfläche bleibt aus, bis du sie in Home Assistant einschaltest) oder für sich (`--solo`: Weboberfläche an, kein Angebot an Home Assistant, Music Assistant aus, bis du es einschaltest). Eine Erstinstallation per Skript braucht eines von beiden; Updates behalten die Wahl.
 - **Installieren ohne Docker und Go.** Ist auf deinem Rechner nichts gebaut, nimmt der Installer das veröffentlichte Paket und prüft die Signatur allein mit Python. Tidal Connect braucht weiter einen Bau.
-- **Die Weboberfläche lässt sich in Home Assistant ein- und ausschalten** (*Web page*), ohne Neustart. Solange sie mit einem erzeugten Passwort an ist, zeigt Home Assistant es an (*Web page password*); *New web page password* erzeugt ein neues und meldet alle ab. Beim ersten Mal bestätigst du mit einem Tastendruck am Lautsprecher.
+- **Die Weboberfläche lässt sich in Home Assistant ein- und ausschalten** (*Web page*), ohne Neustart. Solange sie mit einem erzeugten Passwort an ist, zeigt Home Assistant es an (*Web page password*); *New web page password* erzeugt ein neues und meldet alle ab.
 - **SSH ist nach einer neuen Installation aus.** Der Installer schaltet es am Ende aus; einschalten bei Bedarf in Home Assistant oder, neu, auf der Weboberfläche (*System > Zugang & Protokolle*). Von selbst geht es nie mehr an. Lautsprecher in Gebrauch behalten ihre Einstellung.
 - **Mit der Reset-Taste zurück zur vorigen Version:** fünfmal kurz in 10 Sekunden, auch wenn das Hauptprogramm von Afterparty tot ist. Nach dem Einstecken mindestens 3 Minuten warten.
 - **Das erste Web-Passwort nach *Alle Einstellungen löschen* braucht einen Tastendruck am Lautsprecher.** SSH-Schlüssel eintragen, SSH einschalten, eine Sicherung einspielen und das Passwort ändern fragen nach dem aktuellen Web-Passwort.
@@ -150,7 +151,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Eine Sicherheitsprüfung vor dieser Version, die Funde sind behoben** (was geschützt ist und was nicht, auf Englisch: [SECURITY.md](SECURITY.md)):
   - Nur root kann auf dem Lautsprecher das Mikrofon öffnen. Vorher konnte es jedes Programm dort, auch bei stummem Mikrofon.
   - Bluetooth: Bei geschlossenem Kopplungsfenster kann sich niemand koppeln, auch kein schon einmal gekoppeltes Handy. BlueZ ist jetzt 5.88 und der SSH-Server Dropbear 2026.95, beide mit Sicherheitskorrekturen.
-  - Wird der Lautsprecher neu zu Home Assistant hinzugefügt, gilt ein erzeugtes Web-Passwort nicht mehr und die Seite geht aus; das nächste Einschalten braucht einen Tastendruck am Lautsprecher. Ein selbst gesetztes Passwort bleibt.
+  - Wird der Lautsprecher neu zu Home Assistant hinzugefügt, gilt ein erzeugtes Web-Passwort nicht mehr und die Seite geht aus; beim nächsten Einschalten gibt es ein neues. Ein selbst gesetztes Passwort bleibt.
   - Updates kommen nur noch über die signierte Liste der Versionen, und die Version muss die angebotene sein.
   - Der DNS-Dienst des Herstellers läuft nicht mehr als root, und Programme auf dem Lautsprecher erreichen die offene adb-Shell nicht und sehen keine Kernel-Adressen.
   - *Alle Einstellungen löschen* löscht auch ältere Einstellungen und Schlüssel in der Rücknahme-Kopie. Der Ordner mit den Einstellungen ist für andere Programme zu.
@@ -167,6 +168,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - **Programme, die Medien aus dem Netz abspielen, haben keine vollen Systemrechte mehr:** Radio, Podcasts, Weck-Streams, Ansagen, hochgeladene Klänge, Google Cast, UPnP/DLNA, Music Assistant (Sendspin), Spotify, AirPlay und Snapcast. Eine Lücke in einem davon öffnet nicht mehr den ganzen Lautsprecher. Kopplungen, die Spotify-Anmeldung und der Player in Music Assistant bleiben. Geht der Ton an einen Bluetooth-Lautsprecher, laufen sie weiter mit vollen Rechten.
 
 #### Behoben
+- *New web page password* in Home Assistant tat kommentarlos nichts, solange die Weboberfläche noch nie an war. Der Knopf schaltet sie jetzt ein und zeigt sofort das neue Passwort; ein Tastendruck am Lautsprecher ist nicht mehr nötig.
 - Eine Durchsage während eines Gesprächs mit dem Sprachassistenten stellte die Musik vor dessen Ende wieder auf volle Lautstärke.
 - **Viele halb offene Verbindungen blockieren den Anschluss von Home Assistant nicht mehr.** Wer den Schlüssel des Lautsprechers nicht gezeigt hat, bekommt nur wenige Plätze; Verbindungen von Home Assistant werden dafür nie getrennt.
 - **Zwei Handys per Bluetooth:** Die Lautstärke bleibt bei einem Handy, das andere übernimmt mit dem ersten Druck auf seine Lautstärketasten, ohne Sprung in der Lautstärke. Bisher konnte der Lautsprecher ständig zwischen beiden wechseln.

@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"afterparty/esphomeapi"
 )
@@ -22,10 +21,9 @@ type webPage struct {
 	addr     string
 	announce func(port int, tlsOn bool) func()
 
-	mu      sync.Mutex
-	stop    func()    // nil: aus
-	reann   func()    // Ankündigung im Netz erneuern
-	pressBy time.Time // bis dahin schaltet ein Tastendruck die Seite zum ersten Mal ein
+	mu    sync.Mutex
+	stop  func() // nil: aus
+	reann func() // Ankündigung im Netz erneuern
 }
 
 func newWebPage(a *app, base *webServer, addr string) *webPage {
@@ -91,52 +89,10 @@ func (p *webPage) Set(on bool) error {
 	return nil
 }
 
-// pageNeedsPress steht in Home Assistant statt des Passworts, solange der Lautsprecher auf den Tastendruck wartet.
-const pageNeedsPress = "Press a button on the speaker"
-
-// Switch: der Schalter in Home Assistant. Solange es noch kein Passwort gibt (nie eingeschaltet), braucht das Einschalten
-// eine Minute lang einen Tastendruck am Lautsprecher; der Ring funkelt so lange (improv_auth.go: setupScene).
-func (p *webPage) Switch(on bool) error {
-	p.mu.Lock()
-	first := on && p.stop == nil && p.base.login.currentHash() == ""
-	p.pressBy = time.Time{}
-	if first {
-		p.pressBy = time.Now().Add(time.Minute)
-		time.AfterFunc(time.Minute+time.Second, func() { p.a.emit("settings", nil) }) // Hinweis wieder weg
-	}
-	p.mu.Unlock()
-	if first {
-		logf("Web interface: waiting for a button press on the speaker (first time)")
-		return nil
-	}
-	return p.Set(on)
-}
-
-func (p *webPage) needsPress() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return time.Now().Before(p.pressBy)
-}
-
-// takesPress: der Druck schaltet die Seite ein und soll nichts anderes auslösen.
-func (p *webPage) takesPress(name string) bool {
-	if p == nil || !setupButton(name) || !p.needsPress() {
-		return false
-	}
-	p.mu.Lock()
-	p.pressBy = time.Time{}
-	p.mu.Unlock()
-	go func() {
-		logErr("Web interface", p.Set(true))
-		p.a.emit("settings", nil)
-	}()
-	return true
-}
-
 // closeOpen: der Lautsprecher kam nach Home Assistant, bevor jemand ein Passwort für die Seite gesetzt hat. Sie geht aus,
 // statt dem Ersten zu gehören, der sie öffnet; Home Assistant schaltet sie mit einem erzeugten Passwort wieder ein.
 // A generated password goes as well: Home Assistant shows it, and whoever adds the speaker first (also one that was removed
-// from its Home Assistant before) could read it. Switching the page on then needs a press on the speaker again.
+// from its Home Assistant before) could read it. The next time the page goes on, it gets a new one.
 func (p *webPage) closeOpen() {
 	generated := generatedPasswordActive(p.a.cfg)
 	if !passwordOpen(p.a.cfg) && !generated {
@@ -160,18 +116,19 @@ func (p *webPage) ownPassword() bool {
 
 // NewPassword erzeugt ein neues Passwort und meldet alle ab. Ein eigenes ersetzt es nie: Hinzufügen darf den Lautsprecher,
 // wer im Netz zuerst kommt, und die Weboberfläche kann mehr als Home Assistant (SSH-Schlüssel, Updates).
-func (p *webPage) NewPassword() {
+// The page goes on with it: only then does Home Assistant show the password.
+func (p *webPage) NewPassword() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.ownPassword() {
+	own := p.ownPassword()
+	if !own {
+		p.newPasswordLocked()
+	}
+	p.mu.Unlock()
+	if own {
 		logf("Web interface: the owner set a password, no new one from Home Assistant")
-		return
+		return nil
 	}
-	if p.base.login.currentHash() == "" {
-		logf("Web interface: no new password before it was switched on once")
-		return
-	}
-	p.newPasswordLocked()
+	return p.Set(true)
 }
 
 func (p *webPage) newPasswordLocked() {
@@ -279,8 +236,5 @@ func (s *esphomeSvc) webPageEntities() []espEntity {
 
 func (s *esphomeSvc) webPasswordState() esphomeapi.Message {
 	pw := s.a.page.Password()
-	if s.a.page.needsPress() {
-		pw = pageNeedsPress
-	}
 	return &esphomeapi.TextSensorStateResponse{Key: esphomeKey("web_page_password"), State: pw, MissingState: pw == ""}
 }

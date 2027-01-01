@@ -157,7 +157,7 @@ func TestWebPageKeepsOwnPassword(t *testing.T) {
 }
 
 // Whoever adds the speaker (again) must not find a password that Home Assistant showed before: page off, password void, and
-// the next time needs a press on the speaker. A password the owner set stays.
+// a new one the next time. A password the owner set stays.
 func TestWebPageGeneratedPasswordEndsWithANewKey(t *testing.T) {
 	s, p, shown, valid := passwordPage(t)
 	p.Set(true)
@@ -174,8 +174,8 @@ func TestWebPageGeneratedPasswordEndsWithANewKey(t *testing.T) {
 	if !waitFor(func() bool { return !p.On() }) {
 		t.Fatal("page still on")
 	}
-	if p.Switch(true); p.On() || !p.needsPress() {
-		t.Fatal("on again without a press on the speaker")
+	if p.Set(true); shown() == "" || shown() == old {
+		t.Fatal("on again with the old password, or without one")
 	}
 	h, _ := storePassword(s.a.cfg, "eigenes-1")
 	p.base.login.setHash(h)
@@ -225,47 +225,27 @@ func TestWebPageOffClosesOpenConnections(t *testing.T) {
 	}
 }
 
-// Das erste Einschalten braucht einen Tastendruck am Lautsprecher: Auf einem frisch installierten gibt es kein Passwort des
-// Besitzers, und hinzufügen darf ihn, wer im Netz zuerst kommt. Danach reicht der Schalter.
-func TestWebPageFirstTimeNeedsPress(t *testing.T) {
-	start, _ := newSpeaker(t)
-	s := start()
-	s.a.cfg.Set(map[string]string{"WEB_UI": "off"})
-	if ensurePassword(s.a.cfg) != "" {
-		t.Fatal("Passwort erzeugt, obwohl die Seite aus ist: der Tastendruck entfiele")
-	}
-	p, _ := newTestPage(&testApp{app: s.a}, freePort(t))
-	t.Cleanup(func() { p.Set(false) })
-	turn := func(on bool) {
-		s.switchCommand(&esphomeapi.SwitchCommandRequest{Key: esphomeKey("web_page"), State: on})
-	}
-	hint := func() string { return s.webPasswordState().(*esphomeapi.TextSensorStateResponse).State }
-	var fr ringFrame
-
-	s.a.onButton("mute", "short")
-	s.button(esphomeKey("web_page_new_password"))
-	if turn(true); p.On() || p.base.login.currentHash() != "" || hint() != pageNeedsPress || !s.a.setupScene(time.Now(), &fr) {
-		t.Fatalf("ohne Tastendruck: an %v, Hinweis %q", p.On(), hint())
-	}
-	if s.a.onButton("volume", "up"); !p.needsPress() {
-		t.Fatal("Drehrad gibt frei")
-	}
-	turn(false)
-	s.a.onButton("mute", "short") // ausgeschaltet: gibt nichts mehr frei
-	turn(true)
-	p.pressBy = time.Now().Add(-time.Second) // abgelaufen: ebenso
-	s.a.onButton("mute", "short")
-	if time.Sleep(50 * time.Millisecond); p.On() || hint() != "" {
-		t.Fatal("ausgeschaltet oder abgelaufen, trotzdem freigegeben")
-	}
-	turn(true)
-	s.a.onButton("mute", "short")
-	if !waitFor(p.On) || hint() == "" || hint() == pageNeedsPress || s.a.setupScene(time.Now(), &fr) {
-		t.Fatalf("nach dem Tastendruck: an %v, Hinweis %q", p.On(), hint())
-	}
-	turn(false)
-	if turn(true); !p.On() {
-		t.Fatal("beim zweiten Mal wieder ein Tastendruck")
+// Never on before (installed for Home Assistant): the switch and the button each turn the page on and show its password at
+// once, and nobody can set the first one.
+func TestWebPageFirstTimeShowsPassword(t *testing.T) {
+	for name, on := range map[string]func(*esphomeSvc){
+		"switch": func(s *esphomeSvc) {
+			s.switchCommand(&esphomeapi.SwitchCommandRequest{Key: esphomeKey("web_page"), State: true})
+		},
+		"button": func(s *esphomeSvc) { s.button(esphomeKey("web_page_new_password")) },
+	} {
+		start, _ := newSpeaker(t)
+		s := start()
+		s.a.cfg.Set(map[string]string{"WEB_UI": "off"})
+		p, _ := newTestPage(&testApp{app: s.a}, freePort(t))
+		t.Cleanup(func() { p.Set(false) })
+		if on(s); !p.On() || passwordOpen(s.a.cfg) {
+			t.Fatalf("%s: on %v, or the first password is open to everyone", name, p.On())
+		}
+		pw := s.webPasswordState().(*esphomeapi.TextSensorStateResponse).State
+		if pw == "" || pw != p.Password() || !verifyPassword(pw, p.base.login.currentHash()) {
+			t.Errorf("%s: Home Assistant shows %q", name, pw)
+		}
 	}
 }
 

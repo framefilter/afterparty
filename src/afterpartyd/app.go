@@ -227,7 +227,7 @@ func (a *app) onButton(name, val string) {
 	if a.bus != nil {
 		a.bus.Publish("button", map[string]string{"name": name, "value": val})
 	}
-	if a.page.takesPress(name) || a.first.takesPress(name, time.Now()) {
+	if a.first.takesPress(name, time.Now()) {
 		return
 	}
 	name, val = pressed(name, val)

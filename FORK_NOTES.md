@@ -2518,8 +2518,10 @@ Assistant makes a new password only while a generated one counts, never over one
 network can add a speaker that is not in Home Assistant yet, and the page can do more (SSH keys, updates).
 
 On a speaker installed with `--ha` no owner password exists, and until it is added anyone in the network can add it first.
-So the first time the page is switched on needs a press on the speaker (one minute, ring twinkles, any button but the volume
-dial and reset); the password is made only then. Once there is a password, the switch alone is enough.
+Switching the page on, or *New web page password*, makes one and shows it at once. There was a press on the speaker in
+between for the first time; the owner found it in the way, and *New web page password* ignored people silently until then.
+Cost: whoever in the network adds a new speaker before its owner does can also open its page. The owner notices, because
+adding it then fails for them, and *Erase all settings* takes everything back. Test `TestWebPageFirstTimeShowsPassword`.
 
 ## Safe for the owner, and still recoverable
 
