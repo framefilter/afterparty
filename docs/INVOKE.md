@@ -328,7 +328,7 @@ the speaker via mDNS although phones on the Wi-Fi do. Workarounds: use the IP (C
 | Service missing | `ssh root@<ip> 'ps; tail /data/afterparty/log/<service>.log'`; the hook restarts dead services every 30 s |
 | Wi-Fi setup over Bluetooth fails or hangs | It is experimental: [what to do](../README.md#wi-fi-setup-over-bluetooth-experimental) |
 | Bluetooth not visible | `scripts/verify-install.sh`; `/data/afterparty/log/bluetooth-*.log`; `hciconfig hci0` must say `UP RUNNING PSCAN ISCAN` |
-| Music Assistant shows the speaker twice | Once, after the update that brought the new Sendspin player: it has an identity of its own. Remove the old, unavailable entry in Music Assistant's player settings |
+| Music Assistant shows the speaker twice | An entry from before a change of the Sendspin player. Remove the **new** entry while the old one is unavailable: the speaker comes back within seconds in the old entry and keeps its settings. If you remove the old one instead, its settings are lost |
 | No sound, "audio-ui not reachable" | `scripts/verify-install.sh` (plugins, `audio-ui`, source controls); a reboot of the speaker usually fixes it. If `/data/afterparty/lib/ladspa/afterparty-viz-tap.so` or `afterparty-eq.so` is missing, run `install.sh` again (the audio chain needs both) |
 | One source is silent | Home: is it marked *paused (other source)*? It comes back 5 s after the other source stops, or switch to *All play together* (Speaker > Sound). `amixer -c 0 sget "Quelle spotify"` should be 255 |
 | A service keeps failing | Home shows it under *Problems*; System > Services, Log. After an update the speaker rolls back by itself; otherwise switch the service off |

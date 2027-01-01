@@ -137,6 +137,21 @@ printf 'SENDSPIN_SERVER="ma.local:8927"\nSENDSPIN_UNPAIRED="off"\n' > "$T/d/conf
 run
 check "SENDSPIN_UNPAIRED=off: kein Gastzugang" 'arg --release-device && ! arg --allow-unpaired'
 
+# The first start after sendspin-go waits until Music Assistant has let go of the old player, every other start does not
+setup; echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"; run 2>/dev/null
+check "no sendspin-go before: no wait" '[ ! -e "$T/out/sleep" ] && [ "$(ran)" = sendspin-cli ]'
+mkdir -p "$T/d/sendspin"; run 2>/dev/null
+check "first start after sendspin-go: waits, then plays" 'grep -qx 200 "$T/out/sleep" && [ "$(ran)" = sendspin-cli ]'
+rm "$T/out/sleep"; run 2>/dev/null
+check "the player failed before it wrote its keys: no second wait" '[ ! -e "$T/out/sleep" ]'
+rm -rf "$T/d/sendspin" "$T/d/sendspin-cli"; mkdir -p "$T/d/.prev/bin" "$T/ss/go"; : > "$T/d/.prev/bin/sendspin-player"; run 2>/dev/null
+check "sendspin-go without root before: waits as well" 'grep -qx 200 "$T/out/sleep"'
+rm -rf "$T/d/.prev"
+for k in "$T/d/sendspin-cli" "$T/ss/home"; do
+  rm -rf "$T/out/sleep" "$T/d/sendspin-cli" "$T/ss"; mkdir -p "$T/d/sendspin" "$k/.local/state/sendspin-cli"; echo k > "$k/.local/state/sendspin-cli/state"; run 2>/dev/null
+  check "sendspin-cli played before (${k##*/}): no wait" '[ ! -e "$T/out/sleep" ]'
+done
+rm -rf "$T/ss"
 # What sendspin-go left goes, but not while the version to go back to still plays with it
 setup; echo 'SENDSPIN_SERVER="ma.local:8927"' > "$T/d/config"
 mkdir -p "$T/d/sendspin/.config" "$T/d/.prev/bin" "$T/ss/go/.config" "$T/elsewhere2"; : > "$T/d/.prev/bin/sendspin-player"; : > "$T/elsewhere2/keep"

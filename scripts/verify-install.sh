@@ -21,7 +21,9 @@ nowifi=0; [ "$IP" != 192.168.43.1 ] || nowifi=1
 bad(){ printf '  %sMISSING%s %s\n' "$C_R" "$C_N" "$(t "$1" "${2:-}")"; fail=1; }
 S true 2>/dev/null || { bad "SSH access (key) does not work" "SSH-Zugang (Schlüssel) geht nicht"; exit 1; }
 ok "SSH with key" "SSH mit Schlüssel"
-ps=$(S 'ps' 2>/dev/null)
+# every process with its whole command: plain ps on the speaker shows root's only, and not what they were called with
+PS='ps -e -o args='
+ps=$(S "$PS" 2>/dev/null)
 # nur eingeschaltete Dienste prüfen (Kopfzeilen "# group:"/"# process:" der Dienstskripte, Schalter SERVICE_<GRUPPE>)
 svc=$(S 'cd /data/afterparty; for s in services/*.sh; do [ -x "$s" ] || continue
   g=$(sed -n "1,12s/^# group: *//p" "$s"); p=$(sed -n "1,12s/^# process: *//p" "$s"); d=$(sed -n "1,12s/^# default: *//p" "$s")
@@ -33,10 +35,11 @@ svc=$(S 'cd /data/afterparty; for s in services/*.sh; do [ -x "$s" ] || continue
 while read -r p state; do
   [ -n "$p" ] || continue
   if [ "$state" = off ]; then info "  --    $p switched off" "  --    $p ausgeschaltet"; continue; fi
-  if echo "$ps" | grep -qE "[/ ]($p)"; then ok "process $p" "Prozess $p"
+  q=$p; [ ${#p} != 15 ] || q="$p[^ ]*"   # the kernel keeps 15 letters of a name (tidal_connect_a); "avahi-daemon: running"
+  if echo "$ps" | grep -qE "^([^ ]*/)?($q)([ :]|$)"; then ok "process $p" "Prozess $p"
   elif [ $nowifi = 1 ] && [ "$p" != afterpartyd ]; then info "  --    $p starts once the speaker is on the Wi-Fi" "  --    $p startet, sobald der Lautsprecher im WLAN ist"
-  elif [[ $p == *sendspin-cli* ]] && echo "$ps" | grep -q -- "-find-sendspin"; then
-    info "  --    $p starts once Music Assistant is found in the network" "  --    $p startet, sobald Music Assistant im Netz gefunden ist"
+  elif [[ $p == *sendspin-cli* ]] && echo "$ps" | grep -q -e "-find-sendspin" -e "/sendspin.sh online"; then   # searching, or the one-time wait after an update
+    info "  --    $p starts once Music Assistant is found, after an update up to 4 minutes later" "  --    $p startet, sobald Music Assistant gefunden ist, nach einem Update bis zu 4 Minuten später"
   else bad "process $p is not running" "Prozess $p läuft nicht"; fi
 done <<< "$svc"
 if [ $nowifi = 1 ]; then
@@ -45,7 +48,7 @@ if [ $nowifi = 1 ]; then
   for _ in $(seq "${BLE_TRIES:-18}"); do
     echo "$ps" | grep -q -e '-ble-setup' && break
     sleep "${BLE_PAUSE:-5}"
-    new=$(S 'ps' 2>/dev/null) && { ps=$new; continue; }
+    new=$(S "$PS" 2>/dev/null) && { ps=$new; continue; }
     S true 2>/dev/null || { bad "the speaker does not answer any more: is this computer still in the Wi-Fi 'HK Invoke_...'? Join it again, then run this check again" \
       "der Lautsprecher antwortet nicht mehr: Ist dieser Rechner noch im WLAN 'HK Invoke_...'? Wieder verbinden, dann noch einmal prüfen"; exit 1; }
   done

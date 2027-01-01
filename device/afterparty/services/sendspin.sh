@@ -43,6 +43,14 @@ ctl_dir(){
 # root: sound to a Bluetooth speaker, SENDSPIN_UID="root", an older version after going back. Both are kept the same, so
 # the player in Music Assistant stays the same. $SSP/.synced: the file as it was when both were last the same.
 ssp_ours(){ [ ! -L "$SSP" ] && [ -d "$SSP" ] && [ "$(stat -c '%u %a' "$SSP")" = "$ME 711" ]; }
+K=.local/state/sendspin-cli; UST=$SSP/home/$K/state; DST=$D/sendspin-cli/$K/state
+# The first start after sendspin-go: Music Assistant keeps a player that left for 3 minutes. A new one that comes earlier gets an
+# entry of its own; one that comes later takes the old one's place, with its settings and its Home Assistant entity
+# (.waited: once only, also when the player fails before it has written its keys)
+if { [ -d "$D/sendspin" ] || [ -d "$SSP/go" ]; } && [ ! -e "$UST" ] && [ ! -e "$DST" ] && [ ! -e "$D/sendspin/.waited" ]; then
+  echo "sendspin: new player, connecting in 200 s, so that Music Assistant does not show the speaker twice" >&2; sleep 200
+  mkdir -p "$D/sendspin" && : > "$D/sendspin/.waited"
+fi
 # What sendspin-go left (the player until v1.0.4-175), as soon as no version to go back to needs it. Its folder without root
 # is emptied as its owner: root deletes nothing where another user can put links
 if [ ! -e "$D/.prev/bin/sendspin-player" ]; then
@@ -52,7 +60,6 @@ if [ ! -e "$D/.prev/bin/sendspin-player" ]; then
     afterpartyd -run-as "$(stat -c %u "$SSP/go")" sh -c 'cd "$1" && rm -rf ./* ./.[!.]*' sh "$SSP/go"; rmdir "$SSP/go"
   fi
 fi
-K=.local/state/sendspin-cli; UST=$SSP/home/$K/state; DST=$D/sendspin-cli/$K/state
 # root_newer: did root play last? Its file has changed since then, or there was never a user (SENDSPIN_UID not set by hand)
 root_newer(){
   [ -s "$DST" ] || return 1

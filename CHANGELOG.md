@@ -93,6 +93,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - A new highest volume lowers the current volume at once, not only at the next change.
 - Sendspin (built-in search for Music Assistant): music no longer loses its first seconds, and setting up a new speaker no longer leaves a second, dead player in Music Assistant.
 - The speaker could get a new address from the router after a restart. Its request to register the speaker's name looked like a second device to some routers; now it no longer does.
+- Installer: the check at the end no longer reports running music services as missing.
 - Installer: finds the speaker again when its address changes, shows how long it waits and for how long at most, shows a generated web password before the last restart, and says clearly at the end when the check found problems. The check no longer reports Sendspin or blocked ports as missing. The Wi-Fi script says when the setup network has moved and the step must be repeated.
 - First install: it stopped at "waiting for SSH" on a freshly flashed Invoke. The speaker now restarts once in the middle of the install, which starts SSH. The installer also no longer hangs at the final restart, and its check no longer reports Bluetooth as missing when it is only hidden until you press the Bluetooth button.
 - The reset button no longer runs Harman's own reset while Afterparty runs. That reset deleted Afterparty together with all the speaker's data and left plain StockRoot with its open root shell. A short press is now a button like the others and can be mapped to an action.
@@ -107,7 +108,7 @@ Afterparty no longer assumes Germany, and Home Assistant connects one way only: 
 - SSH switched off now stays off. Before, it opened again by itself when Afterparty's main program kept failing.
 
 #### Note
-- **Music Assistant may show the speaker a second time, once.** That happens if no Sendspin server was set on the speaker: the new player has an identity of its own. Remove the old, unavailable entry in Music Assistant's player settings.
+- **Music Assistant (Sendspin): the speaker appears there about 3 minutes after this update, once,** if it used the older player before. The new player waits until Music Assistant has let go of the old one, so that it takes its place and keeps its settings.
 - **Spotify Connect is off on new installs and after *Erase all settings*.** Spotify blocks the player used here (librespot) for more and more accounts: the app connects, then every track is skipped. Nobody has a fix. If your account still works, switch it on under *System > Services* or in Home Assistant; otherwise play Spotify through AirPlay or Music Assistant. Speakers in use keep their setting.
 - **Google Cast is off unless it was switched on in the settings file;** switch it on under *System > Services* or in Home Assistant.
 - **Bluetooth uses the SBC codec only.** AAC is left out for license reasons; phones pick SBC by themselves.
@@ -187,6 +188,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Eine neue höchste Lautstärke senkt die jetzige sofort, nicht erst bei der nächsten Änderung.
 - Sendspin (mit eigener Suche nach Music Assistant): Musik verliert die ersten Sekunden nicht mehr, und das Einrichten eines neuen Lautsprechers hinterlässt keinen zweiten, toten Player in Music Assistant.
 - Der Lautsprecher konnte nach einem Neustart vom Router eine neue Adresse bekommen. Die Anfrage, die seinen Namen anmeldet, sah für manche Router wie ein zweites Gerät aus; das ist behoben.
+- Installer: Die Prüfung am Ende meldet laufende Musikdienste nicht mehr als fehlend.
 - Installer: Er findet den Lautsprecher wieder, wenn sich dessen Adresse ändert, zeigt, wie lange er wartet und wie lange höchstens, nennt ein erzeugtes Web-Passwort schon vor dem letzten Neustart und sagt am Ende deutlich, wenn die Prüfung Probleme gefunden hat. Die Prüfung meldet Sendspin und gesperrte Ports nicht mehr als fehlend. Das WLAN-Skript sagt, wenn das Einrichtungsnetz umgezogen ist und der Schritt wiederholt werden muss.
 - Erstinstallation: Auf einem frisch geflashten Invoke blieb sie bei „warte auf SSH“ stehen. Der Lautsprecher startet jetzt mitten in der Installation einmal neu und damit SSH. Der Installer hängt auch nicht mehr beim letzten Neustart, und seine Prüfung meldet Bluetooth nicht mehr als fehlend, wenn es nur bis zum Druck auf den Bluetooth-Knopf unsichtbar ist.
 - Die Reset-Taste startet nicht mehr Harmans eigenes Zurücksetzen, solange Afterparty läuft. Das löschte Afterparty samt allen Daten des Lautsprechers und hinterließ ein nacktes StockRoot mit offener Root-Shell. Ein kurzer Druck ist jetzt eine Taste wie die anderen und lässt sich mit einer Aktion belegen.
@@ -201,7 +203,7 @@ Afterparty setzt nicht mehr Deutschland voraus, und Home Assistant bindet den La
 - Ausgeschaltetes SSH bleibt jetzt aus. Bisher ging es von selbst wieder auf, wenn das Hauptprogramm von Afterparty immer wieder scheiterte.
 
 #### Hinweis
-- **Music Assistant zeigt den Lautsprecher vielleicht einmal doppelt,** und zwar wenn am Lautsprecher kein Sendspin-Server eingetragen war: Der neue Player hat eine eigene Kennung. Den alten, nicht verfügbaren Eintrag in den Player-Einstellungen von Music Assistant entfernen.
+- **Music Assistant (Sendspin): Der Lautsprecher erscheint dort nach diesem Update einmalig erst nach gut 3 Minuten,** wenn er bisher den älteren Player nutzte. Der neue Player wartet, bis Music Assistant den alten losgelassen hat; so tritt er an dessen Stelle und behält die Einstellungen.
 - **Spotify Connect ist nach einer Neuinstallation und nach *Alle Einstellungen löschen* aus.** Spotify sperrt den Player, den Afterparty nutzt (librespot), für immer mehr Konten: Die App verbindet sich, dann wird jeder Titel übersprungen. Eine Lösung gibt es nicht. Geht dein Konto noch, schalte es unter *System > Dienste* oder in Home Assistant ein; sonst spiel Spotify über AirPlay oder Music Assistant. Lautsprecher in Gebrauch behalten ihre Einstellung.
 - **Google Cast ist aus, wenn es in der Einstellungsdatei nicht eingeschaltet war;** einschalten unter *System > Dienste* oder in Home Assistant.
 - **Bluetooth nutzt nur noch den Codec SBC.** AAC fehlt aus Lizenzgründen; Telefone wählen SBC von selbst.

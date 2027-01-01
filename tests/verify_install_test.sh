@@ -11,11 +11,11 @@ mkdir -p "$T/bin"; : > "$T/id.pub"
 cat > "$T/bin/ssh" <<S
 #!/bin/sh
 for a; do last=\$a; done
-[ "\$last" != ps ] || echo x >> "$T/asked"
+[ "\$last" != "ps -e -o args=" ] || echo x >> "$T/asked"
 [ ! -e "$T/dead" ] || [ "\$(wc -l < "$T/asked")" -lt 2 ] || exit 255
 case \$last in
   *hciconfig*) cat "$T/hci" ;;
-  ps) cat "$T/ps" ;;
+  "ps -e -o args=") cat "$T/ps" ;;
   *"iptables -S AFTERPARTY"*) cat "$T/chain" ;;
   *"for s in services"*) sh -c "\$(printf '%s' "\$last" | sed "s#/data/afterparty#$T#g")" ;;
   *BLUETOOTH_PAIRING*|*WEB_PORT*) sh -c "\$(printf '%s' "\$last" | sed "s#/data/afterparty/config#$T/config#g")" ;;
@@ -46,10 +46,17 @@ check "Bluetooth ausgeschaltet: kein Fehler" '! grep -q "MISSING.*Bluetooth" "$T
 # Dienst mit zwei möglichen Programmen (# requires: a|b): jedes zählt; Ports nur aus RETURN-Regeln für das Heimnetz
 printf '#!/bin/sh\n# group: sendspin\n# process: sendspin-cli\n# requires: sendspin-cli|sendspin-alt\n# default: on\n' > "$T/services/sendspin.sh"
 chmod +x "$T/services/sendspin.sh"; : > "$T/config"
-echo '  99 root /data/afterparty/bin/sendspin-alt' > "$T/ps"; v
+echo '/data/afterparty/bin/sendspin-alt' > "$T/ps"; v
 check "Sendspin: der andere Player zählt auch" '! grep -q "MISSING.*sendspin" "$T/out" && grep -q "OK.*sendspin" "$T/out"'
-echo '  99 root afterpartyd -find-sendspin' > "$T/ps"; v
+echo 'afterpartyd -find-sendspin' > "$T/ps"; v
 check "Sendspin: still looking for Music Assistant is not an error" '! grep -q "MISSING.*sendspin" "$T/out" && grep -q "once Music Assistant is found" "$T/out"'
+printf '#!/bin/sh\n# group: tidal\n# process: tidal_connect_a\n# default: on\n' > "$T/services/tidal.sh"; chmod +x "$T/services/tidal.sh"
+echo '/data/afterparty/tidal/bin/tidal_connect_application --x' > "$T/ps"; v; rm "$T/services/tidal.sh"
+check "a name cut to 15 letters is found" 'grep -q "OK.*process tidal_connect_a" "$T/out"'
+echo '/bin/sh /data/afterparty/bin/alsa-quiet -a sendspin-cli' > "$T/ps"; v
+check "Sendspin: only named by another program is not running" 'grep -q "MISSING.*sendspin" "$T/out"'
+echo 'sh /data/afterparty/services/sendspin.sh online' > "$T/ps"; v
+check "Sendspin: the one-time wait after an update is not an error" '! grep -q "MISSING.*sendspin" "$T/out" && grep -q "4 minutes later" "$T/out"'
 : > "$T/ps"; v
 check "Sendspin: keiner läuft, Fehler" 'grep -q "MISSING.*sendspin" "$T/out"'
 cat > "$T/chain" <<S
@@ -66,9 +73,9 @@ check "offener Port nicht erreichbar: Fehler" 'grep -q "MISSING.*8080/tcp" "$T/o
 # im eigenen Einrichtungsnetz, noch ohne WLAN: was erst mit WLAN startet, ist kein Fehler; die Einrichtung über Bluetooth muss laufen
 echo "$hidden" > "$T/hci"; echo 'WEB_UI="off"' > "$T/config"; AT=192.168.43.1
 printf -- '-A AFTERPARTY -p tcp -m tcp --dport 22 -j RETURN\n-A AFTERPARTY -p tcp -m tcp --dport 8080 -j RETURN\n' > "$T/chain"
-echo '  99 root afterpartyd -ble-setup' > "$T/ps"; v
+echo 'afterpartyd -ble-setup' > "$T/ps"; v
 check "ohne WLAN: Dienste und Ports noch nicht verlangt" '! grep -qE "MISSING.*(sendspin|8080)" "$T/out" && grep -q "on the Wi-Fi" "$T/out" && grep -q "OK.*setup over Bluetooth" "$T/out"'
-(sleep 1; echo '  99 root afterpartyd -ble-setup' > "$T/ps") & : > "$T/ps"; BLE_PAUSE=1 v; wait
+(sleep 1; echo 'afterpartyd -ble-setup' > "$T/ps") & : > "$T/ps"; BLE_PAUSE=1 v; wait
 check "no Wi-Fi: setup over Bluetooth that starts late is waited for, and it says so" 'grep -q "OK.*setup over Bluetooth" "$T/out" && grep -q "waiting for the setup over Bluetooth" "$T/out"'
 : > "$T/ps"; BLE_TRIES=1 BLE_PAUSE=0 v
 check "no Wi-Fi: setup over Bluetooth missing is a note (experimental), not an error" 'grep -q -- "--.*setup over Bluetooth is not running" "$T/out" && ! grep -q "MISSING.*Bluetooth" "$T/out"'

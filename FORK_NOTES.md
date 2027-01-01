@@ -1064,12 +1064,20 @@ with the same criteria as sendspin-go's soak 2 (4 h 30 min, four forced restarts
     through. Measured with the player's miniaudio, ALSA 1.1.0 and our chain under qemu (null output, `route` in
     place of `softvol`): 7.2 s before, 0.9 s after. The real opening is about 0.1 s of that; the rest would need a
     patch to miniaudio.
+- **From sendspin-go: no second player if the new one comes late enough.** Music Assistant 2.11 keeps a client that left for 180 s
+  (`CLIENT_CLEANUP_DELAY` in aiosendspin). A new client that connects earlier finds the place taken and gets a player of its
+  own; later it takes over the old one's record (`_take_over_protocol_record`): same player, settings and Home Assistant
+  entity. This works because sendspin-go's ID is the MAC address, which Music Assistant does not count as a UUID. So the
+  first start after sendspin-go waits 200 s, once (`services/sendspin.sh`). Two entries already there: `players/remove` the *new*
+  one while the old one is unavailable; the speaker reconnects, joins the old one and pairs again through Home Assistant
+  (done on a speaker, 2.11.3). `players/merge` refuses, as both have a Sendspin output. The next point is about a client
+  whose old ID was a UUID or another key.
 - **A switch gives a second player in Music Assistant, once (merge by hand):** the client ID of sendspin-cli
   comes from its key, so it differs from the old client's. Music Assistant 2.11 tags every Sendspin protocol with
   the client ID as UUID, and a UUID that differs within one protocol domain rules a match out. The old protocol
   stays stored on the speaker's player while it is away, so the new client matches no player and becomes a second
   player with the same name (and a second Home Assistant device), also when it connects long after the old one left (seen on the
-  test speaker after a 200 s wait). The upgrade from sendspin-go does the same. One-time fix in Music Assistant, over
+  test speaker after a 200 s wait). One-time fix in Music Assistant, over
   its API (a settings button for the first step does not exist):
   1. `players/unlink_protocol {"protocol_id": "<old Sendspin protocol id>"}`: the old protocol leaves the speaker's
      player and gets a player of its own (unavailable).
